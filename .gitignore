@@ -25,3 +25,6 @@ npm-debug.log*
 
 # Docker
 postgres_data/
+
+# Worktrees
+.worktrees/
