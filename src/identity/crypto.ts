@@ -1,0 +1,73 @@
+import {
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  scryptSync,
+} from 'crypto';
+
+const SALT = 'idk-net-identity-v1';
+const KEY_LENGTH = 32; // 256 bits for AES-256
+const IV_LENGTH = 12; // 96 bits for GCM
+const AUTH_TAG_LENGTH = 16; // 128 bits
+
+/**
+ * Derive an encryption key from a server secret.
+ */
+function deriveKey(secret: string): Buffer {
+  return scryptSync(secret, SALT, KEY_LENGTH);
+}
+
+export interface EncryptedData {
+  encrypted: string; // Base64 encoded ciphertext + auth tag
+  iv: string; // Base64 encoded IV
+}
+
+/**
+ * Encrypt a private key using AES-256-GCM.
+ */
+export function encryptPrivateKey(
+  privateKey: Uint8Array,
+  secret: string
+): EncryptedData {
+  const key = deriveKey(secret);
+  const iv = randomBytes(IV_LENGTH);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+
+  const encrypted = Buffer.concat([
+    cipher.update(privateKey),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ]);
+
+  return {
+    encrypted: encrypted.toString('base64'),
+    iv: iv.toString('base64'),
+  };
+}
+
+/**
+ * Decrypt a private key.
+ * Throws if decryption fails (wrong secret or corrupted data).
+ */
+export function decryptPrivateKey(
+  encryptedData: EncryptedData,
+  secret: string
+): Uint8Array {
+  const key = deriveKey(secret);
+  const iv = Buffer.from(encryptedData.iv, 'base64');
+  const encrypted = Buffer.from(encryptedData.encrypted, 'base64');
+
+  // Extract auth tag from end of encrypted data
+  const authTag = encrypted.subarray(encrypted.length - AUTH_TAG_LENGTH);
+  const ciphertext = encrypted.subarray(0, encrypted.length - AUTH_TAG_LENGTH);
+
+  const decipher = createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(authTag);
+
+  const decrypted = Buffer.concat([
+    decipher.update(ciphertext),
+    decipher.final(),
+  ]);
+
+  return new Uint8Array(decrypted);
+}
