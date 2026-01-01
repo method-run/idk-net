@@ -13,8 +13,9 @@ export interface Config {
 }
 
 /**
- * Load and validate configuration from environment.
- * Throws descriptive error if required config is missing.
+ * Load and validate configuration from environment variables.
+ * Fails fast with descriptive errors - never run with invalid config.
+ * @complexity O(1) - fixed number of env vars
  */
 export function loadConfig(): Config {
   const config: Config = {

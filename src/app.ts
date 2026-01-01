@@ -10,8 +10,9 @@ export interface AppOptions {
 }
 
 /**
- * Create a new Fastify application instance.
- * Uses factory pattern for testability - each test gets fresh instance.
+ * Create a new Fastify application instance with configured routes.
+ * Factory pattern enables isolated testing - each test gets a fresh server.
+ * @complexity O(routeCount) - registers routes sequentially
  */
 export async function createApp(options: AppOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({

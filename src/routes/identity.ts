@@ -7,6 +7,11 @@ export interface IdentityRoutesOptions {
   endpoints: string[];
 }
 
+/**
+ * Identity management API routes.
+ * Exposes node identity for first-boot setup and peer discovery.
+ * @complexity O(identityService methods) - delegates to service layer
+ */
 const identityRoutes: FastifyPluginAsync<IdentityRoutesOptions> = async (
   app,
   opts

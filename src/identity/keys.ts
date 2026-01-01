@@ -8,7 +8,9 @@ export interface KeyPair {
 const KEY_PREFIX = 'ed25519:';
 
 /**
- * Generate a new random Ed25519 key pair.
+ * Generate a new random Ed25519 key pair for node identity.
+ * Creates cryptographically secure keys that uniquely identify this node.
+ * @complexity O(randomSecretKey + generateKeyPairFromSeed)
  */
 export async function generateKeyPair(): Promise<KeyPair> {
   const seed = ed.utils.randomSecretKey();
@@ -17,7 +19,8 @@ export async function generateKeyPair(): Promise<KeyPair> {
 
 /**
  * Generate a deterministic key pair from a 32-byte seed.
- * Useful for testing - same seed = same keys.
+ * Enables reproducible keys for testing - same seed always yields same keys.
+ * @complexity O(ed.getPublicKeyAsync) - elliptic curve scalar multiplication
  */
 export async function generateKeyPairFromSeed(seed: Uint8Array): Promise<KeyPair> {
   if (seed.length !== 32) {
@@ -35,8 +38,9 @@ export async function generateKeyPairFromSeed(seed: Uint8Array): Promise<KeyPair
 }
 
 /**
- * Format public key for display/storage.
- * Format: "ed25519:" + base64(publicKey)
+ * Format public key as human-readable string for storage and sharing.
+ * Prefix identifies the algorithm, enabling future multi-algorithm support.
+ * @complexity O(1) - fixed 32-byte input
  */
 export function formatPublicKey(publicKey: Uint8Array): string {
   const base64 = Buffer.from(publicKey).toString('base64');
@@ -44,8 +48,9 @@ export function formatPublicKey(publicKey: Uint8Array): string {
 }
 
 /**
- * Parse a formatted public key back to bytes.
- * Throws if format is invalid.
+ * Parse a formatted public key string back to raw bytes.
+ * Validates prefix and base64 encoding to catch malformed keys early.
+ * @complexity O(1) - fixed-size key validation
  */
 export function parsePublicKey(formatted: string): Uint8Array {
   if (!formatted.startsWith(KEY_PREFIX)) {

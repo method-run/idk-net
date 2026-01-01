@@ -35,11 +35,21 @@ function validateNickname(nickname: string): void {
   }
 }
 
+/**
+ * Create an identity service for managing this node's cryptographic identity.
+ * Encapsulates database access and encryption - callers never see raw secrets.
+ * @complexity O(1) - factory function, no I/O
+ */
 export function createIdentityService(
   db: Database,
   serverSecret: string
 ): IdentityService {
   return {
+    /**
+     * Create the node's identity with a human-friendly nickname.
+     * Can only be called once per node - enforces single-identity model.
+     * @complexity O(dbSelect + generateKeyPair + formatPublicKey + encryptPrivateKey + dbInsert)
+     */
     async createIdentity(nickname: string): Promise<Identity> {
       validateNickname(nickname);
 
@@ -76,6 +86,11 @@ export function createIdentityService(
       };
     },
 
+    /**
+     * Retrieve the node's identity, decrypting private key for use.
+     * Returns null if identity hasn't been created yet (first-boot state).
+     * @complexity O(dbSelect + decryptPrivateKey)
+     */
     async getIdentity(): Promise<Identity | null> {
       const rows = await db.select().from(nodeIdentity).limit(1);
 
@@ -103,6 +118,11 @@ export function createIdentityService(
       };
     },
 
+    /**
+     * Check if identity exists without loading/decrypting it.
+     * Useful for UI to show setup vs normal state.
+     * @complexity O(dbSelect) - minimal query, no decryption
+     */
     async hasIdentity(): Promise<boolean> {
       const rows = await db
         .select({ id: nodeIdentity.id })

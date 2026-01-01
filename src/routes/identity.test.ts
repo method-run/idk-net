@@ -9,6 +9,12 @@ import { nodeIdentity } from '@/db/schema';
 const DATABASE_URL = process.env.DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
 
+if (!DATABASE_URL) {
+  console.warn('No test DB found - skipping identity API tests');
+} else {
+  console.info('Running identity API tests with DATABASE_URL set');
+}
+
 describeDb('Identity API (requires database)', () => {
   let app: FastifyInstance;
   const serverSecret = 'test-server-secret-at-least-32-chars-long!';

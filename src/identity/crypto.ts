@@ -23,7 +23,9 @@ export interface EncryptedData {
 }
 
 /**
- * Encrypt a private key using AES-256-GCM.
+ * Encrypt a private key for secure database storage.
+ * Uses AES-256-GCM with random IV - ensures encrypted output differs each time.
+ * @complexity O(scryptSync + aes) - scrypt is intentionally slow for key derivation
  */
 export function encryptPrivateKey(
   privateKey: Uint8Array,
@@ -46,8 +48,9 @@ export function encryptPrivateKey(
 }
 
 /**
- * Decrypt a private key.
- * Throws if decryption fails (wrong secret or corrupted data).
+ * Decrypt a private key retrieved from database storage.
+ * Authenticates ciphertext - throws if secret is wrong or data tampered.
+ * @complexity O(scryptSync + aes) - scrypt is intentionally slow for key derivation
  */
 export function decryptPrivateKey(
   encryptedData: EncryptedData,

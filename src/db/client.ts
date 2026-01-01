@@ -12,8 +12,9 @@ export interface DatabaseConfig {
 }
 
 /**
- * Initialize database connection.
- * Call once at app startup.
+ * Initialize the database connection pool for the application.
+ * Must be called once at startup before any database operations.
+ * @complexity O(1) - creates connection pool, doesn't query
  */
 export function initDatabase(config: DatabaseConfig): Database {
   if (db) {
@@ -29,8 +30,9 @@ export function initDatabase(config: DatabaseConfig): Database {
 }
 
 /**
- * Get the database instance.
- * Throws if not initialized.
+ * Get the initialized database instance for queries.
+ * Throws if called before initDatabase - catches wiring bugs early.
+ * @complexity O(1)
  */
 export function getDatabase(): Database {
   if (!db) {
@@ -40,8 +42,9 @@ export function getDatabase(): Database {
 }
 
 /**
- * Close database connection.
- * Call on shutdown.
+ * Gracefully close database connections on shutdown.
+ * Allows in-flight queries to complete before closing.
+ * @complexity O(activeConnections)
  */
 export async function closeDatabase(): Promise<void> {
   if (client) {
@@ -52,7 +55,9 @@ export async function closeDatabase(): Promise<void> {
 }
 
 /**
- * Reset database state (for testing).
+ * Reset database module state between test files.
+ * Allows each test file to initialize its own connection.
+ * @complexity O(1)
  */
 export function resetDatabaseState(): void {
   client = null;

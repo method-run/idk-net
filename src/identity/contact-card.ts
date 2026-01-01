@@ -30,7 +30,9 @@ export interface ContactCardOptions {
 }
 
 /**
- * Generate a contact card for this node.
+ * Generate a shareable contact card containing this node's public identity.
+ * Contact cards are the primary mechanism for peer discovery and trust establishment.
+ * @complexity O(endpoints.length) - shallow copy of endpoints array
  */
 export function generateContactCard(
   identity: Pick<Identity, 'nickname' | 'publicKey'>,
@@ -58,8 +60,9 @@ export function generateContactCard(
 }
 
 /**
- * Serialize contact card to JSON string.
- * Suitable for QR code encoding.
+ * Serialize contact card to compact JSON for QR codes and sharing.
+ * Omits undefined optional fields to minimize payload size.
+ * @complexity O(1) - fixed number of fields
  */
 export function serializeContactCard(card: ContactCard): string {
   const output: Record<string, unknown> = {
@@ -85,8 +88,9 @@ export function serializeContactCard(card: ContactCard): string {
 const SUPPORTED_VERSIONS = [1];
 
 /**
- * Validate a contact card structure.
- * Returns list of validation errors (empty if valid).
+ * Validate a contact card structure before trusting its contents.
+ * Collects all errors rather than failing fast - better UX for debugging.
+ * @complexity O(1) - fixed number of field checks
  */
 export function validateContactCard(card: unknown): string[] {
   const errors: string[] = [];
@@ -133,8 +137,9 @@ export function validateContactCard(card: unknown): string[] {
 export type ParsedContactCard = ContactCard;
 
 /**
- * Parse a contact card from JSON string.
- * Throws ContactCardParseError with details if invalid.
+ * Parse and validate a contact card from untrusted JSON input.
+ * Used when receiving contact cards from peers - never trust without validation.
+ * @complexity O(validateContactCard)
  */
 export function parseContactCard(json: string): ParsedContactCard {
   let parsed: unknown;

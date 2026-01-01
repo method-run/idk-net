@@ -6,6 +6,11 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Database tests share state, so run test files sequentially
+    // but tests within each file can still run in parallel
+    fileParallelism: false,
+    // Global setup: clean database before tests
+    globalSetup: ['src/test/setup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],

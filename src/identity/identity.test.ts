@@ -7,6 +7,12 @@ import { nodeIdentity } from '@/db/schema';
 const DATABASE_URL = process.env.DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
 
+if (!DATABASE_URL) {
+  console.warn('No test DB found - skipping identity API tests');
+} else {
+  console.info('Running identity API tests with DATABASE_URL set');
+}
+
 describeDb('Identity Service (requires database)', () => {
   let service: IdentityService;
   const serverSecret = 'test-server-secret-at-least-32-chars-long!';
@@ -40,27 +46,19 @@ describeDb('Identity Service (requires database)', () => {
     it('throws if identity already exists', async () => {
       await service.createIdentity('alice.home');
 
-      await expect(service.createIdentity('bob.home')).rejects.toThrow(
-        'Identity already exists'
-      );
+      await expect(service.createIdentity('bob.home')).rejects.toThrow('Identity already exists');
     });
 
     it('validates empty nickname', async () => {
-      await expect(service.createIdentity('')).rejects.toThrow(
-        'Nickname cannot be empty'
-      );
+      await expect(service.createIdentity('')).rejects.toThrow('Nickname cannot be empty');
     });
 
     it('validates nickname too long', async () => {
-      await expect(service.createIdentity('a'.repeat(100))).rejects.toThrow(
-        'Nickname too long'
-      );
+      await expect(service.createIdentity('a'.repeat(100))).rejects.toThrow('Nickname too long');
     });
 
     it('validates invalid characters in nickname', async () => {
-      await expect(service.createIdentity('invalid chars!@#')).rejects.toThrow(
-        'Invalid nickname'
-      );
+      await expect(service.createIdentity('invalid chars!@#')).rejects.toThrow('Invalid nickname');
     });
 
     it('accepts valid nickname formats', async () => {

@@ -23,21 +23,21 @@ IDK-Net is composed of these deployable services and shared libraries:
 
 ### Services (Deployable Units)
 
-| Service | Description | Epics |
-|---------|-------------|-------|
+| Service            | Description                                                 | Epics        |
+| ------------------ | ----------------------------------------------------------- | ------------ |
 | `identity-service` | Node identity, trust store, peer management, gossip, backup | 2, 4, 10, 13 |
-| `auth-gateway` | Reverse proxy, signature verification, JWT generation | 5, 12 |
-| `guestbook` | Hello-world demo service | 6 |
-| `management-ui` | React web frontend, PWA, setup wizard | 7, 11, 12 |
-| `network-service` | mDNS, UPnP, public IP detection | 9 |
+| `auth-gateway`     | Reverse proxy, signature verification, JWT generation       | 5, 12        |
+| `guestbook`        | Hello-world demo service                                    | 6            |
+| `management-ui`    | React web frontend, PWA, setup wizard                       | 7, 11, 12    |
+| `network-service`  | mDNS, UPnP, public IP detection                             | 9            |
 
 ### Shared Libraries
 
-| Library | Description | Epics |
-|---------|-------------|-------|
-| `@idk-net/crypto` | Ed25519 signing, verification, encryption | 3 |
-| `@idk-net/peer-client` | HTTP client for signed peer-to-peer requests | 8 |
-| `@idk-net/types` | Shared TypeScript types and interfaces | 1 |
+| Library                | Description                                  | Epics |
+| ---------------------- | -------------------------------------------- | ----- |
+| `@idk-net/crypto`      | Ed25519 signing, verification, encryption    | 3     |
+| `@idk-net/peer-client` | HTTP client for signed peer-to-peer requests | 8     |
+| `@idk-net/types`       | Shared TypeScript types and interfaces       | 1     |
 
 ### Service Dependency Graph
 
@@ -61,9 +61,9 @@ IDK-Net is composed of these deployable services and shared libraries:
     └───────────────────────────────────────────────┘
                              │
                              ▼
-                    ┌─────────────────┐
+                    ┌──────────────────┐
                     │  @idk-net/crypto │
-                    └─────────────────┘
+                    └──────────────────┘
 ```
 
 ---
@@ -136,42 +136,42 @@ Phase 5: Full Experience
 
 ## Milestone Alignment
 
-| Milestone | Demo Moment | Epics Required |
-|-----------|-------------|----------------|
-| M1 | "I can generate an identity" | 1, 2 |
-| M2 | "I can sign and verify a request" | 1, 2, 3 |
-| M3 | "Gateway blocks unsigned requests" | 1-5 |
-| M4 | "Two nodes can talk to each other" | 1-8 |
+| Milestone | Demo Moment                        | Epics Required |
+| --------- | ---------------------------------- | -------------- |
+| M1        | "I can generate an identity"       | 1, 2           |
+| M2        | "I can sign and verify a request"  | 1, 2, 3        |
+| M3        | "Gateway blocks unsigned requests" | 1-5            |
+| M4        | "Two nodes can talk to each other" | 1-8            |
 
 ---
 
 ## Environment Progression
 
-| Phase | Environment | What It Proves |
-|-------|-------------|----------------|
-| 1-3 | Localhost (two processes) | Crypto, gateway logic, UI basics |
-| 4 | Mac + Raspberry Pi (same LAN) | Real mDNS, local routing |
-| 4+ | Two separate networks | Public IP connectivity |
+| Phase | Environment                   | What It Proves                   |
+| ----- | ----------------------------- | -------------------------------- |
+| 1-3   | Localhost (two processes)     | Crypto, gateway logic, UI basics |
+| 4     | Mac + Raspberry Pi (same LAN) | Real mDNS, local routing         |
+| 4+    | Two separate networks         | Public IP connectivity           |
 
 ---
 
 ## Epic Index
 
-| # | Epic | Service(s) | Est. Complexity | Key Risk |
-|---|------|------------|-----------------|----------|
-| 1 | Project Foundation | `@idk-net/types`, infrastructure | Low | None |
-| 2 | Identity System | `identity-service` | Low | Crypto library choice |
-| 3 | Request Signing | `@idk-net/crypto` | Medium | Signature format design |
-| 4 | Trust Store | `identity-service` | Medium | Schema flexibility |
-| 5 | Auth Gateway | `auth-gateway` | High | Proxy complexity |
-| 6 | Guestbook Service | `guestbook` | Low | None (hello world) |
-| 7 | Management UI | `management-ui` | Medium | UX design |
-| 8 | Peer-to-Peer Requests | `@idk-net/peer-client` | High | Full flow integration |
-| 9 | Network Connectivity | `network-service` | High | External dependencies |
-| 10 | Gossip Protocol | `identity-service` | Medium | Distributed state |
-| 11 | Mobile PWA | `management-ui` | Medium | Camera API limitations |
-| 12 | First-Boot Setup | `management-ui`, `auth-gateway` | Medium | Hardware quirks |
-| 13 | Backup & Restore | `identity-service` | Low | Encryption UX |
+| #   | Epic                  | Service(s)                       | Est. Complexity | Key Risk                |
+| --- | --------------------- | -------------------------------- | --------------- | ----------------------- |
+| 1   | Project Foundation    | `@idk-net/types`, infrastructure | Low             | None                    |
+| 2   | Identity System       | `identity-service`               | Low             | Crypto library choice   |
+| 3   | Request Signing       | `@idk-net/crypto`                | Medium          | Signature format design |
+| 4   | Trust Store           | `identity-service`               | Medium          | Schema flexibility      |
+| 5   | Auth Gateway          | `auth-gateway`                   | High            | Proxy complexity        |
+| 6   | Guestbook Service     | `guestbook`                      | Low             | None (hello world)      |
+| 7   | Management UI         | `management-ui`                  | Medium          | UX design               |
+| 8   | Peer-to-Peer Requests | `@idk-net/peer-client`           | High            | Full flow integration   |
+| 9   | Network Connectivity  | `network-service`                | High            | External dependencies   |
+| 10  | Gossip Protocol       | `identity-service`               | Medium          | Distributed state       |
+| 11  | Mobile PWA            | `management-ui`                  | Medium          | Camera API limitations  |
+| 12  | First-Boot Setup      | `management-ui`, `auth-gateway`  | Medium          | Hardware quirks         |
+| 13  | Backup & Restore      | `identity-service`               | Low             | Encryption UX           |
 
 ---
 
@@ -191,6 +191,7 @@ Each epic document contains:
 ### Dependency Format
 
 Dependencies are expressed as:
+
 - **Service dependencies**: `identity-service` (the whole service must exist)
 - **API dependencies**: `identity-service.getPeerByPublicKey()` (specific function required)
 - **Library dependencies**: `@idk-net/crypto` (shared library required)
