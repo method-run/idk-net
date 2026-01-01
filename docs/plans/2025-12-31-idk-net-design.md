@@ -28,6 +28,18 @@ The MVP focuses on proving the core identity and networking concepts:
 4. **Management UI** - Web interface for configuration and peer management
 5. **Phone PWA** - Companion app for setup and identity sharing
 
+### Requirements
+
+**Network requirements for remote access:**
+
+- Internet connection with a **public IP address** (can be dynamic, but must be routable)
+- Connections behind carrier-grade NAT (CGNAT) will **not work** for remote access
+- Users can still use the system on local network only if they lack a public IP
+
+**How to check:** Compare your router's WAN IP to what external services report (e.g., whatismyip.com). If they differ, you're behind CGNAT.
+
+> **Future consideration:** Peer-assisted relay could enable CGNAT users to participate via friends with public IPs.
+
 ---
 
 ## System Architecture
@@ -38,7 +50,7 @@ The MVP focuses on proving the core identity and networking concepts:
 ├── gateway (Node.js/Fastify)
 │   ├── Reverse proxy + auth
 │   ├── Reads service configs from /config/services/
-│   └── Exposes port 8080 (main entry point)
+│   └── Exposes configurable port (default 8080, main entry point)
 │
 ├── identity-service (Node.js/Fastify)
 │   ├── Key management, trust store API
@@ -101,7 +113,7 @@ docker:
 ### Networking
 
 - Internal Docker network for service-to-service communication
-- Only gateway exposes external port (8080)
+- Only gateway exposes external port (configurable, default 8080)
 - Services reference each other by container name (e.g., `http://guestbook:3000`)
 
 ---
@@ -125,11 +137,55 @@ JSON structure encoded in QR codes for peer exchange:
   "version": 1,
   "nickname": "alice.home",
   "public_key": "ed25519:ABC123...",
-  "endpoints": ["203.0.113.45:8080", "alice-server.local"]
+  "endpoints": ["203.0.113.45:8080", "alice-server.local"],
+  "email": "alice@example.com",
+  "tls_fingerprint": "sha256:DEADBEEF...",
+  "share_id": "a1b2c3d4"
 }
 ```
 
+Optional fields:
+- `email` - for out-of-band notifications when automated discovery fails
+- `tls_fingerprint` - for verifying TLS cert matches expected value (TOFU)
+- `share_id` - identifies which share instance this card came from (see Share Tracking)
+
 > **Future consideration:** Add W3C DID format (`did:key`) support for interoperability.
+
+### Share Tracking
+
+When sharing your contact card, the system generates a unique `share_id` and stores metadata about the share. This helps you correlate incoming peer requests with when/how you shared your card.
+
+**Share record schema:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| share_id | string | Unique identifier included in contact card |
+| created_at | timestamp | When this share was created |
+| note | string? | User-provided context (e.g., "Bob from coffee shop") |
+| status | enum | `pending`, `accepted`, `rejected`, `revoked` |
+| expires_at | timestamp? | Optional expiration for time-limited shares |
+| one_time | boolean | If true, reject if share_id used more than once |
+
+**Sharing flow:**
+
+1. User clicks "Share Contact Card" in Management UI
+2. Optionally adds a note ("Alice from book club")
+3. Optionally sets expiration or one-time flag
+4. System generates share_id, stores record, includes in contact card
+5. User shares via QR code or copy/paste
+
+**Receiving peer requests:**
+
+When a peer request arrives, UI shows:
+- Peer's nickname and public key
+- Share metadata: when card was shared, note, age warning if old
+- Accept/Reject actions
+
+**Benefits:**
+- Correlate requests to specific share events
+- Identify stale shares (card shared years ago, just now used)
+- Revoke specific shares without regenerating identity
+- Audit trail of sharing activity
 
 ### Trust Store Schema
 
@@ -140,6 +196,7 @@ Each trusted peer record contains:
 | nickname | string | Human-readable name |
 | public_key | string | Ed25519 public key |
 | endpoints | string[] | Known connection methods |
+| email | string? | Optional email for out-of-band notifications |
 | access_policy | enum | `allow_all` or `allow_specific` |
 | service_exceptions | string[] | Services to block (if allow_all) or allow (if allow_specific) |
 | allow_sharing | boolean | Consent to share updates via gossip |
@@ -167,7 +224,12 @@ The trust store supports flexible per-peer permissions:
 - Peer can only access services listed in service_exceptions
 - Example: Alice only gets file storage
 
-UI presents this as radio buttons with a checklist, abstracting the underlying model.
+**MVP UI simplification:**
+- MVP has only one service (Guestbook), so granular permissions aren't needed yet
+- UI shows simple "Trusted / Not trusted" toggle
+- Under the hood: trusted = `allow_all` with empty exceptions
+- When additional services are added, surface full permission controls
+- Data model stays complete from day one (no migrations needed)
 
 ---
 
@@ -176,11 +238,15 @@ UI presents this as radio buttons with a checklist, abstracting the underlying m
 ### Peer-to-Peer Request Authentication
 
 1. Bob's server makes HTTPS request to Alice's server
-2. Request includes signed header: `X-IDK-Signature: <timestamp>:<signature>`
-   - Signature = Bob's private key signs `<timestamp>:<request-method>:<request-path>`
+2. Request includes signed headers:
+   - `X-IDK-Signature: <timestamp>:<signature>`
+   - `X-IDK-PublicKey: ed25519:XYZ...`
+   - Signature = Bob's private key signs `<timestamp>:<request-method>:<request-path>:<body-hash>`
+   - Body hash = SHA-256 of request body (empty string hash for GET/DELETE)
 3. Alice's Auth Gateway intercepts request:
-   - Extracts public key from signature
+   - Extracts public key from header
    - Looks up peer in trust store by public key
+   - Computes body hash, verifies signature covers correct hash
    - Verifies signature is valid and timestamp is recent (prevents replay)
    - Checks if peer has access to requested service
 4. If authorized: Gateway issues short-lived JWT with peer identity and permissions, forwards request to backend service
@@ -272,7 +338,8 @@ Runs as its own container, served by the gateway. Accessible at `/` or `/admin`.
 |---------|---------|
 | Dashboard | Node status, online/offline, public IP, connected peers count |
 | Identity | View/copy contact card, display QR code, regenerate keys |
-| Peers | List trusted peers, add new peer, edit permissions, remove peers |
+| Share | Create new shares with notes, view share history, revoke shares |
+| Peers | List trusted peers, pending requests (with share context), edit permissions, remove peers |
 | Services | List services, enable/disable, view status/logs, configure |
 | Guestbook | View entries, write to peers' guestbooks |
 | Settings | Owner password, network settings, email notifications, backup/restore |
@@ -290,6 +357,20 @@ Same React app, responsive design, installable as PWA via browser.
 - QR code display for sharing your identity
 - Local network discovery (tries `idk-net.local` when on home WiFi)
 
+**QR scanning limitations:**
+- Camera API works well on Android Chrome
+- Limited or unavailable on iOS Safari (PWAs are second-class citizens)
+- Requires HTTPS context (self-signed cert must be accepted first)
+
+**Fallback for adding peers (no camera API needed):**
+1. Scan peer's QR code with phone's native camera app
+2. QR contains contact card JSON
+3. Copy the JSON text
+4. Paste into "Add Peer" field in Management UI
+5. System parses and validates the contact card
+
+This ensures peer adding works on all devices regardless of PWA camera support.
+
 **Owner Authentication:**
 - First boot: create owner username/password
 - Standard session-based auth for Management UI access
@@ -301,26 +382,45 @@ Same React app, responsive design, installable as PWA via browser.
 
 ## Onboarding & Setup Flow
 
-### First Boot (Ethernet - Primary)
+### First Boot
 
 1. User plugs device into router via Ethernet, powers on
 2. Device boots, gets IP via DHCP
-3. Device broadcasts mDNS as `idk-net.local`
-4. User opens phone browser, navigates to `http://idk-net.local:8080`
+3. Device starts **both** connection methods simultaneously:
+   - Broadcasts mDNS as `idk-net.local`
+   - Creates ad-hoc WiFi network `IDK-NET-XXXX` (random suffix)
+4. User connects via whichever method works:
+   - **Option A (mDNS):** Phone on same WiFi → `http://idk-net.local:8080`
+   - **Option B (ad-hoc):** Connect to `IDK-NET-XXXX` WiFi → `http://192.168.4.1:8080`
 5. Setup wizard:
    - Create owner username/password
    - Set node nickname (e.g., `alice.home`)
    - System generates Ed25519 key pair
-   - Attempt UPnP port forwarding (show success/failure + manual instructions)
+   - **Network check:**
+     - Detect public IP via external service
+     - Compare to router's WAN IP (if detectable)
+     - If mismatch (CGNAT detected): warn user, offer "local network only" mode
+     - If public IP confirmed: proceed with port forwarding setup
+   - Attempt UPnP port forwarding (show success/failure)
+   - If UPnP fails, offer options:
+     - Manual port forwarding (show instructions)
+     - Dynamic DNS setup (see below)
+     - Local network only mode
    - Optional: configure email for IP change notifications
-6. Setup complete, redirect to Management UI dashboard
+6. Setup complete, ad-hoc WiFi shuts down, redirect to Management UI dashboard
 7. Prompt to install PWA
 
-### Fallback (Ad-hoc WiFi)
+### Hardware Requirement
 
-If device can't connect via Ethernet:
+Running ad-hoc WiFi during setup requires WiFi hardware in addition to Ethernet. On Raspberry Pi:
+- Ethernet for network connectivity
+- Built-in WiFi as temporary access point for setup
 
-1. Device boots, creates WiFi network `IDK-NET-XXXX` (random suffix)
+### WiFi-Only Setup (No Ethernet)
+
+If device has only WiFi (no Ethernet):
+
+1. Device boots, creates WiFi network `IDK-NET-XXXX`
 2. User connects phone to that WiFi
 3. User navigates to `http://192.168.4.1:8080`
 4. Setup wizard includes: enter home WiFi credentials
@@ -338,17 +438,39 @@ If device can't connect via Ethernet:
 **UPnP (Universal Plug and Play):**
 - Device asks router to automatically forward port 8080
 - No manual router configuration needed
-- Most consumer routers support it (often enabled by default)
-- Fallback: manual port forwarding instructions if UPnP fails
+- Many consumer routers support it, but reliability varies
+- Often disabled by ISPs, security-conscious users, or enterprise networks
+- Fallback options: manual port forwarding or Dynamic DNS
 
 ---
 
 ## Network & Connectivity
 
+### Network Configuration
+
+**Port configuration:**
+- Gateway port is configurable (default: 8080)
+- Examples throughout this document use 8080, but users can change this
+- Port is set during initial setup or via Management UI
+
+**Static local IP (recommended):**
+- For reliable port forwarding, assign a static local IP to the idk-net device
+- Most routers support DHCP reservation (same IP each time based on MAC address)
+- Setup wizard should recommend this and provide guidance
+
+**Coexistence with other network services:**
+- idk-net is designed to coexist with existing home network setups
+- Uses network DNS normally (works behind Pi-hole, AdGuard, etc.)
+- mDNS name (`idk-net.local`) is separate from DNS - no conflict with Pi-hole
+- Only forwards its own configured port via UPnP - doesn't touch other services
+- If port conflicts exist, user configures a different port
+
+> **Future consideration:** Advanced mode to route external services through idk-net gateway (act as home network reverse proxy for non-idk-net services).
+
 ### Incoming Connections (Peers to Your Server)
 
 **UPnP (automatic):**
-- On startup and periodically, gateway attempts UPnP port forwarding for port 8080
+- On startup and periodically, gateway attempts UPnP port forwarding for configured port
 - If successful, peers can connect directly via public IP
 
 **Manual port forwarding (fallback):**
@@ -356,6 +478,38 @@ If device can't connect via Ethernet:
   - Your local IP and port
   - Instructions for common routers
   - Connection test button to verify
+
+**Dynamic DNS (optional fallback):**
+
+When UPnP fails and manual port forwarding isn't feasible, users can configure Dynamic DNS:
+
+1. User creates account with a DDNS provider (external step)
+2. User enters DDNS hostname and credentials into Management UI
+3. Node updates DDNS record whenever public IP changes
+4. Contact card includes DDNS hostname as an endpoint
+
+**Supported providers (MVP):**
+- DuckDNS (simple API, free, no email required)
+
+**DDNS configuration stored:**
+```json
+{
+  "provider": "duckdns",
+  "hostname": "alice-home.duckdns.org",
+  "token": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+}
+```
+
+**Contact card with DDNS:**
+```json
+{
+  "endpoints": [
+    "alice-home.duckdns.org:8080",
+    "192.168.1.50:8080",
+    "alice-server.local"
+  ]
+}
+```
 
 ### Public IP Detection
 
@@ -377,9 +531,22 @@ If device can't connect via Ethernet:
 
 ### TLS/HTTPS
 
+**Self-signed certificates (MVP):**
 - Self-signed certificate generated on first boot
-- Management UI warns about self-signed cert on first visit
-- Future: optional Let's Encrypt integration if user has domain
+- Browser shows warning on first visit - this is expected and documented
+- Security relies on Ed25519 signatures, not TLS cert validation
+
+**Trust On First Use (TOFU):**
+- Owner's PWA pins certificate fingerprint after first setup visit
+- Subsequent visits verify cert matches pinned fingerprint
+- Cert change triggers warning (possible MITM or cert regeneration)
+
+**Peer-to-peer connections:**
+- Server-to-server: Node.js configured to trust based on signature auth, not TLS cert
+- Browser visits: One-time warning, user clicks through (documented in UI)
+- Optional: Contact card includes `tls_fingerprint` for additional verification
+
+> **Future consideration:** Let's Encrypt integration for DuckDNS users - DuckDNS supports ACME DNS validation, enabling automatic trusted certs without a custom domain.
 
 ---
 
@@ -417,9 +584,19 @@ Each peer in trust store has: `allow_sharing: boolean`
 ### Retry with Exponential Backoff
 
 For peers unreachable during direct push:
-- Retry after 1 min, 5 min, 15 min, 1 hour, 4 hours, etc.
-- Cap at daily retries
+- Retry after 1 min, 5 min, 15 min, 1 hour, 4 hours, 24 hours
+- Cap interval at 24 hours (retry daily indefinitely)
 - Stop once peer acknowledges or fetches via gossip
+- No maximum attempt limit - keeps trying until success
+
+### Out-of-Band Notification (Manual Fallback)
+
+When automated methods fail, the owner can manually notify peers:
+
+- Management UI shows list of unreachable peers
+- "Send notification" action for peers with email addresses
+- Sends templated email with new endpoint info and instructions
+- Useful when gossip fails (e.g., all mutual peers were offline during IP change)
 
 ### Missed Update Recovery (Gossip)
 
@@ -521,12 +698,100 @@ Items explicitly out of MVP scope:
 | Feature | Description |
 |---------|-------------|
 | DID format | Add W3C DID (`did:key`) as alternative identity format |
-| Let's Encrypt | Automatic TLS certs for users with domain names |
+| Let's Encrypt | Automatic TLS certs for DuckDNS users |
 | Third-party services | Mastodon, Peertube, Syncthing, Pixelfed behind auth gateway |
 | Multiple devices | Link phone and laptop to same identity |
-| Friend-of-a-friend | Petname chains like `alice.bob.carol` |
+| Transitive trust | Friends-of-friends access via trust chains |
 | Offline contact exchange | NFC, Bluetooth for exchanging contact cards |
 | Native mobile app | Wrapper for push notifications, NFC if PWA limits become problematic |
+| Peer-assisted relay | Enable CGNAT users via friends with public IPs |
+| Home network hub | Route non-idk-net services through gateway (reverse proxy for home) |
+| GNS integration | Optional public layer via GNU Name System (see below) |
+
+### GNU Name System (GNS) Considerations
+
+GNS (part of GNUnet) shares conceptual alignment with idk-net's identity model:
+
+| Concept | GNS | idk-net |
+|---------|-----|---------|
+| Identity | Public key with petname | Public key with nickname |
+| Naming | `alice.bob` = "alice as known by bob" | Trust chains with similar semantics |
+| Resolution | Global (DHT-based) | Private (trusted peers only) |
+
+**Potential synergies:**
+
+- **Naming convention:** Adopt `peer.friend.you` syntax for transitive trust paths - this is just syntax, no dependency required
+- **Interoperability:** Identity models are compatible; future bridge possible
+- **Optional public layer:** Users who *want* public discoverability could publish to GNS
+
+**Key difference:** GNS is public by default; idk-net is private by default. They solve different problems but use similar primitives.
+
+**Recommendation:** Learn from GNS design (especially petnames and transitive naming), potentially adopt naming conventions, but don't add GNUnet as a dependency. Consider GNS as an optional "public mode" for users who want it.
+
+### Federation Vision
+
+The long-term vision supports a spectrum of openness, all while preserving the core principle: **you always know who's accessing your services**.
+
+**Levels of openness (per-service configurable):**
+
+| Level | Who Can Access | Identity Verified? |
+|-------|----------------|-------------------|
+| Direct friends | Peers in your trust store | Yes - direct trust |
+| Friends of friends | 2nd degree connections | Yes - via trust chain |
+| Whole idk-net network | Any degree of connection | Yes - via trust chain |
+| Open internet | Anyone | No - anonymous/public |
+
+**Trust chains:**
+
+For transitive trust (friends-of-friends and beyond), requests include signed attestations:
+
+```json
+{
+  "requester": "carol.home",
+  "public_key": "ed25519:CAROL...",
+  "trust_chain": [
+    {
+      "from": "bob.home",
+      "from_key": "ed25519:BOB...",
+      "trusts": "carol.home",
+      "signature": "ed25519:..."
+    }
+  ]
+}
+```
+
+The gateway verifies:
+1. Carol's request signature is valid
+2. Bob's attestation signature is valid
+3. Bob is in the owner's trust store
+4. Service policy allows friends-of-friends
+
+**Audit trail preserved:**
+
+Even with transitive trust, the service owner sees:
+- Who accessed (full idk-net identity)
+- How they're connected (trust chain path)
+- Ability to block specific users or revoke trust paths
+
+**Account provisioning options (for services like Mastodon):**
+
+| Option | Description |
+|--------|-------------|
+| Owner-created only | Owner manually creates accounts for friends |
+| Auto-provision | Account created automatically from idk-net identity |
+| Open sign-up | Anyone can create account (requires DuckDNS + TLS) |
+
+**Open internet access:**
+
+For users who want public federation (e.g., joining the broader fediverse):
+- Requires DuckDNS + Let's Encrypt setup (stable hostname, trusted TLS)
+- Fully opt-in, not the default path
+- Service owner's choice - doesn't affect network-wide defaults
+- Core idk-net infrastructure still provides value (easy setup, backup, management)
+
+**Key architectural principle:**
+
+Trust chains are verifiable via signatures alone. Transitive trust doesn't require querying intermediate nodes in real-time - Bob's signed attestation that he trusts Carol can be verified by anyone who trusts Bob.
 
 ---
 
