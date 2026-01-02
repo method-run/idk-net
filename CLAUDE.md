@@ -1,0 +1,80 @@
+# idk-net
+
+## Doc Comments (JSDoc/TSDoc)
+
+Keep doc comments concise. Answer these questions in 1-3 lines total:
+
+1. What does this function do?
+2. Why does it exist? (What problem does it solve?)
+3. What is it used for? (Context: which layer, what calls it?)
+
+```typescript
+/**
+ * Hash a request body for inclusion in request signatures.
+ * Including the body hash protects against man-in-the-middle tampering.
+ * Used when signing all inter-node API requests.
+ *
+ * @complexity O(n) where n is body length
+ */
+```
+
+### JSDoc Tag Preferences
+
+| Tag | Guidance |
+| --- | --- |
+| `@param` | Avoid - TypeScript tooling handles this. For non-obvious param details (fallbacks, edge cases), use inline doc comments on the parameter itself. |
+| `@returns` | Avoid - TypeScript tooling handles this. |
+| `@example` | Only for non-trivial operations where output is human-readable. Skip for simple functions. |
+| `@complexity` | Include for all functions. |
+
+### Inline Param Docs
+
+When a parameter has non-obvious behavior, document it inline:
+
+```typescript
+export function hashBody(
+  /** Falls back to empty string if null. */
+  body: string | null
+): string {
+```
+
+### Doc Comments vs Regular Comments
+
+**Doc comments (`/** */`)** are for consumers - they appear in IDE tooltips at usage sites and in generated API documentation. Use them for public APIs, exported functions, and anything where the comment helps a caller make decisions (like `@complexity` helping avoid expensive calls in tight loops).
+
+**Regular comments (`//`)** are for maintainers reading the source. Use them for implementation notes, "why we might change this" guidance, and internal context.
+
+### Implementation Choices
+
+Extract implementation choices (algorithms, magic numbers) to named constants. Use regular comments for maintainer guidance:
+
+```typescript
+// Consider alternatives if vulnerabilities are discovered or compliance requires.
+const HASH_ALGORITHM = 'sha256';
+```
+
+## Blank Lines
+
+- **Always** add blank lines before/after block statements (if, try, for, while, switch)
+- **Never** add blank lines between single-line variable declarations
+- **OK** to add blank lines around multi-line declarations
+- **OK** to add blank lines before comments
+
+```typescript
+// GOOD
+const { privateKey, publicKey } = await generateKeyPair();
+const formattedPublicKey = formatPublicKey(publicKey);
+
+// Important context for multi-line declaration below
+const client = createSignedClient({
+  privateKey,
+  publicKey: formattedPublicKey,
+  baseUrl: serverUrl,
+});
+
+const response = await client.get<{ peer: { publicKey: string } }>('/info');
+
+if (response.ok) {
+  // ...
+}
+```

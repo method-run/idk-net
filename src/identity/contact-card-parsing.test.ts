@@ -15,9 +15,7 @@ describe('parseContactCard', () => {
 
       expect(card.version).toBe(1);
       expect(card.nickname).toBe('bob.home');
-      expect(card.public_key).toBe(
-        'ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB='
-      );
+      expect(card.public_key).toBe('ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=');
       expect(card.endpoints).toEqual(['192.168.1.100:8080']);
     });
 
@@ -46,9 +44,7 @@ describe('parseContactCard', () => {
     });
 
     it('throws on non-object JSON', () => {
-      expect(() => parseContactCard('"just a string"')).toThrow(
-        ContactCardParseError
-      );
+      expect(() => parseContactCard('"just a string"')).toThrow(ContactCardParseError);
     });
 
     it('throws on null', () => {
@@ -69,9 +65,7 @@ describe('parseContactCard', () => {
       try {
         parseContactCard(json);
       } catch (e) {
-        expect((e as ContactCardParseError).errors).toContain(
-          'Missing or invalid version'
-        );
+        expect((e as ContactCardParseError).errors).toContain('Missing or invalid version');
       }
     });
 
@@ -102,9 +96,7 @@ describe('parseContactCard', () => {
       try {
         parseContactCard(json);
       } catch (e) {
-        expect((e as ContactCardParseError).errors).toContain(
-          'Invalid public_key format'
-        );
+        expect((e as ContactCardParseError).errors).toContain('Invalid public_key format');
       }
     });
 
@@ -119,9 +111,7 @@ describe('parseContactCard', () => {
       try {
         parseContactCard(json);
       } catch (e) {
-        expect((e as ContactCardParseError).errors).toContain(
-          'endpoints must be an array'
-        );
+        expect((e as ContactCardParseError).errors).toContain('endpoints must be an array');
       }
     });
   });
@@ -143,9 +133,7 @@ describe('parseContactCard', () => {
       try {
         parseContactCard(json);
       } catch (e) {
-        expect((e as ContactCardParseError).errors).toContain(
-          'Unsupported version: 99'
-        );
+        expect((e as ContactCardParseError).errors).toContain('Unsupported version: 99');
       }
     });
   });

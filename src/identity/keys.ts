@@ -6,6 +6,11 @@ export interface KeyPair {
 }
 
 const KEY_PREFIX = 'ed25519:';
+// Ed25519 produces 32-byte public keys and uses 32-byte seeds.
+const PUBLIC_KEY_SIZE = 32;
+const SEED_SIZE = 32;
+// Private key is seed concatenated with public key.
+const PRIVATE_KEY_SIZE = 64;
 
 /**
  * Generate a new random Ed25519 key pair for node identity.
@@ -23,16 +28,15 @@ export async function generateKeyPair(): Promise<KeyPair> {
  * @complexity O(ed.getPublicKeyAsync) - elliptic curve scalar multiplication
  */
 export async function generateKeyPairFromSeed(seed: Uint8Array): Promise<KeyPair> {
-  if (seed.length !== 32) {
-    throw new Error('Seed must be 32 bytes');
+  if (seed.length !== SEED_SIZE) {
+    throw new Error(`Seed must be ${SEED_SIZE} bytes`);
   }
 
   const publicKey = await ed.getPublicKeyAsync(seed);
 
-  // Ed25519 private key is seed + public key (64 bytes total)
-  const privateKey = new Uint8Array(64);
+  const privateKey = new Uint8Array(PRIVATE_KEY_SIZE);
   privateKey.set(seed);
-  privateKey.set(publicKey, 32);
+  privateKey.set(publicKey, SEED_SIZE);
 
   return { publicKey, privateKey };
 }
@@ -58,8 +62,8 @@ export function parsePublicKey(formatted: string): Uint8Array {
   }
 
   const base64 = formatted.slice(KEY_PREFIX.length);
-
   let bytes: Uint8Array;
+
   try {
     bytes = new Uint8Array(Buffer.from(base64, 'base64'));
   } catch {
@@ -68,12 +72,13 @@ export function parsePublicKey(formatted: string): Uint8Array {
 
   // Check for invalid base64 (Buffer.from doesn't throw, just returns wrong length)
   const reEncoded = Buffer.from(bytes).toString('base64');
+
   if (reEncoded !== base64) {
     throw new Error('Invalid public key: invalid base64 encoding');
   }
 
-  if (bytes.length !== 32) {
-    throw new Error('Invalid public key: must be 32 bytes');
+  if (bytes.length !== PUBLIC_KEY_SIZE) {
+    throw new Error(`Invalid public key: must be ${PUBLIC_KEY_SIZE} bytes`);
   }
 
   return bytes;

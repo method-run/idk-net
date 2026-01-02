@@ -143,6 +143,7 @@ export type ParsedContactCard = ContactCard;
  */
 export function parseContactCard(json: string): ParsedContactCard {
   let parsed: unknown;
+
   try {
     parsed = JSON.parse(json);
   } catch {
@@ -150,6 +151,7 @@ export function parseContactCard(json: string): ParsedContactCard {
   }
 
   const errors = validateContactCard(parsed);
+
   if (errors.length > 0) {
     throw new ContactCardParseError(
       `Invalid contact card: ${errors[0]}`,

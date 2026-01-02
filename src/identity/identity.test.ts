@@ -129,7 +129,6 @@ describeDb('Identity Service (requires database)', () => {
   describe('encryption', () => {
     it('stores private key encrypted in database', async () => {
       const created = await service.createIdentity('alice.home');
-
       // Query directly to see raw data
       const db = getDatabase();
       const rows = await db.select().from(nodeIdentity);

@@ -20,6 +20,7 @@ const identityRoutes: FastifyPluginAsync<IdentityRoutesOptions> = async (
 
   app.get('/identity', async (_request, reply) => {
     const identity = await identityService.getIdentity();
+
     if (!identity) {
       return reply.status(404).send({
         error: {
@@ -28,6 +29,7 @@ const identityRoutes: FastifyPluginAsync<IdentityRoutesOptions> = async (
         },
       });
     }
+
     return {
       nickname: identity.nickname,
       public_key: identity.publicKey,
@@ -59,6 +61,7 @@ const identityRoutes: FastifyPluginAsync<IdentityRoutesOptions> = async (
         });
       } catch (err) {
         const error = err as Error;
+
         if (error.message.includes('already exists')) {
           return reply.status(409).send({
             error: {
@@ -78,6 +81,7 @@ const identityRoutes: FastifyPluginAsync<IdentityRoutesOptions> = async (
             },
           });
         }
+
         throw err;
       }
     }
@@ -85,6 +89,7 @@ const identityRoutes: FastifyPluginAsync<IdentityRoutesOptions> = async (
 
   app.get('/identity/contact-card', async (_request, reply) => {
     const identity = await identityService.getIdentity();
+
     if (!identity) {
       return reply.status(404).send({
         error: {

@@ -20,6 +20,17 @@ export default tseslint.config(
       ],
       '@typescript-eslint/explicit-function-return-type': 'off',
       '@typescript-eslint/no-explicit-any': 'warn',
+      'padding-line-between-statements': [
+        'error',
+        // Blank line before block statements
+        { blankLine: 'always', prev: '*', next: ['if', 'try', 'for', 'while', 'switch'] },
+        // Blank line after block statements
+        { blankLine: 'always', prev: ['if', 'try', 'for', 'while', 'switch'], next: '*' },
+        // No requirement between consecutive blocks (allows blank or not)
+        { blankLine: 'any', prev: ['if', 'try', 'for', 'while', 'switch'], next: ['if', 'try', 'for', 'while', 'switch'] },
+        // Blank lines between variable declarations are optional
+        { blankLine: 'any', prev: ['const', 'let', 'var'], next: ['const', 'let', 'var'] },
+      ],
     },
   },
   {

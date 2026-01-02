@@ -1,10 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  generateKeyPair,
-  generateKeyPairFromSeed,
-  formatPublicKey,
-  parsePublicKey,
-} from './keys';
+import { generateKeyPair, generateKeyPairFromSeed, formatPublicKey, parsePublicKey } from './keys';
 
 describe('Key Generation', () => {
   describe('generateKeyPair', () => {
@@ -28,10 +23,8 @@ describe('Key Generation', () => {
   describe('generateKeyPairFromSeed', () => {
     it('generates same keys for same seed', async () => {
       const seed = new Uint8Array(32).fill(42);
-
       const kp1 = await generateKeyPairFromSeed(seed);
       const kp2 = await generateKeyPairFromSeed(seed);
-
       expect(kp1.publicKey).toEqual(kp2.publicKey);
       expect(kp1.privateKey).toEqual(kp2.privateKey);
     });
@@ -39,10 +32,8 @@ describe('Key Generation', () => {
     it('generates different keys for different seeds', async () => {
       const seed1 = new Uint8Array(32).fill(1);
       const seed2 = new Uint8Array(32).fill(2);
-
       const kp1 = await generateKeyPairFromSeed(seed1);
       const kp2 = await generateKeyPairFromSeed(seed2);
-
       expect(kp1.publicKey).not.toEqual(kp2.publicKey);
     });
 
@@ -56,17 +47,14 @@ describe('Key Generation', () => {
     it('formats as ed25519:base64', async () => {
       const kp = await generateKeyPair();
       const formatted = formatPublicKey(kp.publicKey);
-
       expect(formatted).toMatch(/^ed25519:[A-Za-z0-9+/=]+$/);
     });
 
     it('produces consistent output', async () => {
       const seed = new Uint8Array(32).fill(99);
       const kp = await generateKeyPairFromSeed(seed);
-
       const formatted1 = formatPublicKey(kp.publicKey);
       const formatted2 = formatPublicKey(kp.publicKey);
-
       expect(formatted1).toBe(formatted2);
     });
   });
@@ -76,7 +64,6 @@ describe('Key Generation', () => {
       const kp = await generateKeyPair();
       const formatted = formatPublicKey(kp.publicKey);
       const parsed = parsePublicKey(formatted);
-
       expect(parsed).toEqual(kp.publicKey);
     });
 

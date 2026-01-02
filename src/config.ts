@@ -10,6 +10,10 @@ export interface Config {
   // Security (will grow in later epics)
   jwtSecret?: string;
   serverSecret?: string;
+
+  // Request signing
+  /** Time window in seconds for signature validity (default: 300 = 5 minutes) */
+  signatureTimeWindowSeconds: number;
 }
 
 /**
@@ -25,6 +29,10 @@ export function loadConfig(): Config {
     databaseUrl: requireEnv('DATABASE_URL'),
     jwtSecret: process.env.JWT_SECRET,
     serverSecret: process.env.SERVER_SECRET,
+    signatureTimeWindowSeconds: parseInt(
+      process.env.SIGNATURE_TIME_WINDOW_SECONDS || '300',
+      10
+    ),
   };
 
   validate(config);
@@ -33,15 +41,18 @@ export function loadConfig(): Config {
 
 function requireEnv(name: string): string {
   const value = process.env[name];
+
   if (!value) {
     throw new Error(`Missing required environment variable: ${name}`);
   }
+
   return value;
 }
 
 function parseNodeEnv(value?: string): Config['nodeEnv'] {
   if (value === 'production') return 'production';
   if (value === 'test') return 'test';
+
   return 'development';
 }
 
@@ -52,5 +63,11 @@ function validate(config: Config): void {
 
   if (!config.databaseUrl.startsWith('postgres://') && !config.databaseUrl.startsWith('postgresql://')) {
     throw new Error('DATABASE_URL must be a PostgreSQL connection string');
+  }
+
+  if (config.signatureTimeWindowSeconds < 1 || config.signatureTimeWindowSeconds > 3600) {
+    throw new Error(
+      `Invalid SIGNATURE_TIME_WINDOW_SECONDS: ${config.signatureTimeWindowSeconds} (must be 1-3600)`
+    );
   }
 }

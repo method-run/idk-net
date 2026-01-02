@@ -14,7 +14,6 @@ describe('Contact Card', () => {
     privateKey: new Uint8Array(64),
     createdAt: new Date(),
   };
-
   const endpoints = ['192.168.1.50:8080', 'alice.local'];
 
   describe('generateContactCard', () => {
@@ -80,7 +79,6 @@ describe('Contact Card', () => {
       const card = generateContactCard(mockIdentity, endpoints);
       const json = serializeContactCard(card);
       const parsed = JSON.parse(json);
-
       const keys = Object.keys(parsed);
       expect(keys[0]).toBe('version');
       expect(keys[1]).toBe('nickname');

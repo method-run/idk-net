@@ -4,6 +4,12 @@ import { initDatabase, closeDatabase } from './db/client';
 import { createIdentityService } from './identity/identity';
 export { VERSION } from './version';
 
+/**
+ * Application entry point - initializes services and starts the server.
+ * Handles graceful shutdown on SIGTERM/SIGINT.
+ *
+ * @complexity O(initDatabase + createApp)
+ */
 async function main() {
   const config = loadConfig();
 

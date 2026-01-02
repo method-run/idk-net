@@ -48,7 +48,6 @@ describe('Private Key Encryption', () => {
 
     it('throws with corrupted ciphertext', () => {
       const encrypted = encryptPrivateKey(testPrivateKey, testSecret);
-
       // Corrupt the ciphertext
       const corrupted = {
         ...encrypted,
@@ -61,7 +60,6 @@ describe('Private Key Encryption', () => {
     it('throws with wrong IV', () => {
       const encrypted = encryptPrivateKey(testPrivateKey, testSecret);
       const anotherEncrypted = encryptPrivateKey(testPrivateKey, testSecret);
-
       // Use IV from a different encryption
       const mismatched = {
         ...encrypted,

@@ -11,6 +11,9 @@ export interface DatabaseConfig {
   maxConnections?: number;
 }
 
+// Reasonable default for a single-node application.
+const DEFAULT_MAX_CONNECTIONS = 10;
+
 /**
  * Initialize the database connection pool for the application.
  * Must be called once at startup before any database operations.
@@ -22,7 +25,7 @@ export function initDatabase(config: DatabaseConfig): Database {
   }
 
   client = postgres(config.connectionString, {
-    max: config.maxConnections ?? 10,
+    max: config.maxConnections ?? DEFAULT_MAX_CONNECTIONS,
   });
 
   db = drizzle(client);
@@ -38,6 +41,7 @@ export function getDatabase(): Database {
   if (!db) {
     throw new Error('Database not initialized. Call initDatabase first.');
   }
+
   return db;
 }
 

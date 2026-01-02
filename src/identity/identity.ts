@@ -40,10 +40,7 @@ function validateNickname(nickname: string): void {
  * Encapsulates database access and encryption - callers never see raw secrets.
  * @complexity O(1) - factory function, no I/O
  */
-export function createIdentityService(
-  db: Database,
-  serverSecret: string
-): IdentityService {
+export function createIdentityService(db: Database, serverSecret: string): IdentityService {
   return {
     /**
      * Create the node's identity with a human-friendly nickname.
@@ -55,6 +52,7 @@ export function createIdentityService(
 
       // Check if identity already exists
       const existing = await db.select().from(nodeIdentity).limit(1);
+
       if (existing.length > 0) {
         throw new Error('Identity already exists');
       }
@@ -124,10 +122,7 @@ export function createIdentityService(
      * @complexity O(dbSelect) - minimal query, no decryption
      */
     async hasIdentity(): Promise<boolean> {
-      const rows = await db
-        .select({ id: nodeIdentity.id })
-        .from(nodeIdentity)
-        .limit(1);
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
       return rows.length > 0;
     },
   };
