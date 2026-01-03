@@ -1,123 +1,106 @@
-# Session Handoff: Epics 1-2 Complete
+# Session Handoff: Epic 4 Complete, Ready for Epic 5
 
-**Date:** 2026-01-01
-**Purpose:** Context for next session to continue implementation
+**Date:** 2026-01-02
+**Purpose:** Context for next session to begin Epic 5 (Auth Gateway)
 
 ---
 
-## What Was Completed
+## Completed This Session
 
-### Epic 1: Project Foundation
-- TypeScript with tsup bundler, path aliases (@/)
-- Vitest testing framework (93 tests passing)
-- Fastify app factory with health endpoint
-- Docker and docker-compose configuration
-- Drizzle ORM with PostgreSQL migrations
-- Environment configuration with validation
+### Epic 4: Trust Store ✅
 
-### Epic 2: Identity System
-- Ed25519 key pair generation (`@noble/ed25519`)
-- Private key encryption at rest (AES-256-GCM via SERVER_SECRET)
-- Identity service (create/get/has operations)
-- Contact card generation, serialization, parsing, validation
-- REST API: `GET/POST /identity`, `GET /identity/contact-card`
+Implemented the trust store service layer:
 
-### Developer Experience
-- `CONTRIBUTING.md` with full setup guide
-- Separate databases: `idk_net` (dev) and `idk_net_test` (tests)
-- Global test setup truncates tables before each run
-- JSDoc comments with `@complexity` annotations on all exports
+- `src/trust-store/service.ts` - Full CRUD + access control logic
+- `src/trust-store/index.ts` - Public API exports
+- `src/trust-store/API.md` - Developer documentation
+- `src/db/schema/trusted-peers.ts` - Database schema with indexes
+- 34 tests covering all functionality
+
+**Key design decisions:**
+- Service layer only (no HTTP endpoints yet - deferred to Epic 5)
+- UUID primary keys for `trusted_peers` table
+- Pure `_checkAccessPolicy()` function extracted for testability
+- Access policies: `allow_all` with exceptions, or `allow_specific` with exceptions
+
+### Code Quality Standards
+
+1. **Updated `CLAUDE.md`** with test-related exports guidance:
+   - Test helpers → `test-helpers.ts` files (e.g., `createTestIdentity`)
+   - Implementation details exposed for testing → `_test` object pattern
+
+2. **Applied `_test` pattern** to `src/trust-store/service.ts`:
+   - `_checkAccessPolicy` renamed with underscore prefix
+   - Exported via `_test` object, not directly
+   - Tests import from `_test` and destructure
+
+3. **Reviewed all folders** for test-only exports - only trust-store needed changes
 
 ---
 
 ## Current State
 
-```bash
-# Start development
-docker-compose up -d db
-docker-compose exec db createdb -U idk idk_net
-docker-compose exec db createdb -U idk idk_net_test
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net" npm run db:migrate
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net_test" npm run db:migrate
+| Epic | Status |
+|------|--------|
+| 1. Project Foundation | ✅ Complete |
+| 2. Identity System | ✅ Complete |
+| 3. Request Signing | ✅ Complete |
+| 4. Trust Store | ✅ Complete |
+| 5. Auth Gateway | 🔜 Next |
 
-# Run tests
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net_test" npm test
-
-# Start server
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net" \
-SERVER_SECRET="dev-secret-at-least-32-characters!" \
-npm run dev
-```
-
-**API Demo:**
-```bash
-curl http://localhost:3000/health
-curl http://localhost:3000/identity                    # 404 initially
-curl -X POST http://localhost:3000/identity \
-  -H "Content-Type: application/json" \
-  -d '{"nickname": "my-node"}'                        # 201 creates identity
-curl http://localhost:3000/identity                    # 200 returns identity
-curl http://localhost:3000/identity/contact-card       # 200 returns card
-```
+**Tests:** 200 passing | **Lint:** Clean
 
 ---
 
-## Next Session: Epic 3 - Trust Store
+## Next Session: Epic 5 - Auth Gateway
 
-The trust store manages which peers can access which services on this node.
+Reference: `docs/epics/05-auth-gateway.md`
 
-**Key deliverables:**
-- Database schema for peers and permissions
-- Add/remove peer by contact card
-- Per-peer, per-service permission model
-- API endpoints for trust management
+The auth gateway is a reverse proxy that:
+1. Verifies request signatures (using `src/crypto/`)
+2. Looks up peers in trust store
+3. Checks service permissions
+4. Issues short-lived JWTs for backend services
+5. Proxies authenticated requests
 
-**Reference:** `docs/epics/03-trust-store.md`
+### Key Stories
+
+- 5.1 Reverse proxy foundation (`@fastify/http-proxy`)
+- 5.2 Service configuration loading
+- 5.3 Signature verification integration
+- 5.4 Trust store integration
+- 5.5 Service permission checks
+- 5.6 JWT generation for backends
+- 5.7 Public endpoint bypass
+- 5.8 Error response formatting
+
+### Architecture Decision Needed
+
+HTTP endpoints for trust store management (add/remove/update peers) could be:
+- Part of Epic 5 (auth gateway manages peers)
+- Separate admin API with owner authentication
+
+Recommend: Add peer management endpoints to auth gateway with a simple owner auth mechanism (shared secret or local-only access for MVP).
 
 ---
 
-## Architecture Decisions Made
+## Important: Code Quality from the Start
 
-| Decision | Rationale |
-|----------|-----------|
-| tsup over tsc+tsc-alias | Cleaner imports, tree shaking, faster builds |
-| Separate test/dev databases | Avoid crypto errors from mismatched SERVER_SECRET |
-| Sequential test files | Database tests share state, prevents race conditions |
-| Factory pattern for Fastify | Each test gets isolated server instance |
-| AES-256-GCM for private keys | Authenticated encryption, standard practice |
+**Write code that passes uncle-bob scrutiny from the start.** Don't write verbose code and then condense it later. Apply these principles during initial implementation:
 
----
+- Functions ≤20 lines, single responsibility
+- Doc comments: 1-3 lines (what, why, context) + `@complexity`
+- Extract magic numbers to named constants
+- Separate pure logic from I/O for testability
+- Use `_test` pattern for implementation details exposed for testing
 
-## File Structure
-
-```
-src/
-├── app.ts                 # Fastify app factory
-├── config.ts              # Environment config loader
-├── index.ts               # Entry point (wires up services)
-├── version.ts             # Version constant
-├── db/
-│   ├── client.ts          # Database connection management
-│   ├── schema/            # Drizzle table definitions
-│   └── migrations/        # SQL migrations
-├── identity/
-│   ├── keys.ts            # Ed25519 key generation
-│   ├── crypto.ts          # AES encryption/decryption
-│   ├── identity.ts        # Identity service
-│   ├── contact-card.ts    # Contact card gen/parse
-│   └── index.ts           # Module exports
-├── routes/
-│   ├── health.ts          # GET /health
-│   └── identity.ts        # Identity API routes
-└── test/
-    ├── setup.ts           # Global test setup
-    └── helpers.ts         # Test utilities
-```
+The `/uncle-bob` skill is available for review, but code should already be clean when written.
 
 ---
 
 ## References
 
-- Design: `docs/plans/2025-12-31-idk-net-design.md`
-- Epics: `docs/epics/`
-- Contributing: `CONTRIBUTING.md`
+- Trust Store API: `src/trust-store/API.md`
+- Epic 5 spec: `docs/epics/05-auth-gateway.md`
+- Style guide: `CLAUDE.md`
+- Uncle Bob skill: `~/.claude/skills/uncle-bob/SKILL.md`

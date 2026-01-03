@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'services/**/*.test.ts'],
     // Database tests share state, so run test files sequentially
     // but tests within each file can still run in parallel
     fileParallelism: false,

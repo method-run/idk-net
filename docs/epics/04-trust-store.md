@@ -202,7 +202,9 @@ interface AddPeerOptions {
 
 ---
 
-### 4.8 Trust Store API Endpoints
+### 4.8 Trust Store API Endpoints *(Deferred to Epic 5)*
+
+> **Note:** This story was deferred to Epic 5 (Auth Gateway). The trust store service layer (Stories 4.1-4.7) is complete; HTTP endpoints will be added when the auth gateway provides owner authentication.
 
 **As a** developer
 **I want** API endpoints for trust store operations

@@ -53,6 +53,57 @@ Extract implementation choices (algorithms, magic numbers) to named constants. U
 const HASH_ALGORITHM = 'sha256';
 ```
 
+## Test-Related Exports
+
+Two categories of test-related code require different patterns:
+
+### Test Helpers
+
+Functions that exist **solely to facilitate testing** (e.g., `createTestIdentity`, `resetDatabaseState`). These go in `test-helpers.ts` files within the module folder. Tests import directly from the helper file:
+
+```typescript
+// src/crypto/test-helpers.ts
+export async function createTestIdentity(): Promise<TestIdentity> { ... }
+
+// src/crypto/verification.test.ts
+import { createTestIdentity } from './test-helpers';
+```
+
+### Implementation Details Exposed for Testing
+
+Functions that are **part of the implementation but could be private** - exposed only because they're complex enough to merit unit tests. These use the `_test` object pattern:
+
+1. Prefix with underscore: `_checkAccessPolicy`
+2. Don't export directly
+3. Export via `_test` object from the source file
+
+```typescript
+// src/trust-store/service.ts
+function _checkAccessPolicy(peer: Peer, service: string): boolean {
+  // Complex logic worth unit testing
+}
+
+export function createTrustStoreService(db: Database): TrustStoreService {
+  return {
+    async canAccessService(publicKey, serviceName) {
+      const peer = await this.getPeerByPublicKey(publicKey);
+      return _checkAccessPolicy(peer, serviceName);  // Internal use
+    },
+  };
+}
+
+// Implementation details exposed for unit testing
+export const _test = { checkAccessPolicy: _checkAccessPolicy };
+```
+
+In tests:
+```typescript
+import { createTrustStoreService, _test } from './service';
+const { checkAccessPolicy } = _test;
+```
+
+**Key distinction:** Test helpers create test fixtures/data. `_test` exports expose implementation details. Index files should never need to export `_test` objects - unit tests for private functions live in the same folder and import from the source file directly.
+
 ## Blank Lines
 
 - **Always** add blank lines before/after block statements (if, try, for, while, switch)

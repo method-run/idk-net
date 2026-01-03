@@ -1,0 +1,9 @@
+name: hello-world
+description: Minimal test service for gateway integration
+
+routing:
+  path_prefix: /hello-world
+  internal_url: http://localhost:3001
+  auth_required: true
+  public_endpoints:
+    - GET /hello-world/health

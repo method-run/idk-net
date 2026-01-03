@@ -48,11 +48,11 @@ Implement the authentication gateway - a reverse proxy that sits in front of all
 - Preserve headers, method, body
 
 **Acceptance Criteria:**
-- [ ] Requests to `/guestbook/*` proxy to guestbook service
-- [ ] All HTTP methods work (GET, POST, PUT, DELETE)
-- [ ] Request body is forwarded correctly
-- [ ] Response from backend is returned to client
-- [ ] Custom headers are preserved
+- [x] Requests to `/guestbook/*` proxy to guestbook service
+- [x] All HTTP methods work (GET, POST, PUT, DELETE)
+- [x] Request body is forwarded correctly
+- [x] Response from backend is returned to client
+- [x] Custom headers are preserved
 
 ---
 
@@ -69,10 +69,10 @@ Implement the authentication gateway - a reverse proxy that sits in front of all
 - Validate config on load
 
 **Acceptance Criteria:**
-- [ ] Gateway reads service configs on startup
-- [ ] Invalid config fails fast with clear error
-- [ ] Config specifies: path_prefix, internal_url, auth_required
-- [ ] Public endpoints can be configured per-service
+- [x] Gateway reads service configs on startup
+- [x] Invalid config fails fast with clear error
+- [x] Config specifies: path_prefix, internal_url, auth_required
+- [x] Public endpoints can be configured per-service
 
 **Config Example:**
 ```yaml
@@ -100,11 +100,11 @@ routing:
 - Return 401 if signature missing or invalid
 
 **Acceptance Criteria:**
-- [ ] Missing signature headers → 401 Unauthorized
-- [ ] Invalid signature → 401 Unauthorized
-- [ ] Expired timestamp → 401 Unauthorized
-- [ ] Valid signature → proceed to trust check
-- [ ] Error responses include reason (for debugging)
+- [x] Missing signature headers → 401 Unauthorized
+- [x] Invalid signature → 401 Unauthorized
+- [x] Expired timestamp → 401 Unauthorized
+- [x] Valid signature → proceed to trust check
+- [x] Error responses include reason (for debugging)
 
 ---
 
@@ -121,10 +121,10 @@ routing:
 - Log access attempts (for later audit)
 
 **Acceptance Criteria:**
-- [ ] Unknown public key → 403 Forbidden
-- [ ] Pending peer → 403 Forbidden
-- [ ] Blocked peer → 403 Forbidden
-- [ ] Trusted peer → proceed to service check
+- [x] Unknown public key → 403 Forbidden
+- [x] Pending peer → 403 Forbidden
+- [x] Blocked peer → 403 Forbidden
+- [x] Trusted peer → proceed to service check
 
 ---
 
@@ -141,10 +141,10 @@ routing:
 - Include service name in error response
 
 **Acceptance Criteria:**
-- [ ] Peer with `allow_all` accesses any service
-- [ ] Peer with exception for service gets 403
-- [ ] Peer with `allow_specific` only accesses listed services
-- [ ] Error message indicates which service was denied
+- [x] Peer with `allow_all` accesses any service
+- [x] Peer with exception for service gets 403
+- [x] Peer with `allow_specific` only accesses listed services
+- [x] Error message indicates which service was denied
 
 ---
 
@@ -161,10 +161,10 @@ routing:
 - Add JWT to proxied request as header
 
 **Acceptance Criteria:**
-- [ ] JWT added as `Authorization: Bearer <token>` header
-- [ ] JWT expires in 60 seconds (short-lived)
-- [ ] JWT payload includes: peer nickname, public key, service access
-- [ ] Backend can verify JWT with shared secret
+- [x] JWT added as `Authorization: Bearer <token>` header
+- [x] JWT expires in 60 seconds (short-lived)
+- [x] JWT payload includes: peer nickname, public key, service access
+- [x] Backend can verify JWT with shared secret
 
 **JWT Payload:**
 ```json
@@ -191,10 +191,10 @@ routing:
 - Still proxy to backend (no JWT added)
 
 **Acceptance Criteria:**
-- [ ] `GET /guestbook/health` works without signature
-- [ ] Public endpoints defined in service config
+- [x] `GET /guestbook/health` works without signature
+- [x] Public endpoints defined in service config
 - [ ] Pattern matching supports wildcards if needed
-- [ ] Public requests don't get JWT header
+- [x] Public requests don't get JWT header
 
 ---
 
@@ -211,11 +211,11 @@ routing:
 - Add request ID for debugging
 
 **Acceptance Criteria:**
-- [ ] All errors return JSON with consistent structure
-- [ ] 401 for auth issues (signature problems)
-- [ ] 403 for authorization issues (trust/permission)
-- [ ] 502 for backend service unavailable
-- [ ] Error includes machine-readable code
+- [x] All errors return JSON with consistent structure
+- [x] 401 for auth issues (signature problems)
+- [x] 403 for authorization issues (trust/permission)
+- [x] 502 for backend service unavailable
+- [x] Error includes machine-readable code
 
 **Error Format:**
 ```json

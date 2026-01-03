@@ -128,3 +128,40 @@ export async function createPathMismatchSignature(
     identity.publicKey
   );
 }
+
+/**
+ * Signed test request data ready for injection.
+ */
+export interface SignedTestRequest {
+  headers: Record<string, string>;
+  body: string | null;
+}
+
+/**
+ * Create a signed request for test injection.
+ * Returns headers and body ready to pass to Fastify's inject().
+ *
+ * @complexity O(n) where n is body length, plus Ed25519 signing
+ */
+export async function signTestRequest(
+  method: string,
+  path: string,
+  body: string | null,
+  identity: TestIdentity
+): Promise<SignedTestRequest> {
+  const signedHeaders = await signRequest(
+    method,
+    path,
+    body,
+    identity.privateKey,
+    identity.publicKey
+  );
+
+  return {
+    headers: {
+      'x-idk-signature': signedHeaders['X-IDK-Signature'],
+      'x-idk-publickey': signedHeaders['X-IDK-PublicKey'],
+    },
+    body,
+  };
+}

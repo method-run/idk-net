@@ -26,7 +26,7 @@ export async function setup() {
   const db = initDatabase({ connectionString: DATABASE_URL });
 
   // Truncate all tables before running tests
-  await db.execute(sql`TRUNCATE node_identity RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE node_identity, trusted_peers RESTART IDENTITY CASCADE`);
 
   console.log('Test database cleaned');
 }

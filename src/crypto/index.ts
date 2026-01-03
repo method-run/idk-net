@@ -29,13 +29,3 @@ export {
 } from './fastify-plugin';
 
 export { createSignedClient, type SignedClient } from './client';
-
-// Test utilities (exported for use in other test files)
-export {
-  createTestIdentity,
-  createExpiredSignature,
-  createFutureSignature,
-  createImpersonationSignature,
-  createPathMismatchSignature,
-  type TestIdentity,
-} from './test-helpers';
