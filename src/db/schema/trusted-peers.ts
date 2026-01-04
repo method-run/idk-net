@@ -2,9 +2,10 @@ import { pgTable, text, timestamp, boolean, uuid, jsonb, index } from 'drizzle-o
 
 /**
  * Peer status in the trust workflow.
+ * owner: node administrator with full access (registered during first boot)
  * pending → trusted/blocked (owner reviews) → can be changed later
  */
-export type PeerStatus = 'pending' | 'trusted' | 'blocked';
+export type PeerStatus = 'pending' | 'trusted' | 'blocked' | 'owner';
 
 /**
  * Access policy for service permissions.

@@ -3,6 +3,7 @@ import fp from 'fastify-plugin';
 import type { TrustStoreService } from '@/trust-store';
 import type { NonceStore } from '@/crypto';
 import { isPublicEndpoint, type ServiceConfig } from './service-config';
+import { logAuthDecision } from './request-logger';
 
 /**
  * Extended peer information after trust store lookup.
@@ -52,6 +53,8 @@ declare module 'fastify' {
     authenticatedPeer?: AuthenticatedPeer;
     /** Target service for this request */
     targetService?: ServiceConfig;
+    /** True if the request is from a node owner (has full access) */
+    isOwner?: boolean;
   }
 
   interface FastifyContextConfig {
@@ -94,17 +97,22 @@ function shouldSkipAuth(
 
 /**
  * Look up peer in trust store and validate status.
- * Returns the peer if trusted, null otherwise.
+ * Returns the peer if trusted or owner, null otherwise.
  *
  * @complexity O(1) - indexed lookup
  */
-async function findTrustedPeer(
+async function findAuthorizedPeer(
   trustStore: TrustStoreService,
   publicKey: string
 ): Promise<Awaited<ReturnType<TrustStoreService['getPeerByPublicKey']>>> {
   const peer = await trustStore.getPeerByPublicKey(publicKey);
 
-  if (!peer || peer.status !== 'trusted') {
+  if (!peer) {
+    return null;
+  }
+
+  // Allow trusted peers and owners
+  if (peer.status !== 'trusted' && peer.status !== 'owner') {
     return null;
   }
 
@@ -125,19 +133,23 @@ const gatewayAuthMiddlewareImpl: FastifyPluginAsync<GatewayAuthMiddlewareOptions
 
   fastify.decorateRequest('authenticatedPeer', undefined);
   fastify.decorateRequest('targetService', undefined);
+  fastify.decorateRequest('isOwner', false);
 
   fastify.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {
-    const targetService = findTargetService(request.url, services);
+    const targetService = _findTargetService(request.url, services);
 
     if (targetService) {
       request.targetService = targetService;
     }
 
     if (shouldSkipAuth(request, targetService)) {
+      logAuthDecision(request, 'skipped', 'public endpoint or auth not required');
       return;
     }
 
     if (!request.peer) {
+      logAuthDecision(request, 'denied', 'missing signature');
+
       return reply.status(401).send({
         error: { code: 'AUTHENTICATION_REQUIRED', message: 'Request signature required' },
       });
@@ -150,24 +162,35 @@ const gatewayAuthMiddlewareImpl: FastifyPluginAsync<GatewayAuthMiddlewareOptions
       const isNew = nonceStore.check(nonceKey);
 
       if (!isNew) {
+        logAuthDecision(request, 'denied', 'replay attack detected');
+
         return reply.status(FORBIDDEN_ERROR.status).send({
           error: { code: FORBIDDEN_ERROR.code, message: FORBIDDEN_ERROR.message },
         });
       }
     }
 
-    const trustedPeer = await findTrustedPeer(trustStore, request.peer.publicKey);
+    const authorizedPeer = await findAuthorizedPeer(trustStore, request.peer.publicKey);
 
-    if (!trustedPeer) {
+    if (!authorizedPeer) {
+      logAuthDecision(request, 'denied', 'peer not trusted');
       return reply.status(FORBIDDEN_ERROR.status).send({
         error: { code: FORBIDDEN_ERROR.code, message: FORBIDDEN_ERROR.message },
       });
     }
 
-    if (targetService) {
-      const canAccess = await trustStore.canAccessService(request.peer.publicKey, targetService.name);
+    const isOwner = authorizedPeer.status === 'owner';
+    request.isOwner = isOwner;
+
+    // Owners bypass per-service permission checks
+    if (!isOwner && targetService) {
+      const canAccess = await trustStore.canAccessService(
+        request.peer.publicKey,
+        targetService.name
+      );
 
       if (!canAccess) {
+        logAuthDecision(request, 'denied', 'service access denied');
         return reply.status(FORBIDDEN_ERROR.status).send({
           error: { code: FORBIDDEN_ERROR.code, message: FORBIDDEN_ERROR.message },
         });
@@ -177,10 +200,13 @@ const gatewayAuthMiddlewareImpl: FastifyPluginAsync<GatewayAuthMiddlewareOptions
     trustStore.updateLastSeen(request.peer.publicKey).catch(() => {});
 
     request.authenticatedPeer = {
-      nickname: trustedPeer.nickname,
+      nickname: authorizedPeer.nickname,
       publicKey: request.peer.publicKey,
       timestamp: request.peer.timestamp,
     };
+
+    const reason = isOwner ? 'owner with full access' : 'trusted peer with service access';
+    logAuthDecision(request, 'allowed', reason);
   });
 };
 
@@ -190,7 +216,7 @@ const gatewayAuthMiddlewareImpl: FastifyPluginAsync<GatewayAuthMiddlewareOptions
  *
  * @complexity O(n) where n is number of services
  */
-function findTargetService(path: string, services: ServiceConfig[]): ServiceConfig | undefined {
+function _findTargetService(path: string, services: ServiceConfig[]): ServiceConfig | undefined {
   // Sort by path prefix length (longest first)
   const sorted = [...services].sort(
     (a, b) => b.routing.pathPrefix.length - a.routing.pathPrefix.length

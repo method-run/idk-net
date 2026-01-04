@@ -2,8 +2,9 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll } from
 import type { FastifyInstance } from 'fastify';
 import { createApp } from '@/app';
 import { createIdentityService } from '@/identity/identity';
+import { createTrustStoreService } from '@/trust-store';
 import { initDatabase, closeDatabase, getDatabase, resetDatabaseState } from '@/db/client';
-import { nodeIdentity } from '@/db/schema';
+import { nodeIdentity, trustedPeers } from '@/db/schema';
 
 // Skip if no DATABASE_URL (unit test environment)
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -19,6 +20,10 @@ describeDb('Identity API (requires database)', () => {
   let app: FastifyInstance;
   const serverSecret = 'test-server-secret-at-least-32-chars-long!';
   const testEndpoints = ['192.168.1.50:8080', 'test.local'];
+  const testOwnerCard = {
+    public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    nickname: 'owner-phone',
+  };
 
   beforeAll(async () => {
     resetDatabaseState();
@@ -27,11 +32,14 @@ describeDb('Identity API (requires database)', () => {
 
   beforeEach(async () => {
     const db = getDatabase();
+    await db.delete(trustedPeers);
     await db.delete(nodeIdentity);
 
     const identityService = createIdentityService(db, serverSecret);
+    const trustStore = createTrustStoreService(db);
     app = await createApp({
       identityService,
+      trustStore,
       endpoints: testEndpoints,
     });
   });
@@ -62,7 +70,7 @@ describeDb('Identity API (requires database)', () => {
       await app.inject({
         method: 'POST',
         url: '/identity',
-        payload: { nickname: 'alice.home' },
+        payload: { nickname: 'alice.home', owner_contact_card: testOwnerCard },
       });
 
       const response = await app.inject({
@@ -82,7 +90,7 @@ describeDb('Identity API (requires database)', () => {
       await app.inject({
         method: 'POST',
         url: '/identity',
-        payload: { nickname: 'alice.home' },
+        payload: { nickname: 'alice.home', owner_contact_card: testOwnerCard },
       });
 
       const response = await app.inject({
@@ -97,11 +105,11 @@ describeDb('Identity API (requires database)', () => {
   });
 
   describe('POST /identity', () => {
-    it('creates identity with valid nickname', async () => {
+    it('creates identity with valid nickname and owner', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/identity',
-        payload: { nickname: 'alice.home' },
+        payload: { nickname: 'alice.home', owner_contact_card: testOwnerCard },
       });
 
       expect(response.statusCode).toBe(201);
@@ -110,17 +118,38 @@ describeDb('Identity API (requires database)', () => {
       expect(body.public_key).toMatch(/^ed25519:/);
     });
 
+    it('registers owner in trust store with owner status', async () => {
+      await app.inject({
+        method: 'POST',
+        url: '/identity',
+        payload: { nickname: 'alice.home', owner_contact_card: testOwnerCard },
+      });
+
+      const db = getDatabase();
+      const [owner] = await db.select().from(trustedPeers);
+      expect(owner).toBeDefined();
+      expect(owner.status).toBe('owner');
+      expect(owner.publicKey).toBe(testOwnerCard.public_key);
+      expect(owner.nickname).toBe(testOwnerCard.nickname);
+    });
+
     it('returns 409 if identity exists', async () => {
       await app.inject({
         method: 'POST',
         url: '/identity',
-        payload: { nickname: 'alice.home' },
+        payload: { nickname: 'alice.home', owner_contact_card: testOwnerCard },
       });
 
       const response = await app.inject({
         method: 'POST',
         url: '/identity',
-        payload: { nickname: 'bob.home' },
+        payload: {
+          nickname: 'bob.home',
+          owner_contact_card: {
+            public_key: 'ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
+            nickname: 'another-owner',
+          },
+        },
       });
 
       expect(response.statusCode).toBe(409);
@@ -132,7 +161,7 @@ describeDb('Identity API (requires database)', () => {
       const response = await app.inject({
         method: 'POST',
         url: '/identity',
-        payload: { nickname: '' },
+        payload: { nickname: '', owner_contact_card: testOwnerCard },
       });
 
       expect(response.statusCode).toBe(400);
@@ -144,7 +173,7 @@ describeDb('Identity API (requires database)', () => {
       const response = await app.inject({
         method: 'POST',
         url: '/identity',
-        payload: { nickname: 'invalid!@#$' },
+        payload: { nickname: 'invalid!@#$', owner_contact_card: testOwnerCard },
       });
 
       expect(response.statusCode).toBe(400);
@@ -154,10 +183,49 @@ describeDb('Identity API (requires database)', () => {
       const response = await app.inject({
         method: 'POST',
         url: '/identity',
-        payload: {},
+        payload: { owner_contact_card: testOwnerCard },
       });
 
       expect(response.statusCode).toBe(400);
+    });
+
+    it('returns 400 for missing owner_contact_card', async () => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/identity',
+        payload: { nickname: 'alice.home' },
+      });
+
+      expect(response.statusCode).toBe(400);
+      const body = JSON.parse(response.body);
+      expect(body.error.code).toBe('OWNER_REQUIRED');
+    });
+
+    it('returns 400 for owner_contact_card without public_key', async () => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/identity',
+        payload: { nickname: 'alice.home', owner_contact_card: { nickname: 'owner' } },
+      });
+
+      expect(response.statusCode).toBe(400);
+      const body = JSON.parse(response.body);
+      expect(body.error.code).toBe('INVALID_OWNER');
+    });
+
+    it('returns 400 for owner_contact_card without nickname', async () => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/identity',
+        payload: {
+          nickname: 'alice.home',
+          owner_contact_card: { public_key: 'ed25519:AAAA' },
+        },
+      });
+
+      expect(response.statusCode).toBe(400);
+      const body = JSON.parse(response.body);
+      expect(body.error.code).toBe('INVALID_OWNER');
     });
   });
 
@@ -175,7 +243,7 @@ describeDb('Identity API (requires database)', () => {
       await app.inject({
         method: 'POST',
         url: '/identity',
-        payload: { nickname: 'alice.home' },
+        payload: { nickname: 'alice.home', owner_contact_card: testOwnerCard },
       });
 
       const response = await app.inject({
@@ -195,7 +263,7 @@ describeDb('Identity API (requires database)', () => {
       await app.inject({
         method: 'POST',
         url: '/identity',
-        payload: { nickname: 'alice.home' },
+        payload: { nickname: 'alice.home', owner_contact_card: testOwnerCard },
       });
 
       const response = await app.inject({

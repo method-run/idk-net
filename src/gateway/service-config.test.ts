@@ -257,6 +257,42 @@ routing:
       expect(isPublicEndpoint('GET', '/hello-world/health?foo=bar', publicEndpoints)).toBe(true);
       expect(isPublicEndpoint('GET', '/hello-world/health?a=1&b=2', publicEndpoints)).toBe(true);
     });
+
+    describe('wildcard patterns', () => {
+      const wildcardEndpoints = [
+        'GET /docs/*',
+        'GET /.well-known/**',
+        'GET /api/*/health',
+      ];
+
+      it('matches single-segment wildcard', () => {
+        expect(isPublicEndpoint('GET', '/docs/intro', wildcardEndpoints)).toBe(true);
+        expect(isPublicEndpoint('GET', '/docs/api-reference', wildcardEndpoints)).toBe(true);
+      });
+
+      it('single * does not match nested paths', () => {
+        expect(isPublicEndpoint('GET', '/docs/nested/path', wildcardEndpoints)).toBe(false);
+      });
+
+      it('matches globstar for nested paths', () => {
+        expect(isPublicEndpoint('GET', '/.well-known/oauth', wildcardEndpoints)).toBe(true);
+        expect(isPublicEndpoint('GET', '/.well-known/oauth/authorize', wildcardEndpoints)).toBe(true);
+      });
+
+      it('matches wildcard in middle of path', () => {
+        expect(isPublicEndpoint('GET', '/api/v1/health', wildcardEndpoints)).toBe(true);
+        expect(isPublicEndpoint('GET', '/api/v2/health', wildcardEndpoints)).toBe(true);
+      });
+
+      it('respects method with wildcards', () => {
+        expect(isPublicEndpoint('POST', '/docs/intro', wildcardEndpoints)).toBe(false);
+      });
+
+      it('does not match shorter path than pattern', () => {
+        expect(isPublicEndpoint('GET', '/docs', wildcardEndpoints)).toBe(false);
+        expect(isPublicEndpoint('GET', '/api/v1', wildcardEndpoints)).toBe(false);
+      });
+    });
   });
 
   describe('findServiceForPath', () => {

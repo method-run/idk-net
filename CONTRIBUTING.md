@@ -30,6 +30,7 @@ DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net_test" npm test
 
 # Start development server (uses dev database)
 DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net" \
+JWT_SECRET="dev-jwt-secret-for-gateway" \
 SERVER_SECRET="dev-secret-at-least-32-characters!" \
 npm run dev
 ```
@@ -71,13 +72,15 @@ This starts both PostgreSQL and the application container.
 docker-compose exec db createdb -U idk idk_net
 ```
 
-### Drop Database (reset everything)
+### Reset Database (danger!)
+
+Drops and recreates the dev database, wiping all data including your identity:
 
 ```bash
-docker-compose exec db dropdb -U idk idk_net
-docker-compose exec db createdb -U idk idk_net
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net" npm run db:migrate
+DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net" npm run db:danger:reset
 ```
+
+This is useful when you want a clean slate for testing.
 
 ### Run Migrations
 
@@ -153,12 +156,11 @@ This deletes all database data. You'll need to recreate the database and run mig
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `DATABASE_URL` | Yes | - | PostgreSQL connection string |
-| `SERVER_SECRET` | Yes* | - | Secret for encrypting private keys (32+ chars) |
+| `JWT_SECRET` | Yes | - | Secret for gateway internal JWTs |
+| `SERVER_SECRET` | No | - | Secret for identity key derivation (32+ chars) |
 | `PORT` | No | 3000 | HTTP server port |
 | `HOST` | No | 0.0.0.0 | HTTP server host |
 | `NODE_ENV` | No | development | Environment mode |
-
-*Required when running the server, not for tests.
 
 ## API Endpoints
 

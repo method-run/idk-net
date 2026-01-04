@@ -30,10 +30,13 @@ export {
   type JwtOptions,
 } from './jwt';
 
+export { registerServiceProxy, registerAllServiceProxies, type ServiceProxyOptions } from './proxy';
+
 export {
-  registerServiceProxy,
-  registerAllServiceProxies,
-  type ServiceProxyOptions,
-} from './proxy';
+  requestLogger,
+  logAuthDecision,
+  type RequestLogEntry,
+  type AuthDecisionLogEntry,
+} from './request-logger';
 
 export { createGateway, type CreateGatewayOptions } from './create-gateway';

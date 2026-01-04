@@ -4,14 +4,14 @@ export interface Config {
   host: string;
   nodeEnv: 'development' | 'test' | 'production';
 
-  // Database
+  // Storage
   databaseUrl: string;
 
-  // Security (will grow in later epics)
-  jwtSecret?: string;
+  // Security
+  /** Secret for signing internal JWTs (gateway → services) */
+  jwtSecret: string;
+  /** Secret for server-side operations (identity key derivation) */
   serverSecret?: string;
-
-  // Request signing
   /** Time window in seconds for signature validity (default: 300 = 5 minutes) */
   signatureTimeWindowSeconds: number;
 }
@@ -27,12 +27,9 @@ export function loadConfig(): Config {
     host: process.env.HOST || '0.0.0.0',
     nodeEnv: parseNodeEnv(process.env.NODE_ENV),
     databaseUrl: requireEnv('DATABASE_URL'),
-    jwtSecret: process.env.JWT_SECRET,
+    jwtSecret: requireEnv('JWT_SECRET'),
     serverSecret: process.env.SERVER_SECRET,
-    signatureTimeWindowSeconds: parseInt(
-      process.env.SIGNATURE_TIME_WINDOW_SECONDS || '300',
-      10
-    ),
+    signatureTimeWindowSeconds: parseInt(process.env.SIGNATURE_TIME_WINDOW_SECONDS || '300', 10),
   };
 
   validate(config);
@@ -61,7 +58,10 @@ function validate(config: Config): void {
     throw new Error(`Invalid PORT: ${config.port}`);
   }
 
-  if (!config.databaseUrl.startsWith('postgres://') && !config.databaseUrl.startsWith('postgresql://')) {
+  if (
+    !config.databaseUrl.startsWith('postgres://') &&
+    !config.databaseUrl.startsWith('postgresql://')
+  ) {
     throw new Error('DATABASE_URL must be a PostgreSQL connection string');
   }
 

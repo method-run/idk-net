@@ -1,14 +1,17 @@
-import { createApp } from './app';
 import { loadConfig } from './config';
 import { initDatabase, closeDatabase } from './db/client';
 import { createIdentityService } from './identity/identity';
+import { createTrustStoreService } from './trust-store';
+import { createGateway } from './gateway';
+import identityRoutes from './routes/identity';
+import peerRoutes from './routes/peers';
 export { VERSION } from './version';
 
 /**
- * Application entry point - initializes services and starts the server.
+ * Application entry point - initializes services and starts the gateway.
  * Handles graceful shutdown on SIGTERM/SIGINT.
  *
- * @complexity O(initDatabase + createApp)
+ * @complexity O(initDatabase + createGateway)
  */
 async function main() {
   const config = loadConfig();
@@ -16,15 +19,41 @@ async function main() {
   // Initialize database
   const db = initDatabase({ connectionString: config.databaseUrl });
 
-  // Create identity service
+  // Create services
   const identityService = createIdentityService(db, config.serverSecret!);
+  const trustStore = createTrustStoreService(db);
 
-  // Create app with all services
-  const app = await createApp({
+  // Create gateway with auth, logging, and proxy capabilities
+  const app = await createGateway({
+    trustStore,
+    jwtSecret: config.jwtSecret,
     logger: true,
+    services: [], // External services loaded from config dir in production
+  });
+
+  // Mark identity routes as public before registering them
+  app.addHook('onRoute', (routeOptions) => {
+    if (
+      routeOptions.path === '/identity' ||
+      routeOptions.path === '/identity/contact-card'
+    ) {
+      routeOptions.config = {
+        ...routeOptions.config,
+        skipSignatureVerification: true,
+        skipGatewayAuth: true,
+      };
+    }
+  });
+
+  // Register identity routes (public - no auth required for GET, private IP for POST)
+  await app.register(identityRoutes, {
     identityService,
+    trustStore,
     endpoints: [], // TODO: populate from config
   });
+
+  // Register peer routes (requires owner authentication)
+  await app.register(peerRoutes, { trustStore });
 
   const shutdown = async (signal: string) => {
     app.log.info(`Received ${signal}, shutting down...`);

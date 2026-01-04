@@ -193,7 +193,7 @@ routing:
 **Acceptance Criteria:**
 - [x] `GET /guestbook/health` works without signature
 - [x] Public endpoints defined in service config
-- [ ] Pattern matching supports wildcards if needed
+- [x] Pattern matching supports wildcards if needed
 - [x] Public requests don't get JWT header
 
 ---
@@ -243,10 +243,10 @@ routing:
 - Use structured logging (JSON)
 
 **Acceptance Criteria:**
-- [ ] Every request generates log entry
-- [ ] Peer identity included when available
-- [ ] Sensitive data (signatures) not logged in full
-- [ ] Log level configurable (debug, info, warn, error)
+- [x] Every request generates log entry
+- [x] Peer identity included when available
+- [x] Sensitive data (signatures) not logged in full
+- [x] Log level configurable (debug, info, warn, error)
 
 ---
 

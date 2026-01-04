@@ -31,7 +31,7 @@ export async function registerServiceProxy(
     // Rewrite the path to remove the prefix when forwarding
     rewritePrefix: '',
     // Custom handler to inject JWT for authenticated requests
-    preHandler: async (request: FastifyRequest, reply: FastifyReply) => {
+    preHandler: async (request: FastifyRequest, _reply: FastifyReply) => {
       // Check if this is a public endpoint
       if (isPublicEndpoint(request.method, request.url, publicEndpoints)) {
         return; // No JWT needed for public endpoints
@@ -57,7 +57,7 @@ export async function registerServiceProxy(
     // Use the config to mark these routes appropriately
     replyOptions: {
       // Pass through backend errors as-is
-      onError: (reply, error) => {
+      onError: (reply, _error) => {
         reply.status(502).send({
           error: {
             code: 'BACKEND_UNAVAILABLE',

@@ -1,10 +1,11 @@
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { signatureVerificationPlugin, createNonceStore, type NonceStore } from '@/crypto';
+import { signatureVerificationPlugin, createNonceStore } from '@/crypto';
 import type { TrustStoreService } from '@/trust-store';
 import { loadServiceConfigs, type ServiceConfig } from './service-config';
 import { gatewayAuthMiddleware } from './auth-middleware';
 import { registerJwt } from './jwt';
 import { registerServiceProxy } from './proxy';
+import { requestLogger } from './request-logger';
 
 // 1MB - protects against memory exhaustion from oversized request bodies.
 const REQUEST_BODY_LIMIT_BYTES = 1048576;
@@ -102,6 +103,9 @@ export async function createGateway(options: CreateGatewayOptions): Promise<Fast
 
   // Create Fastify instance
   const app = Fastify({ logger, bodyLimit: REQUEST_BODY_LIMIT_BYTES });
+
+  // Register request logger (adds request IDs and structured logging)
+  await app.register(requestLogger);
 
   // Register JWT plugin (needed for token generation)
   await registerJwt(app, {

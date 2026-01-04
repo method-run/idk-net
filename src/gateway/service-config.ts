@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
 import { parse as parseYaml } from 'yaml';
+import picomatch from 'picomatch';
 
 /**
  * Routing configuration for a service.
@@ -106,6 +107,7 @@ export async function loadServiceConfigs(configDir: string): Promise<ServiceConf
       // No services directory - return empty list
       return [];
     }
+
     throw err;
   }
 
@@ -124,6 +126,7 @@ export async function loadServiceConfigs(configDir: string): Promise<ServiceConf
         // No config.yaml in this directory - skip
         continue;
       }
+
       throw err;
     }
   }
@@ -134,6 +137,7 @@ export async function loadServiceConfigs(configDir: string): Promise<ServiceConf
 /**
  * Check if a request path matches a public endpoint pattern.
  * Pattern format: "METHOD /path" (e.g., "GET /hello-world/health")
+ * Supports glob wildcards: "GET /docs/*" matches any path under /docs/
  *
  * @complexity O(n) where n is number of public endpoints
  */
@@ -146,7 +150,10 @@ export function isPublicEndpoint(
   const requestPattern = `${method.toUpperCase()} ${pathWithoutQuery}`;
 
   return publicEndpoints.some((pattern) => {
-    // Exact match for now; could add wildcard support later
+    if (pattern.includes('*')) {
+      return picomatch.isMatch(requestPattern, pattern);
+    }
+
     return pattern === requestPattern;
   });
 }

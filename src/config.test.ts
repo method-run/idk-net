@@ -9,6 +9,7 @@ describe('Configuration', () => {
     process.env = {
       ...originalEnv,
       DATABASE_URL: 'postgres://test:test@localhost:5432/test',
+      JWT_SECRET: 'test-jwt-secret-for-config-tests',
     };
   });
 
@@ -35,6 +36,11 @@ describe('Configuration', () => {
     it('throws on missing DATABASE_URL', () => {
       delete process.env.DATABASE_URL;
       expect(() => loadConfig()).toThrow('Missing required environment variable: DATABASE_URL');
+    });
+
+    it('throws on missing JWT_SECRET', () => {
+      delete process.env.JWT_SECRET;
+      expect(() => loadConfig()).toThrow('Missing required environment variable: JWT_SECRET');
     });
 
     it('throws on invalid PORT', () => {
