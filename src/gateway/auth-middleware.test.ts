@@ -216,7 +216,7 @@ describe('gateway auth middleware', () => {
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().error.code).toBe('UNKNOWN_PEER');
+      expect(response.json().error.code).toBe('FORBIDDEN');
     });
 
     it('rejects requests from pending peers', async () => {
@@ -237,7 +237,7 @@ describe('gateway auth middleware', () => {
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().error.code).toBe('PEER_NOT_TRUSTED');
+      expect(response.json().error.code).toBe('FORBIDDEN');
     });
 
     it('rejects requests from blocked peers', async () => {
@@ -258,7 +258,7 @@ describe('gateway auth middleware', () => {
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().error.code).toBe('PEER_NOT_TRUSTED');
+      expect(response.json().error.code).toBe('FORBIDDEN');
     });
   });
 
@@ -303,7 +303,7 @@ describe('gateway auth middleware', () => {
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().error.code).toBe('SERVICE_ACCESS_DENIED');
+      expect(response.json().error.code).toBe('FORBIDDEN');
     });
 
     it('denies access for allow_specific when service not in exceptions', async () => {
@@ -328,7 +328,7 @@ describe('gateway auth middleware', () => {
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().error.code).toBe('SERVICE_ACCESS_DENIED');
+      expect(response.json().error.code).toBe('FORBIDDEN');
     });
 
     it('allows access for allow_specific when service is in exceptions', async () => {

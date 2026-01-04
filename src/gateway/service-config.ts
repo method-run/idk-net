@@ -142,7 +142,8 @@ export function isPublicEndpoint(
   path: string,
   publicEndpoints: string[]
 ): boolean {
-  const requestPattern = `${method.toUpperCase()} ${path}`;
+  const pathWithoutQuery = path.split('?')[0];
+  const requestPattern = `${method.toUpperCase()} ${pathWithoutQuery}`;
 
   return publicEndpoints.some((pattern) => {
     // Exact match for now; could add wildcard support later

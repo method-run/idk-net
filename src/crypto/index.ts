@@ -29,3 +29,5 @@ export {
 } from './fastify-plugin';
 
 export { createSignedClient, type SignedClient } from './client';
+
+export { createNonceStore, type NonceStore, type NonceStoreOptions } from './nonce-store';

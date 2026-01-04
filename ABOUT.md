@@ -15,6 +15,8 @@ We hope to achieve this by creating software and providing selling it optionally
   - Social media in image, video, or traditional text post flavors (think Instagram, Youtube, or Twitter).
   - Online file sharing (think Dropbox).
   - Distributed file backups (think Syncthing).
+  - All these services are using open source existing federated systems, so it's relatively easy for developers to integrate e.g. Peertube, Pixelfed, or Mastodon as new options that the person can host using this project.
+  - If Bob and Alice both have Mastodon installed on their personal servers, and they become friends (peers), their Mastodon instances can talk to one another.
 - They can see installation progress from their phone, and, once setup is complete, can create their own username and start using the services.
 - Users can easily add additional external storage to their hardware in a plug and play way, to support more video or large file content.
 - Most importantly, their phone locally stores an ID and URL kind of like a contact card. They can share this contact card with other people IRL as a sort of "friend request".

@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyPluginAsync, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 import type { TrustStoreService } from '@/trust-store';
+import type { NonceStore } from '@/crypto';
 import { isPublicEndpoint, type ServiceConfig } from './service-config';
 
 /**
@@ -33,25 +34,15 @@ export interface GatewayAuthMiddlewareOptions {
   trustStore: TrustStoreService;
   /** Loaded service configurations */
   services: ServiceConfig[];
+  /** Nonce store for replay protection (optional) */
+  nonceStore?: NonceStore;
 }
 
-// Maps auth failure reasons to HTTP error responses.
-const ERROR_MAP: Record<string, { status: number; code: string; message: string }> = {
-  unknown_peer: {
-    status: 403,
-    code: 'UNKNOWN_PEER',
-    message: 'Peer not found in trust store',
-  },
-  peer_not_trusted: {
-    status: 403,
-    code: 'PEER_NOT_TRUSTED',
-    message: 'Peer is not trusted',
-  },
-  service_denied: {
-    status: 403,
-    code: 'SERVICE_ACCESS_DENIED',
-    message: 'Peer does not have access to this service',
-  },
+// Generic error to avoid leaking trust store state.
+const FORBIDDEN_ERROR = {
+  status: 403,
+  code: 'FORBIDDEN',
+  message: 'Access denied',
 };
 
 // Extend Fastify types
@@ -103,25 +94,21 @@ function shouldSkipAuth(
 
 /**
  * Look up peer in trust store and validate status.
- * Returns error key if validation fails, null if valid.
+ * Returns the peer if trusted, null otherwise.
  *
  * @complexity O(1) - indexed lookup
  */
-async function validatePeerTrust(
+async function findTrustedPeer(
   trustStore: TrustStoreService,
   publicKey: string
-): Promise<{ errorKey: string } | { peer: Awaited<ReturnType<TrustStoreService['getPeerByPublicKey']>> }> {
+): Promise<Awaited<ReturnType<TrustStoreService['getPeerByPublicKey']>>> {
   const peer = await trustStore.getPeerByPublicKey(publicKey);
 
-  if (!peer) {
-    return { errorKey: 'unknown_peer' };
+  if (!peer || peer.status !== 'trusted') {
+    return null;
   }
 
-  if (peer.status !== 'trusted') {
-    return { errorKey: 'peer_not_trusted' };
-  }
-
-  return { peer };
+  return peer;
 }
 
 /**
@@ -134,7 +121,7 @@ const gatewayAuthMiddlewareImpl: FastifyPluginAsync<GatewayAuthMiddlewareOptions
   fastify: FastifyInstance,
   options: GatewayAuthMiddlewareOptions
 ) => {
-  const { trustStore, services } = options;
+  const { trustStore, services, nonceStore } = options;
 
   fastify.decorateRequest('authenticatedPeer', undefined);
   fastify.decorateRequest('targetService', undefined);
@@ -156,29 +143,41 @@ const gatewayAuthMiddlewareImpl: FastifyPluginAsync<GatewayAuthMiddlewareOptions
       });
     }
 
-    const trustResult = await validatePeerTrust(trustStore, request.peer.publicKey);
+    // Check for replay attacks if nonce store is configured
+    if (nonceStore) {
+      const pathWithoutQuery = request.url.split('?')[0];
+      const nonceKey = `${request.peer.timestamp}:${request.peer.publicKey}:${request.method}:${pathWithoutQuery}`;
+      const isNew = nonceStore.check(nonceKey);
 
-    if ('errorKey' in trustResult) {
-      const error = ERROR_MAP[trustResult.errorKey];
-      return reply.status(error.status).send({ error: { code: error.code, message: error.message } });
+      if (!isNew) {
+        return reply.status(FORBIDDEN_ERROR.status).send({
+          error: { code: FORBIDDEN_ERROR.code, message: FORBIDDEN_ERROR.message },
+        });
+      }
+    }
+
+    const trustedPeer = await findTrustedPeer(trustStore, request.peer.publicKey);
+
+    if (!trustedPeer) {
+      return reply.status(FORBIDDEN_ERROR.status).send({
+        error: { code: FORBIDDEN_ERROR.code, message: FORBIDDEN_ERROR.message },
+      });
     }
 
     if (targetService) {
       const canAccess = await trustStore.canAccessService(request.peer.publicKey, targetService.name);
 
       if (!canAccess) {
-        const error = ERROR_MAP.service_denied;
-        return reply.status(error.status).send({
-          error: { code: error.code, message: `${error.message}: ${targetService.name}` },
+        return reply.status(FORBIDDEN_ERROR.status).send({
+          error: { code: FORBIDDEN_ERROR.code, message: FORBIDDEN_ERROR.message },
         });
       }
     }
 
-    // Fire and forget - best effort
     trustStore.updateLastSeen(request.peer.publicKey).catch(() => {});
 
     request.authenticatedPeer = {
-      nickname: trustResult.peer!.nickname,
+      nickname: trustedPeer.nickname,
       publicKey: request.peer.publicKey,
       timestamp: request.peer.timestamp,
     };

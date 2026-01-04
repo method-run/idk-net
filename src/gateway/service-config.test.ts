@@ -252,6 +252,11 @@ routing:
     it('returns false for empty public endpoints', () => {
       expect(isPublicEndpoint('GET', '/anything', [])).toBe(false);
     });
+
+    it('matches path with query params stripped', () => {
+      expect(isPublicEndpoint('GET', '/hello-world/health?foo=bar', publicEndpoints)).toBe(true);
+      expect(isPublicEndpoint('GET', '/hello-world/health?a=1&b=2', publicEndpoints)).toBe(true);
+    });
   });
 
   describe('findServiceForPath', () => {

@@ -198,7 +198,7 @@ describe('gateway proxy', () => {
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().error.code).toBe('UNKNOWN_PEER');
+      expect(response.json().error.code).toBe('FORBIDDEN');
     });
 
     it('rejects requests without signature', async () => {
@@ -262,7 +262,7 @@ describe('gateway proxy', () => {
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().error.code).toBe('SERVICE_ACCESS_DENIED');
+      expect(response.json().error.code).toBe('FORBIDDEN');
     });
   });
 });

@@ -1,10 +1,13 @@
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { signatureVerificationPlugin } from '@/crypto';
+import { signatureVerificationPlugin, createNonceStore, type NonceStore } from '@/crypto';
 import type { TrustStoreService } from '@/trust-store';
 import { loadServiceConfigs, type ServiceConfig } from './service-config';
 import { gatewayAuthMiddleware } from './auth-middleware';
 import { registerJwt } from './jwt';
 import { registerServiceProxy } from './proxy';
+
+// 1MB - protects against memory exhaustion from oversized request bodies.
+const REQUEST_BODY_LIMIT_BYTES = 1048576;
 
 /**
  * Create a handler for public endpoints that proxies without JWT.
@@ -18,15 +21,30 @@ function createPublicEndpointHandler(service: ServiceConfig) {
       service.routing.internalUrl
     );
 
+    const clientIp = request.ip;
+    const existingForwardedFor = request.headers['x-forwarded-for'];
+    const forwardedFor = existingForwardedFor ? `${existingForwardedFor}, ${clientIp}` : clientIp;
+
     try {
       const response = await fetch(backendUrl.toString(), {
         method: request.method,
         headers: {
           'content-type': request.headers['content-type'] ?? 'application/json',
+          'x-forwarded-for': forwardedFor,
+          'x-forwarded-proto': request.protocol,
+          'x-forwarded-host': request.hostname,
         },
       });
-      const data = await response.json();
-      return reply.status(response.status).send(data);
+
+      const contentType = response.headers.get('content-type') ?? '';
+
+      if (contentType.includes('application/json')) {
+        const data = await response.json();
+        return reply.status(response.status).send(data);
+      }
+
+      const text = await response.text();
+      return reply.status(response.status).send(text);
     } catch {
       return reply.status(502).send({
         error: {
@@ -54,6 +72,8 @@ export interface CreateGatewayOptions {
   services?: ServiceConfig[];
   /** Enable request logging */
   logger?: boolean;
+  /** Enable replay attack protection (defaults to true) */
+  enableReplayProtection?: boolean;
 }
 
 /**
@@ -71,13 +91,17 @@ export async function createGateway(options: CreateGatewayOptions): Promise<Fast
     configDir,
     services: preloadedServices,
     logger = false,
+    enableReplayProtection = true,
   } = options;
 
   // Load service configs from disk if not provided
   const services = preloadedServices ?? (configDir ? await loadServiceConfigs(configDir) : []);
 
+  // Create nonce store for replay protection
+  const nonceStore = enableReplayProtection ? createNonceStore() : undefined;
+
   // Create Fastify instance
-  const app = Fastify({ logger });
+  const app = Fastify({ logger, bodyLimit: REQUEST_BODY_LIMIT_BYTES });
 
   // Register JWT plugin (needed for token generation)
   await registerJwt(app, {
@@ -92,6 +116,7 @@ export async function createGateway(options: CreateGatewayOptions): Promise<Fast
   await app.register(gatewayAuthMiddleware, {
     trustStore,
     services,
+    nonceStore,
   });
 
   // Register proxy routes for each service

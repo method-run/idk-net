@@ -212,7 +212,7 @@ describe('gateway integration', () => {
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().error.code).toBe('UNKNOWN_PEER');
+      expect(response.json().error.code).toBe('FORBIDDEN');
     });
 
     it('rejects requests to blocked services', async () => {
@@ -242,7 +242,7 @@ describe('gateway integration', () => {
       });
 
       expect(response.statusCode).toBe(403);
-      expect(response.json().error.code).toBe('SERVICE_ACCESS_DENIED');
+      expect(response.json().error.code).toBe('FORBIDDEN');
     });
   });
 
@@ -289,6 +289,44 @@ describe('gateway integration', () => {
 
       expect(response.statusCode).toBe(401);
       expect(response.json().error).toBe('signature_expired');
+    });
+
+    it('rejects replayed requests', async () => {
+      // Use fresh identity to avoid nonce collision with other tests
+      const replayIdentity = await createTestIdentity();
+      peers.set(replayIdentity.publicKey, {
+        id: 'replay-test-peer',
+        nickname: 'replay-tester',
+        publicKey: replayIdentity.publicKey,
+        endpoints: [],
+        email: null,
+        accessPolicy: 'allow_all',
+        serviceExceptions: [],
+        allowSharing: true,
+        status: 'trusted',
+        notes: null,
+        addedAt: new Date(),
+        lastSeen: null,
+      });
+
+      const { headers } = await signTestRequest('GET', '/hello-world/hello', null, replayIdentity);
+
+      // First request should succeed
+      const response1 = await gateway.inject({
+        method: 'GET',
+        url: '/hello-world/hello',
+        headers,
+      });
+      expect(response1.statusCode).toBe(200);
+
+      // Same request (replay) should be rejected
+      const response2 = await gateway.inject({
+        method: 'GET',
+        url: '/hello-world/hello',
+        headers,
+      });
+      expect(response2.statusCode).toBe(403);
+      expect(response2.json().error.code).toBe('FORBIDDEN');
     });
   });
 });
