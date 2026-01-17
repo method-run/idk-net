@@ -2,7 +2,7 @@ import { loadConfig } from './config';
 import { initDatabase, closeDatabase } from './db/client';
 import { createIdentityService } from './identity/identity';
 import { createTrustStoreService } from './trust-store';
-import { createGateway } from './gateway';
+import { createGateway, loadServiceConfigs } from './gateway';
 import identityRoutes from './routes/identity';
 import peerRoutes from './routes/peers';
 export { VERSION } from './version';
@@ -23,12 +23,15 @@ async function main() {
   const identityService = createIdentityService(db, config.serverSecret!);
   const trustStore = createTrustStoreService(db);
 
+  // Load external service configurations
+  const services = await loadServiceConfigs(config.configDir);
+
   // Create gateway with auth, logging, and proxy capabilities
   const app = await createGateway({
     trustStore,
     jwtSecret: config.jwtSecret,
     logger: true,
-    services: [], // External services loaded from config dir in production
+    services,
   });
 
   // Mark identity routes as public before registering them

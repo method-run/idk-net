@@ -15,6 +15,13 @@
       "when": 1767415353983,
       "tag": "0001_fuzzy_phantom_reporter",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1767570572729,
+      "tag": "0002_cool_magneto",
+      "breakpoints": true
     }
   ]
 }

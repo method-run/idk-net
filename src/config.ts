@@ -14,6 +14,8 @@ export interface Config {
   serverSecret?: string;
   /** Time window in seconds for signature validity (default: 300 = 5 minutes) */
   signatureTimeWindowSeconds: number;
+  /** Directory containing service configs (default: 'config') */
+  configDir: string;
 }
 
 /**
@@ -30,6 +32,7 @@ export function loadConfig(): Config {
     jwtSecret: requireEnv('JWT_SECRET'),
     serverSecret: process.env.SERVER_SECRET,
     signatureTimeWindowSeconds: parseInt(process.env.SIGNATURE_TIME_WINDOW_SECONDS || '300', 10),
+    configDir: process.env.CONFIG_DIR || 'config',
   };
 
   validate(config);
