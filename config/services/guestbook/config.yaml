@@ -1,9 +1,0 @@
-name: guestbook
-description: Signed guestbook service for leaving messages on peer nodes
-
-routing:
-  path_prefix: /guestbook
-  internal_url: http://localhost:3002
-  auth_required: true
-  public_endpoints:
-    - GET /guestbook/health
