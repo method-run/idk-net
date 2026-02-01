@@ -1,0 +1,55 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    ports:
+      - "${IDK_PORT:-8080}:8080"
+    environment:
+      - GUESTBOOK_URL=http://guestbook:3001
+      - GATEWAY_PORT=8080
+    depends_on:
+      gateway-db:
+        condition: service_healthy
+
+  gateway-db:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=idk
+      - POSTGRES_PASSWORD=${IDK_GATEWAY_DB_PASSWORD:-idk}
+      - POSTGRES_DB=${IDK_GATEWAY_DB:-idk_gateway}
+    volumes:
+      - gateway_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U idk"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  guestbook:
+    build:
+      context: .
+      dockerfile: services/guestbook/Dockerfile
+    environment:
+      - GUESTBOOK_PORT=3001
+    depends_on:
+      guestbook-db:
+        condition: service_healthy
+
+  guestbook-db:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=idk
+      - POSTGRES_PASSWORD=${IDK_GUESTBOOK_DB_PASSWORD:-idk}
+      - POSTGRES_DB=${IDK_GUESTBOOK_DB:-idk_guestbook}
+    volumes:
+      - guestbook_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U idk"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  gateway_postgres_data:
+  guestbook_postgres_data:
