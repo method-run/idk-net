@@ -1,6 +1,13 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+// Two levels up from src/db/ to gateway/server/
+const MIGRATIONS_FOLDER = join(__dirname, '../../drizzle');
 
 /**
  * Run Drizzle migrations against the gateway database.
@@ -13,6 +20,6 @@ export async function runMigrations(databaseUrl: string): Promise<void> {
   const sql = postgres(databaseUrl, { max: 1 });
   const db = drizzle(sql);
 
-  await migrate(db, { migrationsFolder: './drizzle' });
+  await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
   await sql.end();
 }

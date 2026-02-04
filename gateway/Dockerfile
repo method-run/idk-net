@@ -15,6 +15,7 @@ RUN cd gateway/server && npm run build
 FROM node:22-alpine
 WORKDIR /app
 COPY --from=server-build /app/gateway/server/dist ./server/dist
+COPY --from=server-build /app/gateway/server/drizzle ./server/drizzle
 COPY --from=server-build /app/gateway/server/package.json ./server/
 RUN cd server && npm install --omit=dev
 COPY --from=client-build /app/gateway/client/dist ./client/dist

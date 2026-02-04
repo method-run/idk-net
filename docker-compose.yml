@@ -8,6 +8,8 @@ services:
     environment:
       - GUESTBOOK_URL=http://guestbook:3001
       - GATEWAY_PORT=8080
+      - DATABASE_URL=postgres://idk:${IDK_GATEWAY_DB_PASSWORD:-idk}@gateway-db:5432/${IDK_GATEWAY_DB:-idk_gateway}
+      - JWT_SECRET=${IDK_JWT_SECRET:-change-me-in-production-minimum-32-chars}
     depends_on:
       gateway-db:
         condition: service_healthy
