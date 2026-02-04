@@ -8,6 +8,13 @@
       "when": 1770170771453,
       "tag": "0000_happy_black_cat",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1770225846924,
+      "tag": "0001_left_miek",
+      "breakpoints": true
     }
   ]
 }
