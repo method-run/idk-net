@@ -2,12 +2,12 @@ import { execSync } from 'node:child_process';
 
 /**
  * Playwright global setup: reset databases before all tests.
- * Truncates owner_credentials and guestbook_entries so every test run starts clean.
+ * Truncates owner_credentials, node_identity, trusted_peers, and guestbook_entries so every test run starts clean.
  * Runs once before the entire test suite via playwright.config.ts globalSetup.
  */
 export default function globalSetup() {
   execSync(
-    'docker compose exec -T gateway-db psql -U idk -d idk_gateway -c "TRUNCATE owner_credentials"',
+    'docker compose exec -T gateway-db psql -U idk -d idk_gateway -c "TRUNCATE owner_credentials, node_identity, trusted_peers"',
     { stdio: 'pipe' },
   );
   execSync(

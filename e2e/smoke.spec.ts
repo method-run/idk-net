@@ -104,3 +104,44 @@ test.describe('guestbook entries', () => {
     await expect(page.locator('li')).toContainText('owner');
   });
 });
+
+test.describe('identity and peers', () => {
+  test('view identity on settings page', async ({ page }) => {
+    await loginAsOwner(page);
+
+    // Navigate to settings
+    await page.click('button:has-text("Settings")');
+    await expect(page.locator('h1')).toHaveText('Settings');
+
+    // Should see identity info
+    await expect(page.locator('code')).toContainText('ed25519:');
+    await expect(page.locator('img[alt="Contact card QR code"]')).toBeVisible();
+  });
+
+  test('add and remove peer', async ({ page }) => {
+    await loginAsOwner(page);
+    await page.click('button:has-text("Settings")');
+
+    // Should show no peers
+    await expect(page.locator('text=No peers yet')).toBeVisible();
+
+    // Add a peer
+    const contactCard = JSON.stringify({
+      version: 1,
+      nickname: 'test-peer',
+      public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      endpoints: [],
+    });
+
+    await page.fill('#peer-card', contactCard);
+    await page.click('button:has-text("Add Peer")');
+
+    // Should see the peer
+    await expect(page.locator('li')).toHaveCount(1);
+    await expect(page.locator('li')).toContainText('test-peer');
+
+    // Remove the peer
+    await page.click('button:has-text("Remove")');
+    await expect(page.locator('text=No peers yet')).toBeVisible();
+  });
+});
