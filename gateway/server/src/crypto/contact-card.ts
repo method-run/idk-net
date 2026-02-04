@@ -1,0 +1,67 @@
+export interface ContactCard {
+  version: 1;
+  nickname: string;
+  public_key: string;
+  endpoints: string[];
+}
+
+// Bump when the card schema changes in a breaking way.
+const SUPPORTED_VERSIONS = [1];
+
+/**
+ * Create a contact card from the node's identity for sharing with peers.
+ * Contact cards are the primary mechanism for peer discovery and trust establishment.
+ * Used by the identity API route to build the shareable card.
+ *
+ * @complexity O(1)
+ */
+export function createContactCard(identity: { nickname: string; publicKey: string }): ContactCard {
+  return {
+    version: 1,
+    nickname: identity.nickname,
+    public_key: identity.publicKey,
+    endpoints: [],
+  };
+}
+
+/**
+ * Validate a contact card structure before trusting its contents.
+ * Collects all errors rather than failing fast — better UX for debugging.
+ * Used when receiving contact cards from peers via the add-peer API.
+ *
+ * @complexity O(1)
+ */
+export function validateContactCard(card: unknown): string[] {
+  const errors: string[] = [];
+
+  if (!card || typeof card !== 'object') {
+    errors.push('Contact card must be an object');
+    return errors;
+  }
+
+  const c = card as Record<string, unknown>;
+
+  if (typeof c.version !== 'number') {
+    errors.push('Missing or invalid version');
+  } else if (!SUPPORTED_VERSIONS.includes(c.version)) {
+    errors.push(`Unsupported version: ${c.version}`);
+  }
+
+  if (!c.nickname || typeof c.nickname !== 'string') {
+    errors.push('Missing nickname');
+  }
+
+  if (!c.public_key || typeof c.public_key !== 'string') {
+    errors.push('Missing public_key');
+  } else if (!c.public_key.startsWith('ed25519:')) {
+    errors.push('Invalid public_key format');
+  }
+
+  if (!('endpoints' in c)) {
+    errors.push('Missing endpoints');
+  } else if (!Array.isArray(c.endpoints)) {
+    errors.push('endpoints must be an array');
+  }
+
+  return errors;
+}
