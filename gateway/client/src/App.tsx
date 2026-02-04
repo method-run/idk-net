@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import { Setup } from './pages/Setup.tsx';
 import { Login } from './pages/Login.tsx';
 import { Dashboard } from './pages/Dashboard.tsx';
+import { Settings } from './pages/Settings.tsx';
 
-type Page = 'loading' | 'setup' | 'login' | 'dashboard';
+type Page = 'loading' | 'setup' | 'login' | 'dashboard' | 'settings';
 
 export function App() {
   const [page, setPage] = useState<Page>('loading');
@@ -37,5 +38,9 @@ export function App() {
     return <Login onLoginSuccess={checkAuthStatus} />;
   }
 
-  return <Dashboard onLogout={checkAuthStatus} />;
+  if (page === 'settings') {
+    return <Settings onBack={() => setPage('dashboard')} onLogout={checkAuthStatus} />;
+  }
+
+  return <Dashboard onLogout={checkAuthStatus} onNavigateSettings={() => setPage('settings')} />;
 }
