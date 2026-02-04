@@ -1,11 +1,34 @@
 import Fastify from 'fastify';
+import fastifyStatic from '@fastify/static';
+import cookie from '@fastify/cookie';
+import jwt from '@fastify/jwt';
+import { registerEntryRoutes, type GuestbookDb } from './routes.js';
 
-/** @complexity O(1) */
-export function buildApp() {
+export interface GuestbookOptions {
+  jwtSecret: string;
+  staticDir: string;
+  guestbookDb: GuestbookDb;
+}
+
+/**
+ * Build the guestbook Fastify app with JWT auth, API routes, and static files.
+ * Factory function separating app construction from server startup.
+ * Used by the entry point and tests.
+ *
+ * @complexity O(1)
+ */
+export function buildApp(options: GuestbookOptions) {
   const app = Fastify();
 
-  app.get('/', async () => {
-    return { message: 'Hello from Guestbook' };
+  app.register(cookie);
+  app.register(jwt, { secret: options.jwtSecret });
+
+  app.register(fastifyStatic, {
+    root: options.staticDir,
+  });
+
+  app.register(async function apiRoutes(app) {
+    await registerEntryRoutes(app, options.guestbookDb);
   });
 
   return app;
