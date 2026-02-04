@@ -1,0 +1,62 @@
+import { eq, desc } from 'drizzle-orm';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import { trustedPeers } from './schema.js';
+import type * as schema from './schema.js';
+
+export interface TrustStorePeer {
+  id: string;
+  nickname: string;
+  publicKey: string;
+  endpoints: string[];
+  status: string;
+  notes: string | null;
+  addedAt: Date;
+  lastSeen: Date | null;
+}
+
+export interface TrustStoreDb {
+  listPeers(): Promise<TrustStorePeer[]>;
+  addPeer(data: { nickname: string; publicKey: string; endpoints: string[] }): Promise<TrustStorePeer>;
+  updatePeer(id: string, data: { status?: string; nickname?: string; notes?: string | null }): Promise<TrustStorePeer | null>;
+  removePeer(id: string): Promise<boolean>;
+  getPeerByPublicKey(publicKey: string): Promise<TrustStorePeer | null>;
+}
+
+/**
+ * Create a Drizzle-backed TrustStoreDb adapter.
+ * Translates the TrustStoreDb interface into Drizzle ORM queries.
+ * Used by the entry point to wire the real database into the trust store routes.
+ *
+ * @complexity O(1)
+ */
+export function createTrustStoreDb(db: PostgresJsDatabase<typeof schema>): TrustStoreDb {
+  return {
+    async listPeers() {
+      return db.select().from(trustedPeers).orderBy(desc(trustedPeers.addedAt));
+    },
+
+    async addPeer(data) {
+      const [peer] = await db.insert(trustedPeers).values(data).returning();
+      return peer;
+    },
+
+    async updatePeer(id, data) {
+      const [peer] = await db
+        .update(trustedPeers)
+        .set(data)
+        .where(eq(trustedPeers.id, id))
+        .returning();
+      return peer ?? null;
+    },
+
+    async removePeer(id) {
+      const result = await db.delete(trustedPeers).where(eq(trustedPeers.id, id)).returning();
+      return result.length > 0;
+    },
+
+    async getPeerByPublicKey(publicKey) {
+      const rows = await db.select().from(trustedPeers).where(eq(trustedPeers.publicKey, publicKey)).limit(1);
+      return rows[0] ?? null;
+    },
+  };
+}
