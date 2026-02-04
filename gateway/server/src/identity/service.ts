@@ -1,0 +1,75 @@
+import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
+import { encryptPrivateKey } from '../crypto/encryption.js';
+import { createContactCard, type ContactCard } from '../crypto/contact-card.js';
+
+export interface IdentityDb {
+  getIdentity(): Promise<{ nickname: string; publicKey: string; privateKeyEncrypted: string; encryptionIv: string } | null>;
+  createIdentity(data: { nickname: string; publicKey: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
+  updateNickname(nickname: string): Promise<void>;
+}
+
+export interface PublicIdentity {
+  nickname: string;
+  publicKey: string;
+  contactCard: ContactCard;
+}
+
+export interface IdentityService {
+  ensureIdentity(): Promise<void>;
+  getIdentity(): Promise<PublicIdentity | null>;
+  updateNickname(nickname: string): Promise<void>;
+}
+
+// Default nickname assigned when generating a new identity on first boot.
+const DEFAULT_NICKNAME = 'my-node';
+
+/**
+ * Create the identity service for managing the node's Ed25519 key pair.
+ * Generates a key pair on first boot and encrypts the private key at rest.
+ * Used by the gateway entry point and identity API routes.
+ *
+ * @complexity O(1)
+ */
+export function createIdentityService(options: { db: IdentityDb; encryptionSecret: string }): IdentityService {
+  const { db, encryptionSecret } = options;
+
+  return {
+    async ensureIdentity() {
+      const existing = await db.getIdentity();
+
+      if (existing) return;
+
+      const { publicKey, privateKey } = await generateKeyPair();
+      const formattedPublicKey = formatPublicKey(publicKey);
+      const { encrypted, iv } = encryptPrivateKey(privateKey, encryptionSecret);
+
+      await db.createIdentity({
+        nickname: DEFAULT_NICKNAME,
+        publicKey: formattedPublicKey,
+        privateKeyEncrypted: encrypted,
+        encryptionIv: iv,
+      });
+    },
+
+    async getIdentity() {
+      const row = await db.getIdentity();
+
+      if (!row) return null;
+
+      const contactCard = createContactCard({
+        nickname: row.nickname,
+        publicKey: row.publicKey,
+      });
+
+      return {
+        nickname: row.nickname,
+        publicKey: row.publicKey,
+        contactCard,
+      };
+    },
+
+    async updateNickname(nickname: string) {
+      await db.updateNickname(nickname);
+    },
+  };
+}
