@@ -1,11 +1,41 @@
+import { useState, useEffect } from 'react';
+import { Setup } from './pages/Setup.tsx';
+import { Login } from './pages/Login.tsx';
+import { Dashboard } from './pages/Dashboard.tsx';
+
+type Page = 'loading' | 'setup' | 'login' | 'dashboard';
+
 export function App() {
-  return (
-    <main>
-      <h1>IDK-Net</h1>
-      <p>Your personal internet, running at home.</p>
-      <nav>
-        <a href="/guestbook">Guestbook</a>
-      </nav>
-    </main>
-  );
+  const [page, setPage] = useState<Page>('loading');
+
+  async function checkAuthStatus() {
+    const response = await fetch('/auth/status');
+    const { setup, loggedIn } = await response.json();
+
+    if (!setup) {
+      setPage('setup');
+    } else if (!loggedIn) {
+      setPage('login');
+    } else {
+      setPage('dashboard');
+    }
+  }
+
+  useEffect(() => {
+    checkAuthStatus();
+  }, []);
+
+  if (page === 'loading') {
+    return <main><p>Loading...</p></main>;
+  }
+
+  if (page === 'setup') {
+    return <Setup onSetupComplete={checkAuthStatus} />;
+  }
+
+  if (page === 'login') {
+    return <Login onLoginSuccess={checkAuthStatus} />;
+  }
+
+  return <Dashboard onLogout={checkAuthStatus} />;
 }
