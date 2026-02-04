@@ -62,14 +62,15 @@ test.describe('auth gating', () => {
     expect(response.headers()['location']).toBe('/login');
   });
 
-  test('authenticated request to /guestbook returns guestbook response', async ({ request }) => {
+  test('authenticated request to /guestbook returns guestbook HTML', async ({ request }) => {
     const loginResponse = await loginViaApi(request);
     expect(loginResponse.status()).toBe(200);
 
     const guestbookResponse = await request.get('/guestbook');
 
     expect(guestbookResponse.status()).toBe(200);
-    expect(await guestbookResponse.json()).toEqual({ message: 'Hello from Guestbook' });
+    const html = await guestbookResponse.text();
+    expect(html).toContain('Guestbook');
   });
 
   test('/auth/status returns correct state', async ({ request }) => {
@@ -79,5 +80,28 @@ test.describe('auth gating', () => {
     const body = await response.json();
     expect(body.setup).toBe(true);
     expect(typeof body.loggedIn).toBe('boolean');
+  });
+});
+
+test.describe('guestbook entries', () => {
+  test('submit and view guestbook entry', async ({ page }) => {
+    await setupOwnerPassword(page);
+    await loginAsOwner(page);
+
+    // Navigate to guestbook
+    await page.click('a[href="/guestbook"]');
+    await expect(page.locator('h1')).toHaveText('Guestbook');
+
+    // Should show empty state
+    await expect(page.locator('text=No entries yet')).toBeVisible();
+
+    // Submit an entry
+    await page.fill('#body', 'Hello from Playwright!');
+    await page.click('button[type="submit"]');
+
+    // Should see the entry
+    await expect(page.locator('li')).toHaveCount(1);
+    await expect(page.locator('li')).toContainText('Hello from Playwright!');
+    await expect(page.locator('li')).toContainText('owner');
   });
 });
