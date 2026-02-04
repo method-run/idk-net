@@ -34,6 +34,8 @@ services:
       dockerfile: services/guestbook/Dockerfile
     environment:
       - GUESTBOOK_PORT=3001
+      - DATABASE_URL=postgres://idk:${IDK_GUESTBOOK_DB_PASSWORD:-idk}@guestbook-db:5432/${IDK_GUESTBOOK_DB:-idk_guestbook}
+      - JWT_SECRET=${IDK_JWT_SECRET:-change-me-in-production-minimum-32-chars}
     depends_on:
       guestbook-db:
         condition: service_healthy
