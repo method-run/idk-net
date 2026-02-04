@@ -26,5 +26,9 @@ npm-debug.log*
 # Docker
 postgres_data/
 
+# Playwright
+test-results/
+playwright-report/
+
 # Worktrees
 .worktrees/

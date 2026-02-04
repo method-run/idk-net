@@ -9,9 +9,13 @@
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
+    "test:e2e": "docker compose up -d --wait && npx playwright test; docker compose down",
     "build": "npm run build --workspaces --if-present"
   },
   "engines": {
     "node": ">=22.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.1"
   }
 }
