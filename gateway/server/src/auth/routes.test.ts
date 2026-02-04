@@ -1,0 +1,206 @@
+import { test, expect } from 'vitest';
+import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import jwt from '@fastify/jwt';
+import { registerAuthRoutes } from './routes.js';
+
+const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
+
+function buildTestApp() {
+  const app = Fastify();
+  app.register(cookie);
+  app.register(jwt, { secret: JWT_SECRET });
+  return app;
+}
+
+// Mock db layer: in-memory credential store
+function createMockDb() {
+  let stored: { username: string; passwordHash: string } | null = null;
+  return {
+    getCredentials: async () => stored,
+    createCredentials: async (username: string, passwordHash: string) => {
+      stored = { username, passwordHash };
+    },
+    _reset: () => { stored = null; },
+  };
+}
+
+test('GET /auth/status returns setup:false when no credentials exist', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await registerAuthRoutes(app, mockDb);
+  await app.ready();
+
+  const response = await app.inject({ method: 'GET', url: '/auth/status' });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ setup: false, loggedIn: false });
+});
+
+test('POST /auth/setup creates credentials on first boot', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await registerAuthRoutes(app, mockDb);
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/setup',
+    payload: { password: 'my-secure-password' },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ ok: true });
+
+  const creds = await mockDb.getCredentials();
+  expect(creds).not.toBeNull();
+  expect(creds!.username).toBe('owner');
+});
+
+test('POST /auth/setup returns 409 if already set up', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await mockDb.createCredentials('owner', 'existing-hash');
+  await registerAuthRoutes(app, mockDb);
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/setup',
+    payload: { password: 'another-password' },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(409);
+});
+
+test('POST /auth/login returns cookie on valid credentials', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await registerAuthRoutes(app, mockDb);
+  await app.ready();
+
+  // Setup first
+  await app.inject({
+    method: 'POST',
+    url: '/auth/setup',
+    payload: { password: 'my-password' },
+  });
+
+  // Login
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    payload: { password: 'my-password' },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ ok: true });
+
+  const setCookie = response.headers['set-cookie'];
+  expect(setCookie).toBeDefined();
+  expect(String(setCookie)).toContain('idk_session');
+});
+
+test('POST /auth/login returns 401 on wrong password', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await registerAuthRoutes(app, mockDb);
+  await app.ready();
+
+  await app.inject({
+    method: 'POST',
+    url: '/auth/setup',
+    payload: { password: 'my-password' },
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    payload: { password: 'wrong-password' },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(401);
+});
+
+test('POST /auth/login returns 401 when not set up', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await registerAuthRoutes(app, mockDb);
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    payload: { password: 'any-password' },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(401);
+});
+
+test('POST /auth/logout clears the session cookie', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await registerAuthRoutes(app, mockDb);
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/logout',
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+
+  const setCookie = String(response.headers['set-cookie']);
+  expect(setCookie).toContain('idk_session');
+  // Cookie should be cleared (empty value or max-age=0)
+  expect(setCookie).toMatch(/Max-Age=0|idk_session=;|idk_session=""/);
+});
+
+test('GET /auth/status returns loggedIn:true with valid cookie', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await registerAuthRoutes(app, mockDb);
+  await app.ready();
+
+  // Setup + login
+  await app.inject({
+    method: 'POST',
+    url: '/auth/setup',
+    payload: { password: 'my-password' },
+  });
+
+  const loginResponse = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    payload: { password: 'my-password' },
+  });
+
+  const cookies = loginResponse.cookies;
+  const sessionCookie = cookies.find((c: { name: string }) => c.name === 'idk_session');
+  expect(sessionCookie).toBeDefined();
+
+  const statusResponse = await app.inject({
+    method: 'GET',
+    url: '/auth/status',
+    cookies: { idk_session: sessionCookie!.value },
+  });
+
+  await app.close();
+
+  expect(statusResponse.statusCode).toBe(200);
+  expect(statusResponse.json()).toEqual({ setup: true, loggedIn: true });
+});
