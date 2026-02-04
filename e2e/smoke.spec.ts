@@ -85,7 +85,6 @@ test.describe('auth gating', () => {
 
 test.describe('guestbook entries', () => {
   test('submit and view guestbook entry', async ({ page }) => {
-    await setupOwnerPassword(page);
     await loginAsOwner(page);
 
     // Navigate to guestbook

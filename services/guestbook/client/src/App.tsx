@@ -8,6 +8,9 @@ interface Entry {
   createdAt: string;
 }
 
+// Vite sets BASE_URL from the `base` config in vite.config.ts.
+const API_BASE = import.meta.env.BASE_URL;
+
 export function App() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [body, setBody] = useState('');
@@ -15,7 +18,7 @@ export function App() {
   const [submitting, setSubmitting] = useState(false);
 
   async function fetchEntries() {
-    const response = await fetch('/entries');
+    const response = await fetch(`${API_BASE}entries`);
 
     if (!response.ok) {
       setError('Failed to load entries');
@@ -36,7 +39,7 @@ export function App() {
     setSubmitting(true);
 
     try {
-      const response = await fetch('/entries', {
+      const response = await fetch(`${API_BASE}entries`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ body }),
