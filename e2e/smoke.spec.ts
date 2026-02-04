@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { setupOwnerPassword, loginAsOwner, loginViaApi, TEST_PASSWORD } from './helpers.ts';
 
 test.describe('first boot (no password set)', () => {
   test('shows setup page on first visit', async ({ page }) => {
@@ -11,22 +12,14 @@ test.describe('first boot (no password set)', () => {
 
 test.describe('auth flow', () => {
   test('complete setup and login flow', async ({ page }) => {
-    await page.goto('/');
+    await setupOwnerPassword(page);
 
-    // Should see setup page
-    await expect(page.locator('h1')).toHaveText('IDK-Net Setup');
-
-    // Set up password
-    await page.fill('#password', 'test-password-123');
-    await page.fill('#confirm', 'test-password-123');
-    await page.click('button[type="submit"]');
-
-    // Should redirect to login
+    // Should redirect to login after setup
     await expect(page.locator('h1')).toHaveText('IDK-Net');
     await expect(page.locator('input#password')).toBeVisible();
 
     // Log in
-    await page.fill('#password', 'test-password-123');
+    await page.fill('#password', TEST_PASSWORD);
     await page.click('button[type="submit"]');
 
     // Should see dashboard
@@ -38,9 +31,6 @@ test.describe('auth flow', () => {
   test('wrong password shows error', async ({ page }) => {
     await page.goto('/');
 
-    // After setup from previous test, should see login page
-    await expect(page.locator('h1')).toHaveText('IDK-Net');
-
     await page.fill('#password', 'wrong-password');
     await page.click('button[type="submit"]');
 
@@ -48,11 +38,7 @@ test.describe('auth flow', () => {
   });
 
   test('logout returns to login page', async ({ page }) => {
-    await page.goto('/');
-
-    // Login
-    await page.fill('#password', 'test-password-123');
-    await page.click('button[type="submit"]');
+    await loginAsOwner(page);
 
     // Should see dashboard
     await expect(page.locator('a[href="/guestbook"]')).toBeVisible();
@@ -77,14 +63,9 @@ test.describe('auth gating', () => {
   });
 
   test('authenticated request to /guestbook returns guestbook response', async ({ request }) => {
-    // Login to get session cookie
-    const loginResponse = await request.post('/auth/login', {
-      data: { password: 'test-password-123' },
-    });
-
+    const loginResponse = await loginViaApi(request);
     expect(loginResponse.status()).toBe(200);
 
-    // Now access guestbook (request context preserves cookies)
     const guestbookResponse = await request.get('/guestbook');
 
     expect(guestbookResponse.status()).toBe(200);

@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "test:e2e": "docker compose up -d --wait && npx playwright test; docker compose down",
+    "test:e2e": "docker compose up -d --wait && npx playwright test; docker compose down -v",
     "build": "npm run build --workspaces --if-present"
   },
   "engines": {
