@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildApp } from './app.js';
+import { createIdentityService, type IdentityDb } from './identity/service.js';
+import type { TrustStoreDb, TrustStorePeer } from './db/trust-store-db.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -19,6 +21,46 @@ function createMockDb() {
       stored = { username, passwordHash };
     },
     _reset: () => { stored = null; },
+  };
+}
+
+function createMockIdentityDb(): IdentityDb {
+  let stored: any = null;
+  return {
+    async getIdentity() { return stored; },
+    async createIdentity(data) { stored = { ...data }; },
+    async updateNickname(nickname) {
+      if (stored) stored.nickname = nickname;
+    },
+  };
+}
+
+function createMockTrustStoreDb(): TrustStoreDb {
+  const peers: TrustStorePeer[] = [];
+  return {
+    async listPeers() { return peers; },
+    async addPeer(data) {
+      const peer: TrustStorePeer = { id: crypto.randomUUID(), ...data, status: 'trusted', notes: null, addedAt: new Date(), lastSeen: null };
+      peers.push(peer);
+      return peer;
+    },
+    async updatePeer(id, data) {
+      const peer = peers.find(p => p.id === id);
+
+      if (!peer) return null;
+
+      Object.assign(peer, data);
+      return peer;
+    },
+    async removePeer(id) {
+      const idx = peers.findIndex(p => p.id === id);
+
+      if (idx === -1) return false;
+
+      peers.splice(idx, 1);
+      return true;
+    },
+    async getPeerByPublicKey(pk) { return peers.find(p => p.publicKey === pk) ?? null; },
   };
 }
 
@@ -40,6 +82,8 @@ test('GET /guestbook without auth returns 302 to /login', async () => {
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
   });
 
   const response = await app.inject({
@@ -59,6 +103,8 @@ test('GET /guestbook with valid session proxies to guestbook service', async () 
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
   });
 
   await app.ready();
@@ -86,6 +132,8 @@ test('GET / serves static index.html without auth', async () => {
     staticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
   });
 
   const response = await app.inject({
@@ -106,6 +154,8 @@ test('GET /auth/status is accessible without auth', async () => {
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
   });
 
   const response = await app.inject({
@@ -117,4 +167,56 @@ test('GET /auth/status is accessible without auth', async () => {
 
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual({ setup: false, loggedIn: false });
+});
+
+test('GET /identity with auth returns identity', async () => {
+  const identityDb = createMockIdentityDb();
+  const identityService = createIdentityService({ db: identityDb, encryptionSecret: JWT_SECRET });
+  await identityService.ensureIdentity();
+
+  const app = buildApp({
+    guestbookUrl: upstreamUrl,
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService,
+    trustStoreDb: createMockTrustStoreDb(),
+  });
+
+  await app.ready();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/identity',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().publicKey).toMatch(/^ed25519:/);
+});
+
+test('GET /peers with auth returns empty list', async () => {
+  const app = buildApp({
+    guestbookUrl: upstreamUrl,
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+  });
+
+  await app.ready();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/peers',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual([]);
 });

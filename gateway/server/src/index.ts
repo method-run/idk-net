@@ -3,6 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
 import { createDbClient } from './db/client.js';
 import { createAuthDb } from './db/auth-db.js';
+import { createIdentityDb } from './db/identity-db.js';
+import { createTrustStoreDb } from './db/trust-store-db.js';
+import { createIdentityService } from './identity/service.js';
 import { runMigrations } from './db/migrate.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -21,12 +24,21 @@ async function main() {
 
   const { db, close: closeDb } = createDbClient(DATABASE_URL);
   const authDb = createAuthDb(db);
+  const identityDb = createIdentityDb(db);
+  const trustStoreDb = createTrustStoreDb(db);
+  const identityService = createIdentityService({ db: identityDb, encryptionSecret: JWT_SECRET });
+
+  console.log('Ensuring node identity...');
+  await identityService.ensureIdentity();
+  console.log('Identity ready.');
 
   const app = buildApp({
     guestbookUrl: GUESTBOOK_URL,
     staticDir: STATIC_DIR,
     jwtSecret: JWT_SECRET,
     authDb,
+    identityService,
+    trustStoreDb,
   });
 
   app.addHook('onClose', async () => {
