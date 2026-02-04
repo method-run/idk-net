@@ -25,7 +25,7 @@ test.describe('auth flow', () => {
     // Should see dashboard
     await expect(page.locator('h1')).toHaveText('IDK-Net');
     await expect(page.locator('a[href="/guestbook"]')).toBeVisible();
-    await expect(page.locator('button')).toHaveText('Log Out');
+    await expect(page.locator('button:has-text("Log Out")')).toBeVisible();
   });
 
   test('wrong password shows error', async ({ page }) => {
