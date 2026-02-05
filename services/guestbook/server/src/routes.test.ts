@@ -6,6 +6,7 @@ import { registerEntryRoutes, type GuestbookDb } from './routes.js';
 import { signRequest } from './crypto/signing.js';
 import { generateKeyPairFromSeed, formatPublicKey } from './crypto/keys.js';
 import type { TrustClient } from './trust-client.js';
+import { RAW_BODY } from './app.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -60,6 +61,23 @@ async function buildTestAppWithTrust(db: GuestbookDb, trustClient: TrustClient) 
   const app = Fastify();
   await app.register(cookie);
   await app.register(jwt, { secret: JWT_SECRET });
+
+  // Custom JSON parser that preserves raw body for signature verification.
+  app.addContentTypeParser(
+    'application/json',
+    { parseAs: 'string' },
+    (request, payload, done) => {
+      request[RAW_BODY] = payload as string;
+
+      try {
+        const parsed = payload ? JSON.parse(payload as string) : undefined;
+        done(null, parsed);
+      } catch (err) {
+        done(err as Error, undefined);
+      }
+    }
+  );
+
   await app.register(async (app) => {
     await registerEntryRoutes(app, db, trustClient);
   });

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { verifySignature } from './crypto/verification.js';
 import type { TrustClient } from './trust-client.js';
+import { RAW_BODY } from './app.js';
 
 // Cookie name matching gateway's session cookie.
 const SESSION_COOKIE = 'idk_session';
@@ -37,8 +38,9 @@ async function dualAuthHook(
       return reply.status(500).send({ error: 'Trust client not configured' });
     }
 
-    // Get raw body for verification
-    const rawBody = request.body ? JSON.stringify(request.body) : null;
+    // Use preserved raw body for accurate signature verification.
+    // JSON.stringify(request.body) may not match original bytes due to parsing.
+    const rawBody = request[RAW_BODY] ?? null;
     const result = await verifySignature(
       request.method,
       request.url,
