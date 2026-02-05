@@ -22,10 +22,10 @@ export function createGuestbookDb(db: PostgresJsDatabase<typeof schema>): Guestb
       return rows;
     },
 
-    async createEntry(author: string, body: string, source: string) {
+    async createEntry(author: string, body: string, source: string, peerPublicKey: string | null) {
       const [entry] = await db
         .insert(guestbookEntries)
-        .values({ author, body, source })
+        .values({ author, body, source, peerPublicKey })
         .returning();
 
       return entry;
