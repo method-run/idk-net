@@ -229,3 +229,51 @@ test('DELETE /peers/:id returns 404 for unknown id', async () => {
   await app.close();
   expect(response.statusCode).toBe(404);
 });
+
+test('GET /internal/peers/:publicKey returns peer when found', async () => {
+  const app = await buildTestApp();
+
+  // Add peer first
+  await mockDb.addPeer({
+    nickname: 'test-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: [],
+  });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/internal/peers/ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  const body = response.json();
+  expect(body.nickname).toBe('test-peer');
+  expect(body.status).toBe('trusted');
+});
+
+test('GET /internal/peers/:publicKey returns 404 when not found', async () => {
+  const app = await buildTestApp();
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/internal/peers/ed25519:UNKNOWN',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(404);
+});
+
+test('GET /internal/peers/:publicKey does not require authentication', async () => {
+  const app = await buildTestApp();
+
+  // No cookie, should still work (internal endpoint)
+  const response = await app.inject({
+    method: 'GET',
+    url: '/internal/peers/ed25519:UNKNOWN',
+  });
+
+  await app.close();
+  // Should get 404 (not found) rather than 401 (unauthorized)
+  expect(response.statusCode).toBe(404);
+});
