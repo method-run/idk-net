@@ -12,5 +12,6 @@ export const guestbookEntries = pgTable('guestbook_entries', {
   author: varchar('author', { length: 255 }).notNull(),
   body: text('body').notNull(),
   source: varchar('source', { length: 255 }).notNull().default('local'),
+  peerPublicKey: text('peer_public_key'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });

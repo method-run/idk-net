@@ -9,3 +9,8 @@ test('guestbookEntries table has expected columns', () => {
   expect(columns).toContain('source');
   expect(columns).toContain('createdAt');
 });
+
+test('guestbookEntries schema has peerPublicKey column', () => {
+  const columns = Object.keys(guestbookEntries);
+  expect(columns).toContain('peerPublicKey');
+});
