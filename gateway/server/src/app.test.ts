@@ -76,7 +76,7 @@ afterAll(async () => {
   await rm(sharedStaticDir, { recursive: true });
 });
 
-test('GET /guestbook without auth returns 302 to /login', async () => {
+test('GET /guestbook without auth returns 302 to /', async () => {
   const app = buildApp({
     guestbookUrl: upstreamUrl,
     staticDir: sharedStaticDir,
@@ -94,7 +94,7 @@ test('GET /guestbook without auth returns 302 to /login', async () => {
   await app.close();
 
   expect(response.statusCode).toBe(302);
-  expect(response.headers.location).toBe('/login');
+  expect(response.headers.location).toBe('/');
 });
 
 test('GET /guestbook with valid session proxies to guestbook service', async () => {

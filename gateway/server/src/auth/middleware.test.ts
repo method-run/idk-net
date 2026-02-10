@@ -48,7 +48,7 @@ function createMockTrustStoreDb(
 
 // --- Existing createAuthMiddleware tests ---
 
-test('unauthenticated request to protected route returns 302 to /login', async () => {
+test('unauthenticated request to protected route returns 302 to /', async () => {
   const app = Fastify();
   app.register(cookie);
   app.register(jwt, { secret: JWT_SECRET });
@@ -72,7 +72,7 @@ test('unauthenticated request to protected route returns 302 to /login', async (
   await app.close();
 
   expect(response.statusCode).toBe(302);
-  expect(response.headers.location).toBe('/login');
+  expect(response.headers.location).toBe('/');
 });
 
 test('authenticated request passes through middleware', async () => {
@@ -104,7 +104,7 @@ test('authenticated request passes through middleware', async () => {
   expect(response.json()).toEqual({ data: 'secret' });
 });
 
-test('request with expired token returns 302 to /login', async () => {
+test('request with expired token returns 302 to /', async () => {
   const app = Fastify();
   app.register(cookie);
   app.register(jwt, { secret: JWT_SECRET });
@@ -133,7 +133,7 @@ test('request with expired token returns 302 to /login', async () => {
   await app.close();
 
   expect(response.statusCode).toBe(302);
-  expect(response.headers.location).toBe('/login');
+  expect(response.headers.location).toBe('/');
 });
 
 // --- createDualAuthMiddleware tests ---
@@ -315,7 +315,7 @@ test('dual auth: no signature headers falls back to JWT cookie', async () => {
   expect(response.json()).toEqual({ data: 'secret' });
 });
 
-test('dual auth: no signature and no JWT redirects to /login', async () => {
+test('dual auth: no signature and no JWT redirects to /', async () => {
   const trustStoreDb = createMockTrustStoreDb(new Map());
 
   const app = Fastify();
@@ -340,5 +340,5 @@ test('dual auth: no signature and no JWT redirects to /login', async () => {
   await app.close();
 
   expect(response.statusCode).toBe(302);
-  expect(response.headers.location).toBe('/login');
+  expect(response.headers.location).toBe('/');
 });

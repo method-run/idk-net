@@ -59,7 +59,7 @@ test.describe('auth gating', () => {
     });
 
     expect(response.status()).toBe(302);
-    expect(response.headers()['location']).toBe('/login');
+    expect(response.headers()['location']).toBe('/');
   });
 
   test('authenticated request to /guestbook returns guestbook HTML', async ({ request }) => {

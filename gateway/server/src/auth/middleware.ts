@@ -18,7 +18,7 @@ declare module 'fastify' {
 
 /**
  * Create an onRequest hook that verifies the idk_session cookie.
- * Redirects unauthenticated requests to /login instead of returning 401.
+ * Redirects unauthenticated requests to / (SPA handles login rendering).
  * Used on proxy routes to protect downstream services.
  *
  * @complexity O(1) per request (JWT verify is constant time)
@@ -29,13 +29,13 @@ export function createAuthMiddleware(app: FastifyInstance) {
       const cookie = request.cookies[SESSION_COOKIE];
 
       if (!cookie) {
-        return reply.redirect('/login');
+        return reply.redirect('/');
       }
 
       const decoded = app.jwt.verify<{ username: string }>(cookie);
       (request as any).user = decoded;
     } catch {
-      return reply.redirect('/login');
+      return reply.redirect('/');
     }
   };
 }
@@ -95,13 +95,13 @@ export function createDualAuthMiddleware(app: FastifyInstance, trustStoreDb: Tru
       const cookie = request.cookies[SESSION_COOKIE];
 
       if (!cookie) {
-        return reply.redirect('/login');
+        return reply.redirect('/');
       }
 
       const decoded = app.jwt.verify<{ username: string }>(cookie);
       (request as any).user = decoded;
     } catch {
-      return reply.redirect('/login');
+      return reply.redirect('/');
     }
   };
 }
