@@ -16,9 +16,10 @@ export interface TrustStorePeer {
 
 export interface TrustStoreDb {
   listPeers(): Promise<TrustStorePeer[]>;
-  addPeer(data: { nickname: string; publicKey: string; endpoints: string[] }): Promise<TrustStorePeer>;
+  addPeer(data: { nickname: string; publicKey: string; endpoints: string[]; status?: string; notes?: string | null }): Promise<TrustStorePeer>;
   updatePeer(id: string, data: { status?: string; nickname?: string; notes?: string | null }): Promise<TrustStorePeer | null>;
   removePeer(id: string): Promise<boolean>;
+  getPeerById(id: string): Promise<TrustStorePeer | null>;
   getPeerByPublicKey(publicKey: string): Promise<TrustStorePeer | null>;
 }
 
@@ -52,6 +53,11 @@ export function createTrustStoreDb(db: PostgresJsDatabase<typeof schema>): Trust
     async removePeer(id) {
       const result = await db.delete(trustedPeers).where(eq(trustedPeers.id, id)).returning();
       return result.length > 0;
+    },
+
+    async getPeerById(id) {
+      const rows = await db.select().from(trustedPeers).where(eq(trustedPeers.id, id)).limit(1);
+      return rows[0] ?? null;
     },
 
     async getPeerByPublicKey(publicKey) {

@@ -1,6 +1,7 @@
 import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
-import { encryptPrivateKey } from '../crypto/encryption.js';
+import { encryptPrivateKey, decryptPrivateKey } from '../crypto/encryption.js';
 import { createContactCard, type ContactCard } from '../crypto/contact-card.js';
+import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 
 export interface IdentityDb {
   getIdentity(): Promise<{ nickname: string; publicKey: string; privateKeyEncrypted: string; encryptionIv: string } | null>;
@@ -18,7 +19,10 @@ export interface IdentityService {
   ensureIdentity(): Promise<void>;
   getIdentity(): Promise<PublicIdentity | null>;
   updateNickname(nickname: string): Promise<void>;
+  signRequest(method: string, path: string, body: string | null): Promise<SignedHeaders>;
 }
+
+export type { SignedHeaders };
 
 // Default nickname assigned when generating a new identity on first boot.
 const DEFAULT_NICKNAME = 'my-node';
@@ -30,8 +34,8 @@ const DEFAULT_NICKNAME = 'my-node';
  *
  * @complexity O(1)
  */
-export function createIdentityService(options: { db: IdentityDb; encryptionSecret: string }): IdentityService {
-  const { db, encryptionSecret } = options;
+export function createIdentityService(options: { db: IdentityDb; encryptionSecret: string; nodeUrl?: string }): IdentityService {
+  const { db, encryptionSecret, nodeUrl } = options;
 
   return {
     async ensureIdentity() {
@@ -56,9 +60,11 @@ export function createIdentityService(options: { db: IdentityDb; encryptionSecre
 
       if (!row) return null;
 
+      const endpoints = nodeUrl ? [nodeUrl] : [];
       const contactCard = createContactCard({
         nickname: row.nickname,
         publicKey: row.publicKey,
+        endpoints,
       });
 
       return {
@@ -70,6 +76,21 @@ export function createIdentityService(options: { db: IdentityDb; encryptionSecre
 
     async updateNickname(nickname: string) {
       await db.updateNickname(nickname);
+    },
+
+    async signRequest(method: string, path: string, body: string | null) {
+      const row = await db.getIdentity();
+
+      if (!row) {
+        throw new Error('No identity exists — call ensureIdentity first');
+      }
+
+      const privateKey = decryptPrivateKey(
+        { encrypted: row.privateKeyEncrypted, iv: row.encryptionIv },
+        encryptionSecret,
+      );
+
+      return signRequest(method, path, body, privateKey, row.publicKey);
     },
   };
 }

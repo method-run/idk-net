@@ -8,6 +8,7 @@ import { createAuthMiddleware, createDualAuthMiddleware } from './auth/middlewar
 import { registerIdentityRoutes } from './identity/routes.js';
 import type { IdentityService } from './identity/service.js';
 import { registerTrustStoreRoutes } from './trust-store/routes.js';
+import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
 
 export interface GatewayOptions {
@@ -59,7 +60,11 @@ export function buildApp(options: GatewayOptions) {
   });
 
   app.register(async function trustStorePlugin(app) {
-    await registerTrustStoreRoutes(app, options.trustStoreDb);
+    await registerTrustStoreRoutes(app, options.trustStoreDb, options.identityService);
+  });
+
+  app.register(async function peerRpcPlugin(app) {
+    await registerPeerRpcRoutes(app, options.trustStoreDb);
   });
 
   app.register(async function protectedProxy(app) {

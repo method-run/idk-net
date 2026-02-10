@@ -1,61 +1,48 @@
-import { test, expect, beforeEach } from 'vitest';
+import { test, expect, beforeEach, afterEach, vi } from 'vitest';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerTrustStoreRoutes } from './routes.js';
-import type { TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
+import type { IdentityService } from '../identity/service.js';
+import { createMockTrustStoreDb } from '../db/test-helpers.js';
+import type { ContactCard } from '../crypto/contact-card.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
-function createMockDb(): TrustStoreDb & { _peers: TrustStorePeer[] } {
-  const peers: TrustStorePeer[] = [];
+const MOCK_CONTACT_CARD: ContactCard = {
+  version: 1,
+  nickname: 'my-node',
+  public_key: 'ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
+  endpoints: ['http://localhost:9999'],
+};
+
+function createMockIdentityService(): IdentityService {
   return {
-    _peers: peers,
-    async listPeers() {
-      return [...peers].sort((a, b) => b.addedAt.getTime() - a.addedAt.getTime());
-    },
-    async addPeer(data) {
-      const peer: TrustStorePeer = {
-        id: crypto.randomUUID(),
-        nickname: data.nickname,
-        publicKey: data.publicKey,
-        endpoints: data.endpoints,
-        status: 'trusted',
-        notes: null,
-        addedAt: new Date(),
-        lastSeen: null,
+    async ensureIdentity() {},
+    async getIdentity() {
+      return {
+        nickname: 'my-node',
+        publicKey: MOCK_CONTACT_CARD.public_key,
+        contactCard: MOCK_CONTACT_CARD,
       };
-      peers.push(peer);
-      return peer;
     },
-    async updatePeer(id, data) {
-      const peer = peers.find((p) => p.id === id);
-
-      if (!peer) return null;
-      if (data.status !== undefined) peer.status = data.status;
-      if (data.nickname !== undefined) peer.nickname = data.nickname;
-      if (data.notes !== undefined) peer.notes = data.notes;
-
-      return peer;
-    },
-    async removePeer(id) {
-      const idx = peers.findIndex((p) => p.id === id);
-
-      if (idx === -1) return false;
-
-      peers.splice(idx, 1);
-      return true;
-    },
-    async getPeerByPublicKey(publicKey) {
-      return peers.find((p) => p.publicKey === publicKey) ?? null;
+    async updateNickname() {},
+    async signRequest() {
+      return { 'X-IDK-Signature': 'mock', 'X-IDK-PublicKey': 'mock' };
     },
   };
 }
 
-let mockDb: ReturnType<typeof createMockDb>;
+let mockDb: ReturnType<typeof createMockTrustStoreDb>;
+let mockIdentityService: IdentityService;
 
 beforeEach(() => {
-  mockDb = createMockDb();
+  mockDb = createMockTrustStoreDb();
+  mockIdentityService = createMockIdentityService();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 async function buildTestApp() {
@@ -63,7 +50,7 @@ async function buildTestApp() {
   await app.register(cookie);
   await app.register(jwt, { secret: JWT_SECRET });
   await app.register(async (app) => {
-    await registerTrustStoreRoutes(app, mockDb);
+    await registerTrustStoreRoutes(app, mockDb, mockIdentityService);
   });
   await app.ready();
   return app;
@@ -73,7 +60,7 @@ const VALID_CONTACT_CARD = {
   version: 1,
   nickname: 'alice',
   public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-  endpoints: ['192.168.1.50:8080'],
+  endpoints: ['http://localhost:8080'],
 };
 
 test('GET /peers without auth returns 401', async () => {
@@ -98,7 +85,10 @@ test('GET /peers with auth returns empty list', async () => {
   expect(response.json()).toEqual([]);
 });
 
-test('POST /peers adds peer from valid contact card', async () => {
+test('POST /peers sets status to invited when invite succeeds', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    new Response(JSON.stringify({ ok: true }), { status: 200 }),
+  );
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -113,8 +103,61 @@ test('POST /peers adds peer from valid contact card', async () => {
   expect(response.statusCode).toBe(201);
   const peer = response.json();
   expect(peer.nickname).toBe('alice');
-  expect(peer.publicKey).toBe('ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
-  expect(peer.status).toBe('trusted');
+  expect(peer.status).toBe('invited');
+});
+
+test('POST /peers sets status to trusted when remote already accepted (mutual)', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    new Response(JSON.stringify({ ok: true, mutual: true }), { status: 200 }),
+  );
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers',
+    cookies: { idk_session: token },
+    payload: { contactCard: VALID_CONTACT_CARD },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(201);
+  expect(response.json().status).toBe('trusted');
+});
+
+test('POST /peers sets status to invite_failed when fetch throws', async () => {
+  vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Connection refused'));
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers',
+    cookies: { idk_session: token },
+    payload: { contactCard: VALID_CONTACT_CARD },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(201);
+  expect(response.json().status).toBe('invite_failed');
+});
+
+test('POST /peers sets status to invite_failed when no endpoints', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const cardNoEndpoints = { ...VALID_CONTACT_CARD, endpoints: [] };
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers',
+    cookies: { idk_session: token },
+    payload: { contactCard: cardNoEndpoints },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(201);
+  expect(response.json().status).toBe('invite_failed');
 });
 
 test('POST /peers rejects invalid contact card', async () => {
@@ -133,6 +176,9 @@ test('POST /peers rejects invalid contact card', async () => {
 });
 
 test('POST /peers rejects duplicate public key', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(JSON.stringify({ ok: true }), { status: 200 }),
+  );
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -154,28 +200,49 @@ test('POST /peers rejects duplicate public key', async () => {
   expect(response.statusCode).toBe(409);
 });
 
-test('PUT /peers/:id updates peer status', async () => {
+test('PUT /peers/:id updates nickname', async () => {
+  const peer = await mockDb.addPeer({
+    nickname: 'alice',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: [],
+  });
+
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
-
-  const createResponse = await app.inject({
-    method: 'POST',
-    url: '/peers',
-    cookies: { idk_session: token },
-    payload: { contactCard: VALID_CONTACT_CARD },
-  });
-  const peer = createResponse.json();
 
   const response = await app.inject({
     method: 'PUT',
     url: `/peers/${peer.id}`,
     cookies: { idk_session: token },
-    payload: { status: 'blocked' },
+    payload: { nickname: 'alice-renamed' },
   });
 
   await app.close();
   expect(response.statusCode).toBe(200);
-  expect(response.json().status).toBe('blocked');
+  expect(response.json().nickname).toBe('alice-renamed');
+});
+
+test('PUT /peers/:id does not allow status changes', async () => {
+  const peer = await mockDb.addPeer({
+    nickname: 'alice',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: [],
+    status: 'invited',
+  });
+
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: `/peers/${peer.id}`,
+    cookies: { idk_session: token },
+    payload: { status: 'trusted' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().status).toBe('invited');
 });
 
 test('PUT /peers/:id returns 404 for unknown id', async () => {
@@ -186,7 +253,7 @@ test('PUT /peers/:id returns 404 for unknown id', async () => {
     method: 'PUT',
     url: '/peers/00000000-0000-0000-0000-000000000000',
     cookies: { idk_session: token },
-    payload: { status: 'blocked' },
+    payload: { nickname: 'new-name' },
   });
 
   await app.close();
@@ -194,16 +261,14 @@ test('PUT /peers/:id returns 404 for unknown id', async () => {
 });
 
 test('DELETE /peers/:id removes peer', async () => {
+  const peer = await mockDb.addPeer({
+    nickname: 'alice',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: [],
+  });
+
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
-
-  const createResponse = await app.inject({
-    method: 'POST',
-    url: '/peers',
-    cookies: { idk_session: token },
-    payload: { contactCard: VALID_CONTACT_CARD },
-  });
-  const peer = createResponse.json();
 
   const response = await app.inject({
     method: 'DELETE',
@@ -233,7 +298,6 @@ test('DELETE /peers/:id returns 404 for unknown id', async () => {
 test('GET /internal/peers/:publicKey returns peer when found', async () => {
   const app = await buildTestApp();
 
-  // Add peer first
   await mockDb.addPeer({
     nickname: 'test-peer',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
@@ -267,7 +331,6 @@ test('GET /internal/peers/:publicKey returns 404 when not found', async () => {
 test('GET /internal/peers/:publicKey does not require authentication', async () => {
   const app = await buildTestApp();
 
-  // No cookie, should still work (internal endpoint)
   const response = await app.inject({
     method: 'GET',
     url: '/internal/peers/ed25519:UNKNOWN',
@@ -276,4 +339,195 @@ test('GET /internal/peers/:publicKey does not require authentication', async () 
   await app.close();
   // Should get 404 (not found) rather than 401 (unauthorized)
   expect(response.statusCode).toBe(404);
+});
+
+test('POST /peers/:id/accept transitions pending_inbound to trusted', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'inviter',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: [],
+    status: 'pending_inbound',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/accept`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().ok).toBe(true);
+  expect(mockDb._peers[0].status).toBe('trusted');
+});
+
+test('POST /peers/:id/accept returns 400 for non-pending_inbound peer', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'already-trusted',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: [],
+    status: 'trusted',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/accept`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('POST /peers/:id/accept returns 404 for unknown peer', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers/00000000-0000-0000-0000-000000000000/accept',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(404);
+});
+
+test('POST /peers/:id/retry sets status to invited on success', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    new Response(JSON.stringify({ ok: true }), { status: 200 }),
+  );
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'failed-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: ['http://localhost:9999'],
+    status: 'invite_failed',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/retry`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().status).toBe('invited');
+  expect(mockDb._peers[0].status).toBe('invited');
+});
+
+test('POST /peers/:id/retry sets status to trusted when mutual', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    new Response(JSON.stringify({ ok: true, mutual: true }), { status: 200 }),
+  );
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'failed-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: ['http://localhost:9999'],
+    status: 'invite_failed',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/retry`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().status).toBe('trusted');
+  expect(mockDb._peers[0].status).toBe('trusted');
+});
+
+test('POST /peers/:id/retry returns 502 when fetch throws', async () => {
+  vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Connection refused'));
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'failed-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: ['http://localhost:9999'],
+    status: 'invite_failed',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/retry`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(502);
+});
+
+test('POST /peers/:id/retry returns 400 for non-invite_failed peer', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'trusted-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: ['http://localhost:9999'],
+    status: 'trusted',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/retry`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('POST /peers/:id/retry returns 404 for unknown peer', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers/00000000-0000-0000-0000-000000000000/retry',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(404);
+});
+
+test('POST /peers/:id/accept requires auth', async () => {
+  const app = await buildTestApp();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers/00000000-0000-0000-0000-000000000000/accept',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(401);
+});
+
+test('POST /peers/:id/retry requires auth', async () => {
+  const app = await buildTestApp();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers/00000000-0000-0000-0000-000000000000/retry',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(401);
 });

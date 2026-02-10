@@ -31,6 +31,7 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
   const [nickname, setNickname] = useState('');
   const [peers, setPeers] = useState<Peer[]>([]);
   const [peerCardJson, setPeerCardJson] = useState('');
+  const [peerNote, setPeerNote] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -101,10 +102,16 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
       return;
     }
 
+    const payload: { contactCard: unknown; note?: string } = { contactCard };
+
+    if (peerNote.trim()) {
+      payload.note = peerNote.trim();
+    }
+
     const response = await fetch('/peers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contactCard }),
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {
@@ -114,6 +121,33 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
     }
 
     setPeerCardJson('');
+    setPeerNote('');
+    await fetchPeers();
+  }
+
+  async function handleAcceptPeer(id: string) {
+    setError('');
+    const response = await fetch(`/peers/${id}/accept`, { method: 'POST' });
+
+    if (!response.ok) {
+      const data = await response.json();
+      setError(data.error || 'Failed to accept peer');
+      return;
+    }
+
+    await fetchPeers();
+  }
+
+  async function handleRetryPeer(id: string) {
+    setError('');
+    const response = await fetch(`/peers/${id}/retry`, { method: 'POST' });
+
+    if (!response.ok) {
+      const data = await response.json();
+      setError(data.error || 'Failed to retry invite');
+      return;
+    }
+
     await fetchPeers();
   }
 
@@ -167,6 +201,12 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
             {peers.map((peer) => (
               <li key={peer.id}>
                 <strong>{peer.nickname}</strong> — {peer.publicKey.slice(0, 20)}... [{peer.status}]
+                {peer.status === 'pending_inbound' && (
+                  <button onClick={() => handleAcceptPeer(peer.id)}>Accept</button>
+                )}
+                {peer.status === 'invite_failed' && (
+                  <button onClick={() => handleRetryPeer(peer.id)}>Retry</button>
+                )}
                 <button onClick={() => handleRemovePeer(peer.id)}>Remove</button>
               </li>
             ))}
@@ -179,6 +219,13 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
           value={peerCardJson}
           onChange={(e) => setPeerCardJson(e.target.value)}
           placeholder="Paste contact card JSON..."
+        />
+        <label htmlFor="peer-note">Note (optional)</label>
+        <input
+          id="peer-note"
+          value={peerNote}
+          onChange={(e) => setPeerNote(e.target.value)}
+          placeholder="Say hello..."
         />
         <button onClick={handleAddPeer}>Add Peer</button>
       </section>

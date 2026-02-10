@@ -1,9 +1,64 @@
 import type { FastifyInstance } from 'fastify';
 import { validateContactCard, type ContactCard } from '../crypto/contact-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import type { IdentityService } from '../identity/service.js';
 
 // Cookie name matching gateway's session cookie.
 const SESSION_COOKIE = 'idk_session';
+
+const INVITE_PATH = '/peer-rpc/invite';
+
+type InviteStatus = 'invited' | 'trusted' | 'invite_failed';
+
+/**
+ * Send a signed invite to a peer's endpoint and return the resulting status.
+ * Returns 'trusted' if the peer already accepted (mutual flag), 'invited' on
+ * success, or 'invite_failed' on network/identity errors.
+ * Used by POST /peers and POST /peers/:id/retry.
+ *
+ * @complexity O(1) plus network round-trip
+ */
+async function _sendInvite(
+  identityService: IdentityService,
+  endpoint: string | undefined,
+  note?: string,
+): Promise<InviteStatus> {
+  if (!endpoint) return 'invite_failed';
+
+  try {
+    const identity = await identityService.getIdentity();
+
+    if (!identity) return 'invite_failed';
+
+    const bodyObj: { contactCard: typeof identity.contactCard; note?: string } = {
+      contactCard: identity.contactCard,
+    };
+
+    if (note) {
+      bodyObj.note = note;
+    }
+
+    const inviteBody = JSON.stringify(bodyObj);
+    const headers = await identityService.signRequest('POST', INVITE_PATH, inviteBody);
+
+    const res = await fetch(`${endpoint}${INVITE_PATH}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: inviteBody,
+    });
+
+    if (!res.ok) return 'invite_failed';
+
+    const resBody = await res.json() as { ok: boolean; mutual?: boolean };
+
+    // Remote peer already accepted — connection is mutually trusted
+    if (resBody.mutual) return 'trusted';
+
+    return 'invited';
+  } catch {
+    return 'invite_failed';
+  }
+}
 
 /**
  * Register trust store API routes on the Fastify instance.
@@ -12,7 +67,7 @@ const SESSION_COOKIE = 'idk_session';
  *
  * @complexity O(1) per route registration
  */
-export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreDb: TrustStoreDb): Promise<void> {
+export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreDb: TrustStoreDb, identityService: IdentityService): Promise<void> {
   // Internal endpoint - no auth required (Docker network isolation)
   app.get('/internal/peers/:publicKey', async (request, reply) => {
     const { publicKey } = request.params as { publicKey: string };
@@ -52,7 +107,7 @@ export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreD
     });
 
     app.post('/peers', async (request, reply) => {
-      const { contactCard } = request.body as { contactCard: unknown };
+      const { contactCard, note } = request.body as { contactCard: unknown; note?: string };
       const errors = validateContactCard(contactCard);
 
       if (errors.length > 0) {
@@ -66,10 +121,14 @@ export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreD
         return reply.status(409).send({ error: 'Peer with this public key already exists' });
       }
 
+      const inviteResult = await _sendInvite(identityService, card.endpoints[0], note);
+
       const peer = await trustStoreDb.addPeer({
         nickname: card.nickname,
         publicKey: card.public_key,
         endpoints: card.endpoints,
+        status: inviteResult,
+        notes: note ?? null,
       });
 
       return reply.status(201).send(peer);
@@ -77,7 +136,12 @@ export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreD
 
     app.put('/peers/:id', async (request, reply) => {
       const { id } = request.params as { id: string };
-      const updates = request.body as { status?: string; nickname?: string; notes?: string | null };
+      const body = request.body as { nickname?: string; notes?: string | null };
+      const updates: { nickname?: string; notes?: string | null } = {};
+
+      if (body.nickname !== undefined) updates.nickname = body.nickname;
+      if (body.notes !== undefined) updates.notes = body.notes;
+
       const peer = await trustStoreDb.updatePeer(id, updates);
 
       if (!peer) {
@@ -85,6 +149,74 @@ export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreD
       }
 
       return peer;
+    });
+
+    app.post('/peers/:id/accept', async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const peer = await trustStoreDb.getPeerById(id);
+
+      if (!peer) {
+        return reply.status(404).send({ error: 'Peer not found' });
+      }
+
+      if (peer.status !== 'pending_inbound') {
+        return reply.status(400).send({ error: `Cannot accept peer with status '${peer.status}'` });
+      }
+
+      await trustStoreDb.updatePeer(id, { status: 'trusted' });
+
+      // Notify the inviter that we accepted
+      const endpoint = peer.endpoints[0];
+
+      if (endpoint) {
+        try {
+          const identity = await identityService.getIdentity();
+
+          if (identity) {
+            const acceptBody = JSON.stringify({ publicKey: identity.publicKey });
+            const acceptPath = '/peer-rpc/accept';
+            const headers = await identityService.signRequest('POST', acceptPath, acceptBody);
+
+            await fetch(`${endpoint}${acceptPath}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...headers },
+              body: acceptBody,
+            });
+          }
+        } catch {
+          // Best-effort notification — peer is already trusted locally
+        }
+      }
+
+      return { ok: true };
+    });
+
+    app.post('/peers/:id/retry', async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const peer = await trustStoreDb.getPeerById(id);
+
+      if (!peer) {
+        return reply.status(404).send({ error: 'Peer not found' });
+      }
+
+      if (peer.status !== 'invite_failed') {
+        return reply.status(400).send({ error: `Cannot retry peer with status '${peer.status}'` });
+      }
+
+      const endpoint = peer.endpoints[0];
+
+      if (!endpoint) {
+        return reply.status(400).send({ error: 'Peer has no endpoints' });
+      }
+
+      const newStatus = await _sendInvite(identityService, endpoint, peer.notes ?? undefined);
+
+      if (newStatus === 'invite_failed') {
+        return reply.status(502).send({ error: 'Invite delivery failed' });
+      }
+
+      await trustStoreDb.updatePeer(id, { status: newStatus });
+      return { ok: true, status: newStatus };
     });
 
     app.delete('/peers/:id', async (request, reply) => {

@@ -1,0 +1,115 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { validateContactCard, type ContactCard } from '../crypto/contact-card.js';
+import { verifySignature } from '../crypto/verification.js';
+import type { TrustStoreDb } from '../db/trust-store-db.js';
+
+/**
+ * Retrieve the raw request body captured by the custom content-type parser.
+ * Returns the exact bytes sent over the wire for signature verification.
+ * Used by peer-rpc route handlers to avoid JSON re-serialization mismatches.
+ *
+ * @complexity O(1)
+ */
+function getRawBody(request: FastifyRequest): string {
+  return (request as FastifyRequest & { rawBody: string }).rawBody;
+}
+
+/**
+ * Register peer-rpc routes for receiving invites and acceptances from other nodes.
+ * These are unauthenticated endpoints that verify request signatures inline.
+ * Used by buildApp to mount inter-node communication endpoints.
+ *
+ * @complexity O(1) per route registration
+ */
+export async function registerPeerRpcRoutes(app: FastifyInstance, trustStoreDb: TrustStoreDb): Promise<void> {
+  // Capture raw body for signature verification — avoids JSON re-serialization mismatches
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    (req as FastifyRequest & { rawBody: string }).rawBody = body as string;
+
+    try {
+      done(null, JSON.parse(body as string));
+    } catch (err) {
+      done(err as Error, undefined);
+    }
+  });
+
+  app.post('/peer-rpc/invite', async (request, reply) => {
+    const { contactCard, note } = request.body as { contactCard: unknown; note?: string };
+    const errors = validateContactCard(contactCard);
+
+    if (errors.length > 0) {
+      return reply.status(400).send({ error: 'Invalid contact card', details: errors });
+    }
+
+    const card = contactCard as ContactCard;
+
+    // Self-proving: verify the signature against the public key in the contact card
+    const result = await verifySignature(
+      request.method,
+      request.url,
+      getRawBody(request),
+      request.headers['x-idk-signature'] as string | undefined,
+      card.public_key,
+    );
+
+    if (!result.valid) {
+      return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
+    }
+
+    const existing = await trustStoreDb.getPeerByPublicKey(card.public_key);
+
+    if (existing) {
+      // If we already accepted this peer, tell the sender so they can update to trusted
+      if (existing.status === 'trusted') {
+        return reply.status(200).send({ ok: true, mutual: true });
+      }
+
+      return reply.status(409).send({ error: 'Peer already exists' });
+    }
+
+    await trustStoreDb.addPeer({
+      nickname: card.nickname,
+      publicKey: card.public_key,
+      endpoints: card.endpoints,
+      status: 'pending_inbound',
+      notes: note ?? null,
+    });
+
+    return reply.status(200).send({ ok: true });
+  });
+
+  app.post('/peer-rpc/accept', async (request, reply) => {
+    const { publicKey } = request.body as { publicKey: string };
+
+    if (!publicKey || typeof publicKey !== 'string') {
+      return reply.status(400).send({ error: 'Missing publicKey' });
+    }
+
+    // Verify signature against the claimed public key
+    const result = await verifySignature(
+      request.method,
+      request.url,
+      getRawBody(request),
+      request.headers['x-idk-signature'] as string | undefined,
+      publicKey,
+    );
+
+    if (!result.valid) {
+      return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
+    }
+
+    const peer = await trustStoreDb.getPeerByPublicKey(publicKey);
+
+    if (!peer) {
+      return reply.status(404).send({ error: 'Peer not found' });
+    }
+
+    if (peer.status !== 'invited') {
+      return reply.status(400).send({ error: `Cannot accept peer with status '${peer.status}'` });
+    }
+
+    await trustStoreDb.updatePeer(peer.id, { status: 'trusted' });
+
+    return reply.status(200).send({ ok: true });
+  });
+}

@@ -1,5 +1,6 @@
 import { test, expect, beforeEach } from 'vitest';
 import { createIdentityService, type IdentityDb } from './service.js';
+import { verifySignature } from '../crypto/verification.js';
 
 const TEST_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -64,4 +65,40 @@ test('updateNickname changes the nickname', async () => {
   await service.ensureIdentity();
   await service.updateNickname('new-name');
   expect(mockDb._stored.nickname).toBe('new-name');
+});
+
+test('signRequest produces a valid signature', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  const body = JSON.stringify({ hello: 'world' });
+  const headers = await service.signRequest('POST', '/test', body);
+  expect(headers['X-IDK-Signature']).toBeTruthy();
+  expect(headers['X-IDK-PublicKey']).toMatch(/^ed25519:/);
+
+  const result = await verifySignature(
+    'POST',
+    '/test',
+    body,
+    headers['X-IDK-Signature'],
+    headers['X-IDK-PublicKey'],
+  );
+
+  expect(result.valid).toBe(true);
+});
+
+test('signRequest throws when no identity exists', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await expect(service.signRequest('GET', '/', null)).rejects.toThrow('No identity exists');
+});
+
+test('getIdentity includes nodeUrl in contact card endpoints', async () => {
+  const service = createIdentityService({
+    db: mockDb,
+    encryptionSecret: TEST_SECRET,
+    nodeUrl: 'http://example.com:8080',
+  });
+
+  await service.ensureIdentity();
+  const identity = await service.getIdentity();
+  expect(identity!.contactCard.endpoints).toEqual(['http://example.com:8080']);
 });

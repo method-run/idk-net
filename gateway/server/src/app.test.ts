@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildApp } from './app.js';
 import { createIdentityService, type IdentityDb } from './identity/service.js';
-import type { TrustStoreDb, TrustStorePeer } from './db/trust-store-db.js';
+import { createMockTrustStoreDb } from './db/test-helpers.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -32,35 +32,6 @@ function createMockIdentityDb(): IdentityDb {
     async updateNickname(nickname) {
       if (stored) stored.nickname = nickname;
     },
-  };
-}
-
-function createMockTrustStoreDb(): TrustStoreDb {
-  const peers: TrustStorePeer[] = [];
-  return {
-    async listPeers() { return peers; },
-    async addPeer(data) {
-      const peer: TrustStorePeer = { id: crypto.randomUUID(), ...data, status: 'trusted', notes: null, addedAt: new Date(), lastSeen: null };
-      peers.push(peer);
-      return peer;
-    },
-    async updatePeer(id, data) {
-      const peer = peers.find(p => p.id === id);
-
-      if (!peer) return null;
-
-      Object.assign(peer, data);
-      return peer;
-    },
-    async removePeer(id) {
-      const idx = peers.findIndex(p => p.id === id);
-
-      if (idx === -1) return false;
-
-      peers.splice(idx, 1);
-      return true;
-    },
-    async getPeerByPublicKey(pk) { return peers.find(p => p.publicKey === pk) ?? null; },
   };
 }
 

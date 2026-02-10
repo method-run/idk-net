@@ -37,6 +37,9 @@ function createMockTrustStoreDb(
     async addPeer() {
       throw new Error('Not implemented');
     },
+    async getPeerById() {
+      return null;
+    },
     async updatePeer() {
       throw new Error('Not implemented');
     },

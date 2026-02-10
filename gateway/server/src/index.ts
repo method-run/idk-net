@@ -15,6 +15,7 @@ const GUESTBOOK_URL = process.env.GUESTBOOK_URL || 'http://localhost:3001';
 const STATIC_DIR = process.env.STATIC_DIR || join(__dirname, '../../client/dist');
 const DATABASE_URL = process.env.DATABASE_URL || 'postgres://idk:idk@localhost:5432/idk_gateway';
 const JWT_SECRET = process.env.JWT_SECRET || 'change-me-in-production-minimum-32-chars!!';
+const NODE_URL = process.env.NODE_URL || `http://localhost:${GATEWAY_PORT}`;
 const HOST = '0.0.0.0';
 
 async function main() {
@@ -26,7 +27,7 @@ async function main() {
   const authDb = createAuthDb(db);
   const identityDb = createIdentityDb(db);
   const trustStoreDb = createTrustStoreDb(db);
-  const identityService = createIdentityService({ db: identityDb, encryptionSecret: JWT_SECRET });
+  const identityService = createIdentityService({ db: identityDb, encryptionSecret: JWT_SECRET, nodeUrl: NODE_URL });
 
   console.log('Ensuring node identity...');
   await identityService.ensureIdentity();

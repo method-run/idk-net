@@ -15,12 +15,12 @@ const SUPPORTED_VERSIONS = [1];
  *
  * @complexity O(1)
  */
-export function createContactCard(identity: { nickname: string; publicKey: string }): ContactCard {
+export function createContactCard(identity: { nickname: string; publicKey: string; endpoints?: string[] }): ContactCard {
   return {
     version: 1,
     nickname: identity.nickname,
     public_key: identity.publicKey,
-    endpoints: [],
+    endpoints: identity.endpoints ?? [],
   };
 }
 
