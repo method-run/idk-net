@@ -1,7 +1,4 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { verifySignature } from './crypto/verification.js';
-import type { TrustClient } from './trust-client.js';
-import { RAW_BODY } from './app.js';
 
 // Cookie name matching gateway's session cookie.
 const SESSION_COOKIE = 'idk_session';
@@ -17,54 +14,24 @@ interface AuthenticatedRequest {
 }
 
 /**
- * Dual auth hook: accepts JWT cookie OR Ed25519 signature.
- * Local users authenticate via JWT, remote peers via signed requests.
+ * Auth hook: accepts gateway-forwarded peer headers OR JWT cookie.
+ * Peer identity is verified by the gateway and forwarded via x-peer-* headers.
+ * Local users authenticate via JWT session cookie.
  * Used as preHandler hook for all guestbook routes.
  *
- * @complexity O(n) where n is body length (for signature verification)
+ * @complexity O(1)
  */
-async function dualAuthHook(
+async function authHook(
   app: FastifyInstance,
-  trustClient: TrustClient | null,
   request: FastifyRequest & AuthenticatedRequest,
   reply: FastifyReply
 ): Promise<void> {
-  const signatureHeader = request.headers['x-idk-signature'] as string | undefined;
-  const publicKeyHeader = request.headers['x-idk-publickey'] as string | undefined;
+  // Check for gateway-forwarded peer identity headers
+  const peerPublicKey = request.headers['x-peer-publickey'] as string | undefined;
+  const peerNickname = request.headers['x-peer-nickname'] as string | undefined;
 
-  // Try signature auth first if headers are present
-  if (signatureHeader && publicKeyHeader) {
-    if (!trustClient) {
-      return reply.status(500).send({ error: 'Trust client not configured' });
-    }
-
-    // Use preserved raw body for accurate signature verification.
-    // JSON.stringify(request.body) may not match original bytes due to parsing.
-    const rawBody = request[RAW_BODY] ?? null;
-    const result = await verifySignature(
-      request.method,
-      request.url,
-      rawBody,
-      signatureHeader,
-      publicKeyHeader
-    );
-
-    if (!result.valid) {
-      return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
-    }
-
-    // Check trust store
-    const peer = await trustClient.getPeerByPublicKey(publicKeyHeader);
-
-    if (!peer) {
-      return reply.status(403).send({ error: 'Unknown peer' });
-    }
-
-    if (peer.status !== 'trusted') {
-      return reply.status(403).send({ error: 'Peer not trusted', status: peer.status });
-    }
-
-    request.peer = { publicKey: publicKeyHeader, nickname: peer.nickname };
+  if (peerPublicKey && peerNickname) {
+    request.peer = { publicKey: peerPublicKey, nickname: peerNickname };
     return;
   }
 
@@ -85,18 +52,17 @@ async function dualAuthHook(
 
 /**
  * Register guestbook entry API routes on the Fastify instance.
- * Provides GET /entries and POST /entries with dual auth (JWT or signature).
+ * Provides GET /entries and POST /entries with auth (JWT or gateway-forwarded peer headers).
  * Used by buildApp to mount the guestbook API.
  *
  * @complexity O(1) per route registration
  */
 export async function registerEntryRoutes(
   app: FastifyInstance,
-  db: GuestbookDb,
-  trustClient: TrustClient | null = null
+  db: GuestbookDb
 ): Promise<void> {
   app.addHook('preHandler', async (request, reply) => {
-    await dualAuthHook(app, trustClient, request as FastifyRequest & AuthenticatedRequest, reply);
+    await authHook(app, request as FastifyRequest & AuthenticatedRequest, reply);
   });
 
   app.get('/entries', async () => {
@@ -113,7 +79,7 @@ export async function registerEntryRoutes(
     const authRequest = request as FastifyRequest & AuthenticatedRequest;
 
     if (authRequest.peer) {
-      // Peer-signed request
+      // Peer request (identity forwarded by gateway)
       const entry = await db.createEntry(
         authRequest.peer.nickname,
         body,

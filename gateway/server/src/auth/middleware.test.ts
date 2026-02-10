@@ -2,9 +2,51 @@ import { test, expect } from 'vitest';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
-import { createAuthMiddleware } from './middleware.js';
+import { createAuthMiddleware, createDualAuthMiddleware } from './middleware.js';
+import { signRequest } from '../crypto/signing.js';
+import { generateKeyPairFromSeed, formatPublicKey } from '../crypto/keys.js';
+import type { TrustStoreDb } from '../db/trust-store-db.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
+
+function createMockTrustStoreDb(
+  peers: Map<string, { nickname: string; status: string }>
+): TrustStoreDb {
+  return {
+    async getPeerByPublicKey(publicKey: string) {
+      const peer = peers.get(publicKey);
+
+      if (!peer) {
+        return null;
+      }
+
+      return {
+        id: '123',
+        publicKey,
+        nickname: peer.nickname,
+        endpoints: [],
+        status: peer.status,
+        notes: null,
+        addedAt: new Date(),
+        lastSeen: null,
+      };
+    },
+    async listPeers() {
+      return [];
+    },
+    async addPeer() {
+      throw new Error('Not implemented');
+    },
+    async updatePeer() {
+      throw new Error('Not implemented');
+    },
+    async removePeer() {
+      throw new Error('Not implemented');
+    },
+  };
+}
+
+// --- Existing createAuthMiddleware tests ---
 
 test('unauthenticated request to protected route returns 302 to /login', async () => {
   const app = Fastify();
@@ -86,6 +128,213 @@ test('request with expired token returns 302 to /login', async () => {
     method: 'GET',
     url: '/protected',
     cookies: { idk_session: token },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(302);
+  expect(response.headers.location).toBe('/login');
+});
+
+// --- createDualAuthMiddleware tests ---
+
+test('dual auth: valid signature from trusted peer passes through and sets __verifiedPeer', async () => {
+  const seed = new Uint8Array(32).fill(42);
+  const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
+  const formattedPublicKey = formatPublicKey(publicKey);
+  const peers = new Map([[formattedPublicKey, { nickname: 'alice-node', status: 'trusted' }]]);
+  const trustStoreDb = createMockTrustStoreDb(peers);
+
+  const app = Fastify();
+  app.register(cookie);
+  app.register(jwt, { secret: JWT_SECRET });
+
+  app.after(() => {
+    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+
+    app.get('/protected', { preHandler: middleware }, async (request) => {
+      return { peer: request.__verifiedPeer };
+    });
+  });
+
+  await app.ready();
+
+  const headers = await signRequest('GET', '/protected', null, privateKey, formattedPublicKey);
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/protected',
+    headers: {
+      'X-IDK-Signature': headers['X-IDK-Signature'],
+      'X-IDK-PublicKey': headers['X-IDK-PublicKey'],
+    },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+  const body = response.json();
+  expect(body.peer.publicKey).toBe(formattedPublicKey);
+  expect(body.peer.nickname).toBe('alice-node');
+});
+
+test('dual auth: valid signature from unknown peer returns 403', async () => {
+  const seed = new Uint8Array(32).fill(42);
+  const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
+  const formattedPublicKey = formatPublicKey(publicKey);
+  const trustStoreDb = createMockTrustStoreDb(new Map());
+
+  const app = Fastify();
+  app.register(cookie);
+  app.register(jwt, { secret: JWT_SECRET });
+
+  app.after(() => {
+    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+
+    app.get('/protected', { preHandler: middleware }, async () => {
+      return { data: 'secret' };
+    });
+  });
+
+  await app.ready();
+
+  const headers = await signRequest('GET', '/protected', null, privateKey, formattedPublicKey);
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/protected',
+    headers: {
+      'X-IDK-Signature': headers['X-IDK-Signature'],
+      'X-IDK-PublicKey': headers['X-IDK-PublicKey'],
+    },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(403);
+  expect(response.json().error).toBe('Unknown peer');
+});
+
+test('dual auth: valid signature from blocked peer returns 403', async () => {
+  const seed = new Uint8Array(32).fill(42);
+  const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
+  const formattedPublicKey = formatPublicKey(publicKey);
+  const peers = new Map([[formattedPublicKey, { nickname: 'blocked-node', status: 'blocked' }]]);
+  const trustStoreDb = createMockTrustStoreDb(peers);
+
+  const app = Fastify();
+  app.register(cookie);
+  app.register(jwt, { secret: JWT_SECRET });
+
+  app.after(() => {
+    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+
+    app.get('/protected', { preHandler: middleware }, async () => {
+      return { data: 'secret' };
+    });
+  });
+
+  await app.ready();
+
+  const headers = await signRequest('GET', '/protected', null, privateKey, formattedPublicKey);
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/protected',
+    headers: {
+      'X-IDK-Signature': headers['X-IDK-Signature'],
+      'X-IDK-PublicKey': headers['X-IDK-PublicKey'],
+    },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(403);
+  expect(response.json().error).toBe('Peer not trusted');
+});
+
+test('dual auth: invalid signature returns 401', async () => {
+  const trustStoreDb = createMockTrustStoreDb(new Map());
+
+  const app = Fastify();
+  app.register(cookie);
+  app.register(jwt, { secret: JWT_SECRET });
+
+  app.after(() => {
+    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+
+    app.get('/protected', { preHandler: middleware }, async () => {
+      return { data: 'secret' };
+    });
+  });
+
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/protected',
+    headers: {
+      'X-IDK-Signature': 'invalid-signature',
+      'X-IDK-PublicKey': 'ed25519:invalid',
+    },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(401);
+});
+
+test('dual auth: no signature headers falls back to JWT cookie', async () => {
+  const trustStoreDb = createMockTrustStoreDb(new Map());
+
+  const app = Fastify();
+  app.register(cookie);
+  app.register(jwt, { secret: JWT_SECRET });
+
+  app.after(() => {
+    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+
+    app.get('/protected', { preHandler: middleware }, async () => {
+      return { data: 'secret' };
+    });
+  });
+
+  await app.ready();
+
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/protected',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ data: 'secret' });
+});
+
+test('dual auth: no signature and no JWT redirects to /login', async () => {
+  const trustStoreDb = createMockTrustStoreDb(new Map());
+
+  const app = Fastify();
+  app.register(cookie);
+  app.register(jwt, { secret: JWT_SECRET });
+
+  app.after(() => {
+    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+
+    app.get('/protected', { preHandler: middleware }, async () => {
+      return { data: 'secret' };
+    });
+  });
+
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/protected',
   });
 
   await app.close();

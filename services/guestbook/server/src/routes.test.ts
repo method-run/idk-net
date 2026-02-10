@@ -3,10 +3,6 @@ import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerEntryRoutes, type GuestbookDb } from './routes.js';
-import { signRequest } from './crypto/signing.js';
-import { generateKeyPairFromSeed, formatPublicKey } from './crypto/keys.js';
-import type { TrustClient } from './trust-client.js';
-import { RAW_BODY } from './app.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -32,54 +28,12 @@ function createMockDb(): GuestbookDb & { _entries: Array<{ id: string; author: s
   };
 }
 
-function createMockTrustClient(peers: Map<string, { nickname: string; status: string }>): TrustClient {
-  return {
-    async getPeerByPublicKey(publicKey: string) {
-      const peer = peers.get(publicKey);
-
-      if (!peer) {
-        return null;
-      }
-
-      return { id: '123', publicKey, ...peer };
-    },
-  };
-}
-
 async function buildTestApp(db: GuestbookDb) {
   const app = Fastify();
   await app.register(cookie);
   await app.register(jwt, { secret: JWT_SECRET });
   await app.register(async (app) => {
-    await registerEntryRoutes(app, db, null);
-  });
-  await app.ready();
-  return app;
-}
-
-async function buildTestAppWithTrust(db: GuestbookDb, trustClient: TrustClient) {
-  const app = Fastify();
-  await app.register(cookie);
-  await app.register(jwt, { secret: JWT_SECRET });
-
-  // Custom JSON parser that preserves raw body for signature verification.
-  app.addContentTypeParser(
-    'application/json',
-    { parseAs: 'string' },
-    (request, payload, done) => {
-      request[RAW_BODY] = payload as string;
-
-      try {
-        const parsed = payload ? JSON.parse(payload as string) : undefined;
-        done(null, parsed);
-      } catch (err) {
-        done(err as Error, undefined);
-      }
-    }
-  );
-
-  await app.register(async (app) => {
-    await registerEntryRoutes(app, db, trustClient);
+    await registerEntryRoutes(app, db);
   });
   await app.ready();
   return app;
@@ -193,27 +147,19 @@ test('GET /entries returns entries in descending order', async () => {
   expect(body[1].body).toBe('First');
 });
 
-// Signature-based authentication tests
+// Peer header-based authentication tests (gateway-forwarded identity)
 
-test('POST /entries with valid signature from trusted peer creates entry', async () => {
-  const seed = new Uint8Array(32).fill(42);
-  const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
-  const formattedPublicKey = formatPublicKey(publicKey);
-  const trustedPeers = new Map([[formattedPublicKey, { nickname: 'alice-node', status: 'trusted' }]]);
-  const trustClient = createMockTrustClient(trustedPeers);
-  const app = await buildTestAppWithTrust(mockDb, trustClient);
-  const body = JSON.stringify({ body: 'Hello from peer!' });
-  const headers = await signRequest('POST', '/entries', body, privateKey, formattedPublicKey);
+test('POST /entries with peer headers creates peer entry', async () => {
+  const app = await buildTestApp(mockDb);
 
   const response = await app.inject({
     method: 'POST',
     url: '/entries',
     headers: {
-      'Content-Type': 'application/json',
-      'X-IDK-Signature': headers['X-IDK-Signature'],
-      'X-IDK-PublicKey': headers['X-IDK-PublicKey'],
+      'x-peer-publickey': 'ed25519:dGVzdC1wdWJsaWMta2V5LWJhc2U2NA==',
+      'x-peer-nickname': 'alice-node',
     },
-    payload: body,
+    payload: { body: 'Hello from peer!' },
   });
 
   await app.close();
@@ -221,95 +167,20 @@ test('POST /entries with valid signature from trusted peer creates entry', async
   const entry = response.json();
   expect(entry.author).toBe('alice-node');
   expect(entry.source).toBe('peer');
-  expect(entry.peerPublicKey).toBe(formattedPublicKey);
+  expect(entry.peerPublicKey).toBe('ed25519:dGVzdC1wdWJsaWMta2V5LWJhc2U2NA==');
 });
 
-test('POST /entries with signature from unknown peer returns 403', async () => {
-  const seed = new Uint8Array(32).fill(42);
-  const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
-  const formattedPublicKey = formatPublicKey(publicKey);
-  const trustClient = createMockTrustClient(new Map());
-  const app = await buildTestAppWithTrust(mockDb, trustClient);
-  const body = JSON.stringify({ body: 'Hello!' });
-  const headers = await signRequest('POST', '/entries', body, privateKey, formattedPublicKey);
-
-  const response = await app.inject({
-    method: 'POST',
-    url: '/entries',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-IDK-Signature': headers['X-IDK-Signature'],
-      'X-IDK-PublicKey': headers['X-IDK-PublicKey'],
-    },
-    payload: body,
-  });
-
-  await app.close();
-  expect(response.statusCode).toBe(403);
-});
-
-test('POST /entries with signature from blocked peer returns 403', async () => {
-  const seed = new Uint8Array(32).fill(42);
-  const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
-  const formattedPublicKey = formatPublicKey(publicKey);
-  const blockedPeers = new Map([[formattedPublicKey, { nickname: 'blocked-node', status: 'blocked' }]]);
-  const trustClient = createMockTrustClient(blockedPeers);
-  const app = await buildTestAppWithTrust(mockDb, trustClient);
-  const body = JSON.stringify({ body: 'Hello!' });
-  const headers = await signRequest('POST', '/entries', body, privateKey, formattedPublicKey);
-
-  const response = await app.inject({
-    method: 'POST',
-    url: '/entries',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-IDK-Signature': headers['X-IDK-Signature'],
-      'X-IDK-PublicKey': headers['X-IDK-PublicKey'],
-    },
-    payload: body,
-  });
-
-  await app.close();
-  expect(response.statusCode).toBe(403);
-});
-
-test('POST /entries with invalid signature returns 401', async () => {
-  const trustClient = createMockTrustClient(new Map());
-  const app = await buildTestAppWithTrust(mockDb, trustClient);
-
-  const response = await app.inject({
-    method: 'POST',
-    url: '/entries',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-IDK-Signature': 'invalid-signature',
-      'X-IDK-PublicKey': 'ed25519:invalid',
-    },
-    payload: { body: 'Hello!' },
-  });
-
-  await app.close();
-  expect(response.statusCode).toBe(401);
-});
-
-test('GET /entries with valid signature from trusted peer returns entries', async () => {
-  const seed = new Uint8Array(32).fill(42);
-  const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
-  const formattedPublicKey = formatPublicKey(publicKey);
-  const trustedPeers = new Map([[formattedPublicKey, { nickname: 'alice-node', status: 'trusted' }]]);
-  const trustClient = createMockTrustClient(trustedPeers);
-  const app = await buildTestAppWithTrust(mockDb, trustClient);
+test('GET /entries with peer headers returns entries', async () => {
+  const app = await buildTestApp(mockDb);
 
   await mockDb.createEntry('bob', 'Hello world', 'local', null);
-
-  const headers = await signRequest('GET', '/entries', null, privateKey, formattedPublicKey);
 
   const response = await app.inject({
     method: 'GET',
     url: '/entries',
     headers: {
-      'X-IDK-Signature': headers['X-IDK-Signature'],
-      'X-IDK-PublicKey': headers['X-IDK-PublicKey'],
+      'x-peer-publickey': 'ed25519:dGVzdC1wdWJsaWMta2V5LWJhc2U2NA==',
+      'x-peer-nickname': 'alice-node',
     },
   });
 
@@ -317,4 +188,26 @@ test('GET /entries with valid signature from trusted peer returns entries', asyn
   expect(response.statusCode).toBe(200);
   const entries = response.json();
   expect(entries).toHaveLength(1);
+});
+
+test('peer headers take precedence over JWT cookie', async () => {
+  const app = await buildTestApp(mockDb);
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    cookies: { idk_session: token },
+    headers: {
+      'x-peer-publickey': 'ed25519:dGVzdC1wdWJsaWMta2V5LWJhc2U2NA==',
+      'x-peer-nickname': 'alice-node',
+    },
+    payload: { body: 'Priority test' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(201);
+  const entry = response.json();
+  expect(entry.author).toBe('alice-node');
+  expect(entry.source).toBe('peer');
 });

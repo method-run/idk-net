@@ -13,7 +13,6 @@
     "@fastify/cookie": "^11.0.2",
     "@fastify/jwt": "^10.0.0",
     "@fastify/static": "^9.0.0",
-    "@noble/ed25519": "^3.0.0",
     "drizzle-orm": "^0.45.1",
     "fastify": "^5.6.2",
     "postgres": "^3.4.8"

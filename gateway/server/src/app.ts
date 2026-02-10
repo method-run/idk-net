@@ -4,7 +4,7 @@ import fastifyStatic from '@fastify/static';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerAuthRoutes, type AuthDb } from './auth/routes.js';
-import { createAuthMiddleware } from './auth/middleware.js';
+import { createAuthMiddleware, createDualAuthMiddleware } from './auth/middleware.js';
 import { registerIdentityRoutes } from './identity/routes.js';
 import type { IdentityService } from './identity/service.js';
 import { registerTrustStoreRoutes } from './trust-store/routes.js';
@@ -17,6 +17,20 @@ export interface GatewayOptions {
   authDb: AuthDb;
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
+}
+
+/**
+ * Strip incoming x-peer-* headers to prevent spoofing, then inject
+ * verified peer identity headers for authenticated peers.
+ *
+ * @complexity O(n) where n is number of headers
+ */
+function stripPeerHeaders(request: { headers: Record<string, unknown> }): void {
+  for (const key of Object.keys(request.headers)) {
+    if (key.startsWith('x-peer-')) {
+      delete request.headers[key];
+    }
+  }
 }
 
 /**
@@ -49,12 +63,22 @@ export function buildApp(options: GatewayOptions) {
   });
 
   app.register(async function protectedProxy(app) {
-    const middleware = createAuthMiddleware(app);
+    const middleware = createDualAuthMiddleware(app, options.trustStoreDb);
 
     app.register(proxy, {
       upstream: options.guestbookUrl,
       prefix: '/guestbook',
-      preHandler: middleware,
+      preHandler: async (request, reply) => {
+        // Strip spoofed peer headers before auth
+        stripPeerHeaders(request);
+        await middleware(request, reply);
+
+        // Inject verified peer identity headers for downstream services
+        if (request.__verifiedPeer) {
+          request.headers['x-peer-publickey'] = request.__verifiedPeer.publicKey;
+          request.headers['x-peer-nickname'] = request.__verifiedPeer.nickname;
+        }
+      },
     });
   });
 
