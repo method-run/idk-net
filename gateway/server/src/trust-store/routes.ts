@@ -199,7 +199,7 @@ export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreD
         return reply.status(404).send({ error: 'Peer not found' });
       }
 
-      if (peer.status !== 'invite_failed') {
+      if (peer.status !== 'invite_failed' && peer.status !== 'invited') {
         return reply.status(400).send({ error: `Cannot retry peer with status '${peer.status}'` });
       }
 

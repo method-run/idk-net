@@ -204,7 +204,7 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
                 {peer.status === 'pending_inbound' && (
                   <button onClick={() => handleAcceptPeer(peer.id)}>Accept</button>
                 )}
-                {peer.status === 'invite_failed' && (
+                {(peer.status === 'invite_failed' || peer.status === 'invited') && (
                   <button onClick={() => handleRetryPeer(peer.id)}>Retry</button>
                 )}
                 <button onClick={() => handleRemovePeer(peer.id)}>Remove</button>

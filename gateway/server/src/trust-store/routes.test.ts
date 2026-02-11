@@ -473,7 +473,7 @@ test('POST /peers/:id/retry returns 502 when fetch throws', async () => {
   expect(response.statusCode).toBe(502);
 });
 
-test('POST /peers/:id/retry returns 400 for non-invite_failed peer', async () => {
+test('POST /peers/:id/retry returns 400 for non-retryable status', async () => {
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -492,6 +492,32 @@ test('POST /peers/:id/retry returns 400 for non-invite_failed peer', async () =>
 
   await app.close();
   expect(response.statusCode).toBe(400);
+});
+
+test('POST /peers/:id/retry allows retry from invited status', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    new Response(JSON.stringify({ ok: true, mutual: true }), { status: 200 }),
+  );
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'invited-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    endpoints: ['http://localhost:9999'],
+    status: 'invited',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/retry`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().status).toBe('trusted');
+  expect(mockDb._peers[0].status).toBe('trusted');
 });
 
 test('POST /peers/:id/retry returns 404 for unknown peer', async () => {
