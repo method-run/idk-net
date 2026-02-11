@@ -24,6 +24,7 @@ function createMockTrustStoreDb(
         id: '123',
         publicKey,
         nickname: peer.nickname,
+        hashDomain: '',
         endpoints: [],
         status: peer.status,
         notes: null,
@@ -45,6 +46,9 @@ function createMockTrustStoreDb(
     },
     async removePeer() {
       throw new Error('Not implemented');
+    },
+    async getPeerByHashDomain() {
+      return null;
     },
   };
 }

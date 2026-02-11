@@ -10,4 +10,5 @@ test('createTrustStoreDb returns object with expected methods', () => {
   expect(typeof trustStoreDb.removePeer).toBe('function');
   expect(typeof trustStoreDb.getPeerById).toBe('function');
   expect(typeof trustStoreDb.getPeerByPublicKey).toBe('function');
+  expect(typeof trustStoreDb.getPeerByHashDomain).toBe('function');
 });

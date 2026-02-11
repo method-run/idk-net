@@ -126,6 +126,7 @@ export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreD
       const peer = await trustStoreDb.addPeer({
         nickname: card.nickname,
         publicKey: card.public_key,
+        hashDomain: card.hash_domain,
         endpoints: card.endpoints,
         status: inviteResult,
         notes: note ?? null,

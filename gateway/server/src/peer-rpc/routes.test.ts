@@ -100,6 +100,7 @@ test('POST /peer-rpc/invite returns 409 for duplicate peer', async () => {
   await mockDb.addPeer({
     nickname: 'sender-node',
     publicKey: sender.publicKey,
+    hashDomain: 'abcd1234',
     endpoints: [],
     status: 'pending_inbound',
   });
@@ -134,6 +135,7 @@ test('POST /peer-rpc/invite returns mutual when peer already trusted', async () 
   await mockDb.addPeer({
     nickname: 'sender-node',
     publicKey: sender.publicKey,
+    hashDomain: 'abcd1234',
     endpoints: [],
     status: 'trusted',
   });
@@ -161,6 +163,7 @@ test('POST /peer-rpc/accept updates invited peer to trusted', async () => {
   await mockDb.addPeer({
     nickname: 'accepter-node',
     publicKey: accepter.publicKey,
+    hashDomain: 'abcd1234',
     endpoints: ['http://localhost:9091'],
     status: 'invited',
   });
@@ -206,6 +209,7 @@ test('POST /peer-rpc/accept returns 400 for non-invited peer', async () => {
   await mockDb.addPeer({
     nickname: 'peer-node',
     publicKey: peer.publicKey,
+    hashDomain: 'abcd1234',
     endpoints: [],
     status: 'trusted',
   });

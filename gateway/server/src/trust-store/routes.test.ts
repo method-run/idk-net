@@ -206,6 +206,7 @@ test('PUT /peers/:id updates nickname', async () => {
   const peer = await mockDb.addPeer({
     nickname: 'alice',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: [],
   });
 
@@ -228,6 +229,7 @@ test('PUT /peers/:id does not allow status changes', async () => {
   const peer = await mockDb.addPeer({
     nickname: 'alice',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: [],
     status: 'invited',
   });
@@ -266,6 +268,7 @@ test('DELETE /peers/:id removes peer', async () => {
   const peer = await mockDb.addPeer({
     nickname: 'alice',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: [],
   });
 
@@ -303,6 +306,7 @@ test('GET /internal/peers/:publicKey returns peer when found', async () => {
   await mockDb.addPeer({
     nickname: 'test-peer',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: [],
   });
 
@@ -350,6 +354,7 @@ test('POST /peers/:id/accept transitions pending_inbound to trusted', async () =
   const peer = await mockDb.addPeer({
     nickname: 'inviter',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: [],
     status: 'pending_inbound',
   });
@@ -373,6 +378,7 @@ test('POST /peers/:id/accept returns 400 for non-pending_inbound peer', async ()
   const peer = await mockDb.addPeer({
     nickname: 'already-trusted',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: [],
     status: 'trusted',
   });
@@ -411,6 +417,7 @@ test('POST /peers/:id/retry sets status to invited on success', async () => {
   const peer = await mockDb.addPeer({
     nickname: 'failed-peer',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: ['http://localhost:9999'],
     status: 'invite_failed',
   });
@@ -437,6 +444,7 @@ test('POST /peers/:id/retry sets status to trusted when mutual', async () => {
   const peer = await mockDb.addPeer({
     nickname: 'failed-peer',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: ['http://localhost:9999'],
     status: 'invite_failed',
   });
@@ -461,6 +469,7 @@ test('POST /peers/:id/retry returns 502 when fetch throws', async () => {
   const peer = await mockDb.addPeer({
     nickname: 'failed-peer',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: ['http://localhost:9999'],
     status: 'invite_failed',
   });
@@ -482,6 +491,7 @@ test('POST /peers/:id/retry returns 400 for non-retryable status', async () => {
   const peer = await mockDb.addPeer({
     nickname: 'trusted-peer',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: ['http://localhost:9999'],
     status: 'trusted',
   });
@@ -506,6 +516,7 @@ test('POST /peers/:id/retry allows retry from invited status', async () => {
   const peer = await mockDb.addPeer({
     nickname: 'invited-peer',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
     endpoints: ['http://localhost:9999'],
     status: 'invited',
   });

@@ -70,6 +70,7 @@ export async function registerPeerRpcRoutes(app: FastifyInstance, trustStoreDb: 
     await trustStoreDb.addPeer({
       nickname: card.nickname,
       publicKey: card.public_key,
+      hashDomain: card.hash_domain,
       endpoints: card.endpoints,
       status: 'pending_inbound',
       notes: note ?? null,

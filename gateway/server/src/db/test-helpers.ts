@@ -19,6 +19,7 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
         id: crypto.randomUUID(),
         nickname: data.nickname,
         publicKey: data.publicKey,
+        hashDomain: data.hashDomain ?? '',
         endpoints: data.endpoints,
         status: data.status ?? 'trusted',
         notes: data.notes ?? null,
@@ -52,6 +53,9 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
     },
     async getPeerByPublicKey(publicKey) {
       return peers.find((p) => p.publicKey === publicKey) ?? null;
+    },
+    async getPeerByHashDomain(hashDomain) {
+      return peers.find((p) => p.hashDomain === hashDomain) ?? null;
     },
   };
 }
