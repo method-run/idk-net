@@ -85,6 +85,28 @@ export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreD
     };
   });
 
+  // Internal endpoint - no auth required (Docker network isolation)
+  app.get('/internal/resolve/:hashDomain', async (request, reply) => {
+    const { hashDomain } = request.params as { hashDomain: string };
+    const peer = await trustStoreDb.getPeerByHashDomain(hashDomain);
+
+    if (!peer) {
+      return reply.status(404).send({ error: 'Peer not found' });
+    }
+
+    if (peer.status !== 'trusted') {
+      return reply.status(403).send({ error: `Peer status is '${peer.status}', not trusted` });
+    }
+
+    const endpoint = peer.endpoints[0];
+
+    if (!endpoint) {
+      return reply.status(404).send({ error: 'Peer has no endpoints' });
+    }
+
+    return { endpoint, publicKey: peer.publicKey, nickname: peer.nickname };
+  });
+
   // Protected routes with auth hook
   await app.register(async function protectedRoutes(app) {
     app.addHook('onRequest', async (request, reply) => {

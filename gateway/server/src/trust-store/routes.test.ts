@@ -570,3 +570,71 @@ test('POST /peers/:id/retry requires auth', async () => {
   await app.close();
   expect(response.statusCode).toBe(401);
 });
+
+test('GET /internal/resolve/:hashDomain returns peer endpoint when found', async () => {
+  const app = await buildTestApp();
+
+  await mockDb.addPeer({
+    nickname: 'test-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'trusted',
+  });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/internal/resolve/abcd1234',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  const body = response.json();
+  expect(body.endpoint).toBe('http://localhost:9999');
+  expect(body.publicKey).toBe('ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+});
+
+test('GET /internal/resolve/:hashDomain returns 404 when not found', async () => {
+  const app = await buildTestApp();
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/internal/resolve/deadbeef',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(404);
+});
+
+test('GET /internal/resolve/:hashDomain returns 403 for non-trusted peer', async () => {
+  const app = await buildTestApp();
+
+  await mockDb.addPeer({
+    nickname: 'pending-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'pending_inbound',
+  });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/internal/resolve/abcd1234',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(403);
+});
+
+test('GET /internal/resolve/:hashDomain does not require authentication', async () => {
+  const app = await buildTestApp();
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/internal/resolve/deadbeef',
+  });
+
+  await app.close();
+  // Should get 404 (not found) rather than 401 (unauthorized)
+  expect(response.statusCode).toBe(404);
+});
