@@ -1,0 +1,9 @@
+idknet {
+    file /etc/coredns/idknet.db
+    log
+}
+
+. {
+    forward . 8.8.8.8 8.8.4.4
+    log
+}

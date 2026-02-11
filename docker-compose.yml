@@ -1,4 +1,14 @@
 services:
+  dns:
+    image: coredns/coredns:1.12.0
+    volumes:
+      - ./dns/Corefile:/etc/coredns/Corefile:ro
+      - ./dns/idknet.db:/etc/coredns/idknet.db:ro
+    command: ["-conf", "/etc/coredns/Corefile"]
+    networks:
+      idknet:
+        ipv4_address: 172.20.0.2
+
   gateway:
     build:
       context: .
@@ -14,6 +24,13 @@ services:
     depends_on:
       gateway-db:
         condition: service_healthy
+      dns:
+        condition: service_started
+    dns:
+      - 172.20.0.2
+    networks:
+      idknet:
+        ipv4_address: 172.20.0.10
 
   gateway-db:
     image: postgres:16-alpine
@@ -28,6 +45,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      idknet:
 
   guestbook:
     build:
@@ -40,6 +59,12 @@ services:
     depends_on:
       guestbook-db:
         condition: service_healthy
+      dns:
+        condition: service_started
+    dns:
+      - 172.20.0.2
+    networks:
+      idknet:
 
   guestbook-db:
     image: postgres:16-alpine
@@ -54,6 +79,15 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      idknet:
+
+networks:
+  idknet:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24
 
 volumes:
   gateway_postgres_data:

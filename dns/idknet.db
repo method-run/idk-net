@@ -1,0 +1,8 @@
+$ORIGIN idknet.
+@       IN SOA  ns.idknet. admin.idknet. 1 3600 300 604800 60
+        IN NS   ns.idknet.
+ns      IN A    172.20.0.2
+
+; Wildcard: all *.idknet resolves to the gateway container
+*       IN A    172.20.0.10
+@       IN A    172.20.0.10
