@@ -61,7 +61,7 @@ test('GET /identity with auth returns identity and contact card', async () => {
   const body = response.json();
   expect(body.nickname).toBe('my-node');
   expect(body.publicKey).toMatch(/^ed25519:/);
-  expect(body.contactCard.version).toBe(1);
+  expect(body.contactCard.version).toBe(2);
 });
 
 test('PUT /identity/nickname without auth returns 401', async () => {

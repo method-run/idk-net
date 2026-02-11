@@ -50,7 +50,7 @@ test('getIdentity returns public identity and contact card', async () => {
   expect(identity).not.toBeNull();
   expect(identity!.nickname).toBe('my-node');
   expect(identity!.publicKey).toMatch(/^ed25519:/);
-  expect(identity!.contactCard.version).toBe(1);
+  expect(identity!.contactCard.version).toBe(2);
   expect(identity!.contactCard.public_key).toBe(identity!.publicKey);
 });
 

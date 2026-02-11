@@ -10,9 +10,10 @@ import type { ContactCard } from '../crypto/contact-card.js';
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 const MOCK_CONTACT_CARD: ContactCard = {
-  version: 1,
+  version: 2,
   nickname: 'my-node',
   public_key: 'ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
+  hash_domain: 'abcd1234',
   endpoints: ['http://localhost:9999'],
 };
 
@@ -57,9 +58,10 @@ async function buildTestApp() {
 }
 
 const VALID_CONTACT_CARD = {
-  version: 1,
+  version: 2,
   nickname: 'alice',
   public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+  hash_domain: 'abcd1234',
   endpoints: ['http://localhost:8080'],
 };
 
@@ -168,7 +170,7 @@ test('POST /peers rejects invalid contact card', async () => {
     method: 'POST',
     url: '/peers',
     cookies: { idk_session: token },
-    payload: { contactCard: { version: 1, nickname: 'bob' } },
+    payload: { contactCard: { version: 2, nickname: 'bob' } },
   });
 
   await app.close();

@@ -1,12 +1,18 @@
+import { computeHashDomain } from './hash-domain.js';
+
 export interface ContactCard {
-  version: 1;
+  version: 2;
   nickname: string;
   public_key: string;
+  hash_domain: string;
   endpoints: string[];
 }
 
 // Bump when the card schema changes in a breaking way.
-const SUPPORTED_VERSIONS = [1];
+const SUPPORTED_VERSIONS = [2];
+
+// 8 lowercase hex chars (e.g., "3f8a1c2b")
+const HASH_DOMAIN_PATTERN = /^[0-9a-f]{8}$/;
 
 /**
  * Create a contact card from the node's identity for sharing with peers.
@@ -17,9 +23,10 @@ const SUPPORTED_VERSIONS = [1];
  */
 export function createContactCard(identity: { nickname: string; publicKey: string; endpoints?: string[] }): ContactCard {
   return {
-    version: 1,
+    version: 2,
     nickname: identity.nickname,
     public_key: identity.publicKey,
+    hash_domain: computeHashDomain(identity.publicKey),
     endpoints: identity.endpoints ?? [],
   };
 }
@@ -55,6 +62,12 @@ export function validateContactCard(card: unknown): string[] {
     errors.push('Missing public_key');
   } else if (!c.public_key.startsWith('ed25519:')) {
     errors.push('Invalid public_key format');
+  }
+
+  if (!c.hash_domain || typeof c.hash_domain !== 'string') {
+    errors.push('Missing hash_domain');
+  } else if (!HASH_DOMAIN_PATTERN.test(c.hash_domain)) {
+    errors.push('Invalid hash_domain format: must be 8 lowercase hex chars');
   }
 
   if (!('endpoints' in c)) {

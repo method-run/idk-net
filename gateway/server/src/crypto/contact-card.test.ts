@@ -1,23 +1,32 @@
 import { test, expect } from 'vitest';
 import { createContactCard, validateContactCard, type ContactCard } from './contact-card.js';
 
-test('createContactCard produces valid structure', () => {
+test('createContactCard produces valid v2 structure with hash_domain', () => {
   const card = createContactCard({
     nickname: 'my-node',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   });
 
-  expect(card.version).toBe(1);
+  expect(card.version).toBe(2);
   expect(card.nickname).toBe('my-node');
   expect(card.public_key).toBe('ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
   expect(card.endpoints).toEqual([]);
+  expect(card.hash_domain).toMatch(/^[0-9a-f]{8}$/);
 });
 
-test('validateContactCard returns no errors for valid card', () => {
+test('createContactCard hash_domain is deterministic', () => {
+  const key = 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+  const card1 = createContactCard({ nickname: 'a', publicKey: key });
+  const card2 = createContactCard({ nickname: 'b', publicKey: key });
+  expect(card1.hash_domain).toBe(card2.hash_domain);
+});
+
+test('validateContactCard returns no errors for valid v2 card', () => {
   const card: ContactCard = {
-    version: 1,
+    version: 2,
     nickname: 'test-node',
     public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hash_domain: 'abcd1234',
     endpoints: [],
   };
   expect(validateContactCard(card)).toEqual([]);
@@ -29,37 +38,47 @@ test('validateContactCard rejects non-object', () => {
 });
 
 test('validateContactCard rejects missing version', () => {
-  const errors = validateContactCard({ nickname: 'x', public_key: 'ed25519:abc', endpoints: [] });
+  const errors = validateContactCard({ nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234', endpoints: [] });
   expect(errors.some((e: string) => e.includes('version'))).toBe(true);
 });
 
 test('validateContactCard rejects unsupported version', () => {
-  const errors = validateContactCard({ version: 99, nickname: 'x', public_key: 'ed25519:abc', endpoints: [] });
+  const errors = validateContactCard({ version: 1, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234', endpoints: [] });
   expect(errors.some((e: string) => e.includes('Unsupported version'))).toBe(true);
 });
 
 test('validateContactCard rejects missing nickname', () => {
-  const errors = validateContactCard({ version: 1, public_key: 'ed25519:abc', endpoints: [] });
+  const errors = validateContactCard({ version: 2, public_key: 'ed25519:abc', hash_domain: 'abcd1234', endpoints: [] });
   expect(errors.some((e: string) => e.includes('nickname'))).toBe(true);
 });
 
 test('validateContactCard rejects missing public_key', () => {
-  const errors = validateContactCard({ version: 1, nickname: 'x', endpoints: [] });
+  const errors = validateContactCard({ version: 2, nickname: 'x', hash_domain: 'abcd1234', endpoints: [] });
   expect(errors.some((e: string) => e.includes('public_key'))).toBe(true);
 });
 
 test('validateContactCard rejects invalid public_key prefix', () => {
-  const errors = validateContactCard({ version: 1, nickname: 'x', public_key: 'rsa:abc', endpoints: [] });
+  const errors = validateContactCard({ version: 2, nickname: 'x', public_key: 'rsa:abc', hash_domain: 'abcd1234', endpoints: [] });
   expect(errors.some((e: string) => e.includes('Invalid public_key format'))).toBe(true);
 });
 
+test('validateContactCard rejects missing hash_domain', () => {
+  const errors = validateContactCard({ version: 2, nickname: 'x', public_key: 'ed25519:abc', endpoints: [] });
+  expect(errors.some((e: string) => e.includes('hash_domain'))).toBe(true);
+});
+
+test('validateContactCard rejects invalid hash_domain format', () => {
+  const errors = validateContactCard({ version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'ZZZZ', endpoints: [] });
+  expect(errors.some((e: string) => e.includes('hash_domain'))).toBe(true);
+});
+
 test('validateContactCard rejects missing endpoints', () => {
-  const errors = validateContactCard({ version: 1, nickname: 'x', public_key: 'ed25519:abc' });
+  const errors = validateContactCard({ version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234' });
   expect(errors.some((e: string) => e.includes('endpoints'))).toBe(true);
 });
 
 test('validateContactCard rejects non-array endpoints', () => {
-  const errors = validateContactCard({ version: 1, nickname: 'x', public_key: 'ed25519:abc', endpoints: 'nope' });
+  const errors = validateContactCard({ version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234', endpoints: 'nope' });
   expect(errors.some((e: string) => e.includes('endpoints must be an array'))).toBe(true);
 });
 

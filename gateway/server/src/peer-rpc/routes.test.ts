@@ -31,9 +31,10 @@ test('POST /peer-rpc/invite creates pending_inbound peer from valid signed invit
   const sender = await createTestIdentity();
 
   const contactCard = {
-    version: 1,
+    version: 2,
     nickname: 'sender-node',
     public_key: sender.publicKey,
+    hash_domain: 'abcd1234',
     endpoints: ['http://localhost:9090'],
   };
 
@@ -61,9 +62,10 @@ test('POST /peer-rpc/invite returns 401 with invalid signature', async () => {
   const other = await createTestIdentity();
 
   const contactCard = {
-    version: 1,
+    version: 2,
     nickname: 'sender-node',
     public_key: sender.publicKey,
+    hash_domain: 'abcd1234',
     endpoints: [],
   };
 
@@ -87,9 +89,10 @@ test('POST /peer-rpc/invite returns 409 for duplicate peer', async () => {
   const sender = await createTestIdentity();
 
   const contactCard = {
-    version: 1,
+    version: 2,
     nickname: 'sender-node',
     public_key: sender.publicKey,
+    hash_domain: 'abcd1234',
     endpoints: [],
   };
 
@@ -120,9 +123,10 @@ test('POST /peer-rpc/invite returns mutual when peer already trusted', async () 
   const sender = await createTestIdentity();
 
   const contactCard = {
-    version: 1,
+    version: 2,
     nickname: 'sender-node',
     public_key: sender.publicKey,
+    hash_domain: 'abcd1234',
     endpoints: [],
   };
 
