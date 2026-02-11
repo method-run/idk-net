@@ -7,6 +7,7 @@ import { createIdentityDb } from './db/identity-db.js';
 import { createTrustStoreDb } from './db/trust-store-db.js';
 import { createIdentityService } from './identity/service.js';
 import { runMigrations } from './db/migrate.js';
+import { computeHashDomain } from './crypto/hash-domain.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -33,6 +34,10 @@ async function main() {
   await identityService.ensureIdentity();
   console.log('Identity ready.');
 
+  const identity = await identityService.getIdentity();
+  const ownHashDomain = identity ? computeHashDomain(identity.publicKey) : '';
+  console.log(`Node hash domain: ${ownHashDomain}.idknet`);
+
   const app = buildApp({
     guestbookUrl: GUESTBOOK_URL,
     staticDir: STATIC_DIR,
@@ -40,6 +45,7 @@ async function main() {
     authDb,
     identityService,
     trustStoreDb,
+    ownHashDomain,
   });
 
   app.addHook('onClose', async () => {

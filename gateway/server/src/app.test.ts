@@ -55,6 +55,7 @@ test('GET /guestbook without auth returns 302 to /', async () => {
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
+    ownHashDomain: '',
   });
 
   const response = await app.inject({
@@ -76,6 +77,7 @@ test('GET /guestbook with valid session proxies to guestbook service', async () 
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
+    ownHashDomain: '',
   });
 
   await app.ready();
@@ -105,6 +107,7 @@ test('GET / serves static index.html without auth', async () => {
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
+    ownHashDomain: '',
   });
 
   const response = await app.inject({
@@ -127,6 +130,7 @@ test('GET /auth/status is accessible without auth', async () => {
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
+    ownHashDomain: '',
   });
 
   const response = await app.inject({
@@ -152,6 +156,7 @@ test('GET /identity with auth returns identity', async () => {
     authDb: createMockDb(),
     identityService,
     trustStoreDb: createMockTrustStoreDb(),
+    ownHashDomain: '',
   });
 
   await app.ready();
@@ -176,6 +181,7 @@ test('GET /peers with auth returns empty list', async () => {
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
+    ownHashDomain: '',
   });
 
   await app.ready();

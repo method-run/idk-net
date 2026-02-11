@@ -10,6 +10,7 @@ import type { IdentityService } from './identity/service.js';
 import { registerTrustStoreRoutes } from './trust-store/routes.js';
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
+import { registerOutboundProxy } from './proxy/outbound.js';
 
 export interface GatewayOptions {
   guestbookUrl: string;
@@ -18,6 +19,7 @@ export interface GatewayOptions {
   authDb: AuthDb;
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
+  ownHashDomain: string;
 }
 
 /**
@@ -49,6 +51,12 @@ export function buildApp(options: GatewayOptions) {
 
   app.register(fastifyStatic, {
     root: options.staticDir,
+  });
+
+  app.register(registerOutboundProxy, {
+    trustStoreDb: options.trustStoreDb,
+    identityService: options.identityService,
+    ownHashDomain: options.ownHashDomain,
   });
 
   app.register(async function authPlugin(app) {
