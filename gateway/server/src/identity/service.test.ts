@@ -1,11 +1,12 @@
 import { test, expect, beforeEach } from 'vitest';
 import { createIdentityService, type IdentityDb } from './service.js';
 import { verifySignature } from '../crypto/verification.js';
+import { computeHashDomain } from '../crypto/hash-domain.js';
 
 const TEST_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 function createMockDb(): IdentityDb & { _stored: any } {
-  let stored: { nickname: string; publicKey: string; privateKeyEncrypted: string; encryptionIv: string } | null = null;
+  let stored: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string } | null = null;
   return {
     get _stored() { return stored; },
     async getIdentity() {
@@ -33,6 +34,14 @@ test('ensureIdentity creates identity on first call', async () => {
   expect(mockDb._stored.publicKey).toMatch(/^ed25519:/);
   expect(mockDb._stored.privateKeyEncrypted).toBeTruthy();
   expect(mockDb._stored.encryptionIv).toBeTruthy();
+});
+
+test('ensureIdentity computes and stores hashDomain', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  const expected = computeHashDomain(mockDb._stored.publicKey);
+  expect(mockDb._stored.hashDomain).toBe(expected);
+  expect(mockDb._stored.hashDomain).toMatch(/^[0-9a-f]{8}$/);
 });
 
 test('ensureIdentity does not overwrite existing identity', async () => {

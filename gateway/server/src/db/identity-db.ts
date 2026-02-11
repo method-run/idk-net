@@ -21,6 +21,7 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       return {
         nickname: rows[0].nickname,
         publicKey: rows[0].publicKey,
+        hashDomain: rows[0].hashDomain,
         privateKeyEncrypted: rows[0].privateKeyEncrypted,
         encryptionIv: rows[0].encryptionIv,
       };

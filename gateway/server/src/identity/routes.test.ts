@@ -8,7 +8,7 @@ import { createIdentityService, type IdentityDb } from './service.js';
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 function createMockDb(): IdentityDb {
-  let stored: { nickname: string; publicKey: string; privateKeyEncrypted: string; encryptionIv: string } | null = null;
+  let stored: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string } | null = null;
   return {
     async getIdentity() { return stored; },
     async createIdentity(data) { stored = { ...data }; },

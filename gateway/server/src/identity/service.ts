@@ -1,11 +1,12 @@
 import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
 import { encryptPrivateKey, decryptPrivateKey } from '../crypto/encryption.js';
 import { createContactCard, type ContactCard } from '../crypto/contact-card.js';
+import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 
 export interface IdentityDb {
-  getIdentity(): Promise<{ nickname: string; publicKey: string; privateKeyEncrypted: string; encryptionIv: string } | null>;
-  createIdentity(data: { nickname: string; publicKey: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
+  getIdentity(): Promise<{ nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string } | null>;
+  createIdentity(data: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
 }
 
@@ -45,11 +46,13 @@ export function createIdentityService(options: { db: IdentityDb; encryptionSecre
 
       const { publicKey, privateKey } = await generateKeyPair();
       const formattedPublicKey = formatPublicKey(publicKey);
+      const hashDomain = computeHashDomain(formattedPublicKey);
       const { encrypted, iv } = encryptPrivateKey(privateKey, encryptionSecret);
 
       await db.createIdentity({
         nickname: DEFAULT_NICKNAME,
         publicKey: formattedPublicKey,
+        hashDomain,
         privateKeyEncrypted: encrypted,
         encryptionIv: iv,
       });
