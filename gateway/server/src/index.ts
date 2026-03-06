@@ -46,6 +46,7 @@ async function main() {
     identityService,
     trustStoreDb,
     ownHashDomain,
+    serviceMap: { guestbook: GUESTBOOK_URL },
   });
 
   app.addHook('onClose', async () => {

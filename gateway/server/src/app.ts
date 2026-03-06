@@ -11,6 +11,7 @@ import { registerTrustStoreRoutes } from './trust-store/routes.js';
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
+import { registerInboundRouter } from './proxy/inbound.js';
 
 export interface GatewayOptions {
   guestbookUrl: string;
@@ -20,6 +21,7 @@ export interface GatewayOptions {
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
   ownHashDomain: string;
+  serviceMap: Record<string, string>;
 }
 
 /**
@@ -57,6 +59,11 @@ export function buildApp(options: GatewayOptions) {
     trustStoreDb: options.trustStoreDb,
     identityService: options.identityService,
     ownHashDomain: options.ownHashDomain,
+  });
+
+  app.register(registerInboundRouter, {
+    ownHashDomain: options.ownHashDomain,
+    serviceMap: options.serviceMap,
   });
 
   app.register(async function authPlugin(app) {
