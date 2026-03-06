@@ -7,6 +7,7 @@ import { signRequest } from '../crypto/signing.js';
 import { generateKeyPairFromSeed, formatPublicKey } from '../crypto/keys.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 
+
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 function createMockTrustStoreDb(
@@ -348,4 +349,54 @@ test('dual auth: no signature and no JWT redirects to /', async () => {
 
   expect(response.statusCode).toBe(302);
   expect(response.headers.location).toBe('/');
+});
+
+test('dual auth: signed POST with stream body (proxy scenario) verifies and preserves body', async () => {
+  const seed = new Uint8Array(32).fill(42);
+  const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
+  const formattedPublicKey = formatPublicKey(publicKey);
+  const peers = new Map([[formattedPublicKey, { nickname: 'alice-node', status: 'trusted' }]]);
+  const trustStoreDb = createMockTrustStoreDb(peers);
+  const bodyString = JSON.stringify({ body: 'Hello from peer!' });
+
+  const app = Fastify();
+  app.register(cookie);
+  app.register(jwt, { secret: JWT_SECRET });
+
+  app.after(() => {
+    // Simulate @fastify/http-proxy's content-type parser: body = raw stream
+    app.addContentTypeParser('application/json', (_req, payload, done) => {
+      done(null, payload);
+    });
+
+    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+
+    app.post('/entries', { preHandler: middleware }, async (request) => {
+      return { peer: request.__verifiedPeer, body: request.body };
+    });
+  });
+
+  await app.ready();
+
+  const headers = await signRequest('POST', '/entries', bodyString, privateKey, formattedPublicKey);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-IDK-Signature': headers['X-IDK-Signature'],
+      'X-IDK-PublicKey': headers['X-IDK-PublicKey'],
+    },
+    payload: bodyString,
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+  const result = response.json();
+  expect(result.peer.publicKey).toBe(formattedPublicKey);
+  expect(result.peer.nickname).toBe('alice-node');
+  // Body should be parsed so reply-from can re-serialize without double-encoding
+  expect(result.body).toEqual({ body: 'Hello from peer!' });
 });

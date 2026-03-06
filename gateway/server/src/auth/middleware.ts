@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { Readable } from 'node:stream';
 import { verifySignature } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 
@@ -59,6 +60,22 @@ export function createDualAuthMiddleware(app: FastifyInstance, trustStoreDb: Tru
       if (request.body !== undefined && request.body !== null) {
         if (typeof request.body === 'string') {
           rawBody = request.body;
+        } else if (request.body instanceof Readable) {
+          // @fastify/http-proxy sets body to the raw stream — consume it
+          const chunks: Buffer[] = [];
+
+          for await (const chunk of request.body) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+
+          rawBody = Buffer.concat(chunks).toString('utf-8');
+          // Replace consumed stream with parsed object so reply-from
+          // can re-serialize it without double-encoding
+          try {
+            request.body = JSON.parse(rawBody);
+          } catch {
+            request.body = rawBody;
+          }
         } else {
           rawBody = JSON.stringify(request.body);
         }
