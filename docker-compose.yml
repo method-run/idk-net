@@ -7,7 +7,7 @@ services:
     command: ["-conf", "/etc/coredns/Corefile"]
     networks:
       idknet:
-        ipv4_address: 172.20.0.2
+        ipv4_address: 10.10.0.2
 
   gateway:
     build:
@@ -27,13 +27,15 @@ services:
       dns:
         condition: service_started
     dns:
-      - 172.20.0.2
+      - 10.10.0.2
     networks:
       idknet:
-        ipv4_address: 172.20.0.10
+        ipv4_address: 10.10.0.10
 
   gateway-db:
     image: postgres:16-alpine
+    ports:
+      - "5482:5432"
     environment:
       - POSTGRES_USER=idk
       - POSTGRES_PASSWORD=${IDK_GATEWAY_DB_PASSWORD:-idk}
@@ -47,6 +49,7 @@ services:
       retries: 5
     networks:
       idknet:
+        ipv4_address: 10.10.0.20
 
   guestbook:
     build:
@@ -62,7 +65,7 @@ services:
       dns:
         condition: service_started
     dns:
-      - 172.20.0.2
+      - 10.10.0.2
     networks:
       idknet:
 
@@ -81,13 +84,14 @@ services:
       retries: 5
     networks:
       idknet:
+        ipv4_address: 10.10.0.30
 
 networks:
   idknet:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.20.0.0/24
+        - subnet: 10.10.0.0/24
 
 volumes:
   gateway_postgres_data:
