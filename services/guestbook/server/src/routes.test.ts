@@ -28,12 +28,12 @@ function createMockDb(): GuestbookDb & { _entries: Array<{ id: string; author: s
   };
 }
 
-async function buildTestApp(db: GuestbookDb) {
+async function buildTestApp(db: GuestbookDb, peerGuestbookUrlOverride?: string) {
   const app = Fastify();
   await app.register(cookie);
   await app.register(jwt, { secret: JWT_SECRET });
   await app.register(async (app) => {
-    await registerEntryRoutes(app, db);
+    await registerEntryRoutes(app, db, peerGuestbookUrlOverride);
   });
   await app.ready();
   return app;
@@ -210,4 +210,59 @@ test('peer headers take precedence over JWT cookie', async () => {
   const entry = response.json();
   expect(entry.author).toBe('alice-node');
   expect(entry.source).toBe('peer');
+});
+
+test('POST /entries with targetDomain forwards to peer guestbook', async () => {
+  // Create a fake peer guestbook
+  const peerGuestbook = Fastify();
+  peerGuestbook.post('/entries', async (request) => {
+    const { body } = request.body as { body: string };
+    return {
+      id: 'peer-entry-1',
+      author: 'remote-author',
+      body,
+      source: 'peer',
+      peerPublicKey: 'ed25519:someone',
+      createdAt: new Date().toISOString(),
+    };
+  });
+  await peerGuestbook.listen({ port: 0 });
+  const peerPort = (peerGuestbook.server.address() as any).port;
+
+  const app = await buildTestApp(mockDb, `http://localhost:${peerPort}`);
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    cookies: { idk_session: token },
+    payload: { body: 'Hello peer!', targetDomain: 'abcd1234' },
+  });
+
+  await app.close();
+  await peerGuestbook.close();
+
+  expect(response.statusCode).toBe(200);
+  const result = response.json();
+  expect(result.body).toBe('Hello peer!');
+  // Should NOT have created a local entry
+  expect(mockDb._entries).toHaveLength(0);
+});
+
+test('POST /entries without targetDomain creates local entry', async () => {
+  const app = await buildTestApp(mockDb);
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    cookies: { idk_session: token },
+    payload: { body: 'Local entry' },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(201);
+  expect(mockDb._entries).toHaveLength(1);
+  expect(mockDb._entries[0].body).toBe('Local entry');
 });

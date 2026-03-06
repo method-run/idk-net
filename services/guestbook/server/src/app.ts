@@ -8,6 +8,8 @@ export interface GuestbookOptions {
   jwtSecret: string;
   staticDir: string;
   guestbookDb: GuestbookDb;
+  /** Override peer guestbook URL for testing. In production, DNS resolves .idknet domains. */
+  peerGuestbookUrlOverride?: string;
 }
 
 /**
@@ -28,7 +30,7 @@ export function buildApp(options: GuestbookOptions) {
   });
 
   app.register(async function apiRoutes(app) {
-    await registerEntryRoutes(app, options.guestbookDb);
+    await registerEntryRoutes(app, options.guestbookDb, options.peerGuestbookUrlOverride);
   });
 
   return app;

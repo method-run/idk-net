@@ -59,7 +59,9 @@ async function authHook(
  */
 export async function registerEntryRoutes(
   app: FastifyInstance,
-  db: GuestbookDb
+  db: GuestbookDb,
+  /** Override peer guestbook base URL for testing. In production, DNS resolves .idknet domains. */
+  peerGuestbookUrlOverride?: string,
 ): Promise<void> {
   app.addHook('preHandler', async (request, reply) => {
     await authHook(app, request as FastifyRequest & AuthenticatedRequest, reply);
@@ -70,10 +72,30 @@ export async function registerEntryRoutes(
   });
 
   app.post('/entries', async (request, reply) => {
-    const { body } = request.body as { body: string };
+    const { body, targetDomain } = request.body as { body: string; targetDomain?: string };
 
     if (!body?.trim()) {
       return reply.status(400).send({ error: 'Body is required' });
+    }
+
+    // Forward to peer's guestbook if targetDomain is specified
+    if (targetDomain) {
+      const peerUrl = peerGuestbookUrlOverride || `http://guestbook.${targetDomain}.idknet:3001`;
+
+      try {
+        const peerResponse = await fetch(`${peerUrl}/entries`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body }),
+        });
+
+        const peerBody = await peerResponse.text();
+        reply.status(peerResponse.status);
+        reply.header('Content-Type', 'application/json');
+        return reply.send(peerBody);
+      } catch {
+        return reply.status(502).send({ error: 'Failed to reach peer guestbook' });
+      }
     }
 
     const authRequest = request as FastifyRequest & AuthenticatedRequest;
