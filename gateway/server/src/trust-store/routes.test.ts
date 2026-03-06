@@ -638,3 +638,47 @@ test('GET /internal/resolve/:hashDomain does not require authentication', async 
   // Should get 404 (not found) rather than 401 (unauthorized)
   expect(response.statusCode).toBe(404);
 });
+
+test('GET /internal/peers returns only trusted peers', async () => {
+  // Add peers with different statuses
+  await mockDb.addPeer({
+    nickname: 'trusted-peer',
+    publicKey: 'ed25519:trusted111111111111111111111111111111111111111=',
+    hashDomain: 'aaaa1111',
+    endpoints: ['http://example.com:8080'],
+    status: 'trusted',
+  });
+  await mockDb.addPeer({
+    nickname: 'invited-peer',
+    publicKey: 'ed25519:invited111111111111111111111111111111111111111=',
+    hashDomain: 'bbbb2222',
+    endpoints: ['http://example.com:8081'],
+    status: 'invited',
+  });
+  await mockDb.addPeer({
+    nickname: 'pending-peer',
+    publicKey: 'ed25519:pending111111111111111111111111111111111111111=',
+    hashDomain: 'cccc3333',
+    endpoints: ['http://example.com:8082'],
+    status: 'pending_inbound',
+  });
+
+  const app = await buildTestApp();
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/internal/peers',
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+  const peers = response.json();
+  expect(peers).toHaveLength(1);
+  expect(peers[0].nickname).toBe('trusted-peer');
+  expect(peers[0].hashDomain).toBe('aaaa1111');
+  expect(peers[0].status).toBe('trusted');
+  // Should NOT include sensitive fields
+  expect(peers[0].publicKey).toBeUndefined();
+  expect(peers[0].endpoints).toBeUndefined();
+});

@@ -107,6 +107,14 @@ export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreD
     return { endpoint, publicKey: peer.publicKey, nickname: peer.nickname };
   });
 
+  // Internal endpoint - no auth required (Docker network isolation)
+  app.get('/internal/peers', async () => {
+    const allPeers = await trustStoreDb.listPeers();
+    return allPeers
+      .filter(p => p.status === 'trusted')
+      .map(p => ({ nickname: p.nickname, hashDomain: p.hashDomain, status: p.status }));
+  });
+
   // Protected routes with auth hook
   await app.register(async function protectedRoutes(app) {
     app.addHook('onRequest', async (request, reply) => {
