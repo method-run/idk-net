@@ -249,6 +249,41 @@ test('POST /entries with targetDomain forwards to peer guestbook', async () => {
   expect(mockDb._entries).toHaveLength(0);
 });
 
+test('POST /entries with targetDomain returns 502 when peer is unreachable', async () => {
+  const app = await buildTestApp(mockDb, 'http://localhost:1');
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    cookies: { idk_session: token },
+    payload: { body: 'Hello peer!', targetDomain: 'abcd1234' },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(502);
+  expect(response.json().error).toBe('Failed to reach peer guestbook');
+  expect(mockDb._entries).toHaveLength(0);
+});
+
+test('POST /entries with invalid targetDomain format returns 400', async () => {
+  const app = await buildTestApp(mockDb);
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    cookies: { idk_session: token },
+    payload: { body: 'Hello', targetDomain: '../evil' },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(400);
+  expect(response.json().error).toBe('Invalid targetDomain format');
+});
+
 test('POST /entries without targetDomain creates local entry', async () => {
   const app = await buildTestApp(mockDb);
   const token = app.jwt.sign({ username: 'owner' });

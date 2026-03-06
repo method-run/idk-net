@@ -3,6 +3,12 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 // Cookie name matching gateway's session cookie.
 const SESSION_COOKIE = 'idk_session';
 
+// Hash domains are 8 hex characters (first 8 of SHA-256 of public key).
+const HASH_DOMAIN_PATTERN = /^[0-9a-f]{8}$/;
+
+// Port where guestbook services listen inside the Docker network.
+const GUESTBOOK_SERVICE_PORT = 3001;
+
 export interface GuestbookDb {
   getAllEntries(): Promise<Array<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }>>;
   createEntry(author: string, body: string, source: string, peerPublicKey: string | null): Promise<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }>;
@@ -80,7 +86,11 @@ export async function registerEntryRoutes(
 
     // Forward to peer's guestbook if targetDomain is specified
     if (targetDomain) {
-      const peerUrl = peerGuestbookUrlOverride || `http://guestbook.${targetDomain}.idknet:3001`;
+      if (!peerGuestbookUrlOverride && !HASH_DOMAIN_PATTERN.test(targetDomain)) {
+        return reply.status(400).send({ error: 'Invalid targetDomain format' });
+      }
+
+      const peerUrl = peerGuestbookUrlOverride || `http://guestbook.${targetDomain}.idknet:${GUESTBOOK_SERVICE_PORT}`;
 
       try {
         const peerResponse = await fetch(`${peerUrl}/entries`, {
