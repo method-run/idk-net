@@ -6,8 +6,9 @@ const SESSION_COOKIE = 'idk_session';
 // Hash domains are 8 hex characters (first 8 of SHA-256 of public key).
 const HASH_DOMAIN_PATTERN = /^[0-9a-f]{8}$/;
 
-// Port where guestbook services listen inside the Docker network.
-const GUESTBOOK_SERVICE_PORT = 3001;
+// Gateway port inside the Docker network. Peer requests go through the gateway
+// (DNS resolves .idknet to the gateway), which routes to the local service.
+const GATEWAY_PORT = 8080;
 
 export interface GuestbookDb {
   getAllEntries(): Promise<Array<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }>>;
@@ -90,7 +91,7 @@ export async function registerEntryRoutes(
         return reply.status(400).send({ error: 'Invalid targetDomain format' });
       }
 
-      const peerUrl = peerGuestbookUrlOverride || `http://guestbook.${targetDomain}.idknet:${GUESTBOOK_SERVICE_PORT}`;
+      const peerUrl = peerGuestbookUrlOverride || `http://guestbook.${targetDomain}.idknet:${GATEWAY_PORT}`;
 
       try {
         const peerResponse = await fetch(`${peerUrl}/entries`, {
