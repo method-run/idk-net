@@ -64,6 +64,7 @@ export function buildApp(options: GatewayOptions) {
   app.register(registerInboundRouter, {
     ownHashDomain: options.ownHashDomain,
     serviceMap: options.serviceMap,
+    trustStoreDb: options.trustStoreDb,
   });
 
   app.register(async function authPlugin(app) {

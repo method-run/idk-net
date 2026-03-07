@@ -1,6 +1,9 @@
 import { test, expect } from 'vitest';
 import Fastify from 'fastify';
 import { registerInboundRouter, _test } from './inbound.js';
+import { createMockTrustStoreDb } from '../db/test-helpers.js';
+import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
+import { signRequest } from '../crypto/signing.js';
 
 const { parseInboundHost } = _test;
 
@@ -26,14 +29,27 @@ test('parseInboundHost returns null for non-idknet hosts', () => {
   expect(parseInboundHost('example.com')).toBeNull();
 });
 
-test('inbound router proxies to local service for own hash domain', async () => {
+test('inbound router proxies signed request with peer identity headers', async () => {
+  const { publicKey, privateKey } = await generateKeyPair();
+  const formattedPublicKey = formatPublicKey(publicKey);
+
+  const mockDb = createMockTrustStoreDb();
+  await mockDb.addPeer({
+    nickname: 'test-peer',
+    publicKey: formattedPublicKey,
+    hashDomain: 'peer1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'trusted',
+  });
+
   // Create a fake upstream service
   const upstream = Fastify();
   upstream.post('/entries', async (request) => {
     return {
       ok: true,
       receivedBody: request.body,
-      peerHeader: request.headers['x-peer-publickey'],
+      peerPublicKey: request.headers['x-peer-publickey'],
+      peerNickname: request.headers['x-peer-nickname'],
     };
   });
   await upstream.listen({ port: 0 });
@@ -43,9 +59,12 @@ test('inbound router proxies to local service for own hash domain', async () => 
   app.register(registerInboundRouter, {
     ownHashDomain: 'abcd1234',
     serviceMap: { guestbook: `http://localhost:${upstreamPort}` },
+    trustStoreDb: mockDb,
   });
-
   await app.ready();
+
+  const body = JSON.stringify({ body: 'Hello from peer' });
+  const signedHeaders = await signRequest('POST', '/entries', body, privateKey, formattedPublicKey);
 
   const response = await app.inject({
     method: 'POST',
@@ -53,10 +72,9 @@ test('inbound router proxies to local service for own hash domain', async () => 
     headers: {
       Host: 'guestbook.abcd1234.idknet',
       'Content-Type': 'application/json',
-      'x-peer-publickey': 'ed25519:testkey',
-      'x-peer-nickname': 'test-peer',
+      ...signedHeaders,
     },
-    payload: JSON.stringify({ body: 'Hello from peer' }),
+    payload: body,
   });
 
   await app.close();
@@ -65,14 +83,46 @@ test('inbound router proxies to local service for own hash domain', async () => 
   expect(response.statusCode).toBe(200);
   const result = response.json();
   expect(result.ok).toBe(true);
-  expect(result.peerHeader).toBe('ed25519:testkey');
+  expect(result.peerPublicKey).toBe(formattedPublicKey);
+  expect(result.peerNickname).toBe('test-peer');
 });
 
-test('inbound router skips non-own hash domain', async () => {
+test('inbound router rejects invalid signature', async () => {
+  const mockDb = createMockTrustStoreDb();
+
   const app = Fastify();
   app.register(registerInboundRouter, {
     ownHashDomain: 'abcd1234',
     serviceMap: { guestbook: 'http://localhost:9999' },
+    trustStoreDb: mockDb,
+  });
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    headers: {
+      Host: 'guestbook.abcd1234.idknet',
+      'Content-Type': 'application/json',
+      'X-IDK-Signature': '12345:invalidsignature',
+      'X-IDK-PublicKey': 'ed25519:0000000000000000000000000000000000000000000000000000000000000000',
+    },
+    payload: JSON.stringify({ body: 'Hello' }),
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(401);
+});
+
+test('inbound router skips non-own hash domain', async () => {
+  const mockDb = createMockTrustStoreDb();
+
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    serviceMap: { guestbook: 'http://localhost:9999' },
+    trustStoreDb: mockDb,
   });
 
   // Add a fallback route
@@ -94,10 +144,13 @@ test('inbound router skips non-own hash domain', async () => {
 });
 
 test('inbound router returns 502 for unknown service', async () => {
+  const mockDb = createMockTrustStoreDb();
+
   const app = Fastify();
   app.register(registerInboundRouter, {
     ownHashDomain: 'abcd1234',
     serviceMap: { guestbook: 'http://localhost:9999' },
+    trustStoreDb: mockDb,
   });
 
   await app.ready();

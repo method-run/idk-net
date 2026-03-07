@@ -1,5 +1,6 @@
-import { test, expect, beforeEach, afterEach, vi } from 'vitest';
+import { test, expect, beforeEach } from 'vitest';
 import Fastify from 'fastify';
+import http from 'node:http';
 import { registerOutboundProxy } from './outbound.js';
 import type { IdentityService } from '../identity/service.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
@@ -31,10 +32,6 @@ beforeEach(() => {
   };
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 async function buildTestApp(ownHashDomain: string) {
   const app = Fastify();
   await app.register(registerOutboundProxy, {
@@ -46,16 +43,68 @@ async function buildTestApp(ownHashDomain: string) {
   return app;
 }
 
+interface CapturedRequest {
+  method: string;
+  url: string;
+  headers: http.IncomingHttpHeaders;
+  body: string;
+}
+
+/**
+ * Create a minimal HTTP server that captures request details and responds with JSON.
+ * Returns the server, port, and captured request info after the first request.
+ *
+ * @complexity O(1)
+ */
+function createCaptureServer(): Promise<{
+  server: http.Server;
+  port: number;
+  getCapture: () => CapturedRequest | null;
+  waitForRequest: () => Promise<CapturedRequest>;
+}> {
+  return new Promise((resolve) => {
+    let captured: CapturedRequest | null = null;
+    let resolveRequest: ((val: CapturedRequest) => void) | null = null;
+    const requestPromise = new Promise<CapturedRequest>((res) => { resolveRequest = res; });
+
+    const server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        captured = {
+          method: req.method ?? 'GET',
+          url: req.url ?? '/',
+          headers: req.headers,
+          body: Buffer.concat(chunks).toString('utf-8'),
+        };
+
+        if (resolveRequest) resolveRequest(captured);
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+      });
+    });
+
+    server.listen(0, () => {
+      const port = (server.address() as any).port;
+      resolve({
+        server,
+        port,
+        getCapture: () => captured,
+        waitForRequest: () => requestPromise,
+      });
+    });
+  });
+}
+
 test('proxies request to peer endpoint for *.idknet host', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-    new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } }),
-  );
+  const { server, port, waitForRequest } = await createCaptureServer();
 
   await mockDb.addPeer({
     nickname: 'bob',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     hashDomain: 'abcd1234',
-    endpoints: ['http://bob-real-endpoint:8080'],
+    endpoints: [`http://localhost:${port}`],
     status: 'trusted',
   });
 
@@ -67,24 +116,22 @@ test('proxies request to peer endpoint for *.idknet host', async () => {
     headers: { host: 'abcd1234.idknet' },
   });
 
+  const captured = await waitForRequest();
   await app.close();
-  expect(response.statusCode).toBe(200);
-  expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  server.close();
 
-  const [fetchUrl] = vi.mocked(globalThis.fetch).mock.calls[0];
-  expect(fetchUrl).toBe('http://bob-real-endpoint:8080/some/path');
+  expect(response.statusCode).toBe(200);
+  expect(captured.url).toBe('/some/path');
 });
 
 test('adds idk-net signing headers when proxying', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-    new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }),
-  );
+  const { server, port, waitForRequest } = await createCaptureServer();
 
   await mockDb.addPeer({
     nickname: 'bob',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     hashDomain: 'abcd1234',
-    endpoints: ['http://bob:8080'],
+    endpoints: [`http://localhost:${port}`],
     status: 'trusted',
   });
 
@@ -96,23 +143,22 @@ test('adds idk-net signing headers when proxying', async () => {
     headers: { host: 'abcd1234.idknet' },
   });
 
+  const captured = await waitForRequest();
   await app.close();
-  const [, fetchOpts] = vi.mocked(globalThis.fetch).mock.calls[0];
-  const headers = (fetchOpts as RequestInit).headers as Record<string, string>;
-  expect(headers['X-IDK-Signature']).toBe('mock-sig');
-  expect(headers['X-IDK-PublicKey']).toBe('mock-key');
+  server.close();
+
+  expect(captured.headers['x-idk-signature']).toBe('mock-sig');
+  expect(captured.headers['x-idk-publickey']).toBe('mock-key');
 });
 
 test('preserves original Host header when proxying', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-    new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }),
-  );
+  const { server, port, waitForRequest } = await createCaptureServer();
 
   await mockDb.addPeer({
     nickname: 'bob',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     hashDomain: 'abcd1234',
-    endpoints: ['http://bob:8080'],
+    endpoints: [`http://localhost:${port}`],
     status: 'trusted',
   });
 
@@ -124,10 +170,11 @@ test('preserves original Host header when proxying', async () => {
     headers: { host: 'abcd1234.idknet' },
   });
 
+  const captured = await waitForRequest();
   await app.close();
-  const [, fetchOpts] = vi.mocked(globalThis.fetch).mock.calls[0];
-  const headers = (fetchOpts as RequestInit).headers as Record<string, string>;
-  expect(headers['Host']).toBe('abcd1234.idknet');
+  server.close();
+
+  expect(captured.headers.host).toBe('abcd1234.idknet');
 });
 
 test('returns 502 when peer has no endpoints', async () => {

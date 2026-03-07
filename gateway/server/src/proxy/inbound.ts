@@ -1,11 +1,14 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
+import { verifySignature } from '../crypto/verification.js';
+import type { TrustStoreDb } from '../db/trust-store-db.js';
 
 const IDKNET_SUFFIX = '.idknet';
 
 interface InboundRouterOptions {
   ownHashDomain: string;
   serviceMap: Record<string, string>;
+  trustStoreDb: TrustStoreDb;
 }
 
 /**
@@ -30,14 +33,14 @@ function _parseInboundHost(host: string): { service: string; hashDomain: string 
 
 /**
  * Fastify plugin that routes inbound requests with Host: <service>.<own-hash>.idknet
- * to the correct local service container. Peer identity headers (x-peer-*) are
- * preserved from upstream dualAuthMiddleware.
+ * to the correct local service container. Verifies Ed25519 peer signatures and
+ * injects x-peer-* identity headers for downstream services.
  * Used by the gateway to handle incoming peer-to-service requests.
  *
- * @complexity O(1) per request plus network round-trip
+ * @complexity O(n) per request where n is body length, plus network round-trip
  */
 async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterOptions): Promise<void> {
-  const { ownHashDomain, serviceMap } = options;
+  const { ownHashDomain, serviceMap, trustStoreDb } = options;
 
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     const host = request.headers.host;
@@ -56,23 +59,8 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
       return reply.status(502).send({ error: `Unknown service: ${parsed.service}` });
     }
 
-    // Forward the request to the local service
-    const targetUrl = `${serviceUrl}${request.url}`;
-    const outboundHeaders: Record<string, string> = {};
-
-    if (request.headers['content-type']) {
-      outboundHeaders['Content-Type'] = request.headers['content-type'] as string;
-    }
-
-    // Preserve peer identity headers from dualAuthMiddleware
-    const peerPublicKey = request.headers['x-peer-publickey'] as string | undefined;
-    const peerNickname = request.headers['x-peer-nickname'] as string | undefined;
-
-    if (peerPublicKey) outboundHeaders['x-peer-publickey'] = peerPublicKey;
-
-    if (peerNickname) outboundHeaders['x-peer-nickname'] = peerNickname;
-
-    // Collect request body for non-GET/HEAD methods
+    // Collect request body for non-GET/HEAD methods (needed for both
+    // signature verification and forwarding to the local service)
     let body: string | null = null;
 
     if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -84,6 +72,45 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 
       body = Buffer.concat(chunks).toString('utf-8');
     }
+
+    // Verify Ed25519 peer signature from the outbound proxy
+    const signatureHeader = request.headers['x-idk-signature'] as string | undefined;
+    const publicKeyHeader = request.headers['x-idk-publickey'] as string | undefined;
+    const outboundHeaders: Record<string, string> = {};
+
+    if (signatureHeader && publicKeyHeader) {
+      const result = await verifySignature(
+        request.method,
+        request.url,
+        body,
+        signatureHeader,
+        publicKeyHeader,
+      );
+
+      if (!result.valid) {
+        return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
+      }
+
+      const peer = await trustStoreDb.getPeerByPublicKey(publicKeyHeader);
+
+      if (!peer) {
+        return reply.status(403).send({ error: 'Unknown peer' });
+      }
+
+      if (peer.status !== 'trusted') {
+        return reply.status(403).send({ error: 'Peer not trusted', status: peer.status });
+      }
+
+      outboundHeaders['x-peer-publickey'] = publicKeyHeader;
+      outboundHeaders['x-peer-nickname'] = peer.nickname;
+    }
+
+    if (request.headers['content-type']) {
+      outboundHeaders['Content-Type'] = request.headers['content-type'] as string;
+    }
+
+    // Forward the request to the local service
+    const targetUrl = `${serviceUrl}${request.url}`;
 
     try {
       const serviceResponse = await fetch(targetUrl, {
