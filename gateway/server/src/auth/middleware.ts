@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { Readable } from 'node:stream';
 import { verifySignature } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import { collectBody } from '../proxy/body.js';
 
 // Cookie name for the session JWT token.
 const SESSION_COOKIE = 'idk_session';
@@ -62,13 +63,12 @@ export function createDualAuthMiddleware(app: FastifyInstance, trustStoreDb: Tru
           rawBody = request.body;
         } else if (request.body instanceof Readable) {
           // @fastify/http-proxy sets body to the raw stream — consume it
-          const chunks: Buffer[] = [];
-
-          for await (const chunk of request.body) {
-            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          try {
+            rawBody = await collectBody(request.body);
+          } catch {
+            return reply.status(413).send({ error: 'Request body too large' });
           }
 
-          rawBody = Buffer.concat(chunks).toString('utf-8');
           // Replace consumed stream with parsed object so reply-from
           // can re-serialize it without double-encoding
           try {

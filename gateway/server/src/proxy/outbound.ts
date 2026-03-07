@@ -3,6 +3,7 @@ import fp from 'fastify-plugin';
 import http from 'node:http';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
+import { collectBody } from './body.js';
 
 const IDKNET_SUFFIX = '.idknet';
 
@@ -76,13 +77,11 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
     let body: string | null = null;
 
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      const chunks: Buffer[] = [];
-
-      for await (const chunk of request.raw) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      try {
+        body = await collectBody(request.raw);
+      } catch {
+        return reply.status(413).send({ error: 'Request body too large' });
       }
-
-      body = Buffer.concat(chunks).toString('utf-8');
     }
 
     const signedHeaders = await identityService.signRequest(request.method, request.url, body);

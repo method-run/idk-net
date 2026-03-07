@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 import { verifySignature } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import { collectBody } from './body.js';
 
 const IDKNET_SUFFIX = '.idknet';
 
@@ -64,13 +65,11 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
     let body: string | null = null;
 
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      const chunks: Buffer[] = [];
-
-      for await (const chunk of request.raw) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      try {
+        body = await collectBody(request.raw);
+      } catch {
+        return reply.status(413).send({ error: 'Request body too large' });
       }
-
-      body = Buffer.concat(chunks).toString('utf-8');
     }
 
     // Verify Ed25519 peer signature from the outbound proxy
