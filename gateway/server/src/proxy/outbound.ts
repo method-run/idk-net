@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
+import http from 'node:http';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 
@@ -95,24 +96,46 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
       outboundHeaders['Content-Type'] = request.headers['content-type'] as string;
     }
 
-    const targetUrl = `${endpoint}${request.url}`;
+    // Use http.request instead of fetch so we can set the Host header.
+    // Node.js fetch (undici) silently ignores custom Host headers.
+    const targetUrl = new URL(`${endpoint}${request.url}`);
 
     try {
-      const peerResponse = await fetch(targetUrl, {
-        method: request.method,
-        headers: outboundHeaders,
-        body,
+      const peerResponse = await new Promise<http.IncomingMessage>((resolve, reject) => {
+        const req = http.request(
+          {
+            hostname: targetUrl.hostname,
+            port: targetUrl.port || 80,
+            path: targetUrl.pathname + targetUrl.search,
+            method: request.method,
+            headers: outboundHeaders,
+          },
+          resolve,
+        );
+        req.on('error', reject);
+
+        if (body) {
+          req.write(body);
+        }
+
+        req.end();
       });
 
-      reply.status(peerResponse.status);
+      reply.status(peerResponse.statusCode ?? 502);
 
-      for (const [key, value] of peerResponse.headers.entries()) {
-        if (key.toLowerCase() !== 'transfer-encoding') {
+      for (const [key, value] of Object.entries(peerResponse.headers)) {
+        if (key.toLowerCase() !== 'transfer-encoding' && value) {
           reply.header(key, value);
         }
       }
 
-      const responseBody = await peerResponse.text();
+      const chunks: Buffer[] = [];
+
+      for await (const chunk of peerResponse) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+
+      const responseBody = Buffer.concat(chunks).toString('utf-8');
       return reply.send(responseBody);
     } catch {
       return reply.status(502).send({ error: 'Failed to reach peer' });
