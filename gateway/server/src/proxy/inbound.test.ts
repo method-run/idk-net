@@ -143,6 +143,33 @@ test('inbound router skips non-own hash domain', async () => {
   expect(response.json().fallback).toBe(true);
 });
 
+test('inbound router rejects request without signature headers', async () => {
+  const mockDb = createMockTrustStoreDb();
+
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    serviceMap: { guestbook: 'http://localhost:9999' },
+    trustStoreDb: mockDb,
+  });
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    headers: {
+      Host: 'guestbook.abcd1234.idknet',
+      'Content-Type': 'application/json',
+    },
+    payload: JSON.stringify({ body: 'Hello' }),
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(401);
+  expect(response.json().error).toBe('Missing peer signature');
+});
+
 test('inbound router returns 502 for unknown service', async () => {
   const mockDb = createMockTrustStoreDb();
 

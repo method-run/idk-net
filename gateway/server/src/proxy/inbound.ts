@@ -103,6 +103,8 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 
       outboundHeaders['x-peer-publickey'] = publicKeyHeader;
       outboundHeaders['x-peer-nickname'] = peer.nickname;
+    } else {
+      return reply.status(401).send({ error: 'Missing peer signature' });
     }
 
     if (request.headers['content-type']) {
