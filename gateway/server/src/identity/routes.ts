@@ -21,7 +21,7 @@ export async function registerIdentityRoutes(app: FastifyInstance, identityServi
       }
 
       const decoded = app.jwt.verify<{ username: string }>(cookie);
-      (request as any).user = decoded;
+      request.user = decoded;
     } catch {
       return reply.status(401).send({ error: 'Unauthorized' });
     }

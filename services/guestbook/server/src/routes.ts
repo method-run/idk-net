@@ -10,6 +10,13 @@ const HASH_DOMAIN_PATTERN = /^[0-9a-f]{8}$/;
 // (DNS resolves .idknet to the gateway), which routes to the local service.
 const GATEWAY_PORT = 8080;
 
+/**
+ * Database adapter for guestbook entry storage.
+ * Abstracts Drizzle ORM queries behind a testable interface.
+ * Implemented by createGuestbookDb, mocked in tests.
+ *
+ * @complexity N/A (interface)
+ */
 export interface GuestbookDb {
   getAllEntries(): Promise<Array<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }>>;
   createEntry(author: string, body: string, source: string, peerPublicKey: string | null): Promise<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }>;

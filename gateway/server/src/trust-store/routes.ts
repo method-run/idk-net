@@ -126,7 +126,7 @@ export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreD
         }
 
         const decoded = app.jwt.verify<{ username: string }>(cookie);
-        (request as any).user = decoded;
+        request.user = decoded;
       } catch {
         return reply.status(401).send({ error: 'Unauthorized' });
       }

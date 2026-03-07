@@ -13,6 +13,13 @@ import type { TrustStoreDb } from './db/trust-store-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
 
+/**
+ * Configuration for building the gateway Fastify app.
+ * Wires together auth, identity, trust store, proxy, and static file serving.
+ * Provided by the entry point or test setup.
+ *
+ * @complexity N/A (data type)
+ */
 export interface GatewayOptions {
   guestbookUrl: string;
   staticDir: string;
@@ -55,6 +62,19 @@ export function buildApp(options: GatewayOptions) {
     root: options.staticDir,
   });
 
+  // Two proxy paths serve different traffic:
+  //
+  // 1. Outbound proxy (onRequest hook): Intercepts requests with Host: *.idknet
+  //    from local services, signs them with Ed25519, and forwards to the peer's
+  //    real endpoint. Skips requests to own hash domain.
+  //
+  // 2. Inbound router (onRequest hook): Catches requests with Host:
+  //    <service>.<own-hash>.idknet, verifies peer signatures, and routes to
+  //    the correct local service container with x-peer-* identity headers.
+  //
+  // 3. Protected prefix proxy (/guestbook): Local browser requests and
+  //    gateway-proxied peer requests. Uses dual auth (peer signature OR JWT).
+  //    Strips spoofed x-peer-* headers before auth, re-injects verified ones.
   app.register(registerOutboundProxy, {
     trustStoreDb: options.trustStoreDb,
     identityService: options.identityService,

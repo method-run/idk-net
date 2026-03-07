@@ -7,9 +7,22 @@ import { collectBody } from '../proxy/body.js';
 // Cookie name for the session JWT token.
 const SESSION_COOKIE = 'idk_session';
 
+/**
+ * Peer identity after Ed25519 signature verification.
+ * Attached to the request by dual auth middleware for downstream use.
+ * Read by proxy preHandler to inject x-peer-* headers.
+ *
+ * @complexity N/A (data type)
+ */
 export interface VerifiedPeer {
   publicKey: string;
   nickname: string;
+}
+
+declare module '@fastify/jwt' {
+  interface FastifyJWT {
+    user: { username: string };
+  }
 }
 
 declare module 'fastify' {
@@ -35,7 +48,7 @@ export function createAuthMiddleware(app: FastifyInstance) {
       }
 
       const decoded = app.jwt.verify<{ username: string }>(cookie);
-      (request as any).user = decoded;
+      request.user = decoded;
     } catch {
       return reply.redirect('/');
     }
@@ -116,7 +129,7 @@ export function createDualAuthMiddleware(app: FastifyInstance, trustStoreDb: Tru
       }
 
       const decoded = app.jwt.verify<{ username: string }>(cookie);
-      (request as any).user = decoded;
+      request.user = decoded;
     } catch {
       return reply.redirect('/');
     }

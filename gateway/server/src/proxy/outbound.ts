@@ -45,7 +45,7 @@ function _parseIdknetHost(host: string): { hashDomain: string; service?: string 
  * Requests to own hash domain pass through for normal inbound routing.
  * Used by the gateway to enable transparent peer-to-peer communication.
  *
- * @complexity O(1) per request plus network round-trip
+ * @complexity O(n) per request where n is body length, plus network round-trip
  */
 async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyOptions): Promise<void> {
   const { trustStoreDb, identityService, ownHashDomain } = options;
