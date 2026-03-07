@@ -226,18 +226,18 @@ Reader of `app.ts` has no indication where this property comes from.
 Priority order. Items marked `[slice 7]` can wait for the next feature slice. Items marked `[now]` should be addressed before merging.
 
 ### Must Fix (before merge or as immediate follow-up)
-- [ ] **C1:** Reject unsigned requests in inbound router
-- [ ] **I7:** Wrap `response.json()` in try/catch in client error path
-- [ ] **I8:** Add try/catch to `fetchEntries`, show error vs empty state
-- [ ] **I9:** Add accessible label to textarea
+- [x] **C1:** Reject unsigned requests in inbound router *(Slice 7, commit 14909c9)*
+- [x] **I7:** Wrap `response.json()` in try/catch in client error path *(Slice 7, commit 0f89744)*
+- [x] **I8:** Add try/catch to `fetchEntries`, show error vs empty state *(Slice 7, commit 0f89744)*
+- [x] **I9:** Add accessible label to textarea *(Slice 7, commit 880bb02)*
 
 ### Should Fix (next slice)
-- [ ] **C3/I2:** Extract shared `collectRequestBody()`, decompose proxy hooks `[slice 7]`
-- [ ] **I1:** Add body size limits to proxy body accumulation `[slice 7]`
-- [ ] **I4:** Add `user` to FastifyRequest module augmentation `[slice 7]`
-- [ ] **I5:** Add routing comment block in `app.ts` `[slice 7]`
-- [ ] **I10:** Add text prefix to error/success messages for accessibility `[slice 7]`
-- [ ] **I11/I12:** Fix doc comments on exported interfaces and complexity annotation `[slice 7]`
+- [x] **C3/I2:** Extract shared `collectRequestBody()`, decompose proxy hooks *(Slice 7, commit 8499c4e)*
+- [x] **I1:** Add body size limits to proxy body accumulation *(Slice 7, commit 8499c4e)*
+- [x] **I4:** Add `user` to FastifyRequest module augmentation *(Slice 7, commit 3337c33)*
+- [x] **I5:** Add routing comment block in `app.ts` *(Slice 7, commit 3337c33)*
+- [x] **I10:** Add text prefix to error/success messages for accessibility *(Slice 7, commit 880bb02)*
+- [x] **I11/I12:** Fix doc comments on exported interfaces and complexity annotation *(Slice 7, commit 3337c33)*
 
 ### Nice to Have (backlog)
 - [ ] **I3:** Separate JWT_SECRET from encryption secret
