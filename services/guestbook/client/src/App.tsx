@@ -110,8 +110,8 @@ export function App() {
     <main>
       <h1>Guestbook</h1>
 
-      {error && <p role="alert" style={{ color: 'red' }}>{error}</p>}
-      {success && <p role="status" style={{ color: 'green' }}>{success}</p>}
+      {error && <p role="alert" style={{ color: 'red' }}>Error: {error}</p>}
+      {success && <p role="status" style={{ color: 'green' }}>Success: {success}</p>}
 
       <form onSubmit={handleSubmit}>
         {peers.length > 0 && (
@@ -130,6 +130,7 @@ export function App() {
             </select>
           </label>
         )}
+        <label htmlFor="body">Your message</label>
         <textarea
           id="body"
           value={body}
