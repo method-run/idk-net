@@ -26,17 +26,23 @@ export function App() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   async function fetchEntries() {
-    const response = await fetch(`${API_BASE}entries`);
+    try {
+      const response = await fetch(`${API_BASE}entries`);
 
-    if (!response.ok) {
-      setError('Failed to load entries');
-      return;
+      if (!response.ok) {
+        setLoadError(true);
+        return;
+      }
+
+      const data = await response.json();
+      setEntries(data);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
     }
-
-    const data = await response.json();
-    setEntries(data);
   }
 
   async function fetchPeers() {
@@ -77,8 +83,13 @@ export function App() {
       });
 
       if (!response.ok) {
-        const data = await response.json();
-        setError(data.error || 'Failed to submit entry');
+        try {
+          const data = await response.json();
+          setError(data.error || 'Failed to submit entry');
+        } catch {
+          setError('Failed to submit entry');
+        }
+
         return;
       }
 
@@ -133,7 +144,9 @@ export function App() {
 
       <section>
         <h2>Entries</h2>
-        {entries.length === 0 ? (
+        {loadError ? (
+          <p role="alert">Error: Failed to load entries. Please try refreshing.</p>
+        ) : entries.length === 0 ? (
           <p>No entries yet. Be the first to sign!</p>
         ) : (
           <ul>
