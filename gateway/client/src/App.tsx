@@ -31,7 +31,7 @@ export function App() {
         <header>
           <h1>{identity?.nickname ?? 'IDK-Net'}</h1>
           <nav>
-            <Link to="/">Dashboard</Link>
+            <Link to="/">Admin</Link>
             <Link to="/settings">Settings</Link>
             <a href="/guestbook/">Guestbook</a>
             <button onClick={handleLogout}>Log Out</button>

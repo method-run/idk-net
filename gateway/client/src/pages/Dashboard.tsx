@@ -1,11 +1,11 @@
 import { useTitle } from '../hooks/useTitle.ts';
 
 export function Dashboard() {
-  useTitle('Dashboard');
+  useTitle('Admin');
 
   return (
     <>
-      <h2>Dashboard</h2>
+      <h2>Admin</h2>
       <p>Your personal internet, running at home.</p>
     </>
   );
