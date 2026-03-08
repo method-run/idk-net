@@ -98,7 +98,7 @@ test('GET /guestbook with valid session proxies to guestbook service', async () 
   expect(response.json()).toEqual({ message: 'Hello from Guestbook' });
 });
 
-test('GET / serves static index.html without auth', async () => {
+test('GET /admin/ serves static index.html without auth', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'gateway-static-'));
   await writeFile(join(staticDir, 'index.html'), '<h1>IDK-Net</h1>');
 
@@ -115,7 +115,7 @@ test('GET / serves static index.html without auth', async () => {
 
   const response = await app.inject({
     method: 'GET',
-    url: '/',
+    url: '/admin/',
   });
 
   await app.close();
@@ -123,6 +123,56 @@ test('GET / serves static index.html without auth', async () => {
 
   expect(response.statusCode).toBe(200);
   expect(response.body).toContain('IDK-Net');
+});
+
+test('GET /admin/settings serves index.html (SPA fallback)', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'gateway-static-'));
+  await writeFile(join(staticDir, 'index.html'), '<h1>IDK-Net</h1>');
+
+  const app = buildApp({
+    guestbookUrl: upstreamUrl,
+    staticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    ownHashDomain: '',
+    serviceMap: {},
+  });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/admin/settings',
+  });
+
+  await app.close();
+  await rm(staticDir, { recursive: true });
+
+  expect(response.statusCode).toBe(200);
+  expect(response.body).toContain('IDK-Net');
+});
+
+test('GET / redirects to /admin/', async () => {
+  const app = buildApp({
+    guestbookUrl: upstreamUrl,
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    ownHashDomain: '',
+    serviceMap: {},
+  });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/',
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(302);
+  expect(response.headers.location).toBe('/admin/');
 });
 
 test('GET /auth/status is accessible without auth', async () => {

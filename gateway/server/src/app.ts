@@ -58,8 +58,21 @@ export function buildApp(options: GatewayOptions) {
   app.register(cookie);
   app.register(jwt, { secret: options.jwtSecret });
 
+  // Serve gateway admin client at /admin/
   app.register(fastifyStatic, {
     root: options.staticDir,
+    prefix: '/admin/',
+    wildcard: false,
+  });
+
+  // SPA fallback: serve index.html for /admin/* routes that don't match static files
+  app.get('/admin/*', async (request, reply) => {
+    return reply.sendFile('index.html', options.staticDir);
+  });
+
+  // Redirect root to admin UI
+  app.get('/', async (request, reply) => {
+    return reply.redirect('/admin/');
   });
 
   // Two proxy paths serve different traffic:
