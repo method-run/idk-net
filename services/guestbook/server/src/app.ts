@@ -33,5 +33,14 @@ export function buildApp(options: GuestbookOptions) {
     await registerEntryRoutes(app, options.guestbookDb, options.peerGuestbookUrlOverride);
   });
 
+  // SPA fallback: serve index.html for client-side routes
+  app.setNotFoundHandler(async (request, reply) => {
+    if (request.method === 'GET') {
+      return reply.sendFile('index.html', options.staticDir);
+    }
+
+    return reply.status(404).send({ error: 'Not found' });
+  });
+
   return app;
 }

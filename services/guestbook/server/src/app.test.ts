@@ -59,6 +59,20 @@ test('GET /entries without auth returns 401', async () => {
   expect(response.statusCode).toBe(401);
 });
 
+test('GET /unknown-path serves index.html (SPA fallback)', async () => {
+  const app = buildApp({
+    jwtSecret: JWT_SECRET,
+    staticDir,
+    guestbookDb: createMockDb(),
+  });
+
+  const response = await app.inject({ method: 'GET', url: '/some/client/route' });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.body).toContain('Guestbook');
+});
+
 test('POST /entries with valid JWT creates entry', async () => {
   const app = buildApp({
     jwtSecret: JWT_SECRET,
