@@ -1,23 +1,12 @@
-interface DashboardProps {
-  onLogout: () => void;
-  onNavigateSettings: () => void;
-}
+import { useTitle } from '../hooks/useTitle.ts';
 
-export function Dashboard({ onLogout, onNavigateSettings }: DashboardProps) {
-  async function handleLogout() {
-    await fetch('/auth/logout', { method: 'POST' });
-    onLogout();
-  }
+export function Dashboard() {
+  useTitle('Dashboard');
 
   return (
-    <main>
-      <h1>IDK-Net</h1>
+    <>
+      <h2>Dashboard</h2>
       <p>Your personal internet, running at home.</p>
-      <nav>
-        <a href="/guestbook">Guestbook</a>
-        <button onClick={onNavigateSettings}>Settings</button>
-      </nav>
-      <button onClick={handleLogout}>Log Out</button>
-    </main>
+    </>
   );
 }

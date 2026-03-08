@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
+import { useTitle } from '../hooks/useTitle.ts';
 
 interface Identity {
   nickname: string;
@@ -20,12 +21,7 @@ interface Peer {
   addedAt: string;
 }
 
-interface SettingsProps {
-  onBack: () => void;
-  onLogout: () => void;
-}
-
-export function Settings({ onBack, onLogout }: SettingsProps) {
+export function Settings() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [nickname, setNickname] = useState('');
@@ -34,6 +30,8 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
   const [peerNote, setPeerNote] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+
+  useTitle('Settings');
 
   async function fetchIdentity() {
     const response = await fetch('/identity');
@@ -156,22 +154,15 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
     await fetchPeers();
   }
 
-  async function handleLogout() {
-    await fetch('/auth/logout', { method: 'POST' });
-    onLogout();
-  }
-
   return (
-    <main>
-      <h1>Settings</h1>
-      <button onClick={onBack}>Back to Dashboard</button>
-      <button onClick={handleLogout}>Log Out</button>
+    <>
+      <h2>Settings</h2>
 
       {error && <p role="alert">{error}</p>}
 
       {identity && (
         <section>
-          <h2>Node Identity</h2>
+          <h3>Node Identity</h3>
 
           <label htmlFor="nickname">Nickname</label>
           <input
@@ -183,7 +174,7 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
 
           <p><strong>Public Key:</strong> <code>{identity.publicKey}</code></p>
 
-          <h3>Contact Card</h3>
+          <h4>Contact Card</h4>
           <pre>{JSON.stringify(identity.contactCard, null, 2)}</pre>
           <button onClick={handleCopyCard}>{copied ? 'Copied!' : 'Copy'}</button>
 
@@ -192,7 +183,7 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
       )}
 
       <section>
-        <h2>Peers</h2>
+        <h3>Peers</h3>
 
         {peers.length === 0 ? (
           <p>No peers yet.</p>
@@ -213,7 +204,7 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
           </ul>
         )}
 
-        <h3>Add Peer</h3>
+        <h4>Add Peer</h4>
         <textarea
           id="peer-card"
           value={peerCardJson}
@@ -229,6 +220,6 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
         />
         <button onClick={handleAddPeer}>Add Peer</button>
       </section>
-    </main>
+    </>
   );
 }

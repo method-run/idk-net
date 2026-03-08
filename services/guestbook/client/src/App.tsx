@@ -108,8 +108,6 @@ export function App() {
 
   return (
     <main>
-      <h1>Guestbook</h1>
-
       {error && <p role="alert" style={{ color: 'red' }}>Error: {error}</p>}
       {success && <p role="status" style={{ color: 'green' }}>Success: {success}</p>}
 

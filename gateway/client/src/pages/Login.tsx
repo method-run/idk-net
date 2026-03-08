@@ -1,12 +1,15 @@
 import { useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { useAppContext } from '../context.tsx';
+import { useTitle } from '../hooks/useTitle.ts';
 
-interface LoginProps {
-  onLoginSuccess: () => void;
-}
-
-export function Login({ onLoginSuccess }: LoginProps) {
+export function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const { checkAuth } = useAppContext();
+  const navigate = useNavigate();
+
+  useTitle('Log In');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -23,11 +26,12 @@ export function Login({ onLoginSuccess }: LoginProps) {
       return;
     }
 
-    onLoginSuccess();
+    await checkAuth();
+    navigate({ to: '/' });
   }
 
   return (
-    <main>
+    <>
       <h1>IDK-Net</h1>
       <p>Log in to your personal internet.</p>
       <form onSubmit={handleSubmit}>
@@ -44,6 +48,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
         {error && <p role="alert">{error}</p>}
         <button type="submit">Log In</button>
       </form>
-    </main>
+    </>
   );
 }

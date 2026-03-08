@@ -1,13 +1,16 @@
 import { useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { useAppContext } from '../context.tsx';
+import { useTitle } from '../hooks/useTitle.ts';
 
-interface SetupProps {
-  onSetupComplete: () => void;
-}
-
-export function Setup({ onSetupComplete }: SetupProps) {
+export function Setup() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
+  const { checkAuth } = useAppContext();
+  const navigate = useNavigate();
+
+  useTitle('Setup');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -34,11 +37,12 @@ export function Setup({ onSetupComplete }: SetupProps) {
       return;
     }
 
-    onSetupComplete();
+    await checkAuth();
+    navigate({ to: '/' });
   }
 
   return (
-    <main>
+    <>
       <h1>IDK-Net Setup</h1>
       <p>Create your owner password to get started.</p>
       <form onSubmit={handleSubmit}>
@@ -67,6 +71,6 @@ export function Setup({ onSetupComplete }: SetupProps) {
         {error && <p role="alert">{error}</p>}
         <button type="submit">Create Password</button>
       </form>
-    </main>
+    </>
   );
 }

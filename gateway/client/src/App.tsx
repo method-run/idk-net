@@ -1,46 +1,46 @@
-import { useState, useEffect } from 'react';
-import { Setup } from './pages/Setup.tsx';
-import { Login } from './pages/Login.tsx';
-import { Dashboard } from './pages/Dashboard.tsx';
-import { Settings } from './pages/Settings.tsx';
-
-type Page = 'loading' | 'setup' | 'login' | 'dashboard' | 'settings';
+import { Outlet, Link, useNavigate } from '@tanstack/react-router';
+import { useEffect } from 'react';
+import { useAppContext } from './context.tsx';
 
 export function App() {
-  const [page, setPage] = useState<Page>('loading');
-
-  async function checkAuthStatus() {
-    const response = await fetch('/auth/status');
-    const { setup, loggedIn } = await response.json();
-
-    if (!setup) {
-      setPage('setup');
-    } else if (!loggedIn) {
-      setPage('login');
-    } else {
-      setPage('dashboard');
-    }
-  }
+  const { auth, identity, checkAuth } = useAppContext();
+  const navigate = useNavigate();
 
   useEffect(() => {
-    checkAuthStatus();
-  }, []);
+    if (!auth) return;
 
-  if (page === 'loading') {
+    if (!auth.setup) {
+      navigate({ to: '/setup' });
+    } else if (!auth.loggedIn) {
+      navigate({ to: '/login' });
+    }
+  }, [auth, navigate]);
+
+  if (!auth) {
     return <main><p>Loading...</p></main>;
   }
 
-  if (page === 'setup') {
-    return <Setup onSetupComplete={checkAuthStatus} />;
+  async function handleLogout() {
+    await fetch('/auth/logout', { method: 'POST' });
+    await checkAuth();
   }
 
-  if (page === 'login') {
-    return <Login onLoginSuccess={checkAuthStatus} />;
-  }
-
-  if (page === 'settings') {
-    return <Settings onBack={() => setPage('dashboard')} onLogout={checkAuthStatus} />;
-  }
-
-  return <Dashboard onLogout={checkAuthStatus} onNavigateSettings={() => setPage('settings')} />;
+  return (
+    <div>
+      {auth.loggedIn && (
+        <header>
+          <h1>{identity?.nickname ?? 'IDK-Net'}</h1>
+          <nav>
+            <Link to="/">Dashboard</Link>
+            <Link to="/settings">Settings</Link>
+            <a href="/guestbook/">Guestbook</a>
+            <button onClick={handleLogout}>Log Out</button>
+          </nav>
+        </header>
+      )}
+      <main>
+        <Outlet />
+      </main>
+    </div>
+  );
 }
