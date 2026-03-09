@@ -33,7 +33,6 @@ export function App() {
           <nav>
             <Link to="/">Admin</Link>
             <Link to="/settings">Settings</Link>
-            <a href="/guestbook/">Guestbook</a>
             <button onClick={handleLogout}>Log Out</button>
           </nav>
         </header>

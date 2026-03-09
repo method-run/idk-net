@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import { useTitle } from '../hooks/useTitle.ts';
+import { useAppContext } from '../context.tsx';
 
 interface Identity {
   nickname: string;
@@ -30,6 +31,7 @@ export function Settings() {
   const [peerNote, setPeerNote] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const { refreshIdentity } = useAppContext();
 
   useTitle('Settings');
 
@@ -77,6 +79,7 @@ export function Settings() {
     }
 
     await fetchIdentity();
+    await refreshIdentity();
   }
 
   async function handleCopyCard() {
