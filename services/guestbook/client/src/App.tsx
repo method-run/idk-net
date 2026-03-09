@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from '@tanstack/react-router';
 
 interface Entry {
   id: string;
@@ -15,20 +16,21 @@ interface Peer {
   status: string;
 }
 
-// Vite sets BASE_URL from the `base` config in vite.config.ts.
 const API_BASE = import.meta.env.BASE_URL;
 
 export function App() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [peers, setPeers] = useState<Peer[]>([]);
-  const [selectedPeer, setSelectedPeer] = useState('');
   const [body, setBody] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
   async function fetchEntries() {
+    setLoading(true);
+
     try {
       const response = await fetch(`${API_BASE}entries`);
 
@@ -37,11 +39,12 @@ export function App() {
         return;
       }
 
-      const data = await response.json();
-      setEntries(data);
+      setEntries(await response.json());
       setLoadError(false);
     } catch {
       setLoadError(true);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -54,7 +57,7 @@ export function App() {
       const data: Peer[] = await response.json();
       setPeers(data.filter(p => p.status === 'trusted'));
     } catch {
-      // Peers are optional — dropdown just won't show
+      // Peers are optional
     }
   }
 
@@ -70,16 +73,10 @@ export function App() {
     setSubmitting(true);
 
     try {
-      const payload: { body: string; targetDomain?: string } = { body };
-
-      if (selectedPeer) {
-        payload.targetDomain = selectedPeer;
-      }
-
       const response = await fetch(`${API_BASE}entries`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ body }),
       });
 
       if (!response.ok) {
@@ -94,13 +91,8 @@ export function App() {
       }
 
       setBody('');
-
-      if (selectedPeer) {
-        const peerName = peers.find(p => p.hashDomain === selectedPeer)?.nickname || selectedPeer;
-        setSuccess(`Entry posted to ${peerName}'s guestbook!`);
-      } else {
-        await fetchEntries();
-      }
+      setSuccess('Entry posted!');
+      await fetchEntries();
     } finally {
       setSubmitting(false);
     }
@@ -112,23 +104,7 @@ export function App() {
       {success && <p role="status" style={{ color: 'green' }}>Success: {success}</p>}
 
       <form onSubmit={handleSubmit}>
-        {peers.length > 0 && (
-          <label>
-            Post to:
-            <select
-              value={selectedPeer}
-              onChange={(e) => { setSelectedPeer(e.target.value); setSuccess(''); }}
-            >
-              <option value="">My Guestbook</option>
-              {peers.map((peer) => (
-                <option key={peer.hashDomain} value={peer.hashDomain}>
-                  {peer.nickname}'s Guestbook
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label htmlFor="body">Your message</label>
+        <label htmlFor="body">Sign this guestbook</label>
         <textarea
           id="body"
           value={body}
@@ -137,13 +113,15 @@ export function App() {
           required
         />
         <button type="submit" disabled={submitting}>
-          {submitting ? 'Submitting...' : selectedPeer ? 'Send to Peer' : 'Sign Guestbook'}
+          {submitting ? 'Submitting...' : 'Sign Guestbook'}
         </button>
       </form>
 
       <section>
         <h2>Entries</h2>
-        {loadError ? (
+        {loading ? (
+          <p>Loading entries...</p>
+        ) : loadError ? (
           <p role="alert">Error: Failed to load entries. Please try refreshing.</p>
         ) : entries.length === 0 ? (
           <p>No entries yet. Be the first to sign!</p>
@@ -160,6 +138,21 @@ export function App() {
           </ul>
         )}
       </section>
+
+      {peers.length > 0 && (
+        <section>
+          <h2>Peer Guestbooks</h2>
+          <ul>
+            {peers.map((peer) => (
+              <li key={peer.id}>
+                <Link to="/peers/$hashDomain" params={{ hashDomain: peer.hashDomain }}>
+                  {peer.nickname}'s Guestbook
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </main>
   );
 }

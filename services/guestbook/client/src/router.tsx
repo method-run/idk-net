@@ -1,6 +1,7 @@
 import { createRouter, createRoute, createRootRoute } from '@tanstack/react-router';
 import { RootLayout } from './RootLayout.tsx';
 import { App } from './App.tsx';
+import { PeerGuestbook } from './pages/PeerGuestbook.tsx';
 
 const rootRoute = createRootRoute({
   component: RootLayout,
@@ -12,7 +13,13 @@ const indexRoute = createRoute({
   component: App,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute]);
+const peerRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/peers/$hashDomain',
+  component: PeerGuestbook,
+});
+
+const routeTree = rootRoute.addChildren([indexRoute, peerRoute]);
 
 export const router = createRouter({
   routeTree,
