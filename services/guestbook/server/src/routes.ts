@@ -112,6 +112,26 @@ export async function registerEntryRoutes(
     return db.getAllEntries();
   });
 
+  app.get('/entries/peer/:hashDomain', async (request, reply) => {
+    const { hashDomain } = request.params as { hashDomain: string };
+
+    if (!peerGuestbookUrlOverride && !HASH_DOMAIN_PATTERN.test(hashDomain)) {
+      return reply.status(400).send({ error: 'Invalid hashDomain format' });
+    }
+
+    const peerUrl = peerGuestbookUrlOverride || `http://guestbook.${hashDomain}.idknet:${GATEWAY_PORT}`;
+
+    try {
+      const peerResponse = await fetch(`${peerUrl}/entries`);
+      const peerBody = await peerResponse.text();
+      reply.status(peerResponse.status);
+      reply.header('Content-Type', 'application/json');
+      return reply.send(peerBody);
+    } catch {
+      return reply.status(502).send({ error: 'Failed to reach peer guestbook' });
+    }
+  });
+
   app.post('/entries', async (request, reply) => {
     const { body, targetDomain } = request.body as { body: string; targetDomain?: string };
 

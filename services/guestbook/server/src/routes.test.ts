@@ -303,6 +303,77 @@ test('POST /entries without targetDomain creates local entry', async () => {
   expect(mockDb._entries[0].body).toBe('Local entry');
 });
 
+// Peer entry viewing tests
+
+test('GET /entries/peer/:hashDomain fetches from peer guestbook', async () => {
+  const peerGuestbook = Fastify();
+  peerGuestbook.get('/entries', async () => {
+    return [
+      { id: '1', author: 'peer-user', body: 'Hello', source: 'local', createdAt: new Date().toISOString() },
+    ];
+  });
+  await peerGuestbook.listen({ port: 0 });
+  const peerPort = (peerGuestbook.server.address() as any).port;
+
+  const app = await buildTestApp(mockDb, `http://localhost:${peerPort}`);
+  const token = app.jwt.sign({ username: 'viewer' });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/entries/peer/abcd1234',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  await peerGuestbook.close();
+
+  expect(response.statusCode).toBe(200);
+  const entries = response.json();
+  expect(entries).toHaveLength(1);
+  expect(entries[0].author).toBe('peer-user');
+});
+
+test('GET /entries/peer/:hashDomain returns 502 when peer unreachable', async () => {
+  const app = await buildTestApp(mockDb, 'http://localhost:1');
+  const token = app.jwt.sign({ username: 'viewer' });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/entries/peer/abcd1234',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(502);
+  expect(response.json().error).toBe('Failed to reach peer guestbook');
+});
+
+test('GET /entries/peer/:hashDomain with invalid hash returns 400', async () => {
+  const app = await buildTestApp(mockDb);
+  const token = app.jwt.sign({ username: 'viewer' });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/entries/peer/INVALID!',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('GET /entries/peer/:hashDomain without auth returns 401', async () => {
+  const app = await buildTestApp(mockDb);
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/entries/peer/abcd1234',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(401);
+});
+
 // Rate limiting tests
 
 test('POST /entries rate limits at 1 per 2 seconds per author', async () => {
