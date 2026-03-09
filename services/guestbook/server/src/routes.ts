@@ -64,6 +64,33 @@ async function authHook(
   }
 }
 
+// Minimum interval between posts from the same author.
+const RATE_LIMIT_MS = 2000;
+
+const lastPostByAuthor = new Map<string, number>();
+
+/**
+ * Check whether an author is allowed to post based on time since last post.
+ * Prevents spam by enforcing a minimum interval between posts per author.
+ * Used by POST /entries handler before creating entries.
+ *
+ * @complexity O(1)
+ */
+function _checkRateLimit(authorId: string): boolean {
+  const now = Date.now();
+  const last = lastPostByAuthor.get(authorId);
+
+  if (last && now - last < RATE_LIMIT_MS) {
+    return false;
+  }
+
+  lastPostByAuthor.set(authorId, now);
+  return true;
+}
+
+// Implementation details exposed for unit testing.
+export const _test = { checkRateLimit: _checkRateLimit, resetRateLimits: () => lastPostByAuthor.clear() };
+
 /**
  * Register guestbook entry API routes on the Fastify instance.
  * Provides GET /entries and POST /entries with auth (JWT or gateway-forwarded peer headers).
@@ -92,6 +119,13 @@ export async function registerEntryRoutes(
       return reply.status(400).send({ error: 'Body is required' });
     }
 
+    const authRequest = request as FastifyRequest & AuthenticatedRequest;
+    const authorId = authRequest.peer?.publicKey || authRequest.user?.username;
+
+    if (authorId && !_checkRateLimit(authorId)) {
+      return reply.status(429).send({ error: 'Too many requests' });
+    }
+
     // Forward to peer's guestbook if targetDomain is specified
     if (targetDomain) {
       if (!peerGuestbookUrlOverride && !HASH_DOMAIN_PATTERN.test(targetDomain)) {
@@ -115,8 +149,6 @@ export async function registerEntryRoutes(
         return reply.status(502).send({ error: 'Failed to reach peer guestbook' });
       }
     }
-
-    const authRequest = request as FastifyRequest & AuthenticatedRequest;
 
     if (authRequest.peer) {
       // Peer request (identity forwarded by gateway)

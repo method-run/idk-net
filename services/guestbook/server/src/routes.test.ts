@@ -2,7 +2,7 @@ import { test, expect, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
-import { registerEntryRoutes, type GuestbookDb } from './routes.js';
+import { registerEntryRoutes, _test, type GuestbookDb } from './routes.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -43,6 +43,7 @@ let mockDb: ReturnType<typeof createMockDb>;
 
 beforeEach(() => {
   mockDb = createMockDb();
+  _test.resetRateLimits();
 });
 
 test('GET /entries without auth returns 401', async () => {
@@ -300,4 +301,85 @@ test('POST /entries without targetDomain creates local entry', async () => {
   expect(response.statusCode).toBe(201);
   expect(mockDb._entries).toHaveLength(1);
   expect(mockDb._entries[0].body).toBe('Local entry');
+});
+
+// Rate limiting tests
+
+test('POST /entries rate limits at 1 per 2 seconds per author', async () => {
+  _test.resetRateLimits();
+  const app = await buildTestApp(mockDb);
+  const token = app.jwt.sign({ username: 'rate-limit-alice' });
+
+  const first = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    cookies: { idk_session: token },
+    payload: { body: 'First' },
+  });
+  expect(first.statusCode).toBe(201);
+
+  const second = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    cookies: { idk_session: token },
+    payload: { body: 'Second' },
+  });
+  expect(second.statusCode).toBe(429);
+  expect(second.json().error).toBe('Too many requests');
+
+  await app.close();
+});
+
+test('POST /entries rate limits peers by public key', async () => {
+  _test.resetRateLimits();
+  const app = await buildTestApp(mockDb);
+
+  const first = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    headers: {
+      'x-peer-publickey': 'ed25519:rate-limit-test-key',
+      'x-peer-nickname': 'rate-limit-node',
+    },
+    payload: { body: 'First' },
+  });
+  expect(first.statusCode).toBe(201);
+
+  const second = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    headers: {
+      'x-peer-publickey': 'ed25519:rate-limit-test-key',
+      'x-peer-nickname': 'rate-limit-node',
+    },
+    payload: { body: 'Second' },
+  });
+  expect(second.statusCode).toBe(429);
+
+  await app.close();
+});
+
+test('POST /entries allows different authors simultaneously', async () => {
+  _test.resetRateLimits();
+  const app = await buildTestApp(mockDb);
+  const token1 = app.jwt.sign({ username: 'rate-limit-alice2' });
+  const token2 = app.jwt.sign({ username: 'rate-limit-bob' });
+
+  const first = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    cookies: { idk_session: token1 },
+    payload: { body: 'Alice post' },
+  });
+  expect(first.statusCode).toBe(201);
+
+  const second = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    cookies: { idk_session: token2 },
+    payload: { body: 'Bob post' },
+  });
+  expect(second.statusCode).toBe(201);
+
+  await app.close();
 });
