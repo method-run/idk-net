@@ -639,6 +639,197 @@ test('GET /internal/resolve/:hashDomain does not require authentication', async 
   expect(response.statusCode).toBe(404);
 });
 
+// Block/unblock tests
+
+test('POST /peers/:id/block transitions trusted to blocked', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'trusted-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'trusted',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/block`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().ok).toBe(true);
+  expect(mockDb._peers[0].status).toBe('blocked');
+});
+
+test('POST /peers/:id/block transitions pending_inbound to blocked', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'pending-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'pending_inbound',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/block`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(mockDb._peers[0].status).toBe('blocked');
+});
+
+test('POST /peers/:id/block returns 400 for invited peer', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'invited-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'invited',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/block`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('POST /peers/:id/block returns 400 for already blocked peer', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'blocked-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'blocked',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/block`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('POST /peers/:id/block returns 404 for unknown peer', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers/00000000-0000-0000-0000-000000000000/block',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(404);
+});
+
+test('POST /peers/:id/block requires auth', async () => {
+  const app = await buildTestApp();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers/00000000-0000-0000-0000-000000000000/block',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(401);
+});
+
+test('POST /peers/:id/unblock transitions blocked to trusted', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'blocked-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'blocked',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/unblock`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().ok).toBe(true);
+  expect(mockDb._peers[0].status).toBe('trusted');
+});
+
+test('POST /peers/:id/unblock returns 400 for non-blocked peer', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'trusted-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'trusted',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/unblock`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('POST /peers/:id/unblock returns 404 for unknown peer', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers/00000000-0000-0000-0000-000000000000/unblock',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(404);
+});
+
+test('POST /peers/:id/unblock requires auth', async () => {
+  const app = await buildTestApp();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers/00000000-0000-0000-0000-000000000000/unblock',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(401);
+});
+
 test('GET /internal/peers returns only trusted peers', async () => {
   // Add peers with different statuses
   await mockDb.addPeer({

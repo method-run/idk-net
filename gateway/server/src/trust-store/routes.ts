@@ -250,6 +250,38 @@ export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreD
       return { ok: true, status: newStatus };
     });
 
+    app.post('/peers/:id/block', async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const peer = await trustStoreDb.getPeerById(id);
+
+      if (!peer) {
+        return reply.status(404).send({ error: 'Peer not found' });
+      }
+
+      if (peer.status !== 'trusted' && peer.status !== 'pending_inbound') {
+        return reply.status(400).send({ error: `Cannot block peer with status '${peer.status}'` });
+      }
+
+      await trustStoreDb.updatePeer(id, { status: 'blocked' });
+      return { ok: true };
+    });
+
+    app.post('/peers/:id/unblock', async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const peer = await trustStoreDb.getPeerById(id);
+
+      if (!peer) {
+        return reply.status(404).send({ error: 'Peer not found' });
+      }
+
+      if (peer.status !== 'blocked') {
+        return reply.status(400).send({ error: `Cannot unblock peer with status '${peer.status}'` });
+      }
+
+      await trustStoreDb.updatePeer(id, { status: 'trusted' });
+      return { ok: true };
+    });
+
     app.delete('/peers/:id', async (request, reply) => {
       const { id } = request.params as { id: string };
       const removed = await trustStoreDb.removePeer(id);
