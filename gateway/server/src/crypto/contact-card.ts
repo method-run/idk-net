@@ -74,6 +74,35 @@ export function validateContactCard(card: unknown): string[] {
     errors.push('Missing endpoints');
   } else if (!Array.isArray(c.endpoints)) {
     errors.push('endpoints must be an array');
+  } else {
+    for (const ep of c.endpoints) {
+      if (typeof ep !== 'string') {
+        errors.push('Each endpoint must be a string');
+        break;
+      }
+
+      try {
+        const url = new URL(ep);
+
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+          errors.push(`Invalid endpoint scheme: ${url.protocol} (must be http or https)`);
+        }
+
+        const hostname = url.hostname;
+
+        // Reject internal/private hostnames to prevent SSRF
+        if (
+          hostname === 'localhost' ||
+          hostname.endsWith('.local') ||
+          hostname.endsWith('.internal') ||
+          /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.|169\.254\.|0\.)/.test(hostname)
+        ) {
+          errors.push(`Endpoint uses a private/internal address: ${hostname}`);
+        }
+      } catch {
+        errors.push(`Invalid endpoint URL: ${ep}`);
+      }
+    }
   }
 
   return errors;

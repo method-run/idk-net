@@ -62,7 +62,7 @@ const VALID_CONTACT_CARD = {
   nickname: 'alice',
   public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   hash_domain: 'abcd1234',
-  endpoints: ['http://localhost:8080'],
+  endpoints: ['http://alice-node.example.com:8080'],
 };
 
 test('GET /peers without auth returns 401', async () => {

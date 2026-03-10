@@ -67,16 +67,39 @@ async function authHook(
 // Minimum interval between posts from the same author.
 const RATE_LIMIT_MS = 2000;
 
+// Evict stale entries when the map exceeds this size.
+const RATE_LIMIT_MAX_ENTRIES = 10_000;
+
 const lastPostByAuthor = new Map<string, number>();
+
+/**
+ * Remove expired entries from the rate limit map to prevent unbounded growth.
+ * Called when the map exceeds RATE_LIMIT_MAX_ENTRIES.
+ *
+ * @complexity O(n) where n is map size
+ */
+function _evictStaleEntries(): void {
+  const now = Date.now();
+
+  for (const [key, timestamp] of lastPostByAuthor) {
+    if (now - timestamp >= RATE_LIMIT_MS) {
+      lastPostByAuthor.delete(key);
+    }
+  }
+}
 
 /**
  * Check whether an author is allowed to post based on time since last post.
  * Prevents spam by enforcing a minimum interval between posts per author.
  * Used by POST /entries handler before creating entries.
  *
- * @complexity O(1)
+ * @complexity O(1) amortized, O(n) during eviction
  */
 function _checkRateLimit(authorId: string): boolean {
+  if (lastPostByAuthor.size > RATE_LIMIT_MAX_ENTRIES) {
+    _evictStaleEntries();
+  }
+
   const now = Date.now();
   const last = lastPostByAuthor.get(authorId);
 

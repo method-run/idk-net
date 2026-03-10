@@ -179,7 +179,21 @@ export function Settings() {
   }
 
   async function handleRemovePeer(id: string) {
-    await fetch(`/peers/${id}`, { method: 'DELETE' });
+    setError('');
+
+    try {
+      const response = await fetch(`/peers/${id}`, { method: 'DELETE' });
+
+      if (!response.ok) {
+        const data = await response.json();
+        setError(data.error || 'Failed to remove peer');
+        return;
+      }
+    } catch {
+      setError('Failed to remove peer');
+      return;
+    }
+
     await fetchPeers();
   }
 

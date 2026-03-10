@@ -86,3 +86,61 @@ test('validateContactCard collects multiple errors', () => {
   const errors = validateContactCard({});
   expect(errors.length).toBeGreaterThan(1);
 });
+
+// Endpoint validation (SSRF prevention)
+
+test('validateContactCard rejects localhost endpoints', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['http://localhost:8080'],
+  });
+  expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
+});
+
+test('validateContactCard rejects private IP endpoints', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['http://192.168.1.1:8080'],
+  });
+  expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
+});
+
+test('validateContactCard rejects 10.x.x.x endpoints', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['http://10.10.0.5:8080'],
+  });
+  expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
+});
+
+test('validateContactCard rejects non-http endpoints', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['ftp://example.com/file'],
+  });
+  expect(errors.some((e: string) => e.includes('Invalid endpoint scheme'))).toBe(true);
+});
+
+test('validateContactCard rejects invalid URL endpoints', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['not-a-url'],
+  });
+  expect(errors.some((e: string) => e.includes('Invalid endpoint URL'))).toBe(true);
+});
+
+test('validateContactCard accepts public http endpoints', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['http://my-node.example.com:8080'],
+  });
+  expect(errors).toEqual([]);
+});
+
+test('validateContactCard accepts public https endpoints', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['https://my-node.example.com'],
+  });
+  expect(errors).toEqual([]);
+});
