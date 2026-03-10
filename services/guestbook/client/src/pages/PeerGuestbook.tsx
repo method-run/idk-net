@@ -1,13 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from '@tanstack/react-router';
-
-interface Entry {
-  id: string;
-  author: string;
-  body: string;
-  source: string;
-  createdAt: string;
-}
+import type { Entry } from '../types.ts';
 
 const API_BASE = import.meta.env.BASE_URL;
 
@@ -22,27 +15,27 @@ export function PeerGuestbook() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => {
-    async function fetchPeerEntries() {
-      setLoading(true);
+  async function fetchPeerEntries() {
+    setLoading(true);
 
-      try {
-        const response = await fetch(`${API_BASE}entries/peer/${hashDomain}`);
+    try {
+      const response = await fetch(`${API_BASE}entries/peer/${hashDomain}`);
 
-        if (!response.ok) {
-          setLoadError(true);
-          return;
-        }
-
-        setEntries(await response.json());
-        setLoadError(false);
-      } catch {
+      if (!response.ok) {
         setLoadError(true);
-      } finally {
-        setLoading(false);
+        return;
       }
-    }
 
+      setEntries(await response.json());
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
     async function fetchPeerNickname() {
       try {
         const response = await fetch('/peers');
@@ -96,6 +89,7 @@ export function PeerGuestbook() {
       setBody('');
       const name = peerNickname || hashDomain;
       setSuccess(`Entry posted to ${name}'s guestbook!`);
+      await fetchPeerEntries();
     } finally {
       setSubmitting(false);
     }

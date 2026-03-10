@@ -1,13 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from '@tanstack/react-router';
-
-interface Entry {
-  id: string;
-  author: string;
-  body: string;
-  source: string;
-  createdAt: string;
-}
+import type { Entry } from './types.ts';
 
 interface Peer {
   id: string;
