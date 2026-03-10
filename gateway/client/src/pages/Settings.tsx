@@ -152,6 +152,32 @@ export function Settings() {
     await fetchPeers();
   }
 
+  async function handleBlockPeer(id: string) {
+    setError('');
+    const response = await fetch(`/peers/${id}/block`, { method: 'POST' });
+
+    if (!response.ok) {
+      const data = await response.json();
+      setError(data.error || 'Failed to block peer');
+      return;
+    }
+
+    await fetchPeers();
+  }
+
+  async function handleUnblockPeer(id: string) {
+    setError('');
+    const response = await fetch(`/peers/${id}/unblock`, { method: 'POST' });
+
+    if (!response.ok) {
+      const data = await response.json();
+      setError(data.error || 'Failed to unblock peer');
+      return;
+    }
+
+    await fetchPeers();
+  }
+
   async function handleRemovePeer(id: string) {
     await fetch(`/peers/${id}`, { method: 'DELETE' });
     await fetchPeers();
@@ -200,6 +226,12 @@ export function Settings() {
                 )}
                 {(peer.status === 'invite_failed' || peer.status === 'invited') && (
                   <button onClick={() => handleRetryPeer(peer.id)}>Retry</button>
+                )}
+                {(peer.status === 'trusted' || peer.status === 'pending_inbound') && (
+                  <button onClick={() => handleBlockPeer(peer.id)}>Block</button>
+                )}
+                {peer.status === 'blocked' && (
+                  <button onClick={() => handleUnblockPeer(peer.id)}>Unblock</button>
                 )}
                 <button onClick={() => handleRemovePeer(peer.id)}>Remove</button>
               </li>
