@@ -3,9 +3,7 @@ import { Readable } from 'node:stream';
 import { verifySignature } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import { collectBody } from '../proxy/body.js';
-
-// Cookie name for the session JWT token.
-const SESSION_COOKIE = 'idk_session';
+import { SESSION_COOKIE } from '../constants.js';
 
 /**
  * Peer identity after Ed25519 signature verification.

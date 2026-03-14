@@ -1,8 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { IdentityService } from './service.js';
-
-// Cookie name matching gateway's session cookie.
-const SESSION_COOKIE = 'idk_session';
+import { SESSION_COOKIE } from '../constants.js';
 
 /**
  * Register identity API routes on the Fastify instance.

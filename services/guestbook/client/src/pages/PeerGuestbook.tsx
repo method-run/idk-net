@@ -60,6 +60,10 @@ export function PeerGuestbook() {
   useEffect(() => {
     const name = peerNickname || hashDomain;
     document.title = `${name}'s Guestbook — IDK-Net`;
+
+    return () => {
+      document.title = 'Guestbook — IDK-Net';
+    };
   }, [peerNickname, hashDomain]);
 
   async function handleSubmit(e: React.FormEvent) {

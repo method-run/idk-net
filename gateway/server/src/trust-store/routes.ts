@@ -1,14 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { validateContactCard, type ContactCard } from '../crypto/contact-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import type { PeerStatus } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
-
-// Cookie name matching gateway's session cookie.
-const SESSION_COOKIE = 'idk_session';
+import { SESSION_COOKIE } from '../constants.js';
 
 const INVITE_PATH = '/peer-rpc/invite';
 
-type InviteStatus = 'invited' | 'trusted' | 'invite_failed';
+type InviteStatus = Extract<PeerStatus, 'invited' | 'trusted' | 'invite_failed'>;
 
 /**
  * Send a signed invite to a peer's endpoint and return the resulting status.

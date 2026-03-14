@@ -1,8 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { hashPassword, verifyPassword } from './password.js';
-
-// Cookie name for the session JWT token.
-const SESSION_COOKIE = 'idk_session';
+import { SESSION_COOKIE } from '../constants.js';
 
 // Session duration: 7 days in seconds.
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;

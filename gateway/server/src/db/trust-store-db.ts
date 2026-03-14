@@ -3,13 +3,15 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { trustedPeers } from './schema.js';
 import type * as schema from './schema.js';
 
+export type PeerStatus = 'trusted' | 'blocked' | 'pending_inbound' | 'invited' | 'invite_failed';
+
 export interface TrustStorePeer {
   id: string;
   nickname: string;
   publicKey: string;
   hashDomain: string;
   endpoints: string[];
-  status: string;
+  status: PeerStatus;
   notes: string | null;
   addedAt: Date;
   lastSeen: Date | null;
@@ -17,8 +19,8 @@ export interface TrustStorePeer {
 
 export interface TrustStoreDb {
   listPeers(): Promise<TrustStorePeer[]>;
-  addPeer(data: { nickname: string; publicKey: string; hashDomain: string; endpoints: string[]; status?: string; notes?: string | null }): Promise<TrustStorePeer>;
-  updatePeer(id: string, data: { status?: string; nickname?: string; notes?: string | null }): Promise<TrustStorePeer | null>;
+  addPeer(data: { nickname: string; publicKey: string; hashDomain: string; endpoints: string[]; status?: PeerStatus; notes?: string | null }): Promise<TrustStorePeer>;
+  updatePeer(id: string, data: { status?: PeerStatus; nickname?: string; notes?: string | null }): Promise<TrustStorePeer | null>;
   removePeer(id: string): Promise<boolean>;
   getPeerById(id: string): Promise<TrustStorePeer | null>;
   getPeerByPublicKey(publicKey: string): Promise<TrustStorePeer | null>;
@@ -34,13 +36,14 @@ export interface TrustStoreDb {
  */
 export function createTrustStoreDb(db: PostgresJsDatabase<typeof schema>): TrustStoreDb {
   return {
+    // Drizzle infers status as string from varchar; we cast since app logic constrains values.
     async listPeers() {
-      return db.select().from(trustedPeers).orderBy(desc(trustedPeers.addedAt));
+      return db.select().from(trustedPeers).orderBy(desc(trustedPeers.addedAt)) as Promise<TrustStorePeer[]>;
     },
 
     async addPeer(data) {
       const [peer] = await db.insert(trustedPeers).values(data).returning();
-      return peer;
+      return peer as TrustStorePeer;
     },
 
     async updatePeer(id, data) {
@@ -49,7 +52,7 @@ export function createTrustStoreDb(db: PostgresJsDatabase<typeof schema>): Trust
         .set(data)
         .where(eq(trustedPeers.id, id))
         .returning();
-      return peer ?? null;
+      return (peer as TrustStorePeer) ?? null;
     },
 
     async removePeer(id) {
@@ -59,17 +62,17 @@ export function createTrustStoreDb(db: PostgresJsDatabase<typeof schema>): Trust
 
     async getPeerById(id) {
       const rows = await db.select().from(trustedPeers).where(eq(trustedPeers.id, id)).limit(1);
-      return rows[0] ?? null;
+      return (rows[0] as TrustStorePeer) ?? null;
     },
 
     async getPeerByPublicKey(publicKey) {
       const rows = await db.select().from(trustedPeers).where(eq(trustedPeers.publicKey, publicKey)).limit(1);
-      return rows[0] ?? null;
+      return (rows[0] as TrustStorePeer) ?? null;
     },
 
     async getPeerByHashDomain(hashDomain) {
       const rows = await db.select().from(trustedPeers).where(eq(trustedPeers.hashDomain, hashDomain)).limit(1);
-      return rows[0] ?? null;
+      return (rows[0] as TrustStorePeer) ?? null;
     },
   };
 }

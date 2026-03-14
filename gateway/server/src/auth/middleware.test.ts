@@ -5,13 +5,13 @@ import jwt from '@fastify/jwt';
 import { createAuthMiddleware, createDualAuthMiddleware } from './middleware.js';
 import { signRequest } from '../crypto/signing.js';
 import { generateKeyPairFromSeed, formatPublicKey } from '../crypto/keys.js';
-import type { TrustStoreDb } from '../db/trust-store-db.js';
+import type { TrustStoreDb, PeerStatus } from '../db/trust-store-db.js';
 
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 function createMockTrustStoreDb(
-  peers: Map<string, { nickname: string; status: string }>
+  peers: Map<string, { nickname: string; status: PeerStatus }>
 ): TrustStoreDb {
   return {
     async getPeerByPublicKey(publicKey: string) {
@@ -150,7 +150,7 @@ test('dual auth: valid signature from trusted peer passes through and sets __ver
   const seed = new Uint8Array(32).fill(42);
   const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
   const formattedPublicKey = formatPublicKey(publicKey);
-  const peers = new Map([[formattedPublicKey, { nickname: 'alice-node', status: 'trusted' }]]);
+  const peers = new Map([[formattedPublicKey, { nickname: 'alice-node', status: 'trusted' as const }]]);
   const trustStoreDb = createMockTrustStoreDb(peers);
 
   const app = Fastify();
@@ -227,7 +227,7 @@ test('dual auth: valid signature from blocked peer returns 403', async () => {
   const seed = new Uint8Array(32).fill(42);
   const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
   const formattedPublicKey = formatPublicKey(publicKey);
-  const peers = new Map([[formattedPublicKey, { nickname: 'blocked-node', status: 'blocked' }]]);
+  const peers = new Map([[formattedPublicKey, { nickname: 'blocked-node', status: 'blocked' as const }]]);
   const trustStoreDb = createMockTrustStoreDb(peers);
 
   const app = Fastify();
@@ -355,7 +355,7 @@ test('dual auth: signed POST with stream body (proxy scenario) verifies and pres
   const seed = new Uint8Array(32).fill(42);
   const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
   const formattedPublicKey = formatPublicKey(publicKey);
-  const peers = new Map([[formattedPublicKey, { nickname: 'alice-node', status: 'trusted' }]]);
+  const peers = new Map([[formattedPublicKey, { nickname: 'alice-node', status: 'trusted' as const }]]);
   const trustStoreDb = createMockTrustStoreDb(peers);
   const bodyString = JSON.stringify({ body: 'Hello from peer!' });
 
