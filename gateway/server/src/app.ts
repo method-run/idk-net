@@ -29,6 +29,7 @@ export interface GatewayOptions {
   trustStoreDb: TrustStoreDb;
   ownHashDomain: string;
   serviceMap: Record<string, string>;
+  allowedInternalCidrs?: string[];
 }
 
 /**
@@ -109,7 +110,7 @@ export function buildApp(options: GatewayOptions) {
   });
 
   app.register(async function trustStorePlugin(app) {
-    await registerTrustStoreRoutes(app, options.trustStoreDb, options.identityService);
+    await registerTrustStoreRoutes(app, options.trustStoreDb, options.identityService, options.allowedInternalCidrs);
   });
 
   app.register(async function peerRpcPlugin(app) {

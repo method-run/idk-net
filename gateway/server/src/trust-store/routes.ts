@@ -4,6 +4,7 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { PeerStatus } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { SESSION_COOKIE } from '../constants.js';
+import { isInternalCaller } from '../internal-guard.js';
 
 const INVITE_PATH = '/peer-rpc/invite';
 
@@ -66,52 +67,63 @@ async function _sendInvite(
  *
  * @complexity O(1) per route registration
  */
-export async function registerTrustStoreRoutes(app: FastifyInstance, trustStoreDb: TrustStoreDb, identityService: IdentityService): Promise<void> {
-  // Internal endpoint - no auth required (Docker network isolation)
-  app.get('/internal/peers/:publicKey', async (request, reply) => {
-    const { publicKey } = request.params as { publicKey: string };
-    const peer = await trustStoreDb.getPeerByPublicKey(publicKey);
+export async function registerTrustStoreRoutes(
+  app: FastifyInstance,
+  trustStoreDb: TrustStoreDb,
+  identityService: IdentityService,
+  allowedInternalCidrs: string[] = [],
+): Promise<void> {
+  // Internal endpoints — restricted to Docker network and loopback callers
+  await app.register(async function internalRoutes(app) {
+    app.addHook('onRequest', async (request, reply) => {
+      if (!isInternalCaller(request.ip, allowedInternalCidrs)) {
+        return reply.status(403).send({ error: 'Forbidden — internal endpoint' });
+      }
+    });
 
-    if (!peer) {
-      return reply.status(404).send({ error: 'Peer not found' });
-    }
+    app.get('/internal/peers/:publicKey', async (request, reply) => {
+      const { publicKey } = request.params as { publicKey: string };
+      const peer = await trustStoreDb.getPeerByPublicKey(publicKey);
 
-    return {
-      id: peer.id,
-      nickname: peer.nickname,
-      publicKey: peer.publicKey,
-      status: peer.status,
-    };
-  });
+      if (!peer) {
+        return reply.status(404).send({ error: 'Peer not found' });
+      }
 
-  // Internal endpoint - no auth required (Docker network isolation)
-  app.get('/internal/resolve/:hashDomain', async (request, reply) => {
-    const { hashDomain } = request.params as { hashDomain: string };
-    const peer = await trustStoreDb.getPeerByHashDomain(hashDomain);
+      return {
+        id: peer.id,
+        nickname: peer.nickname,
+        publicKey: peer.publicKey,
+        status: peer.status,
+      };
+    });
 
-    if (!peer) {
-      return reply.status(404).send({ error: 'Peer not found' });
-    }
+    app.get('/internal/resolve/:hashDomain', async (request, reply) => {
+      const { hashDomain } = request.params as { hashDomain: string };
+      const peer = await trustStoreDb.getPeerByHashDomain(hashDomain);
 
-    if (peer.status !== 'trusted') {
-      return reply.status(403).send({ error: `Peer status is '${peer.status}', not trusted` });
-    }
+      if (!peer) {
+        return reply.status(404).send({ error: 'Peer not found' });
+      }
 
-    const endpoint = peer.endpoints[0];
+      if (peer.status !== 'trusted') {
+        return reply.status(403).send({ error: `Peer status is '${peer.status}', not trusted` });
+      }
 
-    if (!endpoint) {
-      return reply.status(404).send({ error: 'Peer has no endpoints' });
-    }
+      const endpoint = peer.endpoints[0];
 
-    return { endpoint, publicKey: peer.publicKey, nickname: peer.nickname };
-  });
+      if (!endpoint) {
+        return reply.status(404).send({ error: 'Peer has no endpoints' });
+      }
 
-  // Internal endpoint - no auth required (Docker network isolation)
-  app.get('/internal/peers', async () => {
-    const allPeers = await trustStoreDb.listPeers();
-    return allPeers
-      .filter(p => p.status === 'trusted')
-      .map(p => ({ nickname: p.nickname, hashDomain: p.hashDomain, status: p.status }));
+      return { endpoint, publicKey: peer.publicKey, nickname: peer.nickname };
+    });
+
+    app.get('/internal/peers', async () => {
+      const allPeers = await trustStoreDb.listPeers();
+      return allPeers
+        .filter(p => p.status === 'trusted')
+        .map(p => ({ nickname: p.nickname, hashDomain: p.hashDomain, status: p.status }));
+    });
   });
 
   // Protected routes with auth hook

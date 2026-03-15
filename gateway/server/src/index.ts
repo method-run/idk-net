@@ -19,6 +19,8 @@ const JWT_SECRET = process.env.JWT_SECRET || 'change-me-in-production-minimum-32
 // Falls back to JWT_SECRET for backward compatibility with existing deployments.
 const ENCRYPTION_SECRET = process.env.ENCRYPTION_SECRET || JWT_SECRET;
 const NODE_URL = process.env.NODE_URL || `http://localhost:${GATEWAY_PORT}`;
+// Docker Compose network CIDR for internal endpoint access.
+const INTERNAL_CIDRS = (process.env.INTERNAL_CIDRS || '10.10.0.0/24').split(',');
 const HOST = '0.0.0.0';
 
 async function main() {
@@ -49,6 +51,7 @@ async function main() {
     trustStoreDb,
     ownHashDomain,
     serviceMap: { guestbook: GUESTBOOK_URL },
+    allowedInternalCidrs: INTERNAL_CIDRS,
   });
 
   app.addHook('onClose', async () => {

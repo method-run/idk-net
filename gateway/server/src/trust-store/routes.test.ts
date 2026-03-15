@@ -302,6 +302,20 @@ test('DELETE /peers/:id returns 404 for unknown id', async () => {
   expect(response.statusCode).toBe(404);
 });
 
+test('GET /internal/peers/:publicKey returns 403 from non-internal IP', async () => {
+  const app = await buildTestApp();
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/internal/peers/ed25519:AAAA',
+    remoteAddress: '203.0.113.50',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(403);
+  expect(response.json().error).toContain('Forbidden');
+});
+
 test('GET /internal/peers/:publicKey returns peer when found', async () => {
   const app = await buildTestApp();
 
