@@ -35,7 +35,7 @@ test('POST /peer-rpc/invite creates pending_inbound peer from valid signed invit
     nickname: 'sender-node',
     public_key: sender.publicKey,
     hash_domain: 'abcd1234',
-    endpoints: ['http://localhost:9090'],
+    endpoints: ['http://203.0.113.1:9090'],
   };
 
   const body = JSON.stringify({ contactCard, note: 'Hello!' });
