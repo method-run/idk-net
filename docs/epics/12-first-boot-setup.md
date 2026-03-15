@@ -1,5 +1,7 @@
 # Epic 12: First-Boot Setup
 
+> **Status: SPECIFICATION — NOT YET IMPLEMENTED.** This describes a planned interactive setup wizard. Current first-boot is a simple password creation page. See [docs/CROSS_NETWORK_SETUP.md](../CROSS_NETWORK_SETUP.md) for actual setup instructions.
+
 **Phase:** 5 - Full Experience
 **Estimated Complexity:** Medium
 

@@ -1,5 +1,7 @@
 # Epic 9: Network Connectivity
 
+> **Status: SPECIFICATION — PARTIALLY IMPLEMENTED.** Manual endpoint configuration and STUN-based IP detection are implemented. UPnP, CGNAT detection, connection self-test, and gossip protocol are not yet built. See [docs/CROSS_NETWORK_SETUP.md](../CROSS_NETWORK_SETUP.md) for current setup instructions.
+
 **Phase:** 4 - Multi-Node Communication
 **Estimated Complexity:** High (external dependencies)
 
