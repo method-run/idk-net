@@ -12,6 +12,9 @@
 - Peer RPC: invite/accept handshake
 - Admin-configurable public endpoint (stored in DB, overrides NODE_URL env var)
 - Optional STUN-based IP detection in Settings UI
+- Separate JWT and encryption secrets (backward-compatible fallback)
+- `/internal/*` endpoints restricted to Docker network and loopback callers
+- Request replay protection (in-memory nonce cache, 5-minute window)
 
 ### Admin Dashboard
 - TanStack Router at `/admin/` with routes: `/admin/`, `/admin/settings`, `/admin/login`, `/admin/setup`
@@ -29,7 +32,7 @@
 ### Infrastructure
 - Docker Compose: gateway, guestbook, 2x PostgreSQL, CoreDNS
 - Drizzle ORM with numbered SQL migrations (0000–0003)
-- Vitest: 170 passing tests (gateway), 26 passing (guestbook)
+- Vitest: 197 passing tests (gateway), 30 passing (guestbook)
 - TypeScript compiles clean for all 4 projects
 
 ## Documentation
@@ -37,13 +40,11 @@
 - **[README.md](README.md)** — Project overview and quick start
 - **[docs/CROSS_NETWORK_SETUP.md](docs/CROSS_NETWORK_SETUP.md)** — Step-by-step guide for two people on different networks
 - **[docs/at-a-glance/](docs/at-a-glance/)** — Architecture docs (overview, discovery, auth, routing)
-- **[docs/plans/](docs/plans/)** — Completed design/plan docs (Slices 10, 11, IA)
+- **[docs/plans/](docs/plans/)** — Completed design/plan docs (Slices 10, 11, 12, IA)
 
 ## Known issues
 
-- `@fastify/static` missing as dependency (app.test.ts fails in both gateway and guestbook)
-- `peer-rpc/routes.test.ts` invite test expects 200 but gets 400
-- Epic docs (12, 09) read like implemented features but are unimplemented specs
+None currently. All tests pass.
 
 ## What to do next
 
@@ -52,5 +53,4 @@
 
 ### Planned slices
 - **Slice 9:** Multi-service routing (register services beyond guestbook)
-- **Slice 12:** Production hardening (separate JWT/encryption secrets, `/internal/*` lockdown, replay protection)
 - **Cross-cutting:** `SESSION_COOKIE` still duplicated in guestbook server; `GuestbookDb` interface could move to db layer
