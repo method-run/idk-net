@@ -2,6 +2,7 @@ import * as ed from '@noble/ed25519';
 import { hashBody } from './hash.js';
 import { createSignaturePayload } from './signing.js';
 import { parsePublicKey } from './keys.js';
+import { createReplayGuard, type ReplayGuard } from './replay-guard.js';
 
 // Default time window for signature validity (5 minutes).
 const DEFAULT_TIME_WINDOW_SECONDS = 300;
@@ -11,6 +12,9 @@ const MAX_FUTURE_SECONDS = 60;
 
 // Ed25519 signatures are always 64 bytes.
 const ED25519_SIGNATURE_SIZE = 64;
+
+// Module-level replay guard — shared across all verification calls.
+const defaultReplayGuard = createReplayGuard();
 
 /**
  * Result of timestamp validation.
@@ -61,7 +65,8 @@ export interface VerificationResult {
     | 'signature_invalid'
     | 'timestamp_expired'
     | 'timestamp_future'
-    | 'unknown_key_format';
+    | 'unknown_key_format'
+    | 'replayed';
 }
 
 /**
@@ -77,7 +82,8 @@ export async function verifySignature(
   body: string | null,
   signatureHeader: string | undefined,
   publicKeyHeader: string | undefined,
-  timeWindowSeconds: number = DEFAULT_TIME_WINDOW_SECONDS
+  timeWindowSeconds: number = DEFAULT_TIME_WINDOW_SECONDS,
+  replayGuard: ReplayGuard = defaultReplayGuard,
 ): Promise<VerificationResult> {
   if (!signatureHeader) {
     return { valid: false, reason: 'missing_header' };
@@ -124,6 +130,11 @@ export async function verifySignature(
     return { valid: false, reason: 'invalid_format' };
   }
 
+  // Check for replay attack — reject if this exact signature was already seen
+  if (replayGuard.isDuplicate(signatureHeader)) {
+    return { valid: false, reason: 'replayed' };
+  }
+
   let signature: Uint8Array;
 
   try {
@@ -149,6 +160,8 @@ export async function verifySignature(
   } catch {
     return { valid: false, reason: 'signature_invalid' };
   }
+
+  replayGuard.record(signatureHeader);
 
   return { valid: true, timestamp };
 }

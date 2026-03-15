@@ -187,7 +187,7 @@ test('dual auth: valid signature from trusted peer passes through and sets __ver
 });
 
 test('dual auth: valid signature from unknown peer returns 403', async () => {
-  const seed = new Uint8Array(32).fill(42);
+  const seed = new Uint8Array(32).fill(43);
   const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
   const formattedPublicKey = formatPublicKey(publicKey);
   const trustStoreDb = createMockTrustStoreDb(new Map());
@@ -224,7 +224,7 @@ test('dual auth: valid signature from unknown peer returns 403', async () => {
 });
 
 test('dual auth: valid signature from blocked peer returns 403', async () => {
-  const seed = new Uint8Array(32).fill(42);
+  const seed = new Uint8Array(32).fill(44);
   const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
   const formattedPublicKey = formatPublicKey(publicKey);
   const peers = new Map([[formattedPublicKey, { nickname: 'blocked-node', status: 'blocked' as const }]]);

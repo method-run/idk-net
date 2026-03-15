@@ -2,6 +2,7 @@ import { test, expect, vi, afterEach } from 'vitest';
 import { validateTimestamp, verifySignature } from './verification.js';
 import { signRequest } from './signing.js';
 import { generateKeyPairFromSeed, formatPublicKey } from './keys.js';
+import { createReplayGuard } from './replay-guard.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -64,7 +65,9 @@ test('verifySignature accepts valid signature', async () => {
     '/entries',
     '{"body":"hello"}',
     headers['X-IDK-Signature'],
-    headers['X-IDK-PublicKey']
+    headers['X-IDK-PublicKey'],
+    300,
+    createReplayGuard(),
   );
 
   expect(result.valid).toBe(true);
@@ -98,7 +101,9 @@ test('verifySignature rejects tampered body', async () => {
     '/entries',
     '{"body":"TAMPERED"}',
     headers['X-IDK-Signature'],
-    headers['X-IDK-PublicKey']
+    headers['X-IDK-PublicKey'],
+    300,
+    createReplayGuard(),
   );
 
   expect(result.valid).toBe(false);
@@ -139,4 +144,34 @@ test('verifySignature rejects malformed signature header', async () => {
   const result = await verifySignature('POST', '/entries', '{}', 'no-colon-here', 'ed25519:abc');
   expect(result.valid).toBe(false);
   expect(result.reason).toBe('invalid_format');
+});
+
+test('verifySignature rejects replayed signature', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2024-01-01T12:00:00Z'));
+
+  const seed = new Uint8Array(32).fill(42);
+  const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
+  const formattedPublicKey = formatPublicKey(publicKey);
+  const headers = await signRequest('GET', '/test', null, privateKey, formattedPublicKey);
+  const guard = createReplayGuard();
+
+  const first = await verifySignature(
+    'GET', '/test', null,
+    headers['X-IDK-Signature'],
+    headers['X-IDK-PublicKey'],
+    300,
+    guard,
+  );
+  expect(first.valid).toBe(true);
+
+  const second = await verifySignature(
+    'GET', '/test', null,
+    headers['X-IDK-Signature'],
+    headers['X-IDK-PublicKey'],
+    300,
+    guard,
+  );
+  expect(second.valid).toBe(false);
+  expect(second.reason).toBe('replayed');
 });
