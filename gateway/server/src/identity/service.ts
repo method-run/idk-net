@@ -5,14 +5,16 @@ import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 
 export interface IdentityDb {
-  getIdentity(): Promise<{ nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string } | null>;
+  getIdentity(): Promise<{ nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string; nodeUrl: string | null } | null>;
   createIdentity(data: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
+  updateNodeUrl(nodeUrl: string): Promise<void>;
 }
 
 export interface PublicIdentity {
   nickname: string;
   publicKey: string;
+  nodeUrl: string | null;
   contactCard: ContactCard;
 }
 
@@ -20,6 +22,7 @@ export interface IdentityService {
   ensureIdentity(): Promise<void>;
   getIdentity(): Promise<PublicIdentity | null>;
   updateNickname(nickname: string): Promise<void>;
+  updateNodeUrl(nodeUrl: string): Promise<void>;
   signRequest(method: string, path: string, body: string | null): Promise<SignedHeaders>;
 }
 
@@ -63,7 +66,9 @@ export function createIdentityService(options: { db: IdentityDb; encryptionSecre
 
       if (!row) return null;
 
-      const endpoints = nodeUrl ? [nodeUrl] : [];
+      // Prefer admin-configured URL from DB, fall back to env var.
+      const effectiveUrl = row.nodeUrl || nodeUrl;
+      const endpoints = effectiveUrl ? [effectiveUrl] : [];
       const contactCard = createContactCard({
         nickname: row.nickname,
         publicKey: row.publicKey,
@@ -73,12 +78,17 @@ export function createIdentityService(options: { db: IdentityDb; encryptionSecre
       return {
         nickname: row.nickname,
         publicKey: row.publicKey,
+        nodeUrl: row.nodeUrl,
         contactCard,
       };
     },
 
     async updateNickname(nickname: string) {
       await db.updateNickname(nickname);
+    },
+
+    async updateNodeUrl(newNodeUrl: string) {
+      await db.updateNodeUrl(newNodeUrl);
     },
 
     async signRequest(method: string, path: string, body: string | null) {

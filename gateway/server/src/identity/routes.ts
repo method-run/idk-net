@@ -40,4 +40,28 @@ export async function registerIdentityRoutes(app: FastifyInstance, identityServi
 
     return { ok: true };
   });
+
+  app.put('/identity/node-url', async (request, reply) => {
+    const { nodeUrl } = request.body as { nodeUrl: string };
+
+    if (!nodeUrl?.trim()) {
+      return reply.status(400).send({ error: 'Node URL is required' });
+    }
+
+    const trimmed = nodeUrl.trim();
+
+    try {
+      const url = new URL(trimmed);
+
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return reply.status(400).send({ error: 'Node URL must use http or https' });
+      }
+    } catch {
+      return reply.status(400).send({ error: 'Invalid URL' });
+    }
+
+    await identityService.updateNodeUrl(trimmed);
+
+    return { ok: true };
+  });
 }

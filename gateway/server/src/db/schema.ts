@@ -28,6 +28,7 @@ export const nodeIdentity = pgTable('node_identity', {
   hashDomain: varchar('hash_domain', { length: 8 }).notNull().default(''),
   privateKeyEncrypted: text('private_key_encrypted').notNull(),
   encryptionIv: text('encryption_iv').notNull(),
+  nodeUrl: text('node_url'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

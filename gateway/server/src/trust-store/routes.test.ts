@@ -24,10 +24,12 @@ function createMockIdentityService(): IdentityService {
       return {
         nickname: 'my-node',
         publicKey: MOCK_CONTACT_CARD.public_key,
+        nodeUrl: null,
         contactCard: MOCK_CONTACT_CARD,
       };
     },
     async updateNickname() {},
+    async updateNodeUrl() {},
     async signRequest() {
       return { 'X-IDK-Signature': 'mock', 'X-IDK-PublicKey': 'mock' };
     },

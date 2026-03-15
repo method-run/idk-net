@@ -8,13 +8,17 @@ import { createIdentityService, type IdentityDb } from './service.js';
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 function createMockDb(): IdentityDb {
-  let stored: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string } | null = null;
+  let stored: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string; nodeUrl: string | null } | null = null;
   return {
     async getIdentity() { return stored; },
-    async createIdentity(data) { stored = { ...data }; },
+    async createIdentity(data) { stored = { ...data, nodeUrl: null }; },
     async updateNickname(nickname: string) {
 
       if (stored) stored.nickname = nickname;
+    },
+    async updateNodeUrl(nodeUrl: string) {
+
+      if (stored) stored.nodeUrl = nodeUrl;
     },
   };
 }
@@ -106,4 +110,84 @@ test('PUT /identity/nickname with empty nickname returns 400', async () => {
 
   await app.close();
   expect(response.statusCode).toBe(400);
+});
+
+test('PUT /identity/node-url with auth updates node URL', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/node-url',
+    cookies: { idk_session: token },
+    payload: { nodeUrl: 'http://203.0.113.45:8080' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().ok).toBe(true);
+});
+
+test('PUT /identity/node-url reflects in contact card endpoints', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  await app.inject({
+    method: 'PUT',
+    url: '/identity/node-url',
+    cookies: { idk_session: token },
+    payload: { nodeUrl: 'http://203.0.113.45:8080' },
+  });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/identity',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.json().contactCard.endpoints).toEqual(['http://203.0.113.45:8080']);
+});
+
+test('PUT /identity/node-url rejects invalid URL', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/node-url',
+    cookies: { idk_session: token },
+    payload: { nodeUrl: 'not-a-url' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('PUT /identity/node-url rejects ftp scheme', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/node-url',
+    cookies: { idk_session: token },
+    payload: { nodeUrl: 'ftp://example.com' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('PUT /identity/node-url without auth returns 401', async () => {
+  const app = await buildTestApp();
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/node-url',
+    payload: { nodeUrl: 'http://203.0.113.45:8080' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(401);
 });

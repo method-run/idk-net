@@ -1,0 +1,1 @@
+ALTER TABLE "node_identity" ADD COLUMN "node_url" text;--> statement-breakpoint

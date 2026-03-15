@@ -28,9 +28,12 @@ function createMockIdentityDb(): IdentityDb {
   let stored: any = null;
   return {
     async getIdentity() { return stored; },
-    async createIdentity(data) { stored = { ...data }; },
+    async createIdentity(data) { stored = { ...data, nodeUrl: null }; },
     async updateNickname(nickname) {
       if (stored) stored.nickname = nickname;
+    },
+    async updateNodeUrl(nodeUrl) {
+      if (stored) stored.nodeUrl = nodeUrl;
     },
   };
 }

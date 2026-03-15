@@ -6,6 +6,7 @@ import { useAppContext } from '../context.tsx';
 interface Identity {
   nickname: string;
   publicKey: string;
+  nodeUrl: string | null;
   contactCard: {
     version: number;
     nickname: string;
@@ -26,6 +27,8 @@ export function Settings() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [nickname, setNickname] = useState('');
+  const [nodeUrl, setNodeUrl] = useState('');
+  const [detectingIp, setDetectingIp] = useState(false);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [peerCardJson, setPeerCardJson] = useState('');
   const [peerNote, setPeerNote] = useState('');
@@ -54,6 +57,7 @@ export function Settings() {
     const data = await response.json();
     setIdentity(data);
     setNickname(data.nickname);
+    setNodeUrl(data.nodeUrl || '');
 
     const cardJson = JSON.stringify(data.contactCard, null, 2);
     const dataUrl = await QRCode.toDataURL(cardJson);
@@ -88,6 +92,71 @@ export function Settings() {
 
     await fetchIdentity();
     await refreshIdentity();
+  }
+
+  async function handleSaveNodeUrl() {
+    setError('');
+
+    const response = await fetch('/identity/node-url', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nodeUrl }),
+    });
+
+    if (!response.ok) {
+      try {
+        const data = await response.json();
+        setError(data.error || 'Failed to update node URL');
+      } catch {
+        setError('Failed to update node URL');
+      }
+
+      return;
+    }
+
+    await fetchIdentity();
+  }
+
+  async function handleDetectIp() {
+    setDetectingIp(true);
+    setError('');
+
+    try {
+      const pc = new RTCPeerConnection({
+        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+      });
+
+      pc.createDataChannel('');
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      const ip = await new Promise<string>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          pc.close();
+          reject(new Error('STUN detection timed out'));
+        }, 5000);
+
+        pc.onicecandidate = (event) => {
+          if (!event.candidate) return;
+
+          const match = event.candidate.candidate.match(
+            /(?:\d{1,3}\.){3}\d{1,3}/,
+          );
+
+          if (match && !match[0].startsWith('192.168.') && !match[0].startsWith('10.') && !match[0].startsWith('172.')) {
+            clearTimeout(timeout);
+            pc.close();
+            resolve(match[0]);
+          }
+        };
+      });
+
+      setNodeUrl(`http://${ip}:8080`);
+    } catch {
+      setError('Could not detect public IP. Enter it manually.');
+    } finally {
+      setDetectingIp(false);
+    }
   }
 
   async function handleCopyCard() {
@@ -170,6 +239,18 @@ export function Settings() {
             onChange={(e) => setNickname(e.target.value)}
           />
           <button onClick={handleSaveNickname}>Save Nickname</button>
+
+          <label htmlFor="node-url">Public Endpoint</label>
+          <input
+            id="node-url"
+            value={nodeUrl}
+            onChange={(e) => setNodeUrl(e.target.value)}
+            placeholder="http://your-public-ip:8080"
+          />
+          <button onClick={handleSaveNodeUrl}>Save Endpoint</button>
+          <button onClick={handleDetectIp} disabled={detectingIp}>
+            {detectingIp ? 'Detecting...' : 'Detect IP'}
+          </button>
 
           <p><strong>Public Key:</strong> <code>{identity.publicKey}</code></p>
 

@@ -6,17 +6,20 @@ import { computeHashDomain } from '../crypto/hash-domain.js';
 const TEST_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 function createMockDb(): IdentityDb & { _stored: any } {
-  let stored: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string } | null = null;
+  let stored: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string; nodeUrl: string | null } | null = null;
   return {
     get _stored() { return stored; },
     async getIdentity() {
       return stored;
     },
     async createIdentity(data) {
-      stored = { ...data };
+      stored = { ...data, nodeUrl: null };
     },
     async updateNickname(nickname: string) {
       if (stored) stored.nickname = nickname;
+    },
+    async updateNodeUrl(nodeUrl: string) {
+      if (stored) stored.nodeUrl = nodeUrl;
     },
   };
 }

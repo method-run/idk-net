@@ -16,6 +16,7 @@ beforeEach(() => {
       return {
         nickname: 'my-node',
         publicKey: 'ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
+        nodeUrl: null,
         contactCard: {
           version: 2 as const,
           nickname: 'my-node',
@@ -26,6 +27,7 @@ beforeEach(() => {
       };
     },
     async updateNickname() {},
+    async updateNodeUrl() {},
     async signRequest() {
       return { 'X-IDK-Signature': 'mock-sig', 'X-IDK-PublicKey': 'mock-key' };
     },
