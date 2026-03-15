@@ -103,6 +103,19 @@ test('signRequest throws when no identity exists', async () => {
   await expect(service.signRequest('GET', '/', null)).rejects.toThrow('No identity exists');
 });
 
+test('identity service uses dedicated encryption secret when provided', async () => {
+  const encryptionSecret = 'dedicated-encryption-secret-for-testing!!';
+  const jwtSecret = 'different-jwt-secret-for-testing!!';
+
+  const dedicatedDb = createMockDb();
+  const service = createIdentityService({ db: dedicatedDb, encryptionSecret, nodeUrl: 'http://localhost:8080' });
+  await service.ensureIdentity();
+
+  // Create a second service with the WRONG encryption secret
+  const wrongService = createIdentityService({ db: dedicatedDb, encryptionSecret: jwtSecret, nodeUrl: 'http://localhost:8080' });
+  await expect(wrongService.signRequest('GET', '/test', null)).rejects.toThrow();
+});
+
 test('getIdentity includes nodeUrl in contact card endpoints', async () => {
   const service = createIdentityService({
     db: mockDb,

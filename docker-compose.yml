@@ -21,6 +21,7 @@ services:
       - NODE_URL=${IDK_NODE_URL:-http://host.docker.internal:${IDK_PORT:-8080}}
       - DATABASE_URL=postgres://idk:${IDK_GATEWAY_DB_PASSWORD:-idk}@gateway-db:5432/${IDK_GATEWAY_DB:-idk_gateway}
       - JWT_SECRET=${IDK_JWT_SECRET:-change-me-in-production-minimum-32-chars}
+      - ENCRYPTION_SECRET=${IDK_ENCRYPTION_SECRET:-}
     depends_on:
       gateway-db:
         condition: service_healthy
