@@ -53,4 +53,6 @@ None currently. All tests pass.
 
 ### Planned slices
 - **Slice 9:** Multi-service routing (register services beyond guestbook)
-- **Cross-cutting:** `SESSION_COOKIE` still duplicated in guestbook server; `GuestbookDb` interface could move to db layer
+
+### Accepted trade-offs
+- `SESSION_COOKIE` is defined separately in gateway and guestbook (`'idk_session'`). A shared package for one constant adds more complexity than the duplication warrants. Grep for `idk_session` to find both.
