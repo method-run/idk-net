@@ -8,188 +8,79 @@ Discovery solves two problems:
 
 ## Initial Connection (Adding a Friend)
 
+Peers exchange **contact cards** — JSON containing their public key and network endpoint. The exchange happens out-of-band: QR code scan, copy/paste, or any messaging channel.
+
 ```
       ALICE                                   BOB
         │                                      │
-        │         1. Meet in person            │
+        │    1. Exchange contact cards         │
+        │       (QR scan, copy/paste, etc.)    │
         │◄────────────────────────────────────►│
         │                                      │
-   ┌────┴────┐                           ┌─────┴────┐
-   │  Phone  │   2. Scan QR codes        │  Phone   │
-   │   App   │◄─────────────────────────►│   App    │
-   └────┬────┘                           └────┬─────┘
-        │                                     │
-        │  3. Send contact to server          │
-        ▼                                     ▼
+        │    2. Alice adds Bob's card          │
+        │       (invite/accept handshake)      │
+        │                                      │
    ┌─────────┐                          ┌─────────┐
-   │ Alice's │  4. Servers now know     │  Bob's  │
-   │  Node   │     each other           │  Node   │
+   │ Alice's │  3. Nodes can now        │  Bob's  │
+   │  Node   │     reach each other     │  Node   │
    └─────────┘                          └─────────┘
 ```
 
-### Contact Card (What's in the QR Code)
+### Contact Card (v2)
 
 ```json
 {
+  "version": 2,
   "nickname": "alice.home",
   "public_key": "ed25519:ABC123...",
-  "endpoints": ["203.0.113.45:8080", "alice-server.local"],
-  "share_id": "a1b2c3d4"
+  "hash_domain": "a1b2c3d4",
+  "endpoints": ["http://203.0.113.45:8080"]
 }
 ```
 
 | Field | Purpose |
 |-------|---------|
-| nickname | Human-readable name you'll see in the UI |
-| public_key | Cryptographic identity - verifies signatures |
-| endpoints | Where to reach this node (IP, mDNS name, DDNS hostname) |
-| share_id | Links this card to when/how it was shared (provenance tracking) |
+| version | Card format version (currently 2) |
+| nickname | Human-readable name shown in the UI |
+| public_key | Ed25519 cryptographic identity — verifies signatures |
+| hash_domain | 8-character hex string derived from public key, used for `.idknet` routing |
+| endpoints | Where to reach this node (validated against SSRF) |
 
-### Adding Friends Without QR Scanning
+### Adding Friends via the Admin UI
 
-If QR scanning doesn't work (iOS PWA limitations, etc.):
-1. Scan QR with phone's native camera app
-2. Copy the JSON text
-3. Paste into "Add Peer" field in Management UI
+1. Go to Settings in the admin dashboard
+2. Copy your contact card (or show the QR code)
+3. Share it with your friend via any channel
+4. Paste their contact card into "Add Peer"
+5. The invite/accept handshake establishes mutual trust
 
-## Local Network Discovery (First-Time Setup)
+## Remote Access
 
-When you first plug in your node, it starts **both** connection methods simultaneously:
+For peers on different networks, your node needs a **public endpoint** that peers can reach.
 
-```
-   ┌──────────────────────────────────────────────────────────┐
-   │                      YOUR NODE                           │
-   │                                                          │
-   │   Broadcasts mDNS:        AND    Creates WiFi hotspot:   │
-   │   "idk-net.local"                "IDK-NET-XXXX"          │
-   └──────────────────────────────────────────────────────────┘
-                    │                         │
-                    ▼                         ▼
-   ┌────────────────────────┐    ┌────────────────────────────┐
-   │  Option A: mDNS        │    │  Option B: Ad-hoc WiFi     │
-   │  Phone on same WiFi    │    │  Connect to IDK-NET-XXXX   │
-   │  → idk-net.local:8080  │    │  → 192.168.4.1:8080        │
-   └────────────────────────┘    └────────────────────────────┘
-```
+### Endpoint Configuration
 
-Both options work. Use whichever connects - mDNS may fail if your phone is on cellular or a guest network.
+In the admin Settings page:
+- Set your public endpoint manually (e.g., `http://your-ip:8080`)
+- Optionally use **Detect IP** (STUN-based) to auto-fill your public IP
+- The endpoint is stored in the database and included in your contact card
 
-## Remote Discovery (After Setup)
+### Port Forwarding
 
-For remote access, your node needs a **public IP address** that peers can reach.
+You'll need to forward port 8080 (or your chosen port) on your router. See [CROSS_NETWORK_SETUP.md](../CROSS_NETWORK_SETUP.md) for detailed instructions.
 
-### CGNAT Check (During Setup)
+## IP Change Recovery
 
-Setup automatically checks if you have a public IP:
+Currently manual: update your public endpoint in Settings and re-share your contact card with peers.
 
-```
-Your router reports:  100.64.23.45
-External service sees: 100.64.23.45  ← Same = public IP, you're good
+### Future Plans
 
-Your router reports:  10.0.0.47
-External service sees: 203.0.113.99  ← Different = CGNAT, won't work
-```
-
-If CGNAT is detected, you can still use local network mode or contact your ISP.
-
-### Port Forwarding Options
-
-```
-   ┌──────────┐         ┌──────────┐         ┌──────────┐
-   │   Your   │  UPnP   │   Your   │  Port   │   Your   │
-   │   Node   │────────►│  Router  │────────►│  Public  │
-   │          │ "Please │          │  8080   │    IP    │
-   │          │ forward │          │ opened  │          │
-   │          │ port    │          │         │          │
-   │          │ 8080"   │          │         │          │
-   └──────────┘         └──────────┘         └──────────┘
-```
-
-| Method | When to Use |
-|--------|-------------|
-| **UPnP** (automatic) | Works on many routers, tried first |
-| **Manual port forward** | UPnP failed, you can configure your router |
-| **Dynamic DNS** | UPnP failed, don't want to touch router settings |
-
-### Dynamic DNS (Optional Fallback)
-
-If UPnP fails, you can set up DuckDNS (free):
-
-1. Create account at duckdns.org
-2. Enter hostname + token in Management UI
-3. Your node updates the DNS record when IP changes
-4. Contact card uses `yourname.duckdns.org:8080` as endpoint
-
-## IP Change Recovery (Gossip Protocol)
-
-Home IPs change. Here's how peers stay updated:
-
-### Direct Push (When Everyone's Online)
-
-```
-   ALICE's IP changes: 1.2.3.4 → 5.6.7.8
-
-   ALICE                      BOB                     CAROL
-     │                         │                        │
-     │   Signed IP update      │                        │
-     │────────────────────────►│                        │
-     │                         │                        │
-     │   Signed IP update      │                        │
-     │─────────────────────────┼───────────────────────►│
-     │                         │                        │
-     │                    Verify signature,             │
-     │                    update trust store            │
-```
-
-### Gossip (When Someone Was Offline)
-
-```
-   Carol was offline when Alice's IP changed.
-   Carol comes back online and can't reach Alice.
-
-   CAROL                     BOB                      ALICE
-     │                        │                         │
-     │  "Do you know          │                         │
-     │   Alice's new IP?"     │                         │
-     │───────────────────────►│                         │
-     │                        │                         │
-     │◄───────────────────────│                         │
-     │  "Here's her signed    │                         │
-     │   update"              │                         │
-     │                        │                         │
-     │  (verify Alice's       │                         │
-     │   signature)           │                         │
-     │                        │                         │
-     │  Now can reach Alice ──┼────────────────────────►│
-```
-
-**Key point**: Updates are *signed by the original node*. Bob can share Alice's update, but he can't forge it.
-
-### Exponential Backoff
-
-For unreachable peers:
-- Retry after 1 min, 5 min, 15 min, 1 hour, 4 hours, 24 hours
-- Cap at daily retries (indefinitely)
-- No maximum attempts - keeps trying until success
-
-### Out-of-Band Email (Manual Fallback)
-
-When everything else fails, you can manually notify peers:
-- Contact cards include optional email addresses
-- Management UI shows unreachable peers
-- "Send notification" sends email with new endpoint info
-
-## Privacy Controls
-
-Each peer in your trust store has an `allow_sharing` flag:
-- **true** (default): Your signed updates can be shared via gossip
-- **false**: Updates stay private between you and each peer directly
+Automated IP recovery (gossip protocol, exponential backoff retry) is specified in [Epic 10](../epics/10-gossip-protocol.md) but not yet implemented.
 
 ## Summary
 
 | Scenario | Mechanism |
 |----------|-----------|
-| First-time setup | mDNS + ad-hoc WiFi (both available) |
-| Add new friend | QR code scan or copy/paste |
-| Remote access | UPnP → manual port forward → Dynamic DNS |
-| IP changes | Direct push → gossip → exponential backoff → email |
+| Add new friend | Contact card exchange (QR code or copy/paste) |
+| Remote access | Manual endpoint configuration + port forwarding |
+| IP changes | Update endpoint in Settings, re-share contact card |

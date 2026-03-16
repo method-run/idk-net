@@ -68,7 +68,12 @@ Every request to your node must prove the requester's identity. There are two ty
 │     ├─ Too old? → 401 Unauthorized (replay attack)              │
 │     └─ Fresh? → Continue                                        │
 │                                                                 │
-│  6. CHECK PERMISSIONS ───────────────────────────────────────►  │
+│  6. CHECK REPLAY ────────────────────────────────────────────►  │
+│     Has this exact signature been seen before? (nonce cache)    │
+│     ├─ Seen? → 401 Unauthorized (replay attack)                 │
+│     └─ New? → Record and continue                               │
+│                                                                 │
+│  7. CHECK PERMISSIONS ───────────────────────────────────────►  │
 │     Does peer have access to this service?                      │
 │     ├─ No? → 403 Forbidden                                      │
 │     └─ Yes? → Issue JWT, forward request                        │
@@ -108,31 +113,32 @@ Every request to your node must prove the requester's identity. There are two ty
 
 The full data model is stored from day one - UI complexity increases as services are added.
 
-## JWT Handoff to Services
+## Peer Identity Handoff to Services
 
-Once authenticated, the gateway issues a short-lived JWT so services don't need to re-verify:
+Once a peer is authenticated, the gateway injects identity headers so services know who's making the request:
 
 ```
    GATEWAY                           SERVICE
        │                                │
-       │  Forward request with JWT      │
+       │  Forward request with          │
+       │  peer identity headers         │
        │  ┌─────────────────────────┐   │
-       │  │ Authorization: Bearer   │   │
-       │  │ eyJ...                  │   │
-       │  │                         │   │
-       │  │ JWT payload:            │   │
-       │  │ {                       │   │
-       │  │   peer: "bob.home",     │   │
-       │  │   public_key: "...",    │   │
-       │  │   exp: <5 min from now> │   │
-       │  │ }                       │   │
+       │  │ x-peer-publickey:       │   │
+       │  │   ed25519:BOB...        │   │
+       │  │ x-peer-nickname: bob    │   │
        │  └─────────────────────────┘   │
        │───────────────────────────────►│
        │                                │
-       │  Service trusts JWT            │
+       │  Service trusts headers        │
        │  (gateway already verified)    │
        │                                │
 ```
+
+Spoofed `x-peer-*` headers are stripped from incoming requests before auth runs. Only the gateway injects these headers after verification.
+
+### Dual Auth
+
+Services accept requests from both local users and remote peers. The gateway's **dual auth middleware** checks for a JWT session cookie (owner) OR an Ed25519 peer signature — whichever is present.
 
 ## Owner Authentication
 
@@ -162,11 +168,13 @@ Some endpoints don't require auth:
 
 | Endpoint              | Purpose                 |
 | --------------------- | ----------------------- |
-| GET /identity         | Share your contact card |
-| GET /health           | Health checks           |
-| GET /guestbook/health | Service health checks   |
+| GET /auth/status      | Check login state       |
+| POST /auth/setup      | First-boot password     |
+| POST /auth/login      | Owner login             |
+| GET /admin/*          | Admin dashboard (SPA)   |
+| POST /peer-rpc/*      | Peer invite/accept RPC  |
 
-These are configured in service configs with `auth_required: false`.
+Auth routes and the admin SPA are open. All service routes (e.g., `/guestbook/*`) require dual auth (JWT session or peer signature).
 
 ## Summary
 

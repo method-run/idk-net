@@ -32,3 +32,6 @@ playwright-report/
 
 # Worktrees
 .worktrees/
+
+# Local plans (cross-branch notes, not committed)
+.plans/

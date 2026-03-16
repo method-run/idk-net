@@ -29,6 +29,12 @@
 - Post to peer's guestbook with success feedback and auto-refresh
 - Auth via JWT cookie (local) or x-peer-* headers (peer requests)
 
+### Multi-Service Routing
+- Dynamic service registration via `serviceMap` (environment-driven, not hardcoded)
+- Dual auth middleware (JWT cookie OR Ed25519 peer signature) for all services
+- `x-peer-publickey` and `x-peer-nickname` headers injected for verified peers
+- Spoofed `x-peer-*` headers stripped before auth
+
 ### Infrastructure
 - Docker Compose: gateway, guestbook, 2x PostgreSQL, CoreDNS
 - Drizzle ORM with numbered SQL migrations (0000–0003)
@@ -40,19 +46,44 @@
 - **[README.md](README.md)** — Project overview and quick start
 - **[docs/CROSS_NETWORK_SETUP.md](docs/CROSS_NETWORK_SETUP.md)** — Step-by-step guide for two people on different networks
 - **[docs/at-a-glance/](docs/at-a-glance/)** — Architecture docs (overview, discovery, auth, routing)
-- **[docs/plans/](docs/plans/)** — Completed design/plan docs (Slices 10, 11, 12, IA)
+- **[docs/plans/](docs/plans/)** — Mastodon integration design (in progress), DNS overlay design (future)
+- **[docs/epics/](docs/epics/)** — Future feature specs (epics 9–13)
 
 ## Known issues
 
 None currently. All tests pass.
 
+## Security concerns
+
+- **Gateway-to-gateway traffic is unencrypted by default.** Ed25519 signatures prevent tampering, but HTTP traffic between peers can be read by network observers (ISPs, open WiFi, etc.). Peers can opt into encryption by configuring HTTPS endpoints (e.g., via Caddy or nginx reverse proxy), but idk-net should encrypt peer traffic by default. This is a priority item for a near-term slice.
+
 ## What to do next
+
+### In progress: Mastodon integration (branch: `guestbook`)
+
+Design brainstorm is partially complete. See **[docs/plans/2026-03-15-mastodon-integration-design.md](docs/plans/2026-03-15-mastodon-integration-design.md)** for full context, research findings, and decisions made so far.
+
+**Validated so far:** Architecture overview (section 1 of 9). Remaining sections: domain identity & federation routing, internal TLS, orchestrator sidecar, service manifest format, install flow, federation sync, admin UI, Mastodon config & defaults.
+
+**Key decisions made:**
+- Domain: `<hash>.idknet` as Mastodon's `LOCAL_DOMAIN`
+- Install UX: one-click with resource warning from admin panel
+- Docker: orchestrator sidecar (has Docker socket) + per-service manifests in `services/<name>/`
+- Federation: `LIMITED_FEDERATION_MODE` + `AUTHORIZED_FETCH`, trust store synced to Mastodon allowlist via Admin API
+- Internal TLS: self-signed CA + `*.idknet` wildcard cert so Mastodon can use HTTPS within Docker
+
+**Open questions:**
+- Routing: bare `<hash>.idknet` vs `mastodon.<hash>.idknet` for LOCAL_DOMAIN
+- MVP scope: SMTP, Elasticsearch, media storage defaults
+
+**Next step:** Continue design brainstorm from section 2 (Domain Identity & Federation Routing).
+
+### Pending: Encrypt peer-to-peer traffic
+
+Gateway-to-gateway traffic is unencrypted by default. See `.plans/encrypt-peer-traffic.md` (gitignored, cross-branch note) for approach ideas. Should be addressed on `main` before cross-network testing with real users.
 
 ### Ready for testing
 - **Cross-network peering** — Two nodes on different home networks. Follow [docs/CROSS_NETWORK_SETUP.md](docs/CROSS_NETWORK_SETUP.md).
-
-### Planned slices
-- **Slice 9:** Multi-service routing (register services beyond guestbook)
 
 ### Accepted trade-offs
 - `SESSION_COOKIE` is defined separately in gateway and guestbook (`'idk_session'`). A shared package for one constant adds more complexity than the duplication warrants. Grep for `idk_session` to find both.

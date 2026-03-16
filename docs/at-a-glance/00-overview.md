@@ -34,7 +34,7 @@ A private, peer-to-peer internet where only trusted friends can access your serv
 
 - Internet connection with a **public IP address** (can be dynamic)
 - Connections behind carrier-grade NAT (CGNAT) won't work for remote access
-- Setup detects CGNAT and warns you if detected
+- Docker and Docker Compose installed
 
 ## Core Concepts
 
@@ -44,15 +44,14 @@ A private, peer-to-peer internet where only trusted friends can access your serv
 | **Identity**       | Ed25519 key pair + nickname                  | Proves who you are cryptographically         |
 | **Trust Store**    | List of peers you trust                      | Controls who can access your services        |
 | **Gateway**        | Reverse proxy with auth                      | Single entry point, validates all requests   |
-| **Contact Card**   | QR code with your identity                   | Share to add friends (QR scan or copy/paste) |
-| **Share Tracking** | Metadata about when/how you shared your card | Correlate peer requests to share events      |
+| **Contact Card**   | JSON with your identity + endpoints          | Share to add friends (QR scan or copy/paste) |
 
 ## How It Works (One Sentence Each)
 
-1. **Setup**: Plug in device, connect via mDNS or ad-hoc WiFi, create account, get your identity key pair
-2. **Add Friends**: Exchange contact cards via QR scan or copy/paste (with share tracking for provenance)
+1. **Setup**: Run `docker compose up`, open the admin UI, create your owner password
+2. **Add Friends**: Exchange contact cards via QR scan or copy/paste in the admin UI
 3. **Access Control**: Your gateway only lets trusted peers reach your services
-4. **Stay Connected**: Gossip protocol + exponential backoff + optional email keeps everyone's IP addresses updated
+4. **Stay Connected**: Update your public endpoint in settings when your IP changes
 
 ## Inside a Node
 
@@ -64,23 +63,22 @@ A private, peer-to-peer internet where only trusted friends can access your serv
 │  │                    GATEWAY (:8080)                     │ │
 │  │  • Receives all incoming requests                      │ │
 │  │  • Validates signatures against Trust Store            │ │
-│  │  • Issues JWTs for authorized requests                 │ │
+│  │  • Injects peer identity headers for services         │ │
 │  │  • Routes to internal services                         │ │
 │  └──────────────┬────────────────────────────┬────────────┘ │
 │                 │                            │              │
 │     ┌───────────▼──────────┐     ┌──────────▼───────────┐   │
-│     │   Identity Service   │     │    Your Services     │   │
-│     │  • Key management    │     │  ┌─────────────────┐ │   │
-│     │  • Trust store       │     │  │   Guestbook     │ │   │
-│     │  • Contact cards     │     │  │   Files         │ │   │
-│     └──────────────────────┘     │  │   Social        │ │   │
-│                                  │  │   ...           │ │   │
-│     ┌──────────────────────┐     │  └─────────────────┘ │   │
-│     │   Management UI      │     └──────────────────────┘   │
-│     │  • Web dashboard     │                                │
-│     │  • Peer management   │     ┌──────────────────────┐   │
-│     │  • Service config    │     │      PostgreSQL      │   │
-│     └──────────────────────┘     └──────────────────────┘   │
+│     │   Admin Dashboard    │     │      Services        │   │
+│     │  • Peer management   │     │  ┌─────────────────┐ │   │
+│     │  • Settings          │     │  │   Guestbook     │ │   │
+│     │  • Contact card      │     │  │   (more later)  │ │   │
+│     └──────────────────────┘     │  └─────────────────┘ │   │
+│                                  └──────────────────────┘   │
+│     Gateway includes:                                       │
+│     • Identity (key management, contact cards)              │
+│     • Trust store (peer lifecycle)    ┌──────────────────┐  │
+│     • Proxy (signing, verification)   │    PostgreSQL    │  │
+│                                       └──────────────────┘  │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -100,5 +98,4 @@ A private, peer-to-peer internet where only trusted friends can access your serv
 - **Database**: PostgreSQL
 - **Crypto**: Ed25519 key pairs, SHA-256 body hashing
 - **Deployment**: Docker Compose
-- **Discovery**: mDNS (local), UPnP (port forwarding), Dynamic DNS (optional fallback)
-- **TLS**: Self-signed with TOFU (Trust On First Use)
+- **Networking**: Manual endpoint configuration, optional STUN-based IP detection
