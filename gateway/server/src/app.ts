@@ -21,7 +21,6 @@ import { registerInboundRouter } from './proxy/inbound.js';
  * @complexity N/A (data type)
  */
 export interface GatewayOptions {
-  guestbookUrl: string;
   staticDir: string;
   jwtSecret: string;
   authDb: AuthDb;
@@ -86,7 +85,7 @@ export function buildApp(options: GatewayOptions) {
   //    <service>.<own-hash>.idknet, verifies peer signatures, and routes to
   //    the correct local service container with x-peer-* identity headers.
   //
-  // 3. Protected prefix proxy (/guestbook): Local browser requests and
+  // 3. Service prefix proxies (/<service-name>): Local browser requests and
   //    gateway-proxied peer requests. Uses dual auth (peer signature OR JWT).
   //    Strips spoofed x-peer-* headers before auth, re-injects verified ones.
   app.register(registerOutboundProxy, {
@@ -117,25 +116,25 @@ export function buildApp(options: GatewayOptions) {
     await registerPeerRpcRoutes(app, options.trustStoreDb);
   });
 
-  app.register(async function protectedProxy(app) {
-    const middleware = createDualAuthMiddleware(app, options.trustStoreDb);
+  for (const [name, upstream] of Object.entries(options.serviceMap)) {
+    app.register(async function serviceProxy(app) {
+      const middleware = createDualAuthMiddleware(app, options.trustStoreDb);
 
-    app.register(proxy, {
-      upstream: options.guestbookUrl,
-      prefix: '/guestbook',
-      preHandler: async (request, reply) => {
-        // Strip spoofed peer headers before auth
-        stripPeerHeaders(request);
-        await middleware(request, reply);
+      app.register(proxy, {
+        upstream,
+        prefix: `/${name}`,
+        preHandler: async (request, reply) => {
+          stripPeerHeaders(request);
+          await middleware(request, reply);
 
-        // Inject verified peer identity headers for downstream services
-        if (request.__verifiedPeer) {
-          request.headers['x-peer-publickey'] = request.__verifiedPeer.publicKey;
-          request.headers['x-peer-nickname'] = request.__verifiedPeer.nickname;
-        }
-      },
+          if (request.__verifiedPeer) {
+            request.headers['x-peer-publickey'] = request.__verifiedPeer.publicKey;
+            request.headers['x-peer-nickname'] = request.__verifiedPeer.nickname;
+          }
+        },
+      });
     });
-  });
+  }
 
   return app;
 }

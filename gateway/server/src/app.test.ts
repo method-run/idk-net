@@ -52,14 +52,13 @@ afterAll(async () => {
 
 test('GET /guestbook without auth returns 302 to /', async () => {
   const app = buildApp({
-    guestbookUrl: upstreamUrl,
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
     ownHashDomain: '',
-    serviceMap: {},
+    serviceMap: { guestbook: upstreamUrl },
   });
 
   const response = await app.inject({
@@ -75,14 +74,13 @@ test('GET /guestbook without auth returns 302 to /', async () => {
 
 test('GET /guestbook with valid session proxies to guestbook service', async () => {
   const app = buildApp({
-    guestbookUrl: upstreamUrl,
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
     ownHashDomain: '',
-    serviceMap: {},
+    serviceMap: { guestbook: upstreamUrl },
   });
 
   await app.ready();
@@ -106,14 +104,13 @@ test('GET /admin/ serves static index.html without auth', async () => {
   await writeFile(join(staticDir, 'index.html'), '<h1>IDK-Net</h1>');
 
   const app = buildApp({
-    guestbookUrl: upstreamUrl,
     staticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
     ownHashDomain: '',
-    serviceMap: {},
+    serviceMap: { guestbook: upstreamUrl },
   });
 
   const response = await app.inject({
@@ -133,14 +130,13 @@ test('GET /admin/settings serves index.html (SPA fallback)', async () => {
   await writeFile(join(staticDir, 'index.html'), '<h1>IDK-Net</h1>');
 
   const app = buildApp({
-    guestbookUrl: upstreamUrl,
     staticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
     ownHashDomain: '',
-    serviceMap: {},
+    serviceMap: { guestbook: upstreamUrl },
   });
 
   const response = await app.inject({
@@ -157,14 +153,13 @@ test('GET /admin/settings serves index.html (SPA fallback)', async () => {
 
 test('GET / redirects to /admin/', async () => {
   const app = buildApp({
-    guestbookUrl: upstreamUrl,
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
     ownHashDomain: '',
-    serviceMap: {},
+    serviceMap: { guestbook: upstreamUrl },
   });
 
   const response = await app.inject({
@@ -180,14 +175,13 @@ test('GET / redirects to /admin/', async () => {
 
 test('GET /auth/status is accessible without auth', async () => {
   const app = buildApp({
-    guestbookUrl: upstreamUrl,
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
     ownHashDomain: '',
-    serviceMap: {},
+    serviceMap: { guestbook: upstreamUrl },
   });
 
   const response = await app.inject({
@@ -207,14 +201,13 @@ test('GET /identity with auth returns identity', async () => {
   await identityService.ensureIdentity();
 
   const app = buildApp({
-    guestbookUrl: upstreamUrl,
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService,
     trustStoreDb: createMockTrustStoreDb(),
     ownHashDomain: '',
-    serviceMap: {},
+    serviceMap: { guestbook: upstreamUrl },
   });
 
   await app.ready();
@@ -233,14 +226,13 @@ test('GET /identity with auth returns identity', async () => {
 
 test('GET /peers with auth returns empty list', async () => {
   const app = buildApp({
-    guestbookUrl: upstreamUrl,
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
     ownHashDomain: '',
-    serviceMap: {},
+    serviceMap: { guestbook: upstreamUrl },
   });
 
   await app.ready();

@@ -12,7 +12,6 @@ import { computeHashDomain } from './crypto/hash-domain.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const GATEWAY_PORT = parseInt(process.env.GATEWAY_PORT || '8080', 10);
-const GUESTBOOK_URL = process.env.GUESTBOOK_URL || 'http://localhost:3001';
 const STATIC_DIR = process.env.STATIC_DIR || join(__dirname, '../../client/dist');
 const DATABASE_URL = process.env.DATABASE_URL || 'postgres://idk:idk@localhost:5432/idk_gateway';
 const JWT_SECRET = process.env.JWT_SECRET || 'change-me-in-production-minimum-32-chars!!';
@@ -43,14 +42,13 @@ async function main() {
   console.log(`Node hash domain: ${ownHashDomain}.idknet`);
 
   const app = buildApp({
-    guestbookUrl: GUESTBOOK_URL,
     staticDir: STATIC_DIR,
     jwtSecret: JWT_SECRET,
     authDb,
     identityService,
     trustStoreDb,
     ownHashDomain,
-    serviceMap: { guestbook: GUESTBOOK_URL },
+    serviceMap: { guestbook: process.env.GUESTBOOK_URL || 'http://localhost:3001' },
     allowedInternalCidrs: INTERNAL_CIDRS,
   });
 
