@@ -64,6 +64,14 @@ docker-compose up -d
 
 This starts both PostgreSQL and the application container.
 
+In memory-constrained environments, build sequentially instead:
+
+```bash
+docker compose build gateway
+docker compose build guestbook
+docker compose up -d
+```
+
 ## Database Management
 
 ### Create Database

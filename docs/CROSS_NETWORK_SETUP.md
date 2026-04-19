@@ -29,6 +29,8 @@ Edit `.env` if you want to change the port (default is 8080):
 IDK_PORT=8080
 ```
 
+If port 8080 is already in use on your machine, pick a different port here. Remember to use your chosen port in all later steps (port forwarding, public endpoint).
+
 ### 2. Build and start
 
 ```bash
@@ -36,7 +38,19 @@ docker compose build
 docker compose up -d
 ```
 
-Wait about 10 seconds for the databases to initialize and services to start. You can check with:
+If the build fails with `npm error Exit handler never called!`, the parallel builds likely exhausted memory. Build sequentially instead:
+
+```bash
+docker compose build gateway
+docker compose build guestbook
+docker compose up -d
+```
+
+Installing the [Docker Buildx plugin](https://docs.docker.com/build/buildx/install/) can also help, as the legacy builder handles parallel builds less efficiently.
+
+Wait about 10 seconds for the databases to initialize and services to start. If you see database connection errors, wait a bit longer — the database containers may still be starting. If it persists, try `docker compose down` then `docker compose up -d`.
+
+Check that everything is running:
 
 ```bash
 docker compose ps
@@ -66,9 +80,7 @@ Your node needs to be reachable from the internet so your friend's node can conn
 
 On the **Settings** page, click the **Detect IP** button. This uses a STUN protocol query to discover your public IP address and pre-fills the endpoint field with `http://<your-ip>:8080`.
 
-If detection doesn't work, find your public IP manually:
-- Search "what is my IP" in your browser
-- Enter `http://<your-ip>:8080` in the **Public Endpoint** field
+If detection doesn't work (some browsers or network configurations block WebRTC STUN queries), find your public IP manually by searching "what is my IP" in your browser. Enter `http://<your-ip>:8080` in the **Public Endpoint** field.
 
 Click **Save Endpoint**.
 
@@ -85,11 +97,23 @@ Your router blocks incoming connections by default. You need to forward port 808
    - **Protocol:** TCP
 4. Save the rule
 
+**CGNAT:** Some ISPs use Carrier-Grade NAT, which prevents port forwarding entirely. Signs: your router's "WAN IP" (in router admin) differs from what "what is my IP" shows in your browser, or your WAN IP starts with `100.64.x.x`. If you're behind CGNAT, you can contact your ISP for a public IP, or use a reverse tunnel like [bore](https://github.com/ekzhang/bore) to expose your local port:
+
+```bash
+# Install bore (see repo for other install methods)
+cargo install bore-cli
+
+# Expose local port 8080 via the free public relay
+bore local 8080 --to bore.pub
+```
+
+Use the URL bore gives you as your public endpoint in step 5. bore is open source (MIT) and self-hostable if you prefer not to use the public relay.
+
 ### 7. Verify reachability
 
 Ask your friend to try opening `http://<your-public-ip>:8080/admin/login` in their browser. If they see the login page, your node is reachable. (They won't be able to log in — that's expected.)
 
-If it doesn't work, see **Troubleshooting** below.
+If it doesn't work, double-check your port forwarding rule, your machine's software firewall (Windows Firewall, macOS firewall), and that your node is still running.
 
 ## Part 3: Exchange Contact Cards
 
@@ -128,9 +152,11 @@ Your node will automatically send a signed invite to your friend's node. The pee
 | Status | Meaning |
 |--------|---------|
 | **Invited** | Invite sent, waiting for them to add you back |
-| **Invite Failed** | Couldn't reach their node (check their endpoint/port forwarding) |
+| **Invite Failed** | Couldn't reach their node (see below) |
 | **Pending (inbound)** | They added you first — click **Accept** to complete the connection |
 | **Trusted** | Mutual trust established — you can access each other's services |
+
+**If the invite fails:** verify that your friend's contact card has a public IP (not `localhost` or `192.168.x.x`) in `endpoints`, that their port forwarding is active, and that their software firewall allows incoming connections on the port. Try the reachability test from step 7 against their endpoint. Click **Retry** on the peer after they fix their setup.
 
 Once both people have added each other, the status should show **Trusted** on both sides.
 
@@ -152,64 +178,9 @@ You can read their entries and sign their guestbook. When you post, your entry i
 
 Have your friend visit your guestbook link from their node and sign it. You should see their entry appear on your guestbook page.
 
-## Troubleshooting
+If guestbook posts fail with **502**, check that the peer's endpoint is still correct (their IP may have changed), that their node is running (`docker compose ps`), and check gateway logs with `docker compose logs gateway`.
 
-### "Invite Failed" when adding a peer
-
-The most common issue. Your node couldn't reach your friend's node.
-
-- **Check their endpoint:** Does the contact card have a public IP in `endpoints`? Not `localhost`, not `192.168.x.x`.
-- **Check port forwarding:** Have them verify their port forwarding rule is active and points to the right local IP.
-- **Check firewalls:** Some machines have a software firewall (Windows Firewall, macOS firewall) that blocks incoming connections even after router port forwarding is set up.
-- **Try the reachability test** from step 7 — can you open their `http://<ip>:8080/admin/login` in your browser?
-- **Click Retry** on the peer in your Settings page to try the invite again after they fix their setup.
-
-### CGNAT — "I can't port forward"
-
-Some ISPs use Carrier-Grade NAT (CGNAT), which means you share a public IP with other customers and can't port forward. Signs of CGNAT:
-
-- Your router's "WAN IP" (shown in router admin) is different from what "what is my IP" shows in your browser
-- Your WAN IP starts with `100.64.x.x` (CGNAT range)
-
-If you're behind CGNAT, you'll need to contact your ISP and ask for a public IP, or use a VPN/tunnel service as a workaround.
-
-### "Detect IP" button doesn't work
-
-Some browsers or network configurations block WebRTC STUN queries. Find your public IP manually by searching "what is my IP" in your browser, then enter `http://<ip>:8080` in the endpoint field.
-
-### Peer is "Trusted" but guestbook posts fail with 502
-
-- Check that the peer's endpoint is still correct (their IP may have changed)
-- Check that their node is still running (`docker compose ps`)
-- Check gateway logs: `docker compose logs gateway`
-
-### Port 8080 is already in use
-
-Change the port in `.env`:
-
-```
-IDK_PORT=8081
-```
-
-Then rebuild and restart:
-
-```bash
-docker compose down
-docker compose up -d
-```
-
-Remember to update your port forwarding rule and public endpoint to match.
-
-### Database errors on startup
-
-If you see database connection errors, wait a few seconds — the database containers may still be initializing. If it persists:
-
-```bash
-docker compose down
-docker compose up -d
-```
-
-### Starting fresh
+## Starting Fresh
 
 To wipe all data and start over:
 
