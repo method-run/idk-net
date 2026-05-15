@@ -2,6 +2,8 @@
 
 Connect two idk-net nodes running on different home networks. Follow this guide with a friend — one of you is **Person A**, the other is **Person B**. Both people follow the same steps on their own machine.
 
+> Not using Docker? Follow [NON_DOCKER_SETUP.md](NON_DOCKER_SETUP.md) through "Open the admin UI", then return here at **Part 2** — the network/peering steps below are the same either way.
+
 ## Prerequisites
 
 Each person needs:

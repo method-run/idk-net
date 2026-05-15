@@ -82,8 +82,10 @@ Design brainstorm is partially complete. See **[docs/plans/2026-03-15-mastodon-i
 
 Gateway-to-gateway traffic is unencrypted by default. See `.plans/encrypt-peer-traffic.md` (gitignored, cross-branch note) for approach ideas. Should be addressed on `main` before cross-network testing with real users.
 
-### Ready for testing
+### In progress: Cross-network testing
 - **Cross-network peering** — Two nodes on different home networks. Follow [docs/CROSS_NETWORK_SETUP.md](docs/CROSS_NETWORK_SETUP.md).
+- **Verified:** Two-node peering (Mac + Raspberry Pi 5) over public IPs with port forwarding on the same LAN. Full flow works: contact card exchange, signed invites, mutual trust, guestbook read/write across nodes. This exercises the same public endpoint path as true cross-network peering.
+- **Remaining:** True cross-network test (different routers/ISPs). One external tester hit Docker build failures on bare-metal NixOS + ZFS — root cause not yet identified. See `.investigations/` (gitignored) for details. Non-Docker fallback path is documented at [docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md) — share with testers who hit Docker-specific blockers.
 
 ### Accepted trade-offs
 - `SESSION_COOKIE` is defined separately in gateway and guestbook (`'idk_session'`). A shared package for one constant adds more complexity than the duplication warrants. Grep for `idk_session` to find both.

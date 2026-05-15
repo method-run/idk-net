@@ -35,3 +35,6 @@ playwright-report/
 
 # Local plans (cross-branch notes, not committed)
 .plans/
+
+# Investigation notes (local debugging, not committed)
+.investigations/

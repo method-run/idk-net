@@ -16,6 +16,8 @@ docker compose up -d
 
 Open http://localhost:8080/admin/ and create your owner password.
 
+Can't or don't want to use Docker? See **[docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md)** for running the node directly on the host. Slower path, expects familiarity with Node.js and PostgreSQL.
+
 ## Cross-Network Setup
 
 Want to connect two nodes on different home networks? See **[docs/CROSS_NETWORK_SETUP.md](docs/CROSS_NETWORK_SETUP.md)** for a step-by-step guide you can follow with a friend.

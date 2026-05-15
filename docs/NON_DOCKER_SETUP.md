@@ -1,0 +1,166 @@
+# Non-Docker Setup
+
+Run an idk-net node directly on the host, without Docker. This is **not the recommended path** — the Docker Compose setup in [the README](../README.md) is faster to get going and matches what's tested in CI. Use this guide if Docker isn't available or isn't building cleanly on your system (e.g., bare-metal NixOS, restricted environments, or as a debugging step when isolating a Docker-specific failure).
+
+The node is two Node.js processes (a gateway and a guestbook service) and two PostgreSQL databases. Database migrations run automatically at server startup.
+
+## Prerequisites
+
+- **Node.js 22+** (`node --version`)
+- **PostgreSQL 14+** running locally and reachable on `localhost:5432`
+- **git**
+- **A C toolchain** — required to install the `argon2` package, which has no prebuilt binary for every platform combination. See [Troubleshooting](#troubleshooting) below if `npm install` fails on `argon2`.
+
+## 1. Clone
+
+```bash
+git clone https://codeberg.org/pixelbandito/idk-net.git
+cd idk-net
+```
+
+## 2. Create the databases
+
+As a Postgres superuser (commonly `psql -U postgres`):
+
+```sql
+CREATE USER idk WITH PASSWORD 'idk';
+CREATE DATABASE idk_gateway OWNER idk;
+CREATE DATABASE idk_guestbook OWNER idk;
+```
+
+Migrations apply automatically the first time each server starts.
+
+## 3. Install dependencies
+
+The two server packages are npm workspaces, installable from the repo root. The two client packages are not workspaces and install independently.
+
+```bash
+# From repo root — installs both server workspaces.
+npm install
+
+# Clients install separately.
+( cd gateway/client && npm install )
+( cd services/guestbook/client && npm install )
+```
+
+## 4. Build
+
+```bash
+# Both servers (runs tsc in each workspace).
+npm run build
+
+# Each client (runs vite build, output goes to client/dist).
+( cd gateway/client && npm run build )
+( cd services/guestbook/client && npm run build )
+```
+
+Each server statically serves its sibling client's `dist/` directory.
+
+## 5. Run
+
+Two terminals (or a process manager — `tmux`, `systemd`, `pm2`, whatever you prefer).
+
+Both servers must share the same `JWT_SECRET`. Pick a strong one:
+
+```bash
+export IDK_JWT_SECRET="$(openssl rand -hex 32)"
+```
+
+### Terminal A — guestbook (start first; the gateway will proxy to it)
+
+```bash
+cd services/guestbook/server
+export GUESTBOOK_PORT=3001
+export DATABASE_URL="postgres://idk:idk@localhost:5432/idk_guestbook"
+export JWT_SECRET="$IDK_JWT_SECRET"
+node dist/index.js
+```
+
+Expect: `Guestbook listening at http://0.0.0.0:3001`.
+
+### Terminal B — gateway
+
+```bash
+cd gateway/server
+export GATEWAY_PORT=8080
+export DATABASE_URL="postgres://idk:idk@localhost:5432/idk_gateway"
+export JWT_SECRET="$IDK_JWT_SECRET"
+export GUESTBOOK_URL="http://localhost:3001"
+# Leave as localhost for local-only. Override for cross-network — see below.
+export NODE_URL="http://localhost:8080"
+node dist/index.js
+```
+
+Expect: `Gateway listening at http://0.0.0.0:8080` followed by `Node hash domain: <hash>.idknet`.
+
+## 6. Open the admin UI
+
+Visit http://localhost:8080/admin/ and create the owner password. You're in.
+
+## Environment variables
+
+Most are optional with sensible defaults. The full set the gateway reads:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GATEWAY_PORT` | `8080` | Port the gateway listens on. |
+| `DATABASE_URL` | `postgres://idk:idk@localhost:5432/idk_gateway` | Gateway DB. |
+| `JWT_SECRET` | dev placeholder (32+ chars required) | Signs session tokens. **Must match the guestbook's `JWT_SECRET`.** |
+| `ENCRYPTION_SECRET` | falls back to `JWT_SECRET` | Encrypts the node's private key at rest. Set separately for stronger isolation. |
+| `NODE_URL` | `http://localhost:$GATEWAY_PORT` | Public URL seeded into the contact card on first boot. Can be overridden later from Settings. |
+| `GUESTBOOK_URL` | `http://localhost:3001` | Where the gateway proxies guestbook traffic. |
+| `INTERNAL_CIDRS` | `10.10.0.0/24` | CIDRs allowed to call `/internal/*` endpoints. Loopback (`127.0.0.0/8`) is always allowed regardless of this setting, so leaving the default is fine when everything's on localhost. |
+
+The guestbook reads `GUESTBOOK_PORT`, `DATABASE_URL`, and `JWT_SECRET`.
+
+## Cross-network
+
+The Docker-specific concern is the build/run; the *networking* steps (port forwarding, public endpoint detection, contact card exchange, peering) work the same way regardless of how the node is running. Once you have a node running locally:
+
+1. Set `NODE_URL` to your public URL before starting the gateway — e.g., `export NODE_URL="http://<your-public-ip>:8080"`. You can also change this later from the admin Settings page (the DB value wins over the env var after first boot).
+2. Forward your router's external port to the host machine's `GATEWAY_PORT`.
+3. From step 5 onward, follow [CROSS_NETWORK_SETUP.md](CROSS_NETWORK_SETUP.md) — the steps for finding your public IP, setting up port forwarding, exchanging contact cards, and testing with a peer are platform-agnostic.
+
+CoreDNS is **not** required for cross-network operation. Peers route via endpoints stored in each other's contact cards, not DNS.
+
+## Troubleshooting
+
+### `npm install` fails on `argon2`
+
+Most common bare-metal blocker. The `argon2` npm package is a native Node addon wrapping the reference C implementation of the [Argon2](https://en.wikipedia.org/wiki/Argon2) password hashing algorithm (used to hash the admin owner password). It ships prebuilt binaries for common platform/Node/libc combinations and falls back to compiling from source via `node-gyp` when no prebuilt matches.
+
+The compile fallback needs:
+
+- a C/C++ compiler (`gcc` or `clang`)
+- `make`
+- `python3` (for node-gyp's build scripts)
+
+Setups that frequently fall into the compile path:
+
+- **Alpine / musl-libc** — prebuilts target glibc.
+- **NixOS** — non-standard dynamic linker paths. `nix-shell -p gcc gnumake python3 nodejs_22` before `npm install` usually unblocks it.
+- **Uncommon ARM variants** or very new Node versions.
+
+If the install fails, the full `node-gyp` error usually points at the specific missing tool.
+
+### `Failed to start gateway: ... migrate` / permission denied
+
+The `idk` user can connect but can't create tables. Re-run the `CREATE DATABASE ... OWNER idk` step, or grant explicitly:
+
+```sql
+GRANT ALL ON SCHEMA public TO idk;
+```
+
+### Postgres connection refused
+
+Confirm `pg_isready -h localhost` succeeds and that the `idk` user can log in:
+
+```bash
+psql -U idk -d idk_gateway -h localhost
+```
+
+If you're on a fresh Postgres install, check `pg_hba.conf` allows password auth for `localhost`.
+
+### Guestbook posts fail with 502 from the gateway
+
+`GUESTBOOK_URL` doesn't match where the guestbook is actually listening, or the guestbook process isn't running. Confirm Terminal A is still up and that `curl http://localhost:3001/` responds.
