@@ -323,6 +323,21 @@ export function Settings() {
           </button>{' '}
           <small>(replaces hostname while keeping the current endpoint's scheme and port)</small>
 
+          <p>
+            <small>
+              Can't open a port on your router? Try{' '}
+              <code>npm run upnp</code> for automatic UPnP forwarding, or see{' '}
+              <a
+                href="https://codeberg.org/pixelbandito/idk-net/src/branch/main/docs/TUNNEL_OPTIONS.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                tunnel options
+              </a>{' '}
+              (bore, Tor, Cloudflare, Tailscale) for reaching your node through a relay.
+            </small>
+          </p>
+
           <h4>Contact Card</h4>
           <button onClick={handleCopyCard}>{copied ? 'Copied!' : 'Copy contact card JSON'}</button>{' '}
           <small>(share this with peers so they can add you)</small>

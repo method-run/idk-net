@@ -91,6 +91,24 @@ services:
       idknet:
         ipv4_address: 10.10.0.30
 
+  # Opt-in UPnP sidecar. Enable with: docker compose --profile upnp up -d
+  # Asks the local router to forward IDK_HTTPS_PORT (default 8443) automatically,
+  # refreshes the mapping every ~25 min. Requires network_mode: host so it can do
+  # SSDP multicast discovery against the router. On Docker Desktop Mac/Windows,
+  # host networking shows the VM's internal network instead of the real LAN, so
+  # the sidecar is effectively useless there — run `npm run upnp` from the host
+  # instead. On Linux Docker, the sidecar is the cleaner path.
+  upnp:
+    profiles: ["upnp"]
+    build:
+      context: .
+      dockerfile: services/upnp/Dockerfile
+    network_mode: host
+    environment:
+      - IDK_HTTPS_PORT=${IDK_HTTPS_PORT:-8443}
+      - IDK_UPNP_DESCRIPTION=idk-net peer port (${COMPOSE_PROJECT_NAME:-idk-net})
+    restart: unless-stopped
+
 networks:
   idknet:
     driver: bridge

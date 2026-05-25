@@ -79,6 +79,20 @@ Design brainstorm is partially complete. See **[docs/plans/2026-03-15-mastodon-i
 
 **Next step:** Continue design brainstorm from section 2 (Domain Identity & Federation Routing).
 
+### Completed: Optional UPnP port forwarding (Mac/Windows-dev path + Linux sidecar)
+
+For admins who can't or won't manually port-forward, the gateway now ships with:
+
+- **`npm run upnp`** (host-side keepalive): long-running Node script that uses UPnP IGD to ask the local router to forward `IDK_HTTPS_PORT` automatically; refreshes every ~25 min; clean shutdown removes the mapping. Works on any platform where the host process can do SSDP multicast against the LAN router. **The right path for Docker Desktop on Mac/Windows** since Docker's VM model doesn't pass `network_mode: host` through to the actual LAN.
+- **Linux UPnP sidecar** (opt-in via `docker compose --profile upnp up -d`): same `nat-upnp` logic packaged as a tiny container with `network_mode: host`. Right path for Linux Docker deployments where host networking actually shares the host's LAN.
+
+Both run the same `scripts/upnp-keepalive.mjs`. Surfaced in admin Settings as a hint near the Public Endpoint field. Tunnel alternatives documented at [docs/TUNNEL_OPTIONS.md](docs/TUNNEL_OPTIONS.md) with the TLS-termination trade-off framed honestly (TCP-passthrough preserves fingerprint pinning; HTTP-terminating tunnels expose peer traffic to the relay operator).
+
+**Design decisions captured:**
+- App-layer encryption considered and rejected — TLS at the transport layer is the right primitive; adding our own envelope would break federation interop (ActivityPub assumes standard HTTPS) without solving the metadata-leak problem.
+- TLS-terminating tunnels (Cloudflare Tunnel, Tailscale Funnel, localtunnel) supported as opt-in but documented with the trust-the-relay-operator caveat. They don't preserve fingerprint pinning; peers fall back to system-CA validation against the tunnel operator's cert.
+- TCP-passthrough tunnels (bore self-hosted, Tor hidden services) preserve the full encryption model. Tor is the strongest values match for the "no centralized operator" goal but has 2-5s latency penalty per request.
+
 ### Completed: Encrypt peer-to-peer traffic
 
 Implemented on branch `idk-net-encrypt` (six-phase rollout: self-signed cert generation, persistence on identity, contact card v3 with `tls_fingerprint`, HTTPS listener on port 8443, outbound fingerprint pinning, and HTTPS endpoint by default). v2 peers without a fingerprint continue to receive plain HTTP with a warning. Admin migration steps documented in [docs/MIGRATING_TO_HTTPS.md](docs/MIGRATING_TO_HTTPS.md).
