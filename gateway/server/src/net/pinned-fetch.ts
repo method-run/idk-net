@@ -1,0 +1,156 @@
+import http from 'node:http';
+import https from 'node:https';
+import type { TLSSocket } from 'node:tls';
+import { verifyPinnedFingerprint } from '../crypto/tls-cert.js';
+
+// Conservative ceiling for peer-RPC handshakes — slow home connections still fit,
+// but a stalled handshake or non-responsive peer doesn't tie up the request forever.
+const DEFAULT_TIMEOUT_MS = 10_000;
+
+// Cap response body to prevent a malicious or misbehaving peer from OOM-ing the
+// gateway. Handshake responses are tiny JSON ({"ok":true,"mutual":true}); 64 KB
+// leaves headroom for future structured-error responses without unbounded growth.
+const MAX_RESPONSE_BYTES = 64 * 1024;
+
+// Per-request HTTPS agent disables connection pooling so each pinned call does
+// a fresh TLS handshake. Without this, the global agent's keep-alive can return
+// a pooled socket whose secureConnect already fired, causing our pin verifier to
+// register a never-firing listener and skip the fingerprint check entirely.
+function newSingleUseAgent(): https.Agent {
+  return new https.Agent({ keepAlive: false });
+}
+
+export interface PinnedHttpRequestOptions {
+  url: URL;
+  method: string;
+  headers: Record<string, string>;
+  /** When set on an HTTPS URL, pins the leaf cert fingerprint and skips CA validation. */
+  tlsFingerprint?: string;
+  /** Called when post-handshake fingerprint verification fails, before req is destroyed. */
+  onPinFailure?: (err: Error) => void;
+}
+
+/**
+ * Build a configured http.ClientRequest with optional fingerprint pinning attached.
+ * Caller is responsible for writing the body, calling .end(), and consuming the response.
+ * Shared primitive used by the outbound proxy (streams response) and pinnedRequest
+ * (collects response into a string).
+ *
+ * @complexity O(1) plus the actual network round-trip cost
+ */
+export function createPinnedHttpRequest(options: PinnedHttpRequestOptions): http.ClientRequest {
+  const { url, method, headers, tlsFingerprint, onPinFailure } = options;
+  const useHttps = url.protocol === 'https:';
+  const transport = useHttps ? https : http;
+  const defaultPort = useHttps ? 443 : 80;
+  const pinTo = useHttps && tlsFingerprint ? tlsFingerprint : undefined;
+
+  const requestOptions: https.RequestOptions = {
+    hostname: url.hostname,
+    port: url.port || defaultPort,
+    path: url.pathname + url.search,
+    method,
+    headers,
+  };
+
+  if (pinTo) {
+    requestOptions.rejectUnauthorized = false;
+    requestOptions.checkServerIdentity = () => undefined;
+    requestOptions.agent = newSingleUseAgent();
+  }
+
+  const req = transport.request(requestOptions);
+
+  if (pinTo) {
+    req.on('socket', (socket) => {
+      socket.once('secureConnect', () => {
+        try {
+          verifyPinnedFingerprint(socket as TLSSocket, pinTo);
+        } catch (err) {
+          onPinFailure?.(err as Error);
+          req.destroy(err as Error);
+        }
+      });
+    });
+  }
+
+  return req;
+}
+
+export interface PinnedRequestOptions {
+  url: URL;
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+  /** When set on an HTTPS URL, pins the leaf cert fingerprint and skips CA validation. */
+  tlsFingerprint?: string;
+  /** Hard ceiling on connect + handshake + response time. Defaults to DEFAULT_TIMEOUT_MS. */
+  timeoutMs?: number;
+}
+
+export interface PinnedResponse {
+  status: number;
+  body: string;
+}
+
+/**
+ * One-shot HTTP/HTTPS request with optional fingerprint pinning.
+ * Used by peer-RPC handshake calls (invite, accept) where we have the peer's
+ * cert fingerprint from their contact card and need HTTPS without a public CA.
+ *
+ * @complexity O(1) plus network round-trip and response body size
+ */
+export async function pinnedRequest(options: PinnedRequestOptions): Promise<PinnedResponse> {
+  const { url, body } = options;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  return new Promise<PinnedResponse>((resolve, reject) => {
+    const req = createPinnedHttpRequest({
+      url,
+      method: options.method,
+      headers: options.headers,
+      tlsFingerprint: options.tlsFingerprint,
+    });
+
+    const timeoutHandle = setTimeout(() => {
+      req.destroy(new Error(`pinnedRequest timeout after ${timeoutMs}ms (${url.host})`));
+    }, timeoutMs);
+
+    req.on('response', (res) => {
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+      res.on('data', (chunk) => {
+        totalBytes += chunk.length;
+
+        if (totalBytes > MAX_RESPONSE_BYTES) {
+          res.destroy(new Error(`pinnedRequest response exceeded ${MAX_RESPONSE_BYTES} bytes (${url.host})`));
+          return;
+        }
+
+        chunks.push(chunk);
+      });
+      res.on('end', () => {
+        clearTimeout(timeoutHandle);
+        resolve({
+          status: res.statusCode ?? 0,
+          body: Buffer.concat(chunks).toString('utf-8'),
+        });
+      });
+      res.on('error', (err) => {
+        clearTimeout(timeoutHandle);
+        reject(err);
+      });
+    });
+
+    req.on('error', (err) => {
+      clearTimeout(timeoutHandle);
+      reject(err);
+    });
+
+    if (body) {
+      req.write(body);
+    }
+
+    req.end();
+  });
+}

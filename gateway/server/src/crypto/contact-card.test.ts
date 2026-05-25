@@ -215,3 +215,27 @@ test('validateContactCard still accepts a v2 card with no tls_fingerprint', () =
   });
   expect(errors).toEqual([]);
 });
+
+test('validateContactCard rejects endpoints with control characters (log-injection protection)', () => {
+  const errors = validateContactCard({
+    version: 3,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
+    endpoints: ['https://example.com/p\r\n[CRITICAL] fake log entry'],
+    tls_fingerprint: VALID_FINGERPRINT,
+  });
+  expect(errors.some((e: string) => e.includes('control characters'))).toBe(true);
+});
+
+test('validateContactCard rejects endpoints with embedded NUL byte', () => {
+  const errors = validateContactCard({
+    version: 3,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
+    endpoints: ['https://example.com/\x00admin'],
+    tls_fingerprint: VALID_FINGERPRINT,
+  });
+  expect(errors.some((e: string) => e.includes('control characters'))).toBe(true);
+});

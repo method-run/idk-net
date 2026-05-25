@@ -13,6 +13,18 @@ export interface ContactCard {
 // Bump when the card schema changes in a breaking way. v3 adds tls_fingerprint.
 const SUPPORTED_VERSIONS = [2, 3];
 
+/**
+ * Return the primary (reachable) endpoint for a peer or contact card, or undefined.
+ * Today the schema permits multiple endpoints but every consumer picks endpoints[0].
+ * Going through this helper makes that convention explicit and gives us a single
+ * place to evolve the selection rule (e.g., prefer https over http, try fallbacks).
+ *
+ * @complexity O(1)
+ */
+export function primaryEndpoint(card: { endpoints: string[] }): string | undefined {
+  return card.endpoints[0];
+}
+
 // 8 lowercase hex chars (e.g., "3f8a1c2b")
 const HASH_DOMAIN_PATTERN = /^[0-9a-f]{8}$/;
 
@@ -98,6 +110,14 @@ export function validateContactCard(card: unknown): string[] {
       if (typeof ep !== 'string') {
         errors.push('Each endpoint must be a string');
         break;
+      }
+
+      // Reject control characters (incl. CR, LF, NUL) before URL parsing.
+      // The WHATWG URL parser silently strips them, which would let a hostile peer
+      // smuggle log-injection payloads through validation and into our log lines.
+      if (/[\x00-\x1f\x7f]/.test(ep)) {
+        errors.push('Endpoint contains control characters');
+        continue;
       }
 
       try {

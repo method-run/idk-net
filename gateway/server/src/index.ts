@@ -8,6 +8,7 @@ import { createTrustStoreDb } from './db/trust-store-db.js';
 import { createIdentityService } from './identity/service.js';
 import { runMigrations } from './db/migrate.js';
 import { computeHashDomain } from './crypto/hash-domain.js';
+import { primaryEndpoint } from './crypto/contact-card.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -42,7 +43,7 @@ async function main() {
 
   const identity = await identityService.getIdentity();
   const ownHashDomain = identity ? computeHashDomain(identity.publicKey) : '';
-  const advertisedEndpoint = identity?.contactCard.endpoints[0] ?? '(none — set via admin Settings)';
+  const advertisedEndpoint = (identity && primaryEndpoint(identity.contactCard)) ?? '(none — set via admin Settings)';
   console.log(`Node hash domain: ${ownHashDomain}.idknet`);
   console.log(`Advertising endpoint: ${advertisedEndpoint}`);
 

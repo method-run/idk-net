@@ -1,0 +1,195 @@
+import { test, expect } from 'vitest';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
+import { pinnedRequest } from './pinned-fetch.js';
+
+test('pinnedRequest sends body and returns response over HTTP', async () => {
+  let captured = '';
+  const server = createHttpServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      captured = Buffer.concat(chunks).toString('utf-8');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    const response = await pinnedRequest({
+      url: new URL(`http://127.0.0.1:${port}/test`),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"hello":"world"}',
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toBe('{"ok":true}');
+    expect(captured).toBe('{"hello":"world"}');
+  } finally {
+    server.close();
+  }
+});
+
+test('pinnedRequest succeeds against HTTPS server when fingerprint matches', async () => {
+  const { certPem, keyPem } = await generateSelfSignedCert({ commonName: 'pin-test', validityDays: 30 });
+  const expected = computeCertFingerprint(certPem);
+
+  const server = createHttpsServer({ cert: certPem, key: keyPem }, (req, res) => {
+    res.writeHead(200);
+    res.end('ok');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    const response = await pinnedRequest({
+      url: new URL(`https://127.0.0.1:${port}/`),
+      method: 'GET',
+      headers: {},
+      tlsFingerprint: expected,
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toBe('ok');
+  } finally {
+    server.close();
+  }
+});
+
+test('pinnedRequest rejects when response body exceeds the cap', async () => {
+  // Server sends 80KB — above the 64KB cap.
+  const server = createHttpServer((_req, res) => {
+    res.writeHead(200);
+    res.end(Buffer.alloc(80 * 1024, 'x'));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    await expect(
+      pinnedRequest({
+        url: new URL(`http://127.0.0.1:${port}/`),
+        method: 'GET',
+        headers: {},
+      })
+    ).rejects.toThrow(/exceeded/);
+  } finally {
+    server.close();
+  }
+});
+
+test('pinnedRequest rejects with a timeout error when peer never responds', async () => {
+  // Server accepts the connection but never writes a response — simulates a hung peer.
+  const server = createHttpServer((_req, _res) => {
+    // intentionally do nothing
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    await expect(
+      pinnedRequest({
+        url: new URL(`http://127.0.0.1:${port}/`),
+        method: 'GET',
+        headers: {},
+        timeoutMs: 100,
+      })
+    ).rejects.toThrow(/timeout/);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+  }
+});
+
+test('pinnedRequest rejects when peer is unreachable', async () => {
+  // Bind to a port, get the number, close — we now have a port nothing listens on.
+  const server = createHttpServer(() => {});
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+
+  await expect(
+    pinnedRequest({
+      url: new URL(`http://127.0.0.1:${port}/`),
+      method: 'GET',
+      headers: {},
+      timeoutMs: 2000,
+    })
+  ).rejects.toThrow();
+});
+
+test('pinnedRequest returns non-2xx status without throwing', async () => {
+  const server = createHttpServer((_req, res) => {
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    res.end('{"error":"internal"}');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    const response = await pinnedRequest({
+      url: new URL(`http://127.0.0.1:${port}/`),
+      method: 'GET',
+      headers: {},
+    });
+    expect(response.status).toBe(500);
+    expect(response.body).toBe('{"error":"internal"}');
+  } finally {
+    server.close();
+  }
+});
+
+test('pinnedRequest ignores tlsFingerprint on http:// URLs (no pinning attempted)', async () => {
+  // If pinning were attempted on HTTP, the secureConnect handler would never fire
+  // and verifyPinnedFingerprint would never run — but rejectUnauthorized/checkServerIdentity
+  // would also be set on a plain HTTP request, which is meaningless. The right behavior
+  // is to silently skip pinning when the URL isn't HTTPS.
+  const server = createHttpServer((_req, res) => {
+    res.writeHead(200);
+    res.end('ok');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    const response = await pinnedRequest({
+      url: new URL(`http://127.0.0.1:${port}/`),
+      method: 'GET',
+      headers: {},
+      // Garbage fingerprint — would mismatch if pinning ran; should be ignored.
+      tlsFingerprint: 'deadbeef'.repeat(8),
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toBe('ok');
+  } finally {
+    server.close();
+  }
+});
+
+test('pinnedRequest rejects HTTPS server when fingerprint does not match', async () => {
+  const a = await generateSelfSignedCert({ commonName: 'cert-a', validityDays: 30 });
+  const b = await generateSelfSignedCert({ commonName: 'cert-b', validityDays: 30 });
+  const wrongFingerprint = computeCertFingerprint(b.certPem);
+
+  const server = createHttpsServer({ cert: a.certPem, key: a.keyPem }, (_req, res) => {
+    res.writeHead(200);
+    res.end('should-not-receive');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    await expect(
+      pinnedRequest({
+        url: new URL(`https://127.0.0.1:${port}/`),
+        method: 'GET',
+        headers: {},
+        tlsFingerprint: wrongFingerprint,
+      })
+    ).rejects.toThrow(/fingerprint mismatch/);
+  } finally {
+    server.close();
+  }
+});

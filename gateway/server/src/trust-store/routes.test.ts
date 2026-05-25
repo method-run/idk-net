@@ -6,6 +6,11 @@ import { registerTrustStoreRoutes } from './routes.js';
 import type { IdentityService } from '../identity/service.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import type { ContactCard } from '../crypto/contact-card.js';
+import { pinnedRequest } from '../net/pinned-fetch.js';
+
+vi.mock('../net/pinned-fetch.js', () => ({
+  pinnedRequest: vi.fn(),
+}));
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -93,9 +98,7 @@ test('GET /peers with auth returns empty list', async () => {
 });
 
 test('POST /peers sets status to invited when invite succeeds', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-    new Response(JSON.stringify({ ok: true }), { status: 200 }),
-  );
+  vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true}' });
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -114,9 +117,7 @@ test('POST /peers sets status to invited when invite succeeds', async () => {
 });
 
 test('POST /peers sets status to trusted when remote already accepted (mutual)', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-    new Response(JSON.stringify({ ok: true, mutual: true }), { status: 200 }),
-  );
+  vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true,"mutual":true}' });
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -132,8 +133,8 @@ test('POST /peers sets status to trusted when remote already accepted (mutual)',
   expect(response.json().status).toBe('trusted');
 });
 
-test('POST /peers sets status to invite_failed when fetch throws', async () => {
-  vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Connection refused'));
+test('POST /peers sets status to invite_failed when request throws', async () => {
+  vi.mocked(pinnedRequest).mockRejectedValueOnce(new Error('Connection refused'));
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -183,9 +184,7 @@ test('POST /peers rejects invalid contact card', async () => {
 });
 
 test('POST /peers rejects duplicate public key', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-    new Response(JSON.stringify({ ok: true }), { status: 200 }),
-  );
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true}' });
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -427,9 +426,7 @@ test('POST /peers/:id/accept returns 404 for unknown peer', async () => {
 });
 
 test('POST /peers/:id/retry sets status to invited on success', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-    new Response(JSON.stringify({ ok: true }), { status: 200 }),
-  );
+  vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true}' });
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -454,9 +451,7 @@ test('POST /peers/:id/retry sets status to invited on success', async () => {
 });
 
 test('POST /peers/:id/retry sets status to trusted when mutual', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-    new Response(JSON.stringify({ ok: true, mutual: true }), { status: 200 }),
-  );
+  vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true,"mutual":true}' });
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -480,8 +475,8 @@ test('POST /peers/:id/retry sets status to trusted when mutual', async () => {
   expect(mockDb._peers[0].status).toBe('trusted');
 });
 
-test('POST /peers/:id/retry returns 502 when fetch throws', async () => {
-  vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Connection refused'));
+test('POST /peers/:id/retry returns 502 when request throws', async () => {
+  vi.mocked(pinnedRequest).mockRejectedValueOnce(new Error('Connection refused'));
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -526,9 +521,7 @@ test('POST /peers/:id/retry returns 400 for non-retryable status', async () => {
 });
 
 test('POST /peers/:id/retry allows retry from invited status', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-    new Response(JSON.stringify({ ok: true, mutual: true }), { status: 200 }),
-  );
+  vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true,"mutual":true}' });
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -850,9 +843,7 @@ test('POST /peers/:id/unblock requires auth', async () => {
 });
 
 test('POST /peers stores tls_fingerprint from v3 contact card', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-    new Response(JSON.stringify({ ok: true }), { status: 200 }),
-  );
+  vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true}' });
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
   const fingerprint = 'c'.repeat(64);

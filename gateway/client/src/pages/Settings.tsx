@@ -25,6 +25,49 @@ interface Peer {
   addedAt: string;
 }
 
+// RFC 1918 private ranges + loopback + link-local + CGNAT — anything the public
+// internet can't route to us at, so STUN candidates from these addresses aren't
+// the public IP an external peer would dial.
+const PRIVATE_IPV4_PATTERN =
+  /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
+
+const STUN_TIMEOUT_MS = 5000;
+
+/**
+ * Resolve to the host's public IPv4 by collecting ICE candidates from a STUN server.
+ * Used by the Detect IP button on the Settings page; rejects on timeout or no public candidate.
+ *
+ * @complexity O(1) plus the WebRTC handshake round-trip
+ */
+async function detectPublicIpViaStun(): Promise<string> {
+  const pc = new RTCPeerConnection({
+    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+  });
+
+  pc.createDataChannel('');
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+
+  return new Promise<string>((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      pc.close();
+      reject(new Error('STUN detection timed out'));
+    }, STUN_TIMEOUT_MS);
+
+    pc.onicecandidate = (event) => {
+      if (!event.candidate) return;
+
+      const match = event.candidate.candidate.match(/(?:\d{1,3}\.){3}\d{1,3}/);
+
+      if (match && !PRIVATE_IPV4_PATTERN.test(match[0])) {
+        clearTimeout(timeout);
+        pc.close();
+        resolve(match[0]);
+      }
+    };
+  });
+}
+
 export function Settings() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
@@ -124,38 +167,19 @@ export function Settings() {
     setError('');
 
     try {
-      const pc = new RTCPeerConnection({
-        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
-      });
-
-      pc.createDataChannel('');
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-
-      const ip = await new Promise<string>((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          pc.close();
-          reject(new Error('STUN detection timed out'));
-        }, 5000);
-
-        pc.onicecandidate = (event) => {
-          if (!event.candidate) return;
-
-          const match = event.candidate.candidate.match(
-            /(?:\d{1,3}\.){3}\d{1,3}/,
-          );
-
-          if (match && !match[0].startsWith('192.168.') && !match[0].startsWith('10.') && !match[0].startsWith('172.')) {
-            clearTimeout(timeout);
-            pc.close();
-            resolve(match[0]);
-          }
-        };
-      });
+      const ip = await detectPublicIpViaStun();
 
       // Reuse the scheme/port the server already advertises so detection matches
-      // the running configuration (e.g. https://...:8443) instead of hardcoding old defaults.
-      const template = identity?.contactCard.endpoints[0] || 'https://localhost:8443';
+      // the running configuration (e.g. https://...:8443) instead of hardcoding defaults
+      // that may not match a custom IDK_HTTPS_PORT. Button is disabled in the render
+      // path when no advertised endpoint exists; this guard is defensive only.
+      const template = identity?.contactCard.endpoints[0];
+
+      if (!template) {
+        setError('Set a public endpoint first to enable IP auto-detection.');
+        return;
+      }
+
       const url = new URL(template);
       url.hostname = ip;
       // URL.toString() appends a trailing slash on root paths; strip for cleanliness.
@@ -243,7 +267,7 @@ export function Settings() {
             <dt>Admin UI</dt>
             <dd>
               <code>{window.location.origin}</code>{' '}
-              <small>(you're here — also reachable on your machine's LAN IP at this port)</small>
+              <small>(the URL you typed into your browser; depending on your setup, may also be reachable on your LAN IP at this port)</small>
             </dd>
 
             <dt>Public Endpoint</dt>
@@ -251,13 +275,19 @@ export function Settings() {
               {identity.contactCard.endpoints[0] ? (
                 <code>{identity.contactCard.endpoints[0]}</code>
               ) : (
-                <em>Not set — peers can't reach this node until you configure it below.</em>
+                <em>
+                  Not set — peers can't reach this node until you configure it{' '}
+                  <a href="#node-url">in the Public Endpoint field below</a>.
+                </em>
               )}{' '}
-              <small>(what peers connect to)</small>
+              <small>(the URL your peers connect to)</small>
             </dd>
 
             <dt>Hash Domain</dt>
-            <dd><code>{identity.contactCard.hash_domain}.idknet</code></dd>
+            <dd>
+              <code>{identity.contactCard.hash_domain}.idknet</code>{' '}
+              <small>(your node's address inside the idk-net mesh — derived from your public key, not registered anywhere)</small>
+            </dd>
 
             <dt>Public Key</dt>
             <dd><code>{identity.publicKey}</code></dd>
@@ -277,7 +307,7 @@ export function Settings() {
           />
           <button onClick={handleSaveNickname}>Save Nickname</button>
 
-          <label htmlFor="node-url">Public Endpoint</label>
+          <label htmlFor="node-url">Update Public Endpoint</label>
           <input
             id="node-url"
             value={nodeUrl}
@@ -285,15 +315,26 @@ export function Settings() {
             placeholder="https://your-public-ip:8443"
           />
           <button onClick={handleSaveNodeUrl}>Save Endpoint</button>
-          <button onClick={handleDetectIp} disabled={detectingIp}>
+          <button
+            onClick={handleDetectIp}
+            disabled={detectingIp || !identity?.contactCard.endpoints[0]}
+          >
             {detectingIp ? 'Detecting...' : 'Detect IP'}
-          </button>
+          </button>{' '}
+          <small>(replaces hostname while keeping the current endpoint's scheme and port)</small>
 
           <h4>Contact Card</h4>
-          <pre>{JSON.stringify(identity.contactCard, null, 2)}</pre>
-          <button onClick={handleCopyCard}>{copied ? 'Copied!' : 'Copy'}</button>
-
-          {qrDataUrl && <img src={qrDataUrl} alt="Contact card QR code" />}
+          <button onClick={handleCopyCard}>{copied ? 'Copied!' : 'Copy contact card JSON'}</button>{' '}
+          <small>(share this with peers so they can add you)</small>
+          {qrDataUrl && (
+            <div>
+              <img src={qrDataUrl} alt="Contact card QR code" />
+            </div>
+          )}
+          <details>
+            <summary>Show raw JSON</summary>
+            <pre>{JSON.stringify(identity.contactCard, null, 2)}</pre>
+          </details>
         </section>
       )}
 

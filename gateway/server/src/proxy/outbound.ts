@@ -1,11 +1,10 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 import http from 'node:http';
-import https from 'node:https';
-import type { TLSSocket } from 'node:tls';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
-import { verifyPinnedFingerprint } from '../crypto/tls-cert.js';
+import { createPinnedHttpRequest } from '../net/pinned-fetch.js';
+import { primaryEndpoint } from '../crypto/contact-card.js';
 import { collectBody } from './body.js';
 
 const IDKNET_SUFFIX = '.idknet';
@@ -70,7 +69,7 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
       return reply.status(502).send({ error: 'Peer not found or not trusted' });
     }
 
-    const endpoint = peer.endpoints[0];
+    const endpoint = primaryEndpoint(peer);
 
     if (!endpoint) {
       return reply.status(502).send({ error: 'Peer has no endpoints' });
@@ -102,9 +101,7 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
     // Node.js fetch (undici) silently ignores custom Host headers.
     const targetUrl = new URL(`${endpoint}${request.url}`);
     const useHttps = targetUrl.protocol === 'https:';
-    const transport = useHttps ? https : http;
-    const defaultPort = useHttps ? 443 : 80;
-    const expectedFingerprint = peer.tlsFingerprint;
+    const expectedFingerprint = peer.tlsFingerprint ?? undefined;
 
     if (useHttps && !expectedFingerprint) {
       app.log.warn(
@@ -120,37 +117,17 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
       );
     }
 
-    const requestOptions: https.RequestOptions = {
-      hostname: targetUrl.hostname,
-      port: targetUrl.port || defaultPort,
-      path: targetUrl.pathname + targetUrl.search,
-      method: request.method,
-      headers: outboundHeaders,
-    };
-
-    // Pinning: skip CA chain + hostname checks; we verify the leaf fingerprint after handshake.
-    if (useHttps && expectedFingerprint) {
-      requestOptions.rejectUnauthorized = false;
-      requestOptions.checkServerIdentity = () => undefined;
-    }
-
     try {
       const peerResponse = await new Promise<http.IncomingMessage>((resolve, reject) => {
-        const req = transport.request(requestOptions, resolve);
+        const req = createPinnedHttpRequest({
+          url: targetUrl,
+          method: request.method,
+          headers: outboundHeaders,
+          tlsFingerprint: expectedFingerprint,
+          onPinFailure: (err) => app.log.warn({ peer: peer.hashDomain, err }, 'TLS fingerprint pinning failed'),
+        });
 
-        if (useHttps && expectedFingerprint) {
-          req.on('socket', (socket) => {
-            socket.once('secureConnect', () => {
-              try {
-                verifyPinnedFingerprint(socket as TLSSocket, expectedFingerprint);
-              } catch (err) {
-                app.log.warn({ peer: peer.hashDomain, err }, 'TLS fingerprint pinning failed');
-                req.destroy(err as Error);
-              }
-            });
-          });
-        }
-
+        req.on('response', resolve);
         req.on('error', reject);
 
         if (body) {
