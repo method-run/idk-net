@@ -89,5 +89,8 @@ Implemented on branch `idk-net-encrypt` (six-phase rollout: self-signed cert gen
 - **Remaining:** True cross-network test (different routers/ISPs). One external tester hit Docker build failures on bare-metal NixOS + ZFS — root cause not yet identified. See `.investigations/` (gitignored) for details. Non-Docker fallback path is documented at [docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md) — share with testers who hit Docker-specific blockers.
 - **Encrypted peer traffic is ready for cross-network testing** alongside the existing peering flow. New deployments default to `https://localhost:8443`; existing deployments follow [docs/MIGRATING_TO_HTTPS.md](docs/MIGRATING_TO_HTTPS.md) to switch over.
 
+### Future polish
+- **docker-compose subnet should be env-overridable.** `idknet` network is pinned to `10.10.0.0/24` with static IPs hardcoded. Anyone running a second node on the same host (e.g., local cross-peer testing in a sibling worktree) or with conflicting Docker subnets has to hand-edit the file. Fix: parameterize via `${IDKNET_SUBNET_PREFIX:-10.10.0}` since the DNS service IP needs to be a literal in compose. Low-priority but a frequent papercut for developers.
+
 ### Accepted trade-offs
 - `SESSION_COOKIE` is defined separately in gateway and guestbook (`'idk_session'`). A shared package for one constant adds more complexity than the duplication warrants. Grep for `idk_session` to find both.
