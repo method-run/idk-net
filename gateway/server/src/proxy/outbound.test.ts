@@ -1,9 +1,11 @@
 import { test, expect, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import http from 'node:http';
+import https from 'node:https';
 import { registerOutboundProxy } from './outbound.js';
 import type { IdentityService } from '../identity/service.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
+import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
 
 let mockDb: ReturnType<typeof createMockTrustStoreDb>;
 let mockIdentityService: IdentityService;
@@ -25,6 +27,9 @@ beforeEach(() => {
           endpoints: ['http://localhost:8080'],
         },
       };
+    },
+    async getTlsCert() {
+      return null;
     },
     async updateNickname() {},
     async updateNodeUrl() {},
@@ -89,6 +94,53 @@ function createCaptureServer(): Promise<{
 
     server.listen(0, () => {
       const port = (server.address() as any).port;
+      resolve({
+        server,
+        port,
+        getCapture: () => captured,
+        waitForRequest: () => requestPromise,
+      });
+    });
+  });
+}
+
+/**
+ * Like createCaptureServer, but serves HTTPS with a caller-supplied cert.
+ * Lets the outbound proxy exercise TLS fingerprint pinning end-to-end.
+ *
+ * @complexity O(1)
+ */
+function createHttpsCaptureServer(certPem: string, keyPem: string): Promise<{
+  server: https.Server;
+  port: number;
+  getCapture: () => CapturedRequest | null;
+  waitForRequest: () => Promise<CapturedRequest>;
+}> {
+  return new Promise((resolve) => {
+    let captured: CapturedRequest | null = null;
+    let resolveRequest: ((val: CapturedRequest) => void) | null = null;
+    const requestPromise = new Promise<CapturedRequest>((res) => { resolveRequest = res; });
+
+    const server = https.createServer({ cert: certPem, key: keyPem }, (req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        captured = {
+          method: req.method ?? 'GET',
+          url: req.url ?? '/',
+          headers: req.headers,
+          body: Buffer.concat(chunks).toString('utf-8'),
+        };
+
+        if (resolveRequest) resolveRequest(captured);
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+      });
+    });
+
+    server.listen(0, '127.0.0.1', () => {
+      const port = (server.address() as { port: number }).port;
       resolve({
         server,
         port,
@@ -237,4 +289,89 @@ test('does not proxy own hash domain', async () => {
 
   await app.close();
   expect(response.statusCode).toBe(404);
+});
+
+test('outbound proxy uses HTTPS with pinned fingerprint when peer has matching cert', async () => {
+  const cert = await generateSelfSignedCert({ commonName: 'peer-pin-test', validityDays: 30 });
+  const { server, port, waitForRequest } = await createHttpsCaptureServer(cert.certPem, cert.keyPem);
+
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: [`https://localhost:${port}`],
+    tlsFingerprint: computeCertFingerprint(cert.certPem),
+    status: 'trusted',
+  });
+
+  const app = await buildTestApp('99999999');
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/some/path',
+    headers: { host: 'abcd1234.idknet' },
+  });
+
+  const captured = await waitForRequest();
+  await app.close();
+  server.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(captured.url).toBe('/some/path');
+});
+
+test('outbound proxy returns 502 when peer TLS fingerprint does not match', async () => {
+  const certA = await generateSelfSignedCert({ commonName: 'cert-a', validityDays: 30 });
+  const certB = await generateSelfSignedCert({ commonName: 'cert-b', validityDays: 30 });
+  const { server, port } = await createHttpsCaptureServer(certA.certPem, certA.keyPem);
+
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: [`https://localhost:${port}`],
+    tlsFingerprint: computeCertFingerprint(certB.certPem),
+    status: 'trusted',
+  });
+
+  const app = await buildTestApp('99999999');
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/test',
+    headers: { host: 'abcd1234.idknet' },
+  });
+
+  await app.close();
+  server.close();
+
+  expect(response.statusCode).toBe(502);
+});
+
+test('outbound proxy falls back to plain HTTP for v2 peers without fingerprint', async () => {
+  const { server, port, waitForRequest } = await createCaptureServer();
+
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: [`http://localhost:${port}`],
+    tlsFingerprint: null,
+    status: 'trusted',
+  });
+
+  const app = await buildTestApp('99999999');
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/some/path',
+    headers: { host: 'abcd1234.idknet' },
+  });
+
+  const captured = await waitForRequest();
+  await app.close();
+  server.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(captured.url).toBe('/some/path');
 });

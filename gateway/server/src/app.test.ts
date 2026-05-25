@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { buildApp } from './app.js';
 import { createIdentityService, type IdentityDb } from './identity/service.js';
 import { createMockTrustStoreDb } from './db/test-helpers.js';
+import { generateSelfSignedCert } from './crypto/tls-cert.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -28,12 +29,29 @@ function createMockIdentityDb(): IdentityDb {
   let stored: any = null;
   return {
     async getIdentity() { return stored; },
-    async createIdentity(data) { stored = { ...data, nodeUrl: null }; },
+    async createIdentity(data) {
+      stored = {
+        ...data,
+        nodeUrl: null,
+        tlsCertPem: null,
+        tlsKeyEncrypted: null,
+        tlsKeyIv: null,
+        tlsFingerprint: null,
+      };
+    },
     async updateNickname(nickname) {
       if (stored) stored.nickname = nickname;
     },
     async updateNodeUrl(nodeUrl) {
       if (stored) stored.nodeUrl = nodeUrl;
+    },
+    async updateTlsCert(data) {
+      if (stored) {
+        stored.tlsCertPem = data.tlsCertPem;
+        stored.tlsKeyEncrypted = data.tlsKeyEncrypted;
+        stored.tlsKeyIv = data.tlsKeyIv;
+        stored.tlsFingerprint = data.tlsFingerprint;
+      }
     },
   };
 }
@@ -222,6 +240,36 @@ test('GET /identity with auth returns identity', async () => {
   await app.close();
   expect(response.statusCode).toBe(200);
   expect(response.json().publicKey).toMatch(/^ed25519:/);
+});
+
+test('buildApp accepts https option and serves requests', async () => {
+  const { certPem, keyPem } = await generateSelfSignedCert({
+    commonName: 'test-node',
+    validityDays: 30,
+  });
+
+  const app = buildApp({
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    ownHashDomain: '',
+    serviceMap: { guestbook: upstreamUrl },
+    https: { cert: certPem, key: keyPem },
+  });
+
+  expect(app).toBeTruthy();
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/auth/status',
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ setup: false, loggedIn: false });
 });
 
 test('GET /peers with auth returns empty list', async () => {

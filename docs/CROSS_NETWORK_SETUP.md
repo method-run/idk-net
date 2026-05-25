@@ -80,24 +80,26 @@ Your node needs to be reachable from the internet so your friend's node can conn
 
 ### 5. Find your public IP
 
-On the **Settings** page, click the **Detect IP** button. This uses a STUN protocol query to discover your public IP address and pre-fills the endpoint field with `http://<your-ip>:8080`.
+On the **Settings** page, click the **Detect IP** button. This uses a STUN protocol query to discover your public IP address and pre-fills the endpoint field with `https://<your-ip>:8443`.
 
-If detection doesn't work (some browsers or network configurations block WebRTC STUN queries), find your public IP manually by searching "what is my IP" in your browser. Enter `http://<your-ip>:8080` in the **Public Endpoint** field.
+If detection doesn't work (some browsers or network configurations block WebRTC STUN queries), find your public IP manually by searching "what is my IP" in your browser. Enter `https://<your-ip>:8443` in the **Public Endpoint** field.
 
 Click **Save Endpoint**.
 
 ### 6. Set up port forwarding
 
-Your router blocks incoming connections by default. You need to forward port 8080 (or whatever you set in `.env`) to your machine.
+Your router blocks incoming connections by default. You need to forward port 8443 (the peer-to-peer HTTPS port) to your machine.
 
 1. Log into your router's admin panel (usually http://192.168.1.1 or http://192.168.0.1 — check your router's documentation)
 2. Find the **Port Forwarding** section (sometimes called "Virtual Server" or "NAT Forwarding")
 3. Add a rule:
-   - **External port:** 8080
+   - **External port:** 8443
    - **Internal IP:** Your computer's local IP (find it with `ifconfig` or `ipconfig`)
-   - **Internal port:** 8080
+   - **Internal port:** 8443
    - **Protocol:** TCP
 4. Save the rule
+
+Forwarding port 8080 is **optional** and most admins should leave it closed. Port 8080 serves the admin UI over plain HTTP for your local browser. You only need to forward it if you specifically want your admin login reachable from outside your network — which exposes the admin password prompt to the internet and is not recommended.
 
 **CGNAT:** Some ISPs use Carrier-Grade NAT, which prevents port forwarding entirely. Signs: your router's "WAN IP" (in router admin) differs from what "what is my IP" shows in your browser, or your WAN IP starts with `100.64.x.x`. If you're behind CGNAT, you can contact your ISP for a public IP, or use a reverse tunnel like [bore](https://github.com/ekzhang/bore) to expose your local port:
 
@@ -105,15 +107,17 @@ Your router blocks incoming connections by default. You need to forward port 808
 # Install bore (see repo for other install methods)
 cargo install bore-cli
 
-# Expose local port 8080 via the free public relay
-bore local 8080 --to bore.pub
+# Expose local HTTPS port 8443 via the free public relay
+bore local 8443 --to bore.pub
 ```
 
-Use the URL bore gives you as your public endpoint in step 5. bore is open source (MIT) and self-hostable if you prefer not to use the public relay.
+bore terminates TLS on its public endpoint and forwards plaintext to your local 8443, so the URL it gives you will already be an `https://...` address. Paste that URL into the **Public Endpoint** field in step 5. bore is open source (MIT) and self-hostable if you prefer not to use the public relay.
 
 ### 7. Verify reachability
 
-Ask your friend to try opening `http://<your-public-ip>:8080/admin/login` in their browser. If they see the login page, your node is reachable. (They won't be able to log in — that's expected.)
+Ask your friend to try opening `https://<your-public-ip>:8443/admin/login` in their browser. If they see the login page, your node is reachable. (They won't be able to log in — that's expected.)
+
+Their browser will warn that the certificate is self-signed and not trusted by a public CA. That's expected: idk-net peers pin the certificate fingerprint from your contact card instead of validating a CA chain. With `curl`, pass `-k` to skip the CA check (`curl -k https://<your-public-ip>:8443/admin/login`).
 
 If it doesn't work, double-check your port forwarding rule, your machine's software firewall (Windows Firewall, macOS firewall), and that your node is still running.
 
@@ -127,11 +131,12 @@ On the **Settings** page, find the **Contact Card** section. It shows your card 
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "nickname": "alice-node",
   "public_key": "ed25519:ABC123...",
   "hash_domain": "3f8a1c2b",
-  "endpoints": ["http://203.0.113.45:8080"]
+  "endpoints": ["https://203.0.113.45:8443"],
+  "tls_fingerprint": "<64-hex-char-SHA-256-of-your-cert>"
 }
 ```
 

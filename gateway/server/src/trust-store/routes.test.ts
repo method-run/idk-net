@@ -28,6 +28,9 @@ function createMockIdentityService(): IdentityService {
         contactCard: MOCK_CONTACT_CARD,
       };
     },
+    async getTlsCert() {
+      return null;
+    },
     async updateNickname() {},
     async updateNodeUrl() {},
     async signRequest() {
@@ -844,6 +847,36 @@ test('POST /peers/:id/unblock requires auth', async () => {
 
   await app.close();
   expect(response.statusCode).toBe(401);
+});
+
+test('POST /peers stores tls_fingerprint from v3 contact card', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    new Response(JSON.stringify({ ok: true }), { status: 200 }),
+  );
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const fingerprint = 'c'.repeat(64);
+
+  const v3Card = {
+    version: 3,
+    nickname: 'alice',
+    public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hash_domain: 'abcd1234',
+    endpoints: ['http://alice-node.example.com:8080'],
+    tls_fingerprint: fingerprint,
+  };
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers',
+    cookies: { idk_session: token },
+    payload: { contactCard: v3Card },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(201);
+  expect(mockDb._peers).toHaveLength(1);
+  expect(mockDb._peers[0].tlsFingerprint).toBe(fingerprint);
 });
 
 test('GET /internal/peers returns only trusted peers', async () => {

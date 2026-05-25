@@ -11,7 +11,9 @@ interface Identity {
     version: number;
     nickname: string;
     public_key: string;
+    hash_domain: string;
     endpoints: string[];
+    tls_fingerprint?: string;
   };
 }
 
@@ -151,7 +153,13 @@ export function Settings() {
         };
       });
 
-      setNodeUrl(`http://${ip}:8080`);
+      // Reuse the scheme/port the server already advertises so detection matches
+      // the running configuration (e.g. https://...:8443) instead of hardcoding old defaults.
+      const template = identity?.contactCard.endpoints[0] || 'https://localhost:8443';
+      const url = new URL(template);
+      url.hostname = ip;
+      // URL.toString() appends a trailing slash on root paths; strip for cleanliness.
+      setNodeUrl(url.toString().replace(/\/$/, ''));
     } catch {
       setError('Could not detect public IP. Enter it manually.');
     } finally {
@@ -230,6 +238,35 @@ export function Settings() {
 
       {identity && (
         <section>
+          <h3>This Node</h3>
+          <dl>
+            <dt>Admin UI</dt>
+            <dd>
+              <code>{window.location.origin}</code>{' '}
+              <small>(you're here — also reachable on your machine's LAN IP at this port)</small>
+            </dd>
+
+            <dt>Public Endpoint</dt>
+            <dd>
+              {identity.contactCard.endpoints[0] ? (
+                <code>{identity.contactCard.endpoints[0]}</code>
+              ) : (
+                <em>Not set — peers can't reach this node until you configure it below.</em>
+              )}{' '}
+              <small>(what peers connect to)</small>
+            </dd>
+
+            <dt>Hash Domain</dt>
+            <dd><code>{identity.contactCard.hash_domain}.idknet</code></dd>
+
+            <dt>Public Key</dt>
+            <dd><code>{identity.publicKey}</code></dd>
+          </dl>
+        </section>
+      )}
+
+      {identity && (
+        <section>
           <h3>Node Identity</h3>
 
           <label htmlFor="nickname">Nickname</label>
@@ -245,14 +282,12 @@ export function Settings() {
             id="node-url"
             value={nodeUrl}
             onChange={(e) => setNodeUrl(e.target.value)}
-            placeholder="http://your-public-ip:8080"
+            placeholder="https://your-public-ip:8443"
           />
           <button onClick={handleSaveNodeUrl}>Save Endpoint</button>
           <button onClick={handleDetectIp} disabled={detectingIp}>
             {detectingIp ? 'Detecting...' : 'Detect IP'}
           </button>
-
-          <p><strong>Public Key:</strong> <code>{identity.publicKey}</code></p>
 
           <h4>Contact Card</h4>
           <pre>{JSON.stringify(identity.contactCard, null, 2)}</pre>

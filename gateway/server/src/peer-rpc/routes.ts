@@ -72,6 +72,7 @@ export async function registerPeerRpcRoutes(app: FastifyInstance, trustStoreDb: 
       publicKey: card.public_key,
       hashDomain: card.hash_domain,
       endpoints: card.endpoints,
+      tlsFingerprint: card.tls_fingerprint ?? null,
       status: 'pending_inbound',
       notes: note ?? null,
     });

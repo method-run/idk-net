@@ -5,21 +5,49 @@ import { computeHashDomain } from '../crypto/hash-domain.js';
 
 const TEST_SECRET = 'test-secret-minimum-32-characters-long!!';
 
+interface StoredIdentity {
+  nickname: string;
+  publicKey: string;
+  hashDomain: string;
+  privateKeyEncrypted: string;
+  encryptionIv: string;
+  nodeUrl: string | null;
+  tlsCertPem: string | null;
+  tlsKeyEncrypted: string | null;
+  tlsKeyIv: string | null;
+  tlsFingerprint: string | null;
+}
+
 function createMockDb(): IdentityDb & { _stored: any } {
-  let stored: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string; nodeUrl: string | null } | null = null;
+  let stored: StoredIdentity | null = null;
   return {
     get _stored() { return stored; },
     async getIdentity() {
       return stored;
     },
     async createIdentity(data) {
-      stored = { ...data, nodeUrl: null };
+      stored = {
+        ...data,
+        nodeUrl: null,
+        tlsCertPem: null,
+        tlsKeyEncrypted: null,
+        tlsKeyIv: null,
+        tlsFingerprint: null,
+      };
     },
     async updateNickname(nickname: string) {
       if (stored) stored.nickname = nickname;
     },
     async updateNodeUrl(nodeUrl: string) {
       if (stored) stored.nodeUrl = nodeUrl;
+    },
+    async updateTlsCert(data) {
+      if (stored) {
+        stored.tlsCertPem = data.tlsCertPem;
+        stored.tlsKeyEncrypted = data.tlsKeyEncrypted;
+        stored.tlsKeyIv = data.tlsKeyIv;
+        stored.tlsFingerprint = data.tlsFingerprint;
+      }
     },
   };
 }
@@ -62,7 +90,8 @@ test('getIdentity returns public identity and contact card', async () => {
   expect(identity).not.toBeNull();
   expect(identity!.nickname).toBe('my-node');
   expect(identity!.publicKey).toMatch(/^ed25519:/);
-  expect(identity!.contactCard.version).toBe(2);
+  // ensureIdentity backfills a TLS cert, so the card emits as v3.
+  expect(identity!.contactCard.version).toBe(3);
   expect(identity!.contactCard.public_key).toBe(identity!.publicKey);
 });
 
@@ -126,4 +155,72 @@ test('getIdentity includes nodeUrl in contact card endpoints', async () => {
   await service.ensureIdentity();
   const identity = await service.getIdentity();
   expect(identity!.contactCard.endpoints).toEqual(['http://example.com:8080']);
+});
+
+test('ensureIdentity populates TLS cert on a new identity', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  expect(mockDb._stored.tlsCertPem).toMatch(/^-----BEGIN CERTIFICATE-----/);
+  expect(mockDb._stored.tlsKeyEncrypted).toBeTruthy();
+  expect(mockDb._stored.tlsKeyIv).toBeTruthy();
+  expect(mockDb._stored.tlsFingerprint).toMatch(/^[0-9a-f]{64}$/);
+});
+
+test('ensureIdentity is idempotent — does not regenerate cert when one exists', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  const firstFingerprint = mockDb._stored.tlsFingerprint;
+  await service.ensureIdentity();
+  expect(mockDb._stored.tlsFingerprint).toBe(firstFingerprint);
+});
+
+test('ensureIdentity backfills TLS cert when identity exists without one', async () => {
+  // Simulate a pre-Phase-2 identity row by hand: Ed25519 keys present, TLS fields null.
+  await mockDb.createIdentity({
+    nickname: 'pre-existing',
+    publicKey: 'ed25519:dGVzdA==',
+    hashDomain: 'deadbeef',
+    privateKeyEncrypted: 'placeholder',
+    encryptionIv: 'placeholder',
+  });
+  expect(mockDb._stored.tlsCertPem).toBeFalsy();
+
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+
+  expect(mockDb._stored.tlsCertPem).toMatch(/^-----BEGIN CERTIFICATE-----/);
+  expect(mockDb._stored.tlsFingerprint).toMatch(/^[0-9a-f]{64}$/);
+});
+
+test('getTlsCert returns null when no identity exists', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  expect(await service.getTlsCert()).toBeNull();
+});
+
+test('getTlsCert returns cert PEM, decrypted key PEM, and fingerprint after ensureIdentity', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  const tls = await service.getTlsCert();
+  expect(tls).not.toBeNull();
+  expect(tls!.certPem).toMatch(/^-----BEGIN CERTIFICATE-----/);
+  expect(tls!.keyPem).toMatch(/^-----BEGIN PRIVATE KEY-----/);
+  expect(tls!.fingerprint).toBe(mockDb._stored.tlsFingerprint);
+});
+
+test('getTlsCert throws when encryption secret is wrong', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  const wrongService = createIdentityService({ db: mockDb, encryptionSecret: 'wrong-secret-also-32-chars-or-more!!' });
+  await expect(wrongService.getTlsCert()).rejects.toThrow();
+});
+
+test('getIdentity returns a v3 contact card containing the TLS fingerprint', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  const identity = await service.getIdentity();
+
+  expect(identity).not.toBeNull();
+  expect(identity!.contactCard.version).toBe(3);
+  expect(identity!.contactCard.tls_fingerprint).toBe(mockDb._stored.tlsFingerprint);
+  expect(identity!.contactCard.tls_fingerprint).toMatch(/^[0-9a-f]{64}$/);
 });

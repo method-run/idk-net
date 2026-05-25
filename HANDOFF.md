@@ -4,10 +4,11 @@
 
 ### Core Gateway
 - Ed25519 identity generation, encrypted private key storage
-- Contact cards (v2) with hash domain, endpoints, SSRF validation
+- Contact cards (v3) with hash domain, endpoints, TLS fingerprint, SSRF validation; v2 cards still accepted from legacy peers
 - Trust store with peer lifecycle: `invited` → `trusted`, `pending_inbound` → `trusted`, `trusted` ↔ `blocked`
 - JWT session auth for admin, Ed25519 signature auth for peers
-- Outbound proxy: signs requests, supports both HTTP and HTTPS endpoints
+- Self-signed TLS cert generated at first boot; gateway listens on HTTPS port 8443 in parallel to HTTP 8080 (unless `GATEWAY_HTTPS_ENABLED=false`)
+- Outbound proxy: signs requests, defaults to HTTPS with fingerprint pinning for v3 peers; plain HTTP fallback for v2 peers
 - Inbound router: verifies peer signatures, routes to local services
 - Peer RPC: invite/accept handshake
 - Admin-configurable public endpoint (stored in DB, overrides NODE_URL env var)
@@ -55,7 +56,7 @@ None currently. All tests pass.
 
 ## Security concerns
 
-- **Gateway-to-gateway traffic is unencrypted by default.** Ed25519 signatures prevent tampering, but HTTP traffic between peers can be read by network observers (ISPs, open WiFi, etc.). Peers can opt into encryption by configuring HTTPS endpoints (e.g., via Caddy or nginx reverse proxy), but idk-net should encrypt peer traffic by default. This is a priority item for a near-term slice.
+- **Gateway-to-gateway traffic is encrypted by default.** Each node generates a self-signed TLS cert at first boot, publishes its SHA-256 fingerprint in its contact card (v3), and listens on port 8443 in addition to 8080. Outbound peer requests pin the stored fingerprint, so v3 peers get TLS without depending on a public CA chain. Pre-Phase-6 nodes (v2 contact cards, no fingerprint) keep working over plain HTTP with a warning logged on each request — see [docs/MIGRATING_TO_HTTPS.md](docs/MIGRATING_TO_HTTPS.md) for the upgrade path.
 
 ## What to do next
 
@@ -78,14 +79,15 @@ Design brainstorm is partially complete. See **[docs/plans/2026-03-15-mastodon-i
 
 **Next step:** Continue design brainstorm from section 2 (Domain Identity & Federation Routing).
 
-### Pending: Encrypt peer-to-peer traffic
+### Completed: Encrypt peer-to-peer traffic
 
-Gateway-to-gateway traffic is unencrypted by default. See `.plans/encrypt-peer-traffic.md` (gitignored, cross-branch note) for approach ideas. Should be addressed on `main` before cross-network testing with real users.
+Implemented on branch `idk-net-encrypt` (six-phase rollout: self-signed cert generation, persistence on identity, contact card v3 with `tls_fingerprint`, HTTPS listener on port 8443, outbound fingerprint pinning, and HTTPS endpoint by default). v2 peers without a fingerprint continue to receive plain HTTP with a warning. Admin migration steps documented in [docs/MIGRATING_TO_HTTPS.md](docs/MIGRATING_TO_HTTPS.md).
 
 ### In progress: Cross-network testing
 - **Cross-network peering** — Two nodes on different home networks. Follow [docs/CROSS_NETWORK_SETUP.md](docs/CROSS_NETWORK_SETUP.md).
 - **Verified:** Two-node peering (Mac + Raspberry Pi 5) over public IPs with port forwarding on the same LAN. Full flow works: contact card exchange, signed invites, mutual trust, guestbook read/write across nodes. This exercises the same public endpoint path as true cross-network peering.
 - **Remaining:** True cross-network test (different routers/ISPs). One external tester hit Docker build failures on bare-metal NixOS + ZFS — root cause not yet identified. See `.investigations/` (gitignored) for details. Non-Docker fallback path is documented at [docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md) — share with testers who hit Docker-specific blockers.
+- **Encrypted peer traffic is ready for cross-network testing** alongside the existing peering flow. New deployments default to `https://localhost:8443`; existing deployments follow [docs/MIGRATING_TO_HTTPS.md](docs/MIGRATING_TO_HTTPS.md) to switch over.
 
 ### Accepted trade-offs
 - `SESSION_COOKIE` is defined separately in gateway and guestbook (`'idk_session'`). A shared package for one constant adds more complexity than the duplication warrants. Grep for `idk_session` to find both.

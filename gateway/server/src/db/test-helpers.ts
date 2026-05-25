@@ -21,6 +21,7 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
         publicKey: data.publicKey,
         hashDomain: data.hashDomain ?? '',
         endpoints: data.endpoints,
+        tlsFingerprint: data.tlsFingerprint ?? null,
         status: data.status ?? 'trusted',
         notes: data.notes ?? null,
         addedAt: new Date(),

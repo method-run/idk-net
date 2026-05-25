@@ -15,10 +15,12 @@ services:
       dockerfile: gateway/Dockerfile
     ports:
       - "${IDK_PORT:-8080}:8080"
+      - "${IDK_HTTPS_PORT:-8443}:8443"
     environment:
       - GUESTBOOK_URL=http://guestbook:3001
       - GATEWAY_PORT=8080
-      - NODE_URL=${IDK_NODE_URL:-http://host.docker.internal:${IDK_PORT:-8080}}
+      - GATEWAY_HTTPS_PORT=8443
+      - NODE_URL=${IDK_NODE_URL:-https://host.docker.internal:${IDK_HTTPS_PORT:-8443}}
       - DATABASE_URL=postgres://idk:${IDK_GATEWAY_DB_PASSWORD:-idk}@gateway-db:5432/${IDK_GATEWAY_DB:-idk_gateway}
       - JWT_SECRET=${IDK_JWT_SECRET:-change-me-in-production-minimum-32-chars}
       - ENCRYPTION_SECRET=${IDK_ENCRYPTION_SECRET:-}

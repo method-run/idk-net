@@ -8,10 +8,30 @@ import { createIdentityService, type IdentityDb } from './service.js';
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 function createMockDb(): IdentityDb {
-  let stored: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string; nodeUrl: string | null } | null = null;
+  let stored: {
+    nickname: string;
+    publicKey: string;
+    hashDomain: string;
+    privateKeyEncrypted: string;
+    encryptionIv: string;
+    nodeUrl: string | null;
+    tlsCertPem: string | null;
+    tlsKeyEncrypted: string | null;
+    tlsKeyIv: string | null;
+    tlsFingerprint: string | null;
+  } | null = null;
   return {
     async getIdentity() { return stored; },
-    async createIdentity(data) { stored = { ...data, nodeUrl: null }; },
+    async createIdentity(data) {
+      stored = {
+        ...data,
+        nodeUrl: null,
+        tlsCertPem: null,
+        tlsKeyEncrypted: null,
+        tlsKeyIv: null,
+        tlsFingerprint: null,
+      };
+    },
     async updateNickname(nickname: string) {
 
       if (stored) stored.nickname = nickname;
@@ -19,6 +39,14 @@ function createMockDb(): IdentityDb {
     async updateNodeUrl(nodeUrl: string) {
 
       if (stored) stored.nodeUrl = nodeUrl;
+    },
+    async updateTlsCert(data) {
+      if (stored) {
+        stored.tlsCertPem = data.tlsCertPem;
+        stored.tlsKeyEncrypted = data.tlsKeyEncrypted;
+        stored.tlsKeyIv = data.tlsKeyIv;
+        stored.tlsFingerprint = data.tlsFingerprint;
+      }
     },
   };
 }
@@ -65,7 +93,8 @@ test('GET /identity with auth returns identity and contact card', async () => {
   const body = response.json();
   expect(body.nickname).toBe('my-node');
   expect(body.publicKey).toMatch(/^ed25519:/);
-  expect(body.contactCard.version).toBe(2);
+  // ensureIdentity backfills a TLS cert, so the contact card emits as v3.
+  expect(body.contactCard.version).toBe(3);
 });
 
 test('PUT /identity/nickname without auth returns 401', async () => {

@@ -1,34 +1,53 @@
 import { computeHashDomain } from './hash-domain.js';
 
 export interface ContactCard {
-  version: 2;
+  version: 2 | 3;
   nickname: string;
   public_key: string;
   hash_domain: string;
   endpoints: string[];
+  // v3 only — SHA-256 fingerprint of the peer's self-signed TLS cert in lowercase hex.
+  tls_fingerprint?: string;
 }
 
-// Bump when the card schema changes in a breaking way.
-const SUPPORTED_VERSIONS = [2];
+// Bump when the card schema changes in a breaking way. v3 adds tls_fingerprint.
+const SUPPORTED_VERSIONS = [2, 3];
 
 // 8 lowercase hex chars (e.g., "3f8a1c2b")
 const HASH_DOMAIN_PATTERN = /^[0-9a-f]{8}$/;
 
+// 64 lowercase hex chars — SHA-256 cert fingerprint.
+const FINGERPRINT_PATTERN = /^[0-9a-f]{64}$/;
+
 /**
  * Create a contact card from the node's identity for sharing with peers.
- * Contact cards are the primary mechanism for peer discovery and trust establishment.
+ * Emits v3 when a TLS fingerprint is provided so peers can pin our cert; v2 otherwise.
  * Used by the identity API route to build the shareable card.
  *
  * @complexity O(1)
  */
-export function createContactCard(identity: { nickname: string; publicKey: string; endpoints?: string[] }): ContactCard {
-  return {
-    version: 2,
+export function createContactCard(identity: {
+  nickname: string;
+  publicKey: string;
+  endpoints?: string[];
+  tlsFingerprint?: string;
+}): ContactCard {
+  const base = {
     nickname: identity.nickname,
     public_key: identity.publicKey,
     hash_domain: computeHashDomain(identity.publicKey),
     endpoints: identity.endpoints ?? [],
   };
+
+  if (identity.tlsFingerprint) {
+    return {
+      version: 3,
+      ...base,
+      tls_fingerprint: identity.tlsFingerprint,
+    };
+  }
+
+  return { version: 2, ...base };
 }
 
 /**
@@ -36,7 +55,7 @@ export function createContactCard(identity: { nickname: string; publicKey: strin
  * Collects all errors rather than failing fast — better UX for debugging.
  * Used when receiving contact cards from peers via the add-peer API.
  *
- * @complexity O(1)
+ * @complexity O(n) in number of endpoints
  */
 export function validateContactCard(card: unknown): string[] {
   const errors: string[] = [];
@@ -102,6 +121,15 @@ export function validateContactCard(card: unknown): string[] {
       } catch {
         errors.push(`Invalid endpoint URL: ${ep}`);
       }
+    }
+  }
+
+  // v3 requires a properly-formatted TLS fingerprint. v2 ignores the field entirely.
+  if (c.version === 3) {
+    if (typeof c.tls_fingerprint !== 'string') {
+      errors.push('Missing tls_fingerprint (required for v3)');
+    } else if (!FINGERPRINT_PATTERN.test(c.tls_fingerprint)) {
+      errors.push('Invalid tls_fingerprint format: must be 64 lowercase hex chars');
     }
   }
 

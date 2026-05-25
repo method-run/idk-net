@@ -25,6 +25,10 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         privateKeyEncrypted: rows[0].privateKeyEncrypted,
         encryptionIv: rows[0].encryptionIv,
         nodeUrl: rows[0].nodeUrl,
+        tlsCertPem: rows[0].tlsCertPem,
+        tlsKeyEncrypted: rows[0].tlsKeyEncrypted,
+        tlsKeyIv: rows[0].tlsKeyIv,
+        tlsFingerprint: rows[0].tlsFingerprint,
       };
     },
 
@@ -45,6 +49,19 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
 
       if (rows.length > 0) {
         await db.update(nodeIdentity).set({ nodeUrl }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
+    async updateTlsCert(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({
+          tlsCertPem: data.tlsCertPem,
+          tlsKeyEncrypted: data.tlsKeyEncrypted,
+          tlsKeyIv: data.tlsKeyIv,
+          tlsFingerprint: data.tlsFingerprint,
+        }).where(eq(nodeIdentity.id, rows[0].id));
       }
     },
   };

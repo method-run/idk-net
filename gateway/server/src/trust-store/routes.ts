@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { validateContactCard, type ContactCard } from '../crypto/contact-card.js';
+import { pinnedRequest } from '../crypto/pinned-fetch.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { PeerStatus } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
@@ -22,6 +23,8 @@ async function _sendInvite(
   identityService: IdentityService,
   endpoint: string | undefined,
   note?: string,
+  /** Peer's TLS cert SHA-256 fingerprint. When set on an HTTPS endpoint, the request pins it. */
+  tlsFingerprint?: string | null,
 ): Promise<InviteStatus> {
   if (!endpoint) return 'invite_failed';
 
@@ -40,22 +43,46 @@ async function _sendInvite(
 
     const inviteBody = JSON.stringify(bodyObj);
     const headers = await identityService.signRequest('POST', INVITE_PATH, inviteBody);
+    const url = new URL(`${endpoint}${INVITE_PATH}`);
+    // Use pinnedRequest for HTTPS-with-fingerprint (our self-signed certs would fail CA validation
+    // under plain fetch). Fall back to fetch for HTTP or legacy v2 peers (no fingerprint stored).
+    const usePinning = url.protocol === 'https:' && !!tlsFingerprint;
+    let status: number;
+    let bodyText: string;
 
-    const res = await fetch(`${endpoint}${INVITE_PATH}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
-      body: inviteBody,
-    });
+    if (usePinning) {
+      const result = await pinnedRequest({
+        url,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: inviteBody,
+        tlsFingerprint,
+      });
+      status = result.status;
+      bodyText = result.body;
+    } else {
+      const res = await fetch(`${endpoint}${INVITE_PATH}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: inviteBody,
+      });
+      status = res.status;
+      bodyText = await res.text();
+    }
 
-    if (!res.ok) return 'invite_failed';
+    if (status < 200 || status >= 300) {
+      console.warn(`[invite] ${endpoint} returned ${status}`);
+      return 'invite_failed';
+    }
 
-    const resBody = await res.json() as { ok: boolean; mutual?: boolean };
+    const resBody = JSON.parse(bodyText) as { ok: boolean; mutual?: boolean };
 
     // Remote peer already accepted — connection is mutually trusted
     if (resBody.mutual) return 'trusted';
 
     return 'invited';
-  } catch {
+  } catch (err) {
+    console.warn(`[invite] fetch to ${endpoint} failed:`, err instanceof Error ? err.message : err);
     return 'invite_failed';
   }
 }
@@ -162,13 +189,14 @@ export async function registerTrustStoreRoutes(
         return reply.status(409).send({ error: 'Peer with this public key already exists' });
       }
 
-      const inviteResult = await _sendInvite(identityService, card.endpoints[0], note);
+      const inviteResult = await _sendInvite(identityService, card.endpoints[0], note, card.tls_fingerprint);
 
       const peer = await trustStoreDb.addPeer({
         nickname: card.nickname,
         publicKey: card.public_key,
         hashDomain: card.hash_domain,
         endpoints: card.endpoints,
+        tlsFingerprint: card.tls_fingerprint ?? null,
         status: inviteResult,
         notes: note ?? null,
       });
@@ -218,15 +246,28 @@ export async function registerTrustStoreRoutes(
             const acceptBody = JSON.stringify({ publicKey: identity.publicKey });
             const acceptPath = '/peer-rpc/accept';
             const headers = await identityService.signRequest('POST', acceptPath, acceptBody);
+            const url = new URL(`${endpoint}${acceptPath}`);
+            const usePinning = url.protocol === 'https:' && !!peer.tlsFingerprint;
 
-            await fetch(`${endpoint}${acceptPath}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', ...headers },
-              body: acceptBody,
-            });
+            if (usePinning) {
+              await pinnedRequest({
+                url,
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...headers },
+                body: acceptBody,
+                tlsFingerprint: peer.tlsFingerprint,
+              });
+            } else {
+              await fetch(`${endpoint}${acceptPath}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...headers },
+                body: acceptBody,
+              });
+            }
           }
-        } catch {
-          // Best-effort notification — peer is already trusted locally
+        } catch (err) {
+          // Best-effort notification — peer is already trusted locally. Log for diagnosis.
+          console.warn(`[accept-back] notify to ${endpoint} failed:`, err instanceof Error ? err.message : err);
         }
       }
 
@@ -251,7 +292,7 @@ export async function registerTrustStoreRoutes(
         return reply.status(400).send({ error: 'Peer has no endpoints' });
       }
 
-      const newStatus = await _sendInvite(identityService, endpoint, peer.notes ?? undefined);
+      const newStatus = await _sendInvite(identityService, endpoint, peer.notes ?? undefined, peer.tlsFingerprint);
 
       if (newStatus === 'invite_failed') {
         return reply.status(502).send({ error: 'Invite delivery failed' });

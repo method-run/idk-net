@@ -202,6 +202,64 @@ test('POST /peer-rpc/accept returns 404 for unknown peer', async () => {
   expect(response.statusCode).toBe(404);
 });
 
+test('peer-rpc invite stores tls_fingerprint from v3 contact card', async () => {
+  const app = await buildTestApp();
+  const sender = await createTestIdentity();
+  const fingerprint = 'b'.repeat(64);
+
+  const contactCard = {
+    version: 3,
+    nickname: 'sender-node',
+    public_key: sender.publicKey,
+    hash_domain: 'abcd1234',
+    endpoints: ['http://203.0.113.1:9090'],
+    tls_fingerprint: fingerprint,
+  };
+
+  const body = JSON.stringify({ contactCard });
+  const headers = await signRequest('POST', '/peer-rpc/invite', body, sender.privateKey, sender.publicKey);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peer-rpc/invite',
+    headers: { 'content-type': 'application/json', ...headers },
+    payload: body,
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(mockDb._peers).toHaveLength(1);
+  expect(mockDb._peers[0].tlsFingerprint).toBe(fingerprint);
+});
+
+test('peer-rpc invite stores null tls_fingerprint from v2 contact card', async () => {
+  const app = await buildTestApp();
+  const sender = await createTestIdentity();
+
+  const contactCard = {
+    version: 2,
+    nickname: 'sender-node',
+    public_key: sender.publicKey,
+    hash_domain: 'abcd1234',
+    endpoints: ['http://203.0.113.1:9090'],
+  };
+
+  const body = JSON.stringify({ contactCard });
+  const headers = await signRequest('POST', '/peer-rpc/invite', body, sender.privateKey, sender.publicKey);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peer-rpc/invite',
+    headers: { 'content-type': 'application/json', ...headers },
+    payload: body,
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(mockDb._peers).toHaveLength(1);
+  expect(mockDb._peers[0].tlsFingerprint).toBeNull();
+});
+
 test('POST /peer-rpc/accept returns 400 for non-invited peer', async () => {
   const app = await buildTestApp();
   const peer = await createTestIdentity();

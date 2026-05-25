@@ -12,12 +12,15 @@ import { computeHashDomain } from './crypto/hash-domain.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const GATEWAY_PORT = parseInt(process.env.GATEWAY_PORT || '8080', 10);
+const HTTPS_PORT = parseInt(process.env.GATEWAY_HTTPS_PORT || '8443', 10);
+// Disable by setting to literal 'false'. Default behavior: HTTPS enabled if a TLS cert is present.
+const HTTPS_ENABLED = process.env.GATEWAY_HTTPS_ENABLED !== 'false';
 const STATIC_DIR = process.env.STATIC_DIR || join(__dirname, '../../client/dist');
 const DATABASE_URL = process.env.DATABASE_URL || 'postgres://idk:idk@localhost:5432/idk_gateway';
 const JWT_SECRET = process.env.JWT_SECRET || 'change-me-in-production-minimum-32-chars!!';
 // Falls back to JWT_SECRET for backward compatibility with existing deployments.
 const ENCRYPTION_SECRET = process.env.ENCRYPTION_SECRET || JWT_SECRET;
-const NODE_URL = process.env.NODE_URL || `http://localhost:${GATEWAY_PORT}`;
+const NODE_URL = process.env.NODE_URL || `https://localhost:${HTTPS_PORT}`;
 // Docker Compose network CIDR for internal endpoint access.
 const INTERNAL_CIDRS = (process.env.INTERNAL_CIDRS || '10.10.0.0/24').split(',');
 const HOST = '0.0.0.0';
@@ -39,9 +42,21 @@ async function main() {
 
   const identity = await identityService.getIdentity();
   const ownHashDomain = identity ? computeHashDomain(identity.publicKey) : '';
+  const advertisedEndpoint = identity?.contactCard.endpoints[0] ?? '(none — set via admin Settings)';
   console.log(`Node hash domain: ${ownHashDomain}.idknet`);
+  console.log(`Advertising endpoint: ${advertisedEndpoint}`);
 
-  const app = buildApp({
+  // ensureIdentity backfills the cert; null here means something is wrong with the
+  // identity row. Fail loudly rather than silently fall back to HTTP-only.
+  const tls = HTTPS_ENABLED ? await identityService.getTlsCert() : null;
+
+  if (HTTPS_ENABLED && !tls) {
+    throw new Error('TLS cert missing after ensureIdentity — set GATEWAY_HTTPS_ENABLED=false to start without HTTPS');
+  }
+
+  // Shared options for both listeners. Both apps reuse the same DB-backed services,
+  // so closing the DB once via httpApp.onClose is sufficient.
+  const sharedOptions = {
     staticDir: STATIC_DIR,
     jwtSecret: JWT_SECRET,
     authDb,
@@ -50,20 +65,47 @@ async function main() {
     ownHashDomain,
     serviceMap: { guestbook: process.env.GUESTBOOK_URL || 'http://localhost:3001' },
     allowedInternalCidrs: INTERNAL_CIDRS,
-  });
+  };
 
-  app.addHook('onClose', async () => {
+  const httpApp = buildApp(sharedOptions);
+  const httpsApp = tls
+    ? buildApp({ ...sharedOptions, https: { cert: tls.certPem, key: tls.keyPem } })
+    : null;
+
+  httpApp.addHook('onClose', async () => {
     await closeDb();
   });
 
-  app.listen({ port: GATEWAY_PORT, host: HOST }, (err, address) => {
+  httpApp.listen({ port: GATEWAY_PORT, host: HOST }, (err, address) => {
 
     if (err) {
-      app.log.error(err);
+      httpApp.log.error(err);
       process.exit(1);
     }
 
     console.log(`Gateway listening at ${address}`);
+  });
+
+  if (httpsApp) {
+    httpsApp.listen({ port: HTTPS_PORT, host: HOST }, (err, address) => {
+
+      if (err) {
+        httpsApp.log.error(err);
+        process.exit(1);
+      }
+
+      console.log(`Gateway listening (HTTPS) at ${address}`);
+    });
+  }
+
+  process.on('SIGTERM', async () => {
+    await httpApp.close();
+
+    if (httpsApp) {
+      await httpsApp.close();
+    }
+
+    process.exit(0);
   });
 }
 

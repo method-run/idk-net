@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import proxy from '@fastify/http-proxy';
 import fastifyStatic from '@fastify/static';
 import cookie from '@fastify/cookie';
@@ -29,6 +29,8 @@ export interface GatewayOptions {
   ownHashDomain: string;
   serviceMap: Record<string, string>;
   allowedInternalCidrs?: string[];
+  /** When provided, the Fastify app binds with TLS using these PEM-encoded materials. */
+  https?: { cert: string; key: string };
 }
 
 /**
@@ -52,8 +54,12 @@ function stripPeerHeaders(request: { headers: Record<string, unknown> }): void {
  *
  * @complexity O(1)
  */
-export function buildApp(options: GatewayOptions) {
-  const app = Fastify();
+export function buildApp(options: GatewayOptions): FastifyInstance {
+  // The FastifyInstance annotation widens the http|https overloads back into the
+  // shared interface so downstream register/addHook/get calls type-check.
+  const app: FastifyInstance = options.https
+    ? Fastify({ https: { cert: options.https.cert, key: options.https.key } })
+    : Fastify();
 
   app.register(cookie);
   app.register(jwt, { secret: options.jwtSecret });

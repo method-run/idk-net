@@ -144,3 +144,74 @@ test('validateContactCard accepts public https endpoints', () => {
   });
   expect(errors).toEqual([]);
 });
+
+// Contact card v3 — TLS fingerprint
+
+const VALID_FINGERPRINT = 'a'.repeat(64);
+
+test('createContactCard returns v3 when tlsFingerprint is provided', () => {
+  const card = createContactCard({
+    nickname: 'my-node',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    tlsFingerprint: VALID_FINGERPRINT,
+  });
+
+  expect(card.version).toBe(3);
+  expect(card.tls_fingerprint).toBe(VALID_FINGERPRINT);
+});
+
+test('createContactCard returns v2 when tlsFingerprint is omitted', () => {
+  const card = createContactCard({
+    nickname: 'my-node',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+  });
+
+  expect(card.version).toBe(2);
+  expect(card.tls_fingerprint).toBeUndefined();
+});
+
+test('validateContactCard accepts a valid v3 card', () => {
+  const errors = validateContactCard({
+    version: 3,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
+    endpoints: [],
+    tls_fingerprint: VALID_FINGERPRINT,
+  });
+  expect(errors).toEqual([]);
+});
+
+test('validateContactCard rejects a v3 card with missing tls_fingerprint', () => {
+  const errors = validateContactCard({
+    version: 3,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
+    endpoints: [],
+  });
+  expect(errors.some((e: string) => e.includes('tls_fingerprint'))).toBe(true);
+});
+
+test('validateContactCard rejects a v3 card with malformed tls_fingerprint', () => {
+  const errors = validateContactCard({
+    version: 3,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
+    endpoints: [],
+    tls_fingerprint: 'NOT-HEX',
+  });
+  expect(errors.some((e: string) => e.includes('tls_fingerprint'))).toBe(true);
+});
+
+test('validateContactCard still accepts a v2 card with no tls_fingerprint', () => {
+  const errors = validateContactCard({
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
+    endpoints: [],
+  });
+  expect(errors).toEqual([]);
+});

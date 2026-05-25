@@ -29,6 +29,10 @@ export const nodeIdentity = pgTable('node_identity', {
   privateKeyEncrypted: text('private_key_encrypted').notNull(),
   encryptionIv: text('encryption_iv').notNull(),
   nodeUrl: text('node_url'),
+  tlsCertPem: text('tls_cert_pem'),
+  tlsKeyEncrypted: text('tls_key_encrypted'),
+  tlsKeyIv: text('tls_key_iv'),
+  tlsFingerprint: text('tls_fingerprint'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -49,4 +53,5 @@ export const trustedPeers = pgTable('trusted_peers', {
   notes: text('notes'),
   addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeen: timestamp('last_seen', { withTimezone: true }),
+  tlsFingerprint: text('tls_fingerprint'),
 });

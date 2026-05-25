@@ -27,6 +27,7 @@ function createMockTrustStoreDb(
         nickname: peer.nickname,
         hashDomain: '',
         endpoints: [],
+        tlsFingerprint: null,
         status: peer.status,
         notes: null,
         addedAt: new Date(),
