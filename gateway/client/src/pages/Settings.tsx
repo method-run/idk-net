@@ -25,6 +25,13 @@ interface Peer {
   addedAt: string;
 }
 
+interface DuckdnsStatus {
+  hostname: string;
+  lastCheckedAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+}
+
 // RFC 1918 private ranges + loopback + link-local + CGNAT — anything the public
 // internet can't route to us at, so STUN candidates from these addresses aren't
 // the public IP an external peer would dial.
@@ -79,6 +86,10 @@ export function Settings() {
   const [peerNote, setPeerNote] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [duckdnsStatus, setDuckdnsStatus] = useState<DuckdnsStatus | null>(null);
+  const [duckdnsHostnameInput, setDuckdnsHostnameInput] = useState('');
+  const [duckdnsTokenInput, setDuckdnsTokenInput] = useState('');
+  const [duckdnsBusy, setDuckdnsBusy] = useState(false);
   const { refreshIdentity } = useAppContext();
 
   const STATUS_LABELS: Record<string, string> = {
@@ -117,9 +128,94 @@ export function Settings() {
     }
   }
 
+  async function fetchDuckdnsStatus() {
+    const response = await fetch('/identity/duckdns');
+
+    if (response.ok) {
+      const status = (await response.json()) as DuckdnsStatus | null;
+      setDuckdnsStatus(status);
+
+      if (status) {
+        setDuckdnsHostnameInput(status.hostname);
+        // Token is never returned by the server; leave the field empty so the
+        // admin has to consciously re-enter it to change anything.
+      }
+    }
+  }
+
+  async function handleSaveDuckdns() {
+    setError('');
+    setDuckdnsBusy(true);
+
+    try {
+      const response = await fetch('/identity/duckdns', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hostname: duckdnsHostnameInput.trim(),
+          token: duckdnsTokenInput.trim(),
+        }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        setError(data.error || 'Failed to save Duck DNS config');
+        return;
+      }
+
+      setDuckdnsTokenInput('');
+      await fetchDuckdnsStatus();
+      // Endpoint may have changed if this is a fresh DuckDNS config; refresh.
+      await fetchIdentity();
+    } finally {
+      setDuckdnsBusy(false);
+    }
+  }
+
+  async function handleClearDuckdns() {
+    setError('');
+    setDuckdnsBusy(true);
+
+    try {
+      const response = await fetch('/identity/duckdns', { method: 'DELETE' });
+
+      if (!response.ok) {
+        setError('Failed to clear Duck DNS config');
+        return;
+      }
+
+      setDuckdnsHostnameInput('');
+      setDuckdnsTokenInput('');
+      await fetchDuckdnsStatus();
+      await fetchIdentity();
+    } finally {
+      setDuckdnsBusy(false);
+    }
+  }
+
+  async function handleCheckDuckdns() {
+    setError('');
+    setDuckdnsBusy(true);
+
+    try {
+      const response = await fetch('/identity/duckdns/check', { method: 'POST' });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        setError(data.error || 'Failed to check Duck DNS');
+        return;
+      }
+
+      await fetchDuckdnsStatus();
+    } finally {
+      setDuckdnsBusy(false);
+    }
+  }
+
   useEffect(() => {
     fetchIdentity();
     fetchPeers();
+    fetchDuckdnsStatus();
   }, []);
 
   async function handleSaveNickname() {
@@ -337,6 +433,81 @@ export function Settings() {
               (bore, Tor, Cloudflare, Tailscale) for reaching your node through a relay.
             </small>
           </p>
+
+          <h4>Dynamic DNS (Duck DNS)</h4>
+          <p>
+            <small>
+              Optional. If your home IP changes, Duck DNS keeps a free{' '}
+              <code>&lt;name&gt;.duckdns.org</code> hostname pointed at your current IP.
+              Sign up at{' '}
+              <a href="https://www.duckdns.org/" target="_blank" rel="noopener noreferrer">
+                duckdns.org
+              </a>{' '}
+              to claim a name and get your token.
+            </small>
+          </p>
+          {duckdnsStatus && (
+            <dl>
+              <dt>Hostname</dt>
+              <dd>
+                <code>{duckdnsStatus.hostname}.duckdns.org</code>
+              </dd>
+              <dt>Last checked</dt>
+              <dd>
+                {duckdnsStatus.lastCheckedAt
+                  ? new Date(duckdnsStatus.lastCheckedAt).toLocaleString()
+                  : 'never'}
+              </dd>
+              <dt>Last successful update</dt>
+              <dd>
+                {duckdnsStatus.lastSuccessAt
+                  ? new Date(duckdnsStatus.lastSuccessAt).toLocaleString()
+                  : 'never'}
+              </dd>
+              {duckdnsStatus.lastError && (
+                <>
+                  <dt>Last error</dt>
+                  <dd>
+                    <code>{duckdnsStatus.lastError}</code>
+                  </dd>
+                </>
+              )}
+            </dl>
+          )}
+          <label htmlFor="duckdns-hostname">Duck DNS hostname</label>
+          <input
+            id="duckdns-hostname"
+            value={duckdnsHostnameInput}
+            onChange={(e) => setDuckdnsHostnameInput(e.target.value)}
+            placeholder="mynode"
+          />{' '}
+          <small>.duckdns.org</small>
+          <br />
+          <label htmlFor="duckdns-token">Token</label>
+          <input
+            id="duckdns-token"
+            type="password"
+            value={duckdnsTokenInput}
+            onChange={(e) => setDuckdnsTokenInput(e.target.value)}
+            placeholder={duckdnsStatus ? 'Enter token to update' : 'paste your Duck DNS token'}
+            autoComplete="off"
+          />
+          <button
+            onClick={handleSaveDuckdns}
+            disabled={duckdnsBusy || !duckdnsHostnameInput.trim() || !duckdnsTokenInput.trim()}
+          >
+            {duckdnsBusy ? 'Saving…' : 'Save Duck DNS'}
+          </button>
+          {duckdnsStatus && (
+            <>
+              <button onClick={handleCheckDuckdns} disabled={duckdnsBusy}>
+                {duckdnsBusy ? 'Checking…' : 'Check now'}
+              </button>
+              <button onClick={handleClearDuckdns} disabled={duckdnsBusy}>
+                Disconnect Duck DNS
+              </button>
+            </>
+          )}
 
           <h4>Contact Card</h4>
           <button onClick={handleCopyCard}>{copied ? 'Copied!' : 'Copy contact card JSON'}</button>{' '}

@@ -37,6 +37,12 @@ function createMockIdentityDb(): IdentityDb {
         tlsKeyEncrypted: null,
         tlsKeyIv: null,
         tlsFingerprint: null,
+        duckdnsHostname: null,
+        duckdnsTokenEncrypted: null,
+        duckdnsTokenIv: null,
+        duckdnsLastCheckedAt: null,
+        duckdnsLastSuccessAt: null,
+        duckdnsLastError: null,
       };
     },
     async updateNickname(nickname) {
@@ -44,6 +50,9 @@ function createMockIdentityDb(): IdentityDb {
     },
     async updateNodeUrl(nodeUrl) {
       if (stored) stored.nodeUrl = nodeUrl;
+    },
+    async clearNodeUrl() {
+      if (stored) stored.nodeUrl = null;
     },
     async updateTlsCert(data) {
       if (stored) {
@@ -53,6 +62,9 @@ function createMockIdentityDb(): IdentityDb {
         stored.tlsFingerprint = data.tlsFingerprint;
       }
     },
+    async setDuckdnsConfig() {},
+    async clearDuckdnsConfig() {},
+    async recordDuckdnsCheck() {},
   };
 }
 

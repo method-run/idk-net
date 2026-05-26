@@ -16,6 +16,12 @@ interface StoredIdentity {
   tlsKeyEncrypted: string | null;
   tlsKeyIv: string | null;
   tlsFingerprint: string | null;
+  duckdnsHostname: string | null;
+  duckdnsTokenEncrypted: string | null;
+  duckdnsTokenIv: string | null;
+  duckdnsLastCheckedAt: Date | null;
+  duckdnsLastSuccessAt: Date | null;
+  duckdnsLastError: string | null;
 }
 
 function createMockDb(): IdentityDb & { _stored: any } {
@@ -33,6 +39,12 @@ function createMockDb(): IdentityDb & { _stored: any } {
         tlsKeyEncrypted: null,
         tlsKeyIv: null,
         tlsFingerprint: null,
+        duckdnsHostname: null,
+        duckdnsTokenEncrypted: null,
+        duckdnsTokenIv: null,
+        duckdnsLastCheckedAt: null,
+        duckdnsLastSuccessAt: null,
+        duckdnsLastError: null,
       };
     },
     async updateNickname(nickname: string) {
@@ -41,12 +53,39 @@ function createMockDb(): IdentityDb & { _stored: any } {
     async updateNodeUrl(nodeUrl: string) {
       if (stored) stored.nodeUrl = nodeUrl;
     },
+    async clearNodeUrl() {
+      if (stored) stored.nodeUrl = null;
+    },
     async updateTlsCert(data) {
       if (stored) {
         stored.tlsCertPem = data.tlsCertPem;
         stored.tlsKeyEncrypted = data.tlsKeyEncrypted;
         stored.tlsKeyIv = data.tlsKeyIv;
         stored.tlsFingerprint = data.tlsFingerprint;
+      }
+    },
+    async setDuckdnsConfig(data) {
+      if (stored) {
+        stored.duckdnsHostname = data.hostname;
+        stored.duckdnsTokenEncrypted = data.tokenEncrypted;
+        stored.duckdnsTokenIv = data.tokenIv;
+      }
+    },
+    async clearDuckdnsConfig() {
+      if (stored) {
+        stored.duckdnsHostname = null;
+        stored.duckdnsTokenEncrypted = null;
+        stored.duckdnsTokenIv = null;
+        stored.duckdnsLastCheckedAt = null;
+        stored.duckdnsLastSuccessAt = null;
+        stored.duckdnsLastError = null;
+      }
+    },
+    async recordDuckdnsCheck(data) {
+      if (stored) {
+        stored.duckdnsLastCheckedAt = data.checkedAt;
+        if (data.successAt !== undefined) stored.duckdnsLastSuccessAt = data.successAt;
+        stored.duckdnsLastError = data.error ?? null;
       }
     },
   };
@@ -223,4 +262,105 @@ test('getIdentity returns a v3 contact card containing the TLS fingerprint', asy
   expect(identity!.contactCard.version).toBe(3);
   expect(identity!.contactCard.tls_fingerprint).toBe(mockDb._stored.tlsFingerprint);
   expect(identity!.contactCard.tls_fingerprint).toMatch(/^[0-9a-f]{64}$/);
+});
+
+
+test('setDuckdnsConfig encrypts the token at rest and getDuckdnsConfig roundtrips it', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+
+  await service.setDuckdnsConfig({ hostname: 'mynode', token: 'super-secret-token-123' });
+
+  // Token must not be stored in plaintext.
+  expect(mockDb._stored.duckdnsTokenEncrypted).not.toContain('super-secret-token-123');
+  expect(mockDb._stored.duckdnsTokenEncrypted).toBeTruthy();
+  expect(mockDb._stored.duckdnsTokenIv).toBeTruthy();
+  expect(mockDb._stored.duckdnsHostname).toBe('mynode');
+
+  // Round-trip recovers the original.
+  const config = await service.getDuckdnsConfig();
+  expect(config).toEqual({ hostname: 'mynode', token: 'super-secret-token-123' });
+});
+
+test('getDuckdnsConfig returns null when no config is stored', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  expect(await service.getDuckdnsConfig()).toBeNull();
+});
+
+test('clearDuckdnsConfig wipes all DuckDNS fields including status', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.setDuckdnsConfig({ hostname: 'mynode', token: 'tok' });
+  await service.recordDuckdnsCheck({ success: false, error: 'old error' });
+
+  await service.clearDuckdnsConfig();
+
+  expect(await service.getDuckdnsConfig()).toBeNull();
+  expect(await service.getDuckdnsStatus()).toBeNull();
+  expect(mockDb._stored.duckdnsLastError).toBeNull();
+});
+
+test('recordDuckdnsCheck (success) updates last_success_at and clears last_error', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.setDuckdnsConfig({ hostname: 'mynode', token: 'tok' });
+
+  await service.recordDuckdnsCheck({ success: false, error: 'KO from server' });
+  expect(mockDb._stored.duckdnsLastError).toBe('KO from server');
+
+  await service.recordDuckdnsCheck({ success: true });
+  expect(mockDb._stored.duckdnsLastError).toBeNull();
+  expect(mockDb._stored.duckdnsLastSuccessAt).toBeInstanceOf(Date);
+});
+
+test('getDuckdnsConfig throws when encryption secret is wrong', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.setDuckdnsConfig({ hostname: 'mynode', token: 'secret-token' });
+
+  const wrongService = createIdentityService({
+    db: mockDb,
+    encryptionSecret: 'wrong-secret-also-32-chars-or-more!!',
+  });
+  await expect(wrongService.getDuckdnsConfig()).rejects.toThrow();
+});
+
+test('setDuckdnsConfig clears any previously-saved manual nodeUrl', async () => {
+  const service = createIdentityService({
+    db: mockDb,
+    encryptionSecret: TEST_SECRET,
+    nodeUrl: 'https://localhost:8443',
+    httpsPort: 8443,
+  });
+  await service.ensureIdentity();
+
+  // Admin saved a manual Public Endpoint at some earlier point.
+  await service.updateNodeUrl('https://example.com:8443');
+  expect((await service.getIdentity())!.contactCard.endpoints[0]).toBe('https://example.com:8443');
+
+  // Configure Duck DNS — the manual nodeUrl should clear, contact card should
+  // start advertising the Duck DNS-derived URL.
+  await service.setDuckdnsConfig({ hostname: 'mynode', token: 'tok' });
+  expect(mockDb._stored.nodeUrl).toBeNull();
+
+  const identity = await service.getIdentity();
+  expect(identity!.contactCard.endpoints[0]).toBe('https://mynode.duckdns.org:8443');
+});
+
+test('manual nodeUrl saved after Duck DNS still overrides the Duck DNS-derived URL', async () => {
+  const service = createIdentityService({
+    db: mockDb,
+    encryptionSecret: TEST_SECRET,
+    nodeUrl: 'https://localhost:8443',
+    httpsPort: 8443,
+  });
+  await service.ensureIdentity();
+  await service.setDuckdnsConfig({ hostname: 'mynode', token: 'tok' });
+
+  // Now admin overrides with a custom URL (e.g., reverse-proxied via Caddy).
+  await service.updateNodeUrl('https://gateway.custom-domain.example:8443');
+
+  const identity = await service.getIdentity();
+  expect(identity!.contactCard.endpoints[0]).toBe('https://gateway.custom-domain.example:8443');
 });

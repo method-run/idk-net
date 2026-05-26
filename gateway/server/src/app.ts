@@ -7,6 +7,7 @@ import { registerAuthRoutes, type AuthDb } from './auth/routes.js';
 import { createAuthMiddleware, createDualAuthMiddleware } from './auth/middleware.js';
 import { registerIdentityRoutes } from './identity/routes.js';
 import type { IdentityService } from './identity/service.js';
+import type { DuckdnsLoop } from './identity/duckdns-loop.js';
 import { registerTrustStoreRoutes } from './trust-store/routes.js';
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
@@ -31,6 +32,8 @@ export interface GatewayOptions {
   allowedInternalCidrs?: string[];
   /** When provided, the Fastify app binds with TLS using these PEM-encoded materials. */
   https?: { cert: string; key: string };
+  /** Background Duck DNS refresh loop; routes use it to trigger out-of-band updates. */
+  duckdnsLoop?: DuckdnsLoop;
 }
 
 /**
@@ -111,7 +114,7 @@ export function buildApp(options: GatewayOptions): FastifyInstance {
   });
 
   app.register(async function identityPlugin(app) {
-    await registerIdentityRoutes(app, options.identityService);
+    await registerIdentityRoutes(app, options.identityService, options.duckdnsLoop);
   });
 
   app.register(async function trustStorePlugin(app) {

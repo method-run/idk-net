@@ -79,6 +79,18 @@ Design brainstorm is partially complete. See **[docs/plans/2026-03-15-mastodon-i
 
 **Next step:** Continue design brainstorm from section 2 (Domain Identity & Federation Routing).
 
+### Completed: Duck DNS dynamic DNS integration
+
+For admins whose residential IP changes (most home ISPs), Duck DNS keeps a free `<name>.duckdns.org` hostname pointed at the current public IP. The full feature is admin-opt-in:
+
+- **Schema**: `node_identity` gained `duckdns_hostname`, `duckdns_token_encrypted` (+ `_iv`), `duckdns_last_checked_at`, `duckdns_last_success_at`, `duckdns_last_error`. Token uses the same AEAD as the Ed25519 and TLS private keys.
+- **Background refresh**: `identity/duckdns-loop.ts` runs every 5 minutes via `setInterval`, started from `index.ts` and stopped on SIGTERM. Each tick records the result so the admin can see what's been happening.
+- **Endpoint derivation**: When Duck DNS is configured and the admin hasn't manually set `nodeUrl`, the contact card's endpoint auto-resolves to `https://<hostname>.duckdns.org:<HTTPS_PORT>`. Admin's explicit nodeUrl still wins (manual override stays the top of the priority).
+- **API**: `GET/PUT/DELETE /identity/duckdns` and `POST /identity/duckdns/check` (manual refresh). Token is never returned over HTTP.
+- **Settings UI**: "Dynamic DNS (Duck DNS)" section on the Settings page; status (last checked / last success / last error) when configured; password-type token input; Save + "Check now" + Disconnect buttons.
+
+Total test count: **250 passing** (was 232 before this work, +18 for the new schema/service/client/route tests).
+
 ### Completed: Optional UPnP port forwarding (Mac/Windows-dev path + Linux sidecar)
 
 For admins who can't or won't manually port-forward, the gateway now ships with:

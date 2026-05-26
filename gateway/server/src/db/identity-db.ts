@@ -29,6 +29,12 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         tlsKeyEncrypted: rows[0].tlsKeyEncrypted,
         tlsKeyIv: rows[0].tlsKeyIv,
         tlsFingerprint: rows[0].tlsFingerprint,
+        duckdnsHostname: rows[0].duckdnsHostname,
+        duckdnsTokenEncrypted: rows[0].duckdnsTokenEncrypted,
+        duckdnsTokenIv: rows[0].duckdnsTokenIv,
+        duckdnsLastCheckedAt: rows[0].duckdnsLastCheckedAt,
+        duckdnsLastSuccessAt: rows[0].duckdnsLastSuccessAt,
+        duckdnsLastError: rows[0].duckdnsLastError,
       };
     },
 
@@ -52,6 +58,14 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       }
     },
 
+    async clearNodeUrl() {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({ nodeUrl: null }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
     async updateTlsCert(data) {
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
@@ -61,6 +75,45 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
           tlsKeyEncrypted: data.tlsKeyEncrypted,
           tlsKeyIv: data.tlsKeyIv,
           tlsFingerprint: data.tlsFingerprint,
+        }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
+    async setDuckdnsConfig(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({
+          duckdnsHostname: data.hostname,
+          duckdnsTokenEncrypted: data.tokenEncrypted,
+          duckdnsTokenIv: data.tokenIv,
+        }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
+    async clearDuckdnsConfig() {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({
+          duckdnsHostname: null,
+          duckdnsTokenEncrypted: null,
+          duckdnsTokenIv: null,
+          duckdnsLastCheckedAt: null,
+          duckdnsLastSuccessAt: null,
+          duckdnsLastError: null,
+        }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
+    async recordDuckdnsCheck(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({
+          duckdnsLastCheckedAt: data.checkedAt,
+          duckdnsLastSuccessAt: data.successAt ?? undefined,
+          duckdnsLastError: data.error ?? null,
         }).where(eq(nodeIdentity.id, rows[0].id));
       }
     },

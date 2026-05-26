@@ -33,6 +33,14 @@ export const nodeIdentity = pgTable('node_identity', {
   tlsKeyEncrypted: text('tls_key_encrypted'),
   tlsKeyIv: text('tls_key_iv'),
   tlsFingerprint: text('tls_fingerprint'),
+  // DuckDNS dynamic DNS integration (optional, admin opt-in). Token is encrypted
+  // at rest with the same AEAD as the Ed25519 and TLS private keys.
+  duckdnsHostname: text('duckdns_hostname'),
+  duckdnsTokenEncrypted: text('duckdns_token_encrypted'),
+  duckdnsTokenIv: text('duckdns_token_iv'),
+  duckdnsLastCheckedAt: timestamp('duckdns_last_checked_at', { withTimezone: true }),
+  duckdnsLastSuccessAt: timestamp('duckdns_last_success_at', { withTimezone: true }),
+  duckdnsLastError: text('duckdns_last_error'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

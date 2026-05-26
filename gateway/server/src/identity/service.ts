@@ -17,11 +17,21 @@ export interface IdentityDb {
     tlsKeyEncrypted: string | null;
     tlsKeyIv: string | null;
     tlsFingerprint: string | null;
+    duckdnsHostname: string | null;
+    duckdnsTokenEncrypted: string | null;
+    duckdnsTokenIv: string | null;
+    duckdnsLastCheckedAt: Date | null;
+    duckdnsLastSuccessAt: Date | null;
+    duckdnsLastError: string | null;
   } | null>;
   createIdentity(data: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
+  clearNodeUrl(): Promise<void>;
   updateTlsCert(data: { tlsCertPem: string; tlsKeyEncrypted: string; tlsKeyIv: string; tlsFingerprint: string }): Promise<void>;
+  setDuckdnsConfig(data: { hostname: string; tokenEncrypted: string; tokenIv: string }): Promise<void>;
+  clearDuckdnsConfig(): Promise<void>;
+  recordDuckdnsCheck(data: { checkedAt: Date; successAt?: Date; error?: string }): Promise<void>;
 }
 
 export interface PublicIdentity {
@@ -37,10 +47,27 @@ export interface TlsMaterial {
   fingerprint: string;
 }
 
+export interface DuckdnsConfig {
+  hostname: string;
+  token: string;
+}
+
+export interface DuckdnsStatus {
+  hostname: string;
+  lastCheckedAt: Date | null;
+  lastSuccessAt: Date | null;
+  lastError: string | null;
+}
+
 export interface IdentityService {
   ensureIdentity(): Promise<void>;
   getIdentity(): Promise<PublicIdentity | null>;
   getTlsCert(): Promise<TlsMaterial | null>;
+  getDuckdnsConfig(): Promise<DuckdnsConfig | null>;
+  getDuckdnsStatus(): Promise<DuckdnsStatus | null>;
+  setDuckdnsConfig(config: DuckdnsConfig): Promise<void>;
+  clearDuckdnsConfig(): Promise<void>;
+  recordDuckdnsCheck(result: { success: boolean; error?: string }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
   signRequest(method: string, path: string, body: string | null): Promise<SignedHeaders>;
@@ -62,8 +89,14 @@ const TLS_CERT_VALIDITY_DAYS = 365 * 5;
  *
  * @complexity O(1)
  */
-export function createIdentityService(options: { db: IdentityDb; encryptionSecret: string; nodeUrl?: string }): IdentityService {
-  const { db, encryptionSecret, nodeUrl } = options;
+export function createIdentityService(options: {
+  db: IdentityDb;
+  encryptionSecret: string;
+  nodeUrl?: string;
+  /** Used to build the Duck DNS-derived endpoint URL when admin opts into Duck DNS. */
+  httpsPort?: number;
+}): IdentityService {
+  const { db, encryptionSecret, nodeUrl, httpsPort } = options;
 
   return {
     async ensureIdentity() {
@@ -109,8 +142,18 @@ export function createIdentityService(options: { db: IdentityDb; encryptionSecre
 
       if (!row) return null;
 
-      // Prefer admin-configured URL from DB, fall back to env var.
-      const effectiveUrl = row.nodeUrl || nodeUrl;
+      // Endpoint priority:
+      //   1. Admin-saved nodeUrl (explicit override always wins)
+      //   2. Duck DNS-derived URL (https://<hostname>.duckdns.org:<port>) when
+      //      Duck DNS is configured and we know the HTTPS port
+      //   3. Env-var fallback (typically https://localhost:8443)
+      let effectiveUrl: string | null | undefined = row.nodeUrl;
+
+      if (!effectiveUrl && row.duckdnsHostname && httpsPort !== undefined) {
+        effectiveUrl = `https://${row.duckdnsHostname}.duckdns.org:${httpsPort}`;
+      }
+
+      effectiveUrl = effectiveUrl || nodeUrl;
       const endpoints = effectiveUrl ? [effectiveUrl] : [];
       const contactCard = createContactCard({
         nickname: row.nickname,
@@ -152,6 +195,69 @@ export function createIdentityService(options: { db: IdentityDb; encryptionSecre
 
     async updateNodeUrl(newNodeUrl: string) {
       await db.updateNodeUrl(newNodeUrl);
+    },
+
+    async getDuckdnsConfig() {
+      const row = await db.getIdentity();
+
+      if (!row || !row.duckdnsHostname || !row.duckdnsTokenEncrypted || !row.duckdnsTokenIv) {
+        return null;
+      }
+
+      const tokenBytes = decryptPrivateKey(
+        { encrypted: row.duckdnsTokenEncrypted, iv: row.duckdnsTokenIv },
+        encryptionSecret,
+      );
+
+      return {
+        hostname: row.duckdnsHostname,
+        token: Buffer.from(tokenBytes).toString('utf-8'),
+      };
+    },
+
+    async getDuckdnsStatus() {
+      const row = await db.getIdentity();
+
+      if (!row || !row.duckdnsHostname) return null;
+
+      return {
+        hostname: row.duckdnsHostname,
+        lastCheckedAt: row.duckdnsLastCheckedAt,
+        lastSuccessAt: row.duckdnsLastSuccessAt,
+        lastError: row.duckdnsLastError,
+      };
+    },
+
+    async setDuckdnsConfig(config) {
+      const { encrypted, iv } = encryptPrivateKey(
+        Buffer.from(config.token, 'utf-8'),
+        encryptionSecret,
+      );
+
+      await db.setDuckdnsConfig({
+        hostname: config.hostname,
+        tokenEncrypted: encrypted,
+        tokenIv: iv,
+      });
+
+      // Configuring Duck DNS expresses intent to use the Duck DNS-derived endpoint,
+      // so clear any previously-saved manual nodeUrl. Admin can re-save a custom
+      // Public Endpoint after this if they want to override; that explicit action
+      // will then beat the Duck DNS-derived URL.
+      await db.clearNodeUrl();
+    },
+
+    async clearDuckdnsConfig() {
+      await db.clearDuckdnsConfig();
+    },
+
+    async recordDuckdnsCheck(result) {
+      const now = new Date();
+      await db.recordDuckdnsCheck({
+        checkedAt: now,
+        successAt: result.success ? now : undefined,
+        error: result.success ? undefined : result.error,
+      });
     },
 
     async signRequest(method: string, path: string, body: string | null) {

@@ -31,6 +31,11 @@ beforeEach(() => {
     async getTlsCert() {
       return null;
     },
+    async getDuckdnsConfig() { return null; },
+    async getDuckdnsStatus() { return null; },
+    async setDuckdnsConfig() {},
+    async clearDuckdnsConfig() {},
+    async recordDuckdnsCheck() {},
     async updateNickname() {},
     async updateNodeUrl() {},
     async signRequest() {

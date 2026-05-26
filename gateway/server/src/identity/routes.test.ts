@@ -19,6 +19,12 @@ function createMockDb(): IdentityDb {
     tlsKeyEncrypted: string | null;
     tlsKeyIv: string | null;
     tlsFingerprint: string | null;
+    duckdnsHostname: string | null;
+    duckdnsTokenEncrypted: string | null;
+    duckdnsTokenIv: string | null;
+    duckdnsLastCheckedAt: Date | null;
+    duckdnsLastSuccessAt: Date | null;
+    duckdnsLastError: string | null;
   } | null = null;
   return {
     async getIdentity() { return stored; },
@@ -30,6 +36,12 @@ function createMockDb(): IdentityDb {
         tlsKeyEncrypted: null,
         tlsKeyIv: null,
         tlsFingerprint: null,
+        duckdnsHostname: null,
+        duckdnsTokenEncrypted: null,
+        duckdnsTokenIv: null,
+        duckdnsLastCheckedAt: null,
+        duckdnsLastSuccessAt: null,
+        duckdnsLastError: null,
       };
     },
     async updateNickname(nickname: string) {
@@ -40,12 +52,39 @@ function createMockDb(): IdentityDb {
 
       if (stored) stored.nodeUrl = nodeUrl;
     },
+    async clearNodeUrl() {
+      if (stored) stored.nodeUrl = null;
+    },
     async updateTlsCert(data) {
       if (stored) {
         stored.tlsCertPem = data.tlsCertPem;
         stored.tlsKeyEncrypted = data.tlsKeyEncrypted;
         stored.tlsKeyIv = data.tlsKeyIv;
         stored.tlsFingerprint = data.tlsFingerprint;
+      }
+    },
+    async setDuckdnsConfig(data) {
+      if (stored) {
+        stored.duckdnsHostname = data.hostname;
+        stored.duckdnsTokenEncrypted = data.tokenEncrypted;
+        stored.duckdnsTokenIv = data.tokenIv;
+      }
+    },
+    async clearDuckdnsConfig() {
+      if (stored) {
+        stored.duckdnsHostname = null;
+        stored.duckdnsTokenEncrypted = null;
+        stored.duckdnsTokenIv = null;
+        stored.duckdnsLastCheckedAt = null;
+        stored.duckdnsLastSuccessAt = null;
+        stored.duckdnsLastError = null;
+      }
+    },
+    async recordDuckdnsCheck(data) {
+      if (stored) {
+        stored.duckdnsLastCheckedAt = data.checkedAt;
+        if (data.successAt !== undefined) stored.duckdnsLastSuccessAt = data.successAt;
+        stored.duckdnsLastError = data.error ?? null;
       }
     },
   };
@@ -219,4 +258,125 @@ test('PUT /identity/node-url without auth returns 401', async () => {
 
   await app.close();
   expect(response.statusCode).toBe(401);
+});
+
+test('GET /identity/duckdns returns null when unconfigured', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const response = await app.inject({
+    method: 'GET',
+    url: '/identity/duckdns',
+    cookies: { idk_session: token },
+  });
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.body).toBe('null');
+});
+
+test('PUT /identity/duckdns saves hostname and (encrypted) token', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/duckdns',
+    cookies: { idk_session: token },
+    payload: { hostname: 'mynode', token: 'abcdef01-2345-6789-abcd-ef0123456789' },
+  });
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  const status = response.json();
+  expect(status.hostname).toBe('mynode');
+  // Token must never appear in the response.
+  expect(JSON.stringify(status)).not.toContain('abcdef01');
+});
+
+test('PUT /identity/duckdns rejects malformed hostname', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/duckdns',
+    cookies: { idk_session: token },
+    payload: { hostname: '-bad', token: 'abcdef01-2345-6789' },
+  });
+  await app.close();
+  expect(response.statusCode).toBe(400);
+  expect(response.json().error).toMatch(/hostname/i);
+});
+
+test('PUT /identity/duckdns rejects malformed token', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/duckdns',
+    cookies: { idk_session: token },
+    payload: { hostname: 'mynode', token: 'not a token' },
+  });
+  await app.close();
+  expect(response.statusCode).toBe(400);
+  expect(response.json().error).toContain('Token');
+});
+
+test('PUT /identity/duckdns rejects when fields are missing', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/duckdns',
+    cookies: { idk_session: token },
+    payload: { hostname: 'mynode' },
+  });
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('DELETE /identity/duckdns clears config and status', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  await app.inject({
+    method: 'PUT',
+    url: '/identity/duckdns',
+    cookies: { idk_session: token },
+    payload: { hostname: 'mynode', token: 'abcdef01-2345-6789-abcd-ef0123456789' },
+  });
+
+  const deleteResponse = await app.inject({
+    method: 'DELETE',
+    url: '/identity/duckdns',
+    cookies: { idk_session: token },
+  });
+  expect(deleteResponse.statusCode).toBe(200);
+
+  const statusResponse = await app.inject({
+    method: 'GET',
+    url: '/identity/duckdns',
+    cookies: { idk_session: token },
+  });
+  await app.close();
+  expect(statusResponse.body).toBe('null');
+});
+
+test('POST /identity/duckdns/check returns 400 when not configured', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const response = await app.inject({
+    method: 'POST',
+    url: '/identity/duckdns/check',
+    cookies: { idk_session: token },
+  });
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('Duck DNS endpoints all require auth', async () => {
+  const app = await buildTestApp();
+  for (const method of ['GET', 'PUT', 'DELETE'] as const) {
+    const response = await app.inject({ method, url: '/identity/duckdns', payload: {} });
+    expect(response.statusCode).toBe(401);
+  }
+  const checkResponse = await app.inject({ method: 'POST', url: '/identity/duckdns/check' });
+  expect(checkResponse.statusCode).toBe(401);
+  await app.close();
 });
