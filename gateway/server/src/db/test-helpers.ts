@@ -38,6 +38,8 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
       if (data.status !== undefined) peer.status = data.status;
       if (data.nickname !== undefined) peer.nickname = data.nickname;
       if (data.notes !== undefined) peer.notes = data.notes;
+      if (data.endpoints !== undefined) peer.endpoints = data.endpoints;
+      if (data.tlsFingerprint !== undefined) peer.tlsFingerprint = data.tlsFingerprint;
 
       return peer;
     },

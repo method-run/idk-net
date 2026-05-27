@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, jsonb } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, timestamp, jsonb, integer, boolean } from 'drizzle-orm/pg-core';
 
 /**
  * Stores hashed credentials for the node owner.
@@ -41,6 +41,9 @@ export const nodeIdentity = pgTable('node_identity', {
   duckdnsLastCheckedAt: timestamp('duckdns_last_checked_at', { withTimezone: true }),
   duckdnsLastSuccessAt: timestamp('duckdns_last_success_at', { withTimezone: true }),
   duckdnsLastError: text('duckdns_last_error'),
+  // Connectivity-check state: most recent attempt + most recent detected public IP.
+  connectivityLastCheckedAt: timestamp('connectivity_last_checked_at', { withTimezone: true }),
+  connectivityLastDetectedIp: text('connectivity_last_detected_ip'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -62,4 +65,28 @@ export const trustedPeers = pgTable('trusted_peers', {
   addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeen: timestamp('last_seen', { withTimezone: true }),
   tlsFingerprint: text('tls_fingerprint'),
+});
+
+/**
+ * Stores the admin's notification provider (SMTP) configuration.
+ * One row per node_identity, scoped via the foreign key. Admin opts in by
+ * supplying SMTP credentials in the Settings UI; password is encrypted at rest
+ * with the same AEAD as the Ed25519, TLS, and Duck DNS secrets.
+ *
+ * @complexity O(1) per query (single row per identity)
+ */
+export const notificationProvider = pgTable('notification_provider', {
+  identityId: uuid('identity_id').primaryKey().references(() => nodeIdentity.id, { onDelete: 'cascade' }),
+  smtpHost: text('smtp_host').notNull(),
+  smtpPort: integer('smtp_port').notNull(),
+  smtpSecure: boolean('smtp_secure').notNull().default(true),
+  smtpUsername: text('smtp_username').notNull(),
+  smtpPasswordEncrypted: text('smtp_password_encrypted').notNull(),
+  smtpPasswordIv: text('smtp_password_iv').notNull(),
+  smtpFrom: text('smtp_from').notNull(),
+  notifyEmailTo: text('notify_email_to').notNull(),
+  lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
+  lastSendError: text('last_send_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

@@ -22,6 +22,8 @@ interface StoredIdentity {
   duckdnsLastCheckedAt: Date | null;
   duckdnsLastSuccessAt: Date | null;
   duckdnsLastError: string | null;
+  connectivityLastCheckedAt: Date | null;
+  connectivityLastDetectedIp: string | null;
 }
 
 function createMockDb(): IdentityDb & { _stored: any } {
@@ -45,6 +47,8 @@ function createMockDb(): IdentityDb & { _stored: any } {
         duckdnsLastCheckedAt: null,
         duckdnsLastSuccessAt: null,
         duckdnsLastError: null,
+        connectivityLastCheckedAt: null,
+        connectivityLastDetectedIp: null,
       };
     },
     async updateNickname(nickname: string) {
@@ -86,6 +90,12 @@ function createMockDb(): IdentityDb & { _stored: any } {
         stored.duckdnsLastCheckedAt = data.checkedAt;
         if (data.successAt !== undefined) stored.duckdnsLastSuccessAt = data.successAt;
         stored.duckdnsLastError = data.error ?? null;
+      }
+    },
+    async recordConnectivityCheck(data) {
+      if (stored) {
+        stored.connectivityLastCheckedAt = data.checkedAt;
+        if (data.detectedIp !== undefined) stored.connectivityLastDetectedIp = data.detectedIp;
       }
     },
   };

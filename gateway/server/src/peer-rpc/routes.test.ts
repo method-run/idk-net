@@ -285,3 +285,166 @@ test('POST /peer-rpc/accept returns 400 for non-invited peer', async () => {
   await app.close();
   expect(response.statusCode).toBe(400);
 });
+
+// /peer-rpc/contact-card-update
+
+import { computeHashDomain } from '../crypto/hash-domain.js';
+
+async function makeUpdateCard(sender: { publicKey: string }, overrides: Partial<{
+  nickname: string;
+  endpoints: string[];
+  tls_fingerprint: string;
+}> = {}) {
+  return {
+    version: 3 as const,
+    nickname: overrides.nickname ?? 'sender-node',
+    public_key: sender.publicKey,
+    hash_domain: computeHashDomain(sender.publicKey),
+    endpoints: overrides.endpoints ?? ['https://new-address.example.com:8443'],
+    tls_fingerprint: overrides.tls_fingerprint ?? 'a'.repeat(64),
+  };
+}
+
+test('POST /peer-rpc/contact-card-update updates an existing trusted peer', async () => {
+  const app = await buildTestApp();
+  const sender = await createTestIdentity();
+
+  // Set up an existing trusted peer with stale endpoint + fingerprint.
+  await mockDb.addPeer({
+    nickname: 'old-nickname',
+    publicKey: sender.publicKey,
+    hashDomain: computeHashDomain(sender.publicKey),
+    endpoints: ['https://old-address.example.com:8443'],
+    tlsFingerprint: 'b'.repeat(64),
+    status: 'trusted',
+  });
+
+  const card = await makeUpdateCard(sender, {
+    nickname: 'new-nickname',
+    endpoints: ['https://new-address.example.com:8443'],
+    tls_fingerprint: 'c'.repeat(64),
+  });
+
+  const body = JSON.stringify({ contactCard: card });
+  const headers = await signRequest('POST', '/peer-rpc/contact-card-update', body, sender.privateKey, sender.publicKey);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peer-rpc/contact-card-update',
+    headers: { 'content-type': 'application/json', ...headers },
+    payload: body,
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(mockDb._peers[0].nickname).toBe('new-nickname');
+  expect(mockDb._peers[0].endpoints).toEqual(['https://new-address.example.com:8443']);
+  expect(mockDb._peers[0].tlsFingerprint).toBe('c'.repeat(64));
+});
+
+test('POST /peer-rpc/contact-card-update rejects an invalid signature', async () => {
+  const app = await buildTestApp();
+  const sender = await createTestIdentity();
+  const attacker = await createTestIdentity();
+
+  await mockDb.addPeer({
+    nickname: 'sender',
+    publicKey: sender.publicKey,
+    hashDomain: computeHashDomain(sender.publicKey),
+    endpoints: ['https://old.example.com:8443'],
+    status: 'trusted',
+  });
+
+  // Card claims to be from sender, but signature is from attacker.
+  const card = await makeUpdateCard(sender);
+  const body = JSON.stringify({ contactCard: card });
+  const headers = await signRequest('POST', '/peer-rpc/contact-card-update', body, attacker.privateKey, attacker.publicKey);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peer-rpc/contact-card-update',
+    headers: { 'content-type': 'application/json', ...headers },
+    payload: body,
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(401);
+});
+
+test('POST /peer-rpc/contact-card-update returns 404 for unknown peer', async () => {
+  const app = await buildTestApp();
+  const sender = await createTestIdentity();
+
+  // No matching peer in the store.
+  const card = await makeUpdateCard(sender);
+  const body = JSON.stringify({ contactCard: card });
+  const headers = await signRequest('POST', '/peer-rpc/contact-card-update', body, sender.privateKey, sender.publicKey);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peer-rpc/contact-card-update',
+    headers: { 'content-type': 'application/json', ...headers },
+    payload: body,
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(404);
+});
+
+test('POST /peer-rpc/contact-card-update returns 403 for blocked peer', async () => {
+  const app = await buildTestApp();
+  const sender = await createTestIdentity();
+
+  await mockDb.addPeer({
+    nickname: 'blocked-peer',
+    publicKey: sender.publicKey,
+    hashDomain: computeHashDomain(sender.publicKey),
+    endpoints: ['https://old.example.com:8443'],
+    status: 'blocked',
+  });
+
+  const card = await makeUpdateCard(sender);
+  const body = JSON.stringify({ contactCard: card });
+  const headers = await signRequest('POST', '/peer-rpc/contact-card-update', body, sender.privateKey, sender.publicKey);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peer-rpc/contact-card-update',
+    headers: { 'content-type': 'application/json', ...headers },
+    payload: body,
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(403);
+});
+
+test('POST /peer-rpc/contact-card-update returns 400 if hash_domain does not match public_key', async () => {
+  const app = await buildTestApp();
+  const sender = await createTestIdentity();
+
+  await mockDb.addPeer({
+    nickname: 'sender',
+    publicKey: sender.publicKey,
+    hashDomain: computeHashDomain(sender.publicKey),
+    endpoints: ['https://old.example.com:8443'],
+    status: 'trusted',
+  });
+
+  // Tamper: signed correctly with sender's key, but card claims a different hash_domain.
+  const card = {
+    ...(await makeUpdateCard(sender)),
+    hash_domain: '00000000', // wrong; doesn't derive from sender.publicKey
+  };
+  const body = JSON.stringify({ contactCard: card });
+  const headers = await signRequest('POST', '/peer-rpc/contact-card-update', body, sender.privateKey, sender.publicKey);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peer-rpc/contact-card-update',
+    headers: { 'content-type': 'application/json', ...headers },
+    payload: body,
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});

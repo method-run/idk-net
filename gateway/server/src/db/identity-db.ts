@@ -35,6 +35,8 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         duckdnsLastCheckedAt: rows[0].duckdnsLastCheckedAt,
         duckdnsLastSuccessAt: rows[0].duckdnsLastSuccessAt,
         duckdnsLastError: rows[0].duckdnsLastError,
+        connectivityLastCheckedAt: rows[0].connectivityLastCheckedAt,
+        connectivityLastDetectedIp: rows[0].connectivityLastDetectedIp,
       };
     },
 
@@ -114,6 +116,19 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
           duckdnsLastCheckedAt: data.checkedAt,
           duckdnsLastSuccessAt: data.successAt ?? undefined,
           duckdnsLastError: data.error ?? null,
+        }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
+    async recordConnectivityCheck(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({
+          connectivityLastCheckedAt: data.checkedAt,
+          // Only overwrite the detected IP when we have a fresh one; preserve the
+          // previous value when this tick's detection failed.
+          connectivityLastDetectedIp: data.detectedIp ?? undefined,
         }).where(eq(nodeIdentity.id, rows[0].id));
       }
     },

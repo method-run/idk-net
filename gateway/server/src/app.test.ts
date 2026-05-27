@@ -43,6 +43,8 @@ function createMockIdentityDb(): IdentityDb {
         duckdnsLastCheckedAt: null,
         duckdnsLastSuccessAt: null,
         duckdnsLastError: null,
+        connectivityLastCheckedAt: null,
+        connectivityLastDetectedIp: null,
       };
     },
     async updateNickname(nickname) {
@@ -65,6 +67,7 @@ function createMockIdentityDb(): IdentityDb {
     async setDuckdnsConfig() {},
     async clearDuckdnsConfig() {},
     async recordDuckdnsCheck() {},
+    async recordConnectivityCheck() {},
   };
 }
 

@@ -36,6 +36,8 @@ beforeEach(() => {
     async setDuckdnsConfig() {},
     async clearDuckdnsConfig() {},
     async recordDuckdnsCheck() {},
+    async getConnectivityState() { return null; },
+    async recordConnectivityCheck() {},
     async updateNickname() {},
     async updateNodeUrl() {},
     async signRequest() {

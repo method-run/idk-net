@@ -4,12 +4,14 @@ import { buildApp } from './app.js';
 import { createDbClient } from './db/client.js';
 import { createAuthDb } from './db/auth-db.js';
 import { createIdentityDb } from './db/identity-db.js';
+import { createNotificationDb } from './db/notification-db.js';
 import { createTrustStoreDb } from './db/trust-store-db.js';
 import { createIdentityService } from './identity/service.js';
+import { createNotificationService } from './notification/service.js';
 import { runMigrations } from './db/migrate.js';
 import { computeHashDomain } from './crypto/hash-domain.js';
 import { primaryEndpoint } from './crypto/contact-card.js';
-import { startDuckdnsLoop } from './identity/duckdns-loop.js';
+import { startConnectivityLoop } from './identity/connectivity-loop.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -35,12 +37,17 @@ async function main() {
   const { db, close: closeDb } = createDbClient(DATABASE_URL);
   const authDb = createAuthDb(db);
   const identityDb = createIdentityDb(db);
+  const notificationDb = createNotificationDb(db);
   const trustStoreDb = createTrustStoreDb(db);
   const identityService = createIdentityService({
     db: identityDb,
     encryptionSecret: ENCRYPTION_SECRET,
     nodeUrl: NODE_URL,
     httpsPort: HTTPS_PORT,
+  });
+  const notificationService = createNotificationService({
+    db: notificationDb,
+    encryptionSecret: ENCRYPTION_SECRET,
   });
 
   console.log('Ensuring node identity...');
@@ -62,21 +69,21 @@ async function main() {
   }
 
   // Built before the Fastify apps so the routes can use it for the admin
-  // 'Check now' Duck DNS button. Logs go via console at this point — the apps
+  // 'Check now' button. Logs go via console at this point — the apps
   // aren't up yet — so we wrap with a console-shaped logger.
   const bootLogger = {
-    info: (obj: object, msg?: string) => console.log('[duckdns]', msg ?? '', JSON.stringify(obj)),
-    warn: (obj: object, msg?: string) => console.warn('[duckdns]', msg ?? '', JSON.stringify(obj)),
-    error: (obj: object, msg?: string) => console.error('[duckdns]', msg ?? '', JSON.stringify(obj)),
+    info: (obj: object, msg?: string) => console.log('[connectivity]', msg ?? '', JSON.stringify(obj)),
+    warn: (obj: object, msg?: string) => console.warn('[connectivity]', msg ?? '', JSON.stringify(obj)),
+    error: (obj: object, msg?: string) => console.error('[connectivity]', msg ?? '', JSON.stringify(obj)),
     debug: () => {},
     trace: () => {},
-    fatal: (obj: object, msg?: string) => console.error('[duckdns]', msg ?? '', JSON.stringify(obj)),
+    fatal: (obj: object, msg?: string) => console.error('[connectivity]', msg ?? '', JSON.stringify(obj)),
     child: () => bootLogger,
     level: 'info',
     silent: () => {},
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const duckdnsLoop = startDuckdnsLoop(identityService, bootLogger as any);
+  const connectivityLoop = startConnectivityLoop(identityService, trustStoreDb, bootLogger as any, notificationService);
 
   // Shared options for both listeners. Both apps reuse the same DB-backed services,
   // so closing the DB once via httpApp.onClose is sufficient.
@@ -89,7 +96,8 @@ async function main() {
     ownHashDomain,
     serviceMap: { guestbook: process.env.GUESTBOOK_URL || 'http://localhost:3001' },
     allowedInternalCidrs: INTERNAL_CIDRS,
-    duckdnsLoop,
+    connectivityLoop,
+    notificationService,
   };
 
   const httpApp = buildApp(sharedOptions);
@@ -124,7 +132,7 @@ async function main() {
   }
 
   process.on('SIGTERM', async () => {
-    duckdnsLoop.stop();
+    connectivityLoop.stop();
     await httpApp.close();
 
     if (httpsApp) {

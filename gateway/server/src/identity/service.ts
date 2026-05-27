@@ -23,6 +23,8 @@ export interface IdentityDb {
     duckdnsLastCheckedAt: Date | null;
     duckdnsLastSuccessAt: Date | null;
     duckdnsLastError: string | null;
+    connectivityLastCheckedAt: Date | null;
+    connectivityLastDetectedIp: string | null;
   } | null>;
   createIdentity(data: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
@@ -32,6 +34,7 @@ export interface IdentityDb {
   setDuckdnsConfig(data: { hostname: string; tokenEncrypted: string; tokenIv: string }): Promise<void>;
   clearDuckdnsConfig(): Promise<void>;
   recordDuckdnsCheck(data: { checkedAt: Date; successAt?: Date; error?: string }): Promise<void>;
+  recordConnectivityCheck(data: { checkedAt: Date; detectedIp?: string }): Promise<void>;
 }
 
 export interface PublicIdentity {
@@ -59,6 +62,12 @@ export interface DuckdnsStatus {
   lastError: string | null;
 }
 
+export interface ConnectivityState {
+  lastCheckedAt: Date | null;
+  lastDetectedIp: string | null;
+  duckdns: DuckdnsStatus | null;
+}
+
 export interface IdentityService {
   ensureIdentity(): Promise<void>;
   getIdentity(): Promise<PublicIdentity | null>;
@@ -68,6 +77,8 @@ export interface IdentityService {
   setDuckdnsConfig(config: DuckdnsConfig): Promise<void>;
   clearDuckdnsConfig(): Promise<void>;
   recordDuckdnsCheck(result: { success: boolean; error?: string }): Promise<void>;
+  getConnectivityState(): Promise<ConnectivityState | null>;
+  recordConnectivityCheck(result: { detectedIp?: string }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
   signRequest(method: string, path: string, body: string | null): Promise<SignedHeaders>;
@@ -257,6 +268,34 @@ export function createIdentityService(options: {
         checkedAt: now,
         successAt: result.success ? now : undefined,
         error: result.success ? undefined : result.error,
+      });
+    },
+
+    async getConnectivityState() {
+      const row = await db.getIdentity();
+
+      if (!row) return null;
+
+      const duckdns: DuckdnsStatus | null = row.duckdnsHostname
+        ? {
+            hostname: row.duckdnsHostname,
+            lastCheckedAt: row.duckdnsLastCheckedAt,
+            lastSuccessAt: row.duckdnsLastSuccessAt,
+            lastError: row.duckdnsLastError,
+          }
+        : null;
+
+      return {
+        lastCheckedAt: row.connectivityLastCheckedAt,
+        lastDetectedIp: row.connectivityLastDetectedIp,
+        duckdns,
+      };
+    },
+
+    async recordConnectivityCheck(result) {
+      await db.recordConnectivityCheck({
+        checkedAt: new Date(),
+        detectedIp: result.detectedIp,
       });
     },
 

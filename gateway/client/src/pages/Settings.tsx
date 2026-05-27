@@ -32,6 +32,23 @@ interface DuckdnsStatus {
   lastError: string | null;
 }
 
+interface ConnectivityState {
+  lastCheckedAt: string | null;
+  lastDetectedIp: string | null;
+  duckdns: DuckdnsStatus | null;
+}
+
+interface NotificationConfig {
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUsername: string;
+  smtpFrom: string;
+  notifyEmailTo: string;
+  lastSentAt: string | null;
+  lastSendError: string | null;
+}
+
 // RFC 1918 private ranges + loopback + link-local + CGNAT — anything the public
 // internet can't route to us at, so STUN candidates from these addresses aren't
 // the public IP an external peer would dial.
@@ -86,10 +103,22 @@ export function Settings() {
   const [peerNote, setPeerNote] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [connectivity, setConnectivity] = useState<ConnectivityState | null>(null);
+  const [connectivityChecking, setConnectivityChecking] = useState(false);
   const [duckdnsStatus, setDuckdnsStatus] = useState<DuckdnsStatus | null>(null);
   const [duckdnsHostnameInput, setDuckdnsHostnameInput] = useState('');
   const [duckdnsTokenInput, setDuckdnsTokenInput] = useState('');
   const [duckdnsBusy, setDuckdnsBusy] = useState(false);
+  const [notification, setNotification] = useState<NotificationConfig | null>(null);
+  const [smtpHost, setSmtpHost] = useState('');
+  const [smtpPort, setSmtpPort] = useState('587');
+  const [smtpSecure, setSmtpSecure] = useState(true);
+  const [smtpUsername, setSmtpUsername] = useState('');
+  const [smtpPassword, setSmtpPassword] = useState('');
+  const [smtpFrom, setSmtpFrom] = useState('');
+  const [notifyEmailTo, setNotifyEmailTo] = useState('');
+  const [notificationBusy, setNotificationBusy] = useState(false);
+  const [notificationStatus, setNotificationStatus] = useState<string | null>(null);
   const { refreshIdentity } = useAppContext();
 
   const STATUS_LABELS: Record<string, string> = {
@@ -143,6 +172,151 @@ export function Settings() {
     }
   }
 
+  async function fetchConnectivity() {
+    const response = await fetch('/identity/connectivity');
+
+    if (response.ok) {
+      setConnectivity((await response.json()) as ConnectivityState | null);
+    }
+  }
+
+  async function fetchNotification() {
+    const response = await fetch('/identity/notifications');
+
+    if (!response.ok) return;
+
+    const config = (await response.json()) as NotificationConfig | null;
+    setNotification(config);
+
+    if (config) {
+      setSmtpHost(config.smtpHost);
+      setSmtpPort(String(config.smtpPort));
+      setSmtpSecure(config.smtpSecure);
+      setSmtpUsername(config.smtpUsername);
+      setSmtpFrom(config.smtpFrom);
+      setNotifyEmailTo(config.notifyEmailTo);
+      // Password never returned by server — admin must re-enter to change it.
+    }
+  }
+
+  async function handleSaveNotification() {
+    setError('');
+    setNotificationStatus(null);
+    setNotificationBusy(true);
+
+    try {
+      const portNum = parseInt(smtpPort, 10);
+
+      if (Number.isNaN(portNum) || portNum < 1 || portNum > 65535) {
+        setError('SMTP port must be a number between 1 and 65535');
+        return;
+      }
+
+      const payload: Record<string, unknown> = {
+        smtpHost: smtpHost.trim(),
+        smtpPort: portNum,
+        smtpSecure,
+        smtpUsername: smtpUsername.trim(),
+        smtpFrom: smtpFrom.trim(),
+        notifyEmailTo: notifyEmailTo.trim(),
+      };
+
+      // Only include password when admin actually typed one. Lets us update other
+      // fields without re-entering the password every time.
+      if (smtpPassword.length > 0) {
+        payload.smtpPassword = smtpPassword;
+      }
+
+      const response = await fetch('/identity/notifications', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        setError(data.error || 'Failed to save notification config');
+        return;
+      }
+
+      setSmtpPassword('');
+      await fetchNotification();
+      setNotificationStatus('Saved.');
+    } finally {
+      setNotificationBusy(false);
+    }
+  }
+
+  async function handleClearNotification() {
+    setError('');
+    setNotificationStatus(null);
+    setNotificationBusy(true);
+
+    try {
+      const response = await fetch('/identity/notifications', { method: 'DELETE' });
+
+      if (!response.ok) {
+        setError('Failed to clear notification config');
+        return;
+      }
+
+      setNotification(null);
+      setSmtpHost('');
+      setSmtpPort('587');
+      setSmtpSecure(true);
+      setSmtpUsername('');
+      setSmtpPassword('');
+      setSmtpFrom('');
+      setNotifyEmailTo('');
+    } finally {
+      setNotificationBusy(false);
+    }
+  }
+
+  async function handleTestNotification() {
+    setError('');
+    setNotificationStatus(null);
+    setNotificationBusy(true);
+
+    try {
+      const response = await fetch('/identity/notifications/test', { method: 'POST' });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setError(data.error || 'Test send failed');
+      } else {
+        setNotificationStatus('Test email sent.');
+      }
+
+      // Refresh status so lastSentAt / lastSendError reflect this attempt.
+      await fetchNotification();
+    } finally {
+      setNotificationBusy(false);
+    }
+  }
+
+  async function handleConnectivityCheck() {
+    setError('');
+    setConnectivityChecking(true);
+
+    try {
+      const response = await fetch('/identity/connectivity/check', { method: 'POST' });
+
+      if (!response.ok) {
+        setError('Connectivity check failed');
+        return;
+      }
+
+      setConnectivity((await response.json()) as ConnectivityState | null);
+      // Detected IP changes may have triggered an auto-update of nodeUrl + a
+      // contact-card broadcast; refresh identity to reflect the new endpoint.
+      await fetchIdentity();
+      await fetchDuckdnsStatus();
+    } finally {
+      setConnectivityChecking(false);
+    }
+  }
+
   async function handleSaveDuckdns() {
     setError('');
     setDuckdnsBusy(true);
@@ -193,29 +367,12 @@ export function Settings() {
     }
   }
 
-  async function handleCheckDuckdns() {
-    setError('');
-    setDuckdnsBusy(true);
-
-    try {
-      const response = await fetch('/identity/duckdns/check', { method: 'POST' });
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        setError(data.error || 'Failed to check Duck DNS');
-        return;
-      }
-
-      await fetchDuckdnsStatus();
-    } finally {
-      setDuckdnsBusy(false);
-    }
-  }
-
   useEffect(() => {
     fetchIdentity();
     fetchPeers();
     fetchDuckdnsStatus();
+    fetchConnectivity();
+    fetchNotification();
   }, []);
 
   async function handleSaveNickname() {
@@ -391,6 +548,54 @@ export function Settings() {
         </section>
       )}
 
+      <section>
+        <h3>Connectivity</h3>
+        <p>
+          <small>
+            Background check (every 5 min) detects your public IP, refreshes Duck DNS if configured,
+            and auto-updates your stored Public Endpoint + notifies trusted peers if the IP changed.
+          </small>
+        </p>
+        <button onClick={handleConnectivityCheck} disabled={connectivityChecking}>
+          {connectivityChecking ? 'Checking…' : 'Check now'}
+        </button>
+        {connectivity && (
+          <dl>
+            <dt>Last checked</dt>
+            <dd>
+              {connectivity.lastCheckedAt
+                ? new Date(connectivity.lastCheckedAt).toLocaleString()
+                : 'never'}
+            </dd>
+            <dt>Detected public IP</dt>
+            <dd>
+              {connectivity.lastDetectedIp ? (
+                <code>{connectivity.lastDetectedIp}</code>
+              ) : (
+                <em>not detected yet</em>
+              )}
+            </dd>
+            <dt>Duck DNS</dt>
+            <dd>
+              {connectivity.duckdns ? (
+                <>
+                  <code>{connectivity.duckdns.hostname}.duckdns.org</code>{' '}
+                  {connectivity.duckdns.lastError ? (
+                    <small>(last error: {connectivity.duckdns.lastError})</small>
+                  ) : connectivity.duckdns.lastSuccessAt ? (
+                    <small>(updated {new Date(connectivity.duckdns.lastSuccessAt).toLocaleString()})</small>
+                  ) : (
+                    <small>(no successful update yet)</small>
+                  )}
+                </>
+              ) : (
+                <em>not configured</em>
+              )}
+            </dd>
+          </dl>
+        )}
+      </section>
+
       {identity && (
         <section>
           <h3>Node Identity</h3>
@@ -499,15 +704,11 @@ export function Settings() {
             {duckdnsBusy ? 'Saving…' : 'Save Duck DNS'}
           </button>
           {duckdnsStatus && (
-            <>
-              <button onClick={handleCheckDuckdns} disabled={duckdnsBusy}>
-                {duckdnsBusy ? 'Checking…' : 'Check now'}
-              </button>
-              <button onClick={handleClearDuckdns} disabled={duckdnsBusy}>
-                Disconnect Duck DNS
-              </button>
-            </>
-          )}
+            <button onClick={handleClearDuckdns} disabled={duckdnsBusy}>
+              Disconnect Duck DNS
+            </button>
+          )}{' '}
+          <small>(use the Connectivity → Check now button above to force a refresh)</small>
 
           <h4>Contact Card</h4>
           <button onClick={handleCopyCard}>{copied ? 'Copied!' : 'Copy contact card JSON'}</button>{' '}
@@ -523,6 +724,152 @@ export function Settings() {
           </details>
         </section>
       )}
+
+      <section>
+        <h3>Email Notifications</h3>
+        <p>
+          <small>
+            Optional. When configured, your node will email you when significant events happen —
+            currently: when your public IP changes and the node auto-broadcasts a new endpoint to peers.
+          </small>
+        </p>
+        <p>
+          <small>
+            Accepts standard SMTP config from any provider. If you use Gmail, see{' '}
+            <a
+              href="https://support.google.com/mail/answer/7126229"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Google's SMTP settings
+            </a>{' '}
+            (host: <code>smtp.gmail.com</code>, port <code>587</code> with TLS) and generate an{' '}
+            <a
+              href="https://support.google.com/accounts/answer/185833"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              app password
+            </a>{' '}
+            — Gmail rejects regular passwords for SMTP when 2-step verification is on. For other
+            providers, look up their SMTP / outgoing-mail server settings in their help docs.
+          </small>
+        </p>
+
+        {notification && (
+          <dl>
+            <dt>Sending as</dt>
+            <dd>
+              <code>{notification.smtpFrom}</code> via{' '}
+              <code>{notification.smtpHost}:{notification.smtpPort}</code>
+              {notification.smtpSecure ? ' (TLS)' : ' (no TLS)'}
+            </dd>
+            <dt>Notifying</dt>
+            <dd><code>{notification.notifyEmailTo}</code></dd>
+            <dt>Last sent</dt>
+            <dd>
+              {notification.lastSentAt
+                ? new Date(notification.lastSentAt).toLocaleString()
+                : 'never'}
+            </dd>
+            {notification.lastSendError && (
+              <>
+                <dt>Last error</dt>
+                <dd><code>{notification.lastSendError}</code></dd>
+              </>
+            )}
+          </dl>
+        )}
+
+        <label htmlFor="smtp-host">SMTP host</label>
+        <input
+          id="smtp-host"
+          value={smtpHost}
+          onChange={(e) => setSmtpHost(e.target.value)}
+          placeholder="smtp.example.com"
+        />
+        <br />
+        <label htmlFor="smtp-port">Port</label>
+        <input
+          id="smtp-port"
+          value={smtpPort}
+          onChange={(e) => setSmtpPort(e.target.value)}
+          placeholder="587"
+        />{' '}
+        <label htmlFor="smtp-secure">
+          <input
+            id="smtp-secure"
+            type="checkbox"
+            checked={smtpSecure}
+            onChange={(e) => setSmtpSecure(e.target.checked)}
+          />{' '}
+          Use TLS
+        </label>
+        <br />
+        <label htmlFor="smtp-username">Username</label>
+        <input
+          id="smtp-username"
+          value={smtpUsername}
+          onChange={(e) => setSmtpUsername(e.target.value)}
+          placeholder="me@example.com"
+        />
+        <br />
+        <label htmlFor="smtp-password">Password</label>
+        <input
+          id="smtp-password"
+          type="password"
+          value={smtpPassword}
+          onChange={(e) => setSmtpPassword(e.target.value)}
+          placeholder={notification ? 'Enter to change' : 'SMTP password or API token'}
+          autoComplete="off"
+        />
+        <br />
+        <label htmlFor="smtp-from">From address</label>
+        <input
+          id="smtp-from"
+          value={smtpFrom}
+          onChange={(e) => setSmtpFrom(e.target.value)}
+          placeholder="me@example.com"
+        />
+        <br />
+        <label htmlFor="notify-email-to">Notify email to</label>
+        <input
+          id="notify-email-to"
+          value={notifyEmailTo}
+          onChange={(e) => setNotifyEmailTo(e.target.value)}
+          placeholder="admin@example.com"
+        />
+        <br />
+        <button
+          onClick={handleSaveNotification}
+          disabled={
+            notificationBusy ||
+            !smtpHost.trim() ||
+            !smtpUsername.trim() ||
+            !smtpFrom.trim() ||
+            !notifyEmailTo.trim() ||
+            (!notification && smtpPassword.length === 0)
+          }
+        >
+          {notificationBusy ? 'Saving…' : 'Save Notifications'}
+        </button>
+        {notification && (
+          <>
+            {' '}
+            <button onClick={handleTestNotification} disabled={notificationBusy}>
+              Send test email
+            </button>{' '}
+            <button onClick={handleClearNotification} disabled={notificationBusy}>
+              Disconnect
+            </button>
+          </>
+        )}
+        {notificationStatus && (
+          <p>
+            <small>{notificationStatus}</small>
+          </p>
+        )}
+      </section>
 
       <section>
         <h3>Peers</h3>

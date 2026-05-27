@@ -79,6 +79,18 @@ Design brainstorm is partially complete. See **[docs/plans/2026-03-15-mastodon-i
 
 **Next step:** Continue design brainstorm from section 2 (Domain Identity & Federation Routing).
 
+### Completed: Signed contact-card update broadcasts
+
+When a node's advertised endpoint changes, trusted peers' stored copy goes stale. The gateway now proactively pushes the new contact card to every trusted peer over a signed `POST /peer-rpc/contact-card-update` RPC. Triggers:
+
+- Admin saves a new Public Endpoint (PUT /identity/node-url)
+- Admin configures Duck DNS (PUT /identity/duckdns)
+- Admin clears Duck DNS (DELETE /identity/duckdns)
+
+Each broadcast fans out to all `trusted`-status peers in parallel via `pinnedRequest` (so fingerprint pinning still applies). Best-effort: unreachable peers are logged as failures; the rest of the broadcast continues. Updates are accepted only if the signature matches the public_key the peer was originally added under — public_key + hash_domain are locked, only nickname/endpoints/tls_fingerprint can change.
+
+**Not yet wired**: auto-broadcast when external IP changes silently in the background. With Duck DNS that's a non-issue (the .duckdns.org URL is stable; DNS handles the IP rotation). For admins on a manual IP-based endpoint, it's a real gap — but solving it cleanly needs the unified Connectivity Check infrastructure that bundles STUN public-IP detection with UPnP refresh. Separate PR.
+
 ### Completed: Duck DNS dynamic DNS integration
 
 For admins whose residential IP changes (most home ISPs), Duck DNS keeps a free `<name>.duckdns.org` hostname pointed at the current public IP. The full feature is admin-opt-in:

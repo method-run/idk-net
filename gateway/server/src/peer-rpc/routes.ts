@@ -80,6 +80,60 @@ export async function registerPeerRpcRoutes(app: FastifyInstance, trustStoreDb: 
     return reply.status(200).send({ ok: true });
   });
 
+  app.post('/peer-rpc/contact-card-update', async (request, reply) => {
+    const { contactCard } = request.body as { contactCard: unknown };
+    const errors = validateContactCard(contactCard);
+
+    if (errors.length > 0) {
+      return reply.status(400).send({ error: 'Invalid contact card', details: errors });
+    }
+
+    const card = contactCard as ContactCard;
+
+    // Verify the update is signed by the same key we already trust.
+    const result = await verifySignature(
+      request.method,
+      request.url,
+      getRawBody(request),
+      request.headers['x-idk-signature'] as string | undefined,
+      card.public_key,
+    );
+
+    if (!result.valid) {
+      return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
+    }
+
+    const existing = await trustStoreDb.getPeerByPublicKey(card.public_key);
+
+    if (!existing) {
+      // We only accept updates from peers we already know — this isn't a way
+      // to slip into the trust store. Use /peer-rpc/invite for that.
+      return reply.status(404).send({ error: 'Not a trusted peer' });
+    }
+
+    if (existing.status !== 'trusted' && existing.status !== 'invited') {
+      // Blocked or pending peers don't get to update their endpoint while waiting.
+      return reply.status(403).send({ error: `Peer status '${existing.status}' does not accept updates` });
+    }
+
+    if (existing.hashDomain !== card.hash_domain) {
+      // hash_domain derives deterministically from public_key, so a mismatch
+      // means the sender is malformed or attempting key confusion. Reject.
+      return reply.status(400).send({ error: 'hash_domain does not match stored value for this public_key' });
+    }
+
+    // Apply the diff. Nickname can change, endpoints can change, TLS fingerprint
+    // can change (e.g., peer rotated their cert). public_key + hash_domain are
+    // identity-defining and locked.
+    await trustStoreDb.updatePeer(existing.id, {
+      nickname: card.nickname,
+      endpoints: card.endpoints,
+      tlsFingerprint: card.tls_fingerprint ?? null,
+    });
+
+    return reply.status(200).send({ ok: true });
+  });
+
   app.post('/peer-rpc/accept', async (request, reply) => {
     const { publicKey } = request.body as { publicKey: string };
 

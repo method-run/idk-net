@@ -1,7 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import type { IdentityService } from './service.js';
-import type { DuckdnsLoop } from './duckdns-loop.js';
+import type { ConnectivityLoop } from './connectivity-loop.js';
+import { broadcastContactCard } from './broadcast-card.js';
+import type { TrustStoreDb } from '../db/trust-store-db.js';
+import type { NotificationService } from '../notification/service.js';
 import { SESSION_COOKIE } from '../constants.js';
+
+const NOTIFICATION_TEST_SUBJECT = '[idk-net] Test notification';
+const NOTIFICATION_TEST_BODY = 'If you received this email, your idk-net node can deliver notifications.\n\nNo action needed — this is just confirmation that the SMTP config works.';
 
 // Duck DNS hostname is the user-portion only (before .duckdns.org). 1-63 chars,
 // lowercase letters/digits/hyphens, no leading/trailing hyphen — matches what
@@ -24,8 +30,17 @@ const DUCKDNS_TOKEN_PATTERN = /^[a-f0-9-]{8,64}$/i;
 export async function registerIdentityRoutes(
   app: FastifyInstance,
   identityService: IdentityService,
-  duckdnsLoop?: DuckdnsLoop,
+  trustStoreDb: TrustStoreDb,
+  connectivityLoop?: ConnectivityLoop,
+  notificationService?: NotificationService,
 ): Promise<void> {
+  // Fire-and-log: broadcast doesn't block the admin's HTTP response, but its
+  // result lands in the gateway logs for diagnosis.
+  const fireBroadcast = () => {
+    broadcastContactCard(identityService, trustStoreDb, app.log).catch((err) => {
+      app.log.error({ err }, 'broadcast: unexpected error');
+    });
+  };
   app.addHook('onRequest', async (request, reply) => {
     try {
       const cookie = request.cookies[SESSION_COOKIE];
@@ -77,6 +92,7 @@ export async function registerIdentityRoutes(
     }
 
     await identityService.updateNodeUrl(trimmed);
+    fireBroadcast();
 
     return { ok: true };
   });
@@ -111,15 +127,19 @@ export async function registerIdentityRoutes(
 
     // Kick off an immediate refresh so the admin sees fast feedback rather than
     // waiting up to 5 minutes for the next scheduled tick.
-    if (duckdnsLoop) {
-      await duckdnsLoop.triggerNow();
+    if (connectivityLoop) {
+      await connectivityLoop.triggerNow();
     }
+
+    // Endpoint switched to the Duck DNS-derived URL — tell trusted peers.
+    fireBroadcast();
 
     return identityService.getDuckdnsStatus();
   });
 
   app.delete('/identity/duckdns', async () => {
     await identityService.clearDuckdnsConfig();
+    fireBroadcast();
     return { ok: true };
   });
 
@@ -130,10 +150,103 @@ export async function registerIdentityRoutes(
       return reply.status(400).send({ error: 'Duck DNS is not configured' });
     }
 
-    if (duckdnsLoop) {
-      await duckdnsLoop.triggerNow();
+    if (connectivityLoop) {
+      await connectivityLoop.triggerNow();
     }
 
     return identityService.getDuckdnsStatus();
+  });
+
+  app.get('/identity/connectivity', async () => {
+    return identityService.getConnectivityState();
+  });
+
+  app.post('/identity/connectivity/check', async () => {
+    if (connectivityLoop) {
+      await connectivityLoop.triggerNow();
+    }
+
+    return identityService.getConnectivityState();
+  });
+
+  // Notification provider (SMTP) — admin-managed.
+  app.get('/identity/notifications', async (_request, reply) => {
+
+    if (!notificationService) {
+      return reply.status(503).send({ error: 'Notifications not available' });
+    }
+
+    return (await notificationService.getConfig()) ?? null;
+  });
+
+  app.put('/identity/notifications', async (request, reply) => {
+
+    if (!notificationService) {
+      return reply.status(503).send({ error: 'Notifications not available' });
+    }
+
+    const body = request.body as {
+      smtpHost?: string;
+      smtpPort?: number;
+      smtpSecure?: boolean;
+      smtpUsername?: string;
+      smtpPassword?: string;
+      smtpFrom?: string;
+      notifyEmailTo?: string;
+    };
+
+    if (!body.smtpHost?.trim() || typeof body.smtpPort !== 'number' || !body.smtpUsername?.trim() ||
+        !body.smtpFrom?.trim() || !body.notifyEmailTo?.trim()) {
+      return reply.status(400).send({ error: 'smtpHost, smtpPort, smtpUsername, smtpFrom, notifyEmailTo are required' });
+    }
+
+    if (body.smtpPort < 1 || body.smtpPort > 65535) {
+      return reply.status(400).send({ error: 'smtpPort must be between 1 and 65535' });
+    }
+
+    try {
+      await notificationService.setConfig({
+        smtpHost: body.smtpHost.trim(),
+        smtpPort: body.smtpPort,
+        // Default to true (TLS on) when omitted — most providers require it on 587/465.
+        smtpSecure: body.smtpSecure ?? true,
+        smtpUsername: body.smtpUsername.trim(),
+        smtpPassword: body.smtpPassword,
+        smtpFrom: body.smtpFrom.trim(),
+        notifyEmailTo: body.notifyEmailTo.trim(),
+      });
+    } catch (err) {
+      return reply.status(400).send({ error: (err as Error).message });
+    }
+
+    return (await notificationService.getConfig()) ?? null;
+  });
+
+  app.delete('/identity/notifications', async (_request, reply) => {
+
+    if (!notificationService) {
+      return reply.status(503).send({ error: 'Notifications not available' });
+    }
+
+    await notificationService.clearConfig();
+    return { ok: true };
+  });
+
+  app.post('/identity/notifications/test', async (_request, reply) => {
+
+    if (!notificationService) {
+      return reply.status(503).send({ error: 'Notifications not available' });
+    }
+
+    const result = await notificationService.sendEmail({
+      subject: NOTIFICATION_TEST_SUBJECT,
+      text: NOTIFICATION_TEST_BODY,
+    });
+
+    if (!result.ok) {
+      return reply.status(502).send({ ok: false, error: result.error ?? 'Send failed' });
+    }
+
+    return { ok: true };
   });
 }

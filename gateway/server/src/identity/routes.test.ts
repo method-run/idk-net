@@ -1,9 +1,12 @@
-import { test, expect, beforeEach } from 'vitest';
+import { test, expect, beforeEach, vi } from 'vitest';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerIdentityRoutes } from './routes.js';
 import { createIdentityService, type IdentityDb } from './service.js';
+import { createMockTrustStoreDb } from '../db/test-helpers.js';
+import { createNotificationService } from '../notification/service.js';
+import type { NotificationDb } from '../db/notification-db.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -25,6 +28,8 @@ function createMockDb(): IdentityDb {
     duckdnsLastCheckedAt: Date | null;
     duckdnsLastSuccessAt: Date | null;
     duckdnsLastError: string | null;
+    connectivityLastCheckedAt: Date | null;
+    connectivityLastDetectedIp: string | null;
   } | null = null;
   return {
     async getIdentity() { return stored; },
@@ -42,6 +47,8 @@ function createMockDb(): IdentityDb {
         duckdnsLastCheckedAt: null,
         duckdnsLastSuccessAt: null,
         duckdnsLastError: null,
+        connectivityLastCheckedAt: null,
+        connectivityLastDetectedIp: null,
       };
     },
     async updateNickname(nickname: string) {
@@ -87,6 +94,12 @@ function createMockDb(): IdentityDb {
         stored.duckdnsLastError = data.error ?? null;
       }
     },
+    async recordConnectivityCheck(data) {
+      if (stored) {
+        stored.connectivityLastCheckedAt = data.checkedAt;
+        if (data.detectedIp !== undefined) stored.connectivityLastDetectedIp = data.detectedIp;
+      }
+    },
   };
 }
 
@@ -99,12 +112,36 @@ beforeEach(async () => {
   await identityService.ensureIdentity();
 });
 
-async function buildTestApp() {
+function createMockNotificationDb(): NotificationDb {
+  let row: Awaited<ReturnType<NotificationDb['getProvider']>> = null;
+  return {
+    async getProvider() { return row; },
+    async setProvider(input) {
+      row = { ...input, lastSentAt: row?.lastSentAt ?? null, lastSendError: row?.lastSendError ?? null };
+    },
+    async clearProvider() { row = null; },
+    async recordSend(input) {
+
+      if (!row) return;
+
+      row = { ...row, lastSentAt: input.sentAt ?? row.lastSentAt, lastSendError: input.error };
+    },
+  };
+}
+
+async function buildTestApp(opts?: { withNotifications?: boolean; sendMail?: (() => Promise<void>) | undefined }) {
   const app = Fastify();
   await app.register(cookie);
   await app.register(jwt, { secret: JWT_SECRET });
+  const notificationService = opts?.withNotifications
+    ? createNotificationService({
+        db: createMockNotificationDb(),
+        encryptionSecret: JWT_SECRET,
+        transportFactory: () => ({ sendMail: opts.sendMail ?? (async () => undefined) }),
+      })
+    : undefined;
   await app.register(async (app) => {
-    await registerIdentityRoutes(app, identityService);
+    await registerIdentityRoutes(app, identityService, createMockTrustStoreDb(), undefined, notificationService);
   });
   await app.ready();
   return app;
@@ -378,5 +415,176 @@ test('Duck DNS endpoints all require auth', async () => {
   }
   const checkResponse = await app.inject({ method: 'POST', url: '/identity/duckdns/check' });
   expect(checkResponse.statusCode).toBe(401);
+  await app.close();
+});
+
+test('GET /identity/notifications returns null when no provider configured', async () => {
+  const app = await buildTestApp({ withNotifications: true });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/identity/notifications',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toBeNull();
+});
+
+test('GET /identity/notifications returns 503 when service not wired', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/identity/notifications',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(503);
+});
+
+test('PUT /identity/notifications validates required fields', async () => {
+  const app = await buildTestApp({ withNotifications: true });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/notifications',
+    cookies: { idk_session: token },
+    payload: { smtpHost: 'smtp.example.com' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('PUT /identity/notifications rejects out-of-range port', async () => {
+  const app = await buildTestApp({ withNotifications: true });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/notifications',
+    cookies: { idk_session: token },
+    payload: {
+      smtpHost: 'smtp.example.com',
+      smtpPort: 70000,
+      smtpUsername: 'me@example.com',
+      smtpPassword: 'pw',
+      smtpFrom: 'me@example.com',
+      notifyEmailTo: 'admin@example.com',
+    },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+  expect(response.json().error).toMatch(/port/i);
+});
+
+test('PUT /identity/notifications saves and returns redacted config', async () => {
+  const app = await buildTestApp({ withNotifications: true });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/notifications',
+    cookies: { idk_session: token },
+    payload: {
+      smtpHost: 'smtp.example.com',
+      smtpPort: 587,
+      smtpSecure: true,
+      smtpUsername: 'me@example.com',
+      smtpPassword: 'super-secret',
+      smtpFrom: 'me@example.com',
+      notifyEmailTo: 'admin@example.com',
+    },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  const body = response.json();
+  expect(body.smtpHost).toBe('smtp.example.com');
+  expect(body.smtpPort).toBe(587);
+  expect(body.smtpUsername).toBe('me@example.com');
+  // Password never echoed back.
+  expect(JSON.stringify(body)).not.toContain('super-secret');
+});
+
+test('POST /identity/notifications/test sends via configured transport', async () => {
+  const sendMail = vi.fn(async () => undefined);
+  const app = await buildTestApp({ withNotifications: true, sendMail });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  await app.inject({
+    method: 'PUT',
+    url: '/identity/notifications',
+    cookies: { idk_session: token },
+    payload: {
+      smtpHost: 'smtp.example.com',
+      smtpPort: 587,
+      smtpSecure: true,
+      smtpUsername: 'me@example.com',
+      smtpPassword: 'pw',
+      smtpFrom: 'me@example.com',
+      notifyEmailTo: 'admin@example.com',
+    },
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/identity/notifications/test',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().ok).toBe(true);
+  expect(sendMail).toHaveBeenCalledTimes(1);
+});
+
+test('POST /identity/notifications/test returns 502 on transport failure', async () => {
+  const sendMail = vi.fn(async () => { throw new Error('SMTP down'); });
+  const app = await buildTestApp({ withNotifications: true, sendMail });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  await app.inject({
+    method: 'PUT',
+    url: '/identity/notifications',
+    cookies: { idk_session: token },
+    payload: {
+      smtpHost: 'smtp.example.com',
+      smtpPort: 587,
+      smtpSecure: true,
+      smtpUsername: 'me@example.com',
+      smtpPassword: 'pw',
+      smtpFrom: 'me@example.com',
+      notifyEmailTo: 'admin@example.com',
+    },
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/identity/notifications/test',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(502);
+  expect(response.json().ok).toBe(false);
+  expect(response.json().error).toBe('SMTP down');
+});
+
+test('Notification endpoints require auth', async () => {
+  const app = await buildTestApp({ withNotifications: true });
+  for (const method of ['GET', 'PUT', 'DELETE'] as const) {
+    const response = await app.inject({ method, url: '/identity/notifications', payload: {} });
+    expect(response.statusCode).toBe(401);
+  }
+  const testResponse = await app.inject({ method: 'POST', url: '/identity/notifications/test' });
+  expect(testResponse.statusCode).toBe(401);
   await app.close();
 });
