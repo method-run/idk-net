@@ -37,6 +37,11 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         duckdnsLastError: rows[0].duckdnsLastError,
         connectivityLastCheckedAt: rows[0].connectivityLastCheckedAt,
         connectivityLastDetectedIp: rows[0].connectivityLastDetectedIp,
+        webhookUrl: rows[0].webhookUrl,
+        webhookLastFiredAt: rows[0].webhookLastFiredAt,
+        webhookLastError: rows[0].webhookLastError,
+        webhookLastAddress: rows[0].webhookLastAddress,
+        webhookLastKind: rows[0].webhookLastKind,
       };
     },
 
@@ -129,6 +134,42 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
           // Only overwrite the detected IP when we have a fresh one; preserve the
           // previous value when this tick's detection failed.
           connectivityLastDetectedIp: data.detectedIp ?? undefined,
+        }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
+    async setWebhookUrl(url: string) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({ webhookUrl: url }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
+    async clearWebhookConfig() {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({
+          webhookUrl: null,
+          webhookLastFiredAt: null,
+          webhookLastError: null,
+          webhookLastAddress: null,
+          webhookLastKind: null,
+        }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
+    async recordWebhookFire(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({
+          webhookLastFiredAt: data.firedAt,
+          webhookLastError: data.error,
+          // Persist the address+kind we just reported so the next tick can detect transitions.
+          webhookLastAddress: data.address,
+          webhookLastKind: data.kind,
         }).where(eq(nodeIdentity.id, rows[0].id));
       }
     },

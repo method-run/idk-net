@@ -45,6 +45,11 @@ function createMockIdentityDb(): IdentityDb {
         duckdnsLastError: null,
         connectivityLastCheckedAt: null,
         connectivityLastDetectedIp: null,
+        webhookUrl: null,
+        webhookLastFiredAt: null,
+        webhookLastError: null,
+        webhookLastAddress: null,
+        webhookLastKind: null,
       };
     },
     async updateNickname(nickname) {
@@ -68,6 +73,9 @@ function createMockIdentityDb(): IdentityDb {
     async clearDuckdnsConfig() {},
     async recordDuckdnsCheck() {},
     async recordConnectivityCheck() {},
+    async setWebhookUrl() {},
+    async clearWebhookConfig() {},
+    async recordWebhookFire() {},
   };
 }
 

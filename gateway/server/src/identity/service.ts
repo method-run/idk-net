@@ -25,6 +25,11 @@ export interface IdentityDb {
     duckdnsLastError: string | null;
     connectivityLastCheckedAt: Date | null;
     connectivityLastDetectedIp: string | null;
+    webhookUrl: string | null;
+    webhookLastFiredAt: Date | null;
+    webhookLastError: string | null;
+    webhookLastAddress: string | null;
+    webhookLastKind: string | null;
   } | null>;
   createIdentity(data: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
@@ -35,6 +40,9 @@ export interface IdentityDb {
   clearDuckdnsConfig(): Promise<void>;
   recordDuckdnsCheck(data: { checkedAt: Date; successAt?: Date; error?: string }): Promise<void>;
   recordConnectivityCheck(data: { checkedAt: Date; detectedIp?: string }): Promise<void>;
+  setWebhookUrl(url: string): Promise<void>;
+  clearWebhookConfig(): Promise<void>;
+  recordWebhookFire(data: { firedAt: Date; address: string; kind: string; error: string | null }): Promise<void>;
 }
 
 export interface PublicIdentity {
@@ -68,6 +76,14 @@ export interface ConnectivityState {
   duckdns: DuckdnsStatus | null;
 }
 
+export interface WebhookState {
+  url: string | null;
+  lastFiredAt: Date | null;
+  lastError: string | null;
+  lastAddress: string | null;
+  lastKind: string | null;
+}
+
 export interface IdentityService {
   ensureIdentity(): Promise<void>;
   getIdentity(): Promise<PublicIdentity | null>;
@@ -79,6 +95,10 @@ export interface IdentityService {
   recordDuckdnsCheck(result: { success: boolean; error?: string }): Promise<void>;
   getConnectivityState(): Promise<ConnectivityState | null>;
   recordConnectivityCheck(result: { detectedIp?: string }): Promise<void>;
+  getWebhookState(): Promise<WebhookState>;
+  setWebhookUrl(url: string): Promise<void>;
+  clearWebhookConfig(): Promise<void>;
+  recordWebhookFire(data: { address: string; kind: string; error: string | null }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
   signRequest(method: string, path: string, body: string | null): Promise<SignedHeaders>;
@@ -296,6 +316,39 @@ export function createIdentityService(options: {
       await db.recordConnectivityCheck({
         checkedAt: new Date(),
         detectedIp: result.detectedIp,
+      });
+    },
+
+    async getWebhookState() {
+      const row = await db.getIdentity();
+
+      if (!row) {
+        return { url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null };
+      }
+
+      return {
+        url: row.webhookUrl,
+        lastFiredAt: row.webhookLastFiredAt,
+        lastError: row.webhookLastError,
+        lastAddress: row.webhookLastAddress,
+        lastKind: row.webhookLastKind,
+      };
+    },
+
+    async setWebhookUrl(url: string) {
+      await db.setWebhookUrl(url);
+    },
+
+    async clearWebhookConfig() {
+      await db.clearWebhookConfig();
+    },
+
+    async recordWebhookFire(data) {
+      await db.recordWebhookFire({
+        firedAt: new Date(),
+        address: data.address,
+        kind: data.kind,
+        error: data.error,
       });
     },
 

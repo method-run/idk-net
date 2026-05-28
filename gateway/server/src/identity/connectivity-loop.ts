@@ -6,6 +6,8 @@ import { updateDuckdnsRecord } from '../net/duckdns.js';
 import { detectPublicIp } from '../net/public-ip.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
 import { broadcastContactCard } from './broadcast-card.js';
+import { computeEffectiveAddress, isAddressChange } from './effective-address.js';
+import { sendAddressChangeWebhook } from './webhook-sender.js';
 
 // Five-minute cadence balances responsiveness to IP changes against being
 // polite to Duck DNS and public-IP providers (all rate-limit aggressive callers).
@@ -78,8 +80,38 @@ async function refreshOnce(
     }
   }
 
-  // Step 3: auto-update stored nodeUrl + broadcast when the detected public IP
-  // doesn't match the IP-literal in the current advertised endpoint. Skip when:
+  // Step 3: auto-update stored nodeUrl + broadcast (IP-literal endpoint case).
+  await maybeAutoUpdateAndBroadcast(
+    identityService,
+    trustStoreDb,
+    log,
+    notificationService,
+    duckdnsConfig,
+    detectedIp,
+  );
+
+  // Step 4: fire admin webhook on effective-address changes. This runs every
+  // tick (independent of the auto-update path) so admins get notified about
+  // duckdns↔ip transitions even when the contact-card endpoint stays stable.
+  const refreshedDuckdnsStatus = await identityService.getDuckdnsStatus();
+  await maybeFireWebhook(
+    identityService,
+    log,
+    refreshedDuckdnsStatus?.hostname ?? null,
+    refreshedDuckdnsStatus?.lastSuccessAt ?? null,
+    detectedIp ?? null,
+  );
+}
+
+async function maybeAutoUpdateAndBroadcast(
+  identityService: IdentityService,
+  trustStoreDb: TrustStoreDb,
+  log: FastifyBaseLogger,
+  notificationService: NotificationService | undefined,
+  duckdnsConfig: { hostname: string } | null,
+  detectedIp: string | undefined,
+): Promise<void> {
+  // Skip the auto-update when:
   //   - We couldn't detect the IP this tick
   //   - Duck DNS handles the rotation (endpoint URL stays stable, DNS catches up)
   //   - The current endpoint isn't an IP literal (we can't safely modify a hostname)
@@ -136,6 +168,64 @@ If not, this could indicate something unexpected — check your router and netwo
     if (!result.ok) {
       log.warn({ err: result.error }, 'connectivity: failed to send IP-change notification email');
     }
+  }
+}
+
+/**
+ * Fire the admin's effective-address-change webhook if one is configured AND
+ * the effective address has changed since we last reported. Runs at the end
+ * of each connectivity tick so it sees fresh duckdns + IP state.
+ *
+ * Distinct from the IP-literal auto-update path above: that one only fires
+ * when the contact card's endpoint host needs rewriting. The webhook fires
+ * whenever the effective address (duckdns | ip) changes, including the
+ * IP→duckdns recovery case where the contact card endpoint stays stable.
+ *
+ * @complexity O(1) plus one HTTP round-trip when fired
+ */
+async function maybeFireWebhook(
+  identityService: IdentityService,
+  log: FastifyBaseLogger,
+  duckdnsHostname: string | null,
+  duckdnsLastSuccessAt: Date | null,
+  detectedIp: string | null,
+): Promise<void> {
+  const state = await identityService.getWebhookState();
+
+  if (!state.url) return;
+
+  const current = computeEffectiveAddress({
+    duckdnsHostname,
+    duckdnsLastSuccessAt,
+    detectedIp,
+    now: new Date(),
+  });
+  const previous = state.lastAddress && state.lastKind
+    ? { address: state.lastAddress, kind: state.lastKind }
+    : null;
+
+  if (!isAddressChange(previous, current)) return;
+  if (!current) return; // we don't fire on known→unknown transitions; no useful payload
+
+  log.info(
+    { url: state.url, from: previous, to: current },
+    'connectivity: effective address changed; firing admin webhook',
+  );
+
+  const result = await sendAddressChangeWebhook({
+    url: state.url,
+    current,
+    previous,
+  });
+
+  await identityService.recordWebhookFire({
+    address: current.address,
+    kind: current.kind,
+    error: result.ok ? null : (result.error ?? 'unknown error'),
+  });
+
+  if (!result.ok) {
+    log.warn({ err: result.error }, 'connectivity: webhook fire failed');
   }
 }
 

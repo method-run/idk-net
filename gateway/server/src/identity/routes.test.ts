@@ -30,6 +30,11 @@ function createMockDb(): IdentityDb {
     duckdnsLastError: string | null;
     connectivityLastCheckedAt: Date | null;
     connectivityLastDetectedIp: string | null;
+    webhookUrl: string | null;
+    webhookLastFiredAt: Date | null;
+    webhookLastError: string | null;
+    webhookLastAddress: string | null;
+    webhookLastKind: string | null;
   } | null = null;
   return {
     async getIdentity() { return stored; },
@@ -49,6 +54,11 @@ function createMockDb(): IdentityDb {
         duckdnsLastError: null,
         connectivityLastCheckedAt: null,
         connectivityLastDetectedIp: null,
+        webhookUrl: null,
+        webhookLastFiredAt: null,
+        webhookLastError: null,
+        webhookLastAddress: null,
+        webhookLastKind: null,
       };
     },
     async updateNickname(nickname: string) {
@@ -98,6 +108,26 @@ function createMockDb(): IdentityDb {
       if (stored) {
         stored.connectivityLastCheckedAt = data.checkedAt;
         if (data.detectedIp !== undefined) stored.connectivityLastDetectedIp = data.detectedIp;
+      }
+    },
+    async setWebhookUrl(url) {
+      if (stored) stored.webhookUrl = url;
+    },
+    async clearWebhookConfig() {
+      if (stored) {
+        stored.webhookUrl = null;
+        stored.webhookLastFiredAt = null;
+        stored.webhookLastError = null;
+        stored.webhookLastAddress = null;
+        stored.webhookLastKind = null;
+      }
+    },
+    async recordWebhookFire(data) {
+      if (stored) {
+        stored.webhookLastFiredAt = data.firedAt;
+        stored.webhookLastError = data.error;
+        stored.webhookLastAddress = data.address;
+        stored.webhookLastKind = data.kind;
       }
     },
   };
@@ -576,6 +606,137 @@ test('POST /identity/notifications/test returns 502 on transport failure', async
   expect(response.statusCode).toBe(502);
   expect(response.json().ok).toBe(false);
   expect(response.json().error).toBe('SMTP down');
+});
+
+test('GET /identity/webhook returns null fields when no URL configured', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/identity/webhook',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().url).toBeNull();
+});
+
+test('PUT /identity/webhook saves and returns state', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/webhook',
+    cookies: { idk_session: token },
+    payload: { url: 'https://example.com/hook' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().url).toBe('https://example.com/hook');
+});
+
+test('PUT /identity/webhook rejects empty URL', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/webhook',
+    cookies: { idk_session: token },
+    payload: { url: '   ' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('PUT /identity/webhook rejects non-http(s) scheme', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/webhook',
+    cookies: { idk_session: token },
+    payload: { url: 'ftp://example.com/hook' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+  expect(response.json().error).toMatch(/http or https/);
+});
+
+test('PUT /identity/webhook rejects malformed URL', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/webhook',
+    cookies: { idk_session: token },
+    payload: { url: 'not a url' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('DELETE /identity/webhook clears config', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  await app.inject({
+    method: 'PUT',
+    url: '/identity/webhook',
+    cookies: { idk_session: token },
+    payload: { url: 'https://example.com/hook' },
+  });
+
+  const deleteResponse = await app.inject({
+    method: 'DELETE',
+    url: '/identity/webhook',
+    cookies: { idk_session: token },
+  });
+
+  expect(deleteResponse.statusCode).toBe(200);
+
+  const getResponse = await app.inject({
+    method: 'GET',
+    url: '/identity/webhook',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(getResponse.json().url).toBeNull();
+});
+
+test('POST /identity/webhook/test returns 400 when no URL configured', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/identity/webhook/test',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+});
+
+test('Webhook endpoints require auth', async () => {
+  const app = await buildTestApp();
+  for (const method of ['GET', 'PUT', 'DELETE'] as const) {
+    const response = await app.inject({ method, url: '/identity/webhook', payload: {} });
+    expect(response.statusCode).toBe(401);
+  }
+  const testResponse = await app.inject({ method: 'POST', url: '/identity/webhook/test' });
+  expect(testResponse.statusCode).toBe(401);
+  await app.close();
 });
 
 test('Notification endpoints require auth', async () => {

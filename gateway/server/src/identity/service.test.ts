@@ -24,6 +24,11 @@ interface StoredIdentity {
   duckdnsLastError: string | null;
   connectivityLastCheckedAt: Date | null;
   connectivityLastDetectedIp: string | null;
+  webhookUrl: string | null;
+  webhookLastFiredAt: Date | null;
+  webhookLastError: string | null;
+  webhookLastAddress: string | null;
+  webhookLastKind: string | null;
 }
 
 function createMockDb(): IdentityDb & { _stored: any } {
@@ -49,6 +54,11 @@ function createMockDb(): IdentityDb & { _stored: any } {
         duckdnsLastError: null,
         connectivityLastCheckedAt: null,
         connectivityLastDetectedIp: null,
+        webhookUrl: null,
+        webhookLastFiredAt: null,
+        webhookLastError: null,
+        webhookLastAddress: null,
+        webhookLastKind: null,
       };
     },
     async updateNickname(nickname: string) {
@@ -96,6 +106,26 @@ function createMockDb(): IdentityDb & { _stored: any } {
       if (stored) {
         stored.connectivityLastCheckedAt = data.checkedAt;
         if (data.detectedIp !== undefined) stored.connectivityLastDetectedIp = data.detectedIp;
+      }
+    },
+    async setWebhookUrl(url) {
+      if (stored) stored.webhookUrl = url;
+    },
+    async clearWebhookConfig() {
+      if (stored) {
+        stored.webhookUrl = null;
+        stored.webhookLastFiredAt = null;
+        stored.webhookLastError = null;
+        stored.webhookLastAddress = null;
+        stored.webhookLastKind = null;
+      }
+    },
+    async recordWebhookFire(data) {
+      if (stored) {
+        stored.webhookLastFiredAt = data.firedAt;
+        stored.webhookLastError = data.error;
+        stored.webhookLastAddress = data.address;
+        stored.webhookLastKind = data.kind;
       }
     },
   };

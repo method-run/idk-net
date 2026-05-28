@@ -4,6 +4,7 @@ import type { ConnectivityLoop } from './connectivity-loop.js';
 import { broadcastContactCard } from './broadcast-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { NotificationService } from '../notification/service.js';
+import { sendAddressChangeWebhook } from './webhook-sender.js';
 import { SESSION_COOKIE } from '../constants.js';
 
 const NOTIFICATION_TEST_SUBJECT = '[idk-net] Test notification';
@@ -229,6 +230,61 @@ export async function registerIdentityRoutes(
     }
 
     await notificationService.clearConfig();
+    return { ok: true };
+  });
+
+  app.get('/identity/webhook', async () => {
+    return identityService.getWebhookState();
+  });
+
+  app.put('/identity/webhook', async (request, reply) => {
+    const { url } = (request.body ?? {}) as { url?: string };
+
+    if (!url?.trim()) {
+      return reply.status(400).send({ error: 'Webhook URL is required' });
+    }
+
+    let parsed: URL;
+
+    try {
+      parsed = new URL(url.trim());
+    } catch {
+      return reply.status(400).send({ error: 'Invalid URL' });
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return reply.status(400).send({ error: 'Webhook URL must use http or https' });
+    }
+
+    await identityService.setWebhookUrl(parsed.toString());
+
+    return identityService.getWebhookState();
+  });
+
+  app.delete('/identity/webhook', async () => {
+    await identityService.clearWebhookConfig();
+    return { ok: true };
+  });
+
+  app.post('/identity/webhook/test', async (_request, reply) => {
+    const state = await identityService.getWebhookState();
+
+    if (!state.url) {
+      return reply.status(400).send({ error: 'Webhook URL is not configured' });
+    }
+
+    // Test fire uses synthetic values so receivers can route it distinctly
+    // from real address-change events.
+    const result = await sendAddressChangeWebhook({
+      url: state.url,
+      current: { address: 'test', kind: 'ip' },
+      previous: null,
+    });
+
+    if (!result.ok) {
+      return reply.status(502).send({ ok: false, error: result.error ?? 'Test send failed' });
+    }
+
     return { ok: true };
   });
 
