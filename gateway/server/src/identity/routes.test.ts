@@ -30,7 +30,8 @@ function createMockDb(): IdentityDb {
     duckdnsLastError: string | null;
     connectivityLastCheckedAt: Date | null;
     connectivityLastDetectedIp: string | null;
-    webhookUrl: string | null;
+    webhookUrlEncrypted: string | null;
+    webhookUrlIv: string | null;
     webhookLastFiredAt: Date | null;
     webhookLastError: string | null;
     webhookLastAddress: string | null;
@@ -54,7 +55,8 @@ function createMockDb(): IdentityDb {
         duckdnsLastError: null,
         connectivityLastCheckedAt: null,
         connectivityLastDetectedIp: null,
-        webhookUrl: null,
+        webhookUrlEncrypted: null,
+        webhookUrlIv: null,
         webhookLastFiredAt: null,
         webhookLastError: null,
         webhookLastAddress: null,
@@ -110,12 +112,18 @@ function createMockDb(): IdentityDb {
         if (data.detectedIp !== undefined) stored.connectivityLastDetectedIp = data.detectedIp;
       }
     },
-    async setWebhookUrl(url) {
-      if (stored) stored.webhookUrl = url;
+    async setWebhookConfig(data) {
+
+      if (stored) {
+        stored.webhookUrlEncrypted = data.urlEncrypted;
+        stored.webhookUrlIv = data.urlIv;
+      }
     },
     async clearWebhookConfig() {
+
       if (stored) {
-        stored.webhookUrl = null;
+        stored.webhookUrlEncrypted = null;
+        stored.webhookUrlIv = null;
         stored.webhookLastFiredAt = null;
         stored.webhookLastError = null;
         stored.webhookLastAddress = null;
@@ -123,9 +131,13 @@ function createMockDb(): IdentityDb {
       }
     },
     async recordWebhookFire(data) {
-      if (stored) {
-        stored.webhookLastFiredAt = data.firedAt;
-        stored.webhookLastError = data.error;
+
+      if (!stored) return;
+
+      stored.webhookLastFiredAt = data.firedAt;
+      stored.webhookLastError = data.error;
+
+      if (data.error === null && data.address !== undefined && data.kind !== undefined) {
         stored.webhookLastAddress = data.address;
         stored.webhookLastKind = data.kind;
       }

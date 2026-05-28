@@ -54,7 +54,7 @@ interface WebhookState {
   lastFiredAt: string | null;
   lastError: string | null;
   lastAddress: string | null;
-  lastKind: string | null;
+  lastKind: 'ip' | 'duckdns' | null;
 }
 
 // RFC 1918 private ranges + loopback + link-local + CGNAT — anything the public
@@ -131,6 +131,10 @@ export function Settings() {
   const [webhookUrlInput, setWebhookUrlInput] = useState('');
   const [webhookBusy, setWebhookBusy] = useState(false);
   const [webhookStatus, setWebhookStatus] = useState<string | null>(null);
+  // Inline error specific to the webhook section. Distinct from the page-level
+  // `error` state so feedback appears next to the failing control, not off-screen
+  // at the top of the long Settings page.
+  const [webhookError, setWebhookError] = useState<string | null>(null);
   const { refreshIdentity } = useAppContext();
 
   const STATUS_LABELS: Record<string, string> = {
@@ -296,7 +300,7 @@ export function Settings() {
   }
 
   async function handleSaveWebhook() {
-    setError('');
+    setWebhookError(null);
     setWebhookStatus(null);
     setWebhookBusy(true);
 
@@ -309,7 +313,7 @@ export function Settings() {
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        setError(data.error || 'Failed to save webhook URL');
+        setWebhookError(data.error || 'Failed to save webhook URL');
         return;
       }
 
@@ -321,7 +325,7 @@ export function Settings() {
   }
 
   async function handleClearWebhook() {
-    setError('');
+    setWebhookError(null);
     setWebhookStatus(null);
     setWebhookBusy(true);
 
@@ -329,7 +333,7 @@ export function Settings() {
       const response = await fetch('/identity/webhook', { method: 'DELETE' });
 
       if (!response.ok) {
-        setError('Failed to clear webhook');
+        setWebhookError('Failed to clear webhook');
         return;
       }
 
@@ -341,7 +345,7 @@ export function Settings() {
   }
 
   async function handleTestWebhook() {
-    setError('');
+    setWebhookError(null);
     setWebhookStatus(null);
     setWebhookBusy(true);
 
@@ -350,9 +354,14 @@ export function Settings() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setError(data.error || 'Test fire failed');
+        setWebhookError(data.error || 'Test fire failed');
+        // Test fires that hit the receiver and got a non-2xx still update
+        // lastFiredAt/lastError on the server — refresh to reflect that.
+        await fetchWebhook();
       } else {
         setWebhookStatus('Test webhook delivered.');
+        // Refresh so lastFiredAt updates in the status panel.
+        setWebhook(data);
       }
     } finally {
       setWebhookBusy(false);
@@ -735,7 +744,9 @@ export function Settings() {
               <a href="https://www.duckdns.org/" target="_blank" rel="noopener noreferrer">
                 duckdns.org
               </a>{' '}
-              to claim a name and get your token.
+              to claim a name and get your token. To get notified when your address changes
+              (e.g. Duck DNS stops working and the node falls back to your raw IP), see the{' '}
+              <a href="#webhook-url">webhook setting below</a>.
             </small>
           </p>
           {duckdnsStatus && (
@@ -813,21 +824,28 @@ export function Settings() {
       )}
 
       <section>
-        <h3>Address-Change Webhook</h3>
+        <h3>Notify another system when your address changes</h3>
         <p>
           <small>
-            Optional. When your node's "effective address" changes — Duck DNS hostname when it's
-            working, public IP when not — your node POSTs a JSON payload to the configured URL.
-            Fires on Duck DNS → IP fallback, IP → Duck DNS recovery, and IP-to-IP rotation.
-            Useful for syncing the address to other systems (DNS records, status pages, scripts).
+            Optional. Whenever the address peers reach you at changes, your node sends a
+            small JSON message to a URL you choose. Useful for keeping other systems in sync —
+            e.g. updating a DNS record at another provider, posting to a status page, or
+            triggering a script.
+          </small>
+        </p>
+        <p>
+          <small>
+            Triggered when: your public IP changes (most common on home internet), your
+            Duck DNS hostname stops working and the node falls back to the raw IP, or your
+            Duck DNS hostname starts working again after a hiccup.
           </small>
         </p>
 
-        {webhook?.url && (
+        {webhook?.url ? (
           <dl>
-            <dt>Configured</dt>
+            <dt>Sending to</dt>
             <dd><code>{webhook.url}</code></dd>
-            <dt>Last fired</dt>
+            <dt>Last sent</dt>
             <dd>
               {webhook.lastFiredAt
                 ? new Date(webhook.lastFiredAt).toLocaleString()
@@ -837,7 +855,8 @@ export function Settings() {
               <>
                 <dt>Last reported address</dt>
                 <dd>
-                  <code>{webhook.lastAddress}</code> ({webhook.lastKind})
+                  <code>{webhook.lastAddress}</code>{' '}
+                  <small>({webhook.lastKind === 'duckdns' ? 'Duck DNS hostname' : 'public IP'})</small>
                 </dd>
               </>
             )}
@@ -848,11 +867,14 @@ export function Settings() {
               </>
             )}
           </dl>
+        ) : (
+          <p><small><em>Not configured.</em></small></p>
         )}
 
-        <label htmlFor="webhook-url">Webhook URL</label>
+        <label htmlFor="webhook-url">URL</label>
         <input
           id="webhook-url"
+          type="url"
           value={webhookUrlInput}
           onChange={(e) => setWebhookUrlInput(e.target.value)}
           placeholder="https://example.com/idk-net/address"
@@ -861,35 +883,47 @@ export function Settings() {
           onClick={handleSaveWebhook}
           disabled={webhookBusy || !webhookUrlInput.trim()}
         >
-          {webhookBusy ? 'Saving…' : 'Save Webhook'}
+          {webhookBusy ? 'Saving…' : 'Save webhook'}
         </button>
         {webhook?.url && (
           <>
             {' '}
             <button onClick={handleTestWebhook} disabled={webhookBusy}>
-              Send test
+              Send test webhook
             </button>{' '}
             <button onClick={handleClearWebhook} disabled={webhookBusy}>
               Disconnect
             </button>
           </>
         )}
-        {webhookStatus && (
-          <p>
-            <small>{webhookStatus}</small>
+        {webhookError && (
+          <p role="alert">
+            <small>{webhookError}</small>
           </p>
         )}
+        <p aria-live="polite">
+          {webhookStatus && <small>{webhookStatus}</small>}
+        </p>
         <details>
-          <summary>Payload shape</summary>
-          <pre>{`POST <webhook-url>
+          <summary>Message shape</summary>
+          <pre>{`POST <your URL>
 Content-Type: application/json
+User-Agent: idk-net/<version>
 
 {
+  "v": 1,
   "address": "203.0.113.42",
   "kind": "ip",
-  "changed_at": "2026-05-27T12:00:00.000Z",
+  "changed_at": "2026-05-28T12:00:00.000Z",
   "previous": { "address": "mynode.duckdns.org", "kind": "duckdns" }
 }`}</pre>
+          <p>
+            <small>
+              <code>kind</code> is <code>"ip"</code> or <code>"duckdns"</code>. The first
+              real fire and any test fire omit <code>previous</code>. Test fires include
+              <code> "test": true</code> so receivers can ignore them.
+            </small>
+          </p>
         </details>
       </section>
 

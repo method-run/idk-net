@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, and, isNotNull } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { nodeIdentity } from './schema.js';
 import type { IdentityDb } from '../identity/service.js';
@@ -37,7 +37,8 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         duckdnsLastError: rows[0].duckdnsLastError,
         connectivityLastCheckedAt: rows[0].connectivityLastCheckedAt,
         connectivityLastDetectedIp: rows[0].connectivityLastDetectedIp,
-        webhookUrl: rows[0].webhookUrl,
+        webhookUrlEncrypted: rows[0].webhookUrlEncrypted,
+        webhookUrlIv: rows[0].webhookUrlIv,
         webhookLastFiredAt: rows[0].webhookLastFiredAt,
         webhookLastError: rows[0].webhookLastError,
         webhookLastAddress: rows[0].webhookLastAddress,
@@ -138,11 +139,14 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       }
     },
 
-    async setWebhookUrl(url: string) {
+    async setWebhookConfig(data) {
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
       if (rows.length > 0) {
-        await db.update(nodeIdentity).set({ webhookUrl: url }).where(eq(nodeIdentity.id, rows[0].id));
+        await db.update(nodeIdentity).set({
+          webhookUrlEncrypted: data.urlEncrypted,
+          webhookUrlIv: data.urlIv,
+        }).where(eq(nodeIdentity.id, rows[0].id));
       }
     },
 
@@ -151,7 +155,8 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
 
       if (rows.length > 0) {
         await db.update(nodeIdentity).set({
-          webhookUrl: null,
+          webhookUrlEncrypted: null,
+          webhookUrlIv: null,
           webhookLastFiredAt: null,
           webhookLastError: null,
           webhookLastAddress: null,
@@ -163,15 +168,27 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
     async recordWebhookFire(data) {
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
-      if (rows.length > 0) {
-        await db.update(nodeIdentity).set({
-          webhookLastFiredAt: data.firedAt,
-          webhookLastError: data.error,
-          // Persist the address+kind we just reported so the next tick can detect transitions.
-          webhookLastAddress: data.address,
-          webhookLastKind: data.kind,
-        }).where(eq(nodeIdentity.id, rows[0].id));
+      if (rows.length === 0) return;
+
+      // Atomic guard: skip the write if webhook config was cleared during the
+      // in-flight fire. Without this we'd resurrect stale lastAddress/lastKind
+      // on a row whose URL is now null. Race window is the webhook timeout (10s).
+      const updateValues: Record<string, unknown> = {
+        webhookLastFiredAt: data.firedAt,
+        webhookLastError: data.error,
+      };
+
+      // Only advance the change-detection cursor on successful delivery. On
+      // failure we keep the previous address so the next tick re-fires the same
+      // change instead of silently swallowing it forever.
+      if (data.error === null && data.address !== undefined && data.kind !== undefined) {
+        updateValues.webhookLastAddress = data.address;
+        updateValues.webhookLastKind = data.kind;
       }
+
+      await db.update(nodeIdentity).set(updateValues).where(
+        and(eq(nodeIdentity.id, rows[0].id), isNotNull(nodeIdentity.webhookUrlEncrypted)),
+      );
     },
   };
 }

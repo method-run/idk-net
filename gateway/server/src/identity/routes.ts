@@ -4,7 +4,7 @@ import type { ConnectivityLoop } from './connectivity-loop.js';
 import { broadcastContactCard } from './broadcast-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { NotificationService } from '../notification/service.js';
-import { sendAddressChangeWebhook } from './webhook-sender.js';
+import { validateWebhookUrl } from '../net/url-safety.js';
 import { SESSION_COOKIE } from '../constants.js';
 
 const NOTIFICATION_TEST_SUBJECT = '[idk-net] Test notification';
@@ -244,19 +244,13 @@ export async function registerIdentityRoutes(
       return reply.status(400).send({ error: 'Webhook URL is required' });
     }
 
-    let parsed: URL;
+    const validation = validateWebhookUrl(url.trim());
 
-    try {
-      parsed = new URL(url.trim());
-    } catch {
-      return reply.status(400).send({ error: 'Invalid URL' });
+    if (!validation.ok) {
+      return reply.status(400).send({ error: validation.reason });
     }
 
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return reply.status(400).send({ error: 'Webhook URL must use http or https' });
-    }
-
-    await identityService.setWebhookUrl(parsed.toString());
+    await identityService.setWebhookUrl(validation.url.toString());
 
     return identityService.getWebhookState();
   });
@@ -267,25 +261,19 @@ export async function registerIdentityRoutes(
   });
 
   app.post('/identity/webhook/test', async (_request, reply) => {
-    const state = await identityService.getWebhookState();
+    const result = await identityService.testWebhook();
 
-    if (!state.url) {
-      return reply.status(400).send({ error: 'Webhook URL is not configured' });
+    if (!result.ok && result.error === 'Webhook URL is not configured') {
+      return reply.status(400).send({ ok: false, error: result.error });
     }
-
-    // Test fire uses synthetic values so receivers can route it distinctly
-    // from real address-change events.
-    const result = await sendAddressChangeWebhook({
-      url: state.url,
-      current: { address: 'test', kind: 'ip' },
-      previous: null,
-    });
 
     if (!result.ok) {
       return reply.status(502).send({ ok: false, error: result.error ?? 'Test send failed' });
     }
 
-    return { ok: true };
+    // Return updated state so the UI's "Last fired / Last error" panel updates
+    // immediately after the test.
+    return identityService.getWebhookState();
   });
 
   app.post('/identity/notifications/test', async (_request, reply) => {

@@ -49,6 +49,7 @@ function createMockIdentityService(): IdentityService {
     async setWebhookUrl() {},
     async clearWebhookConfig() {},
     async recordWebhookFire() {},
+    async testWebhook() { return { ok: true }; },
     async updateNickname() {},
     async updateNodeUrl() {},
     async signRequest() {
