@@ -71,6 +71,13 @@
       "when": 1786000000000,
       "tag": "0009_add_webhook",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1787000000000,
+      "tag": "0010_encrypt_webhook_url",
+      "breakpoints": true
     }
   ]
 }
