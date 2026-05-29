@@ -11,15 +11,11 @@ describe('validateWebhookUrl', () => {
       expect(validateWebhookUrl('http://example.com/hook').ok).toBe(true);
     });
 
-    it('loopback URL (admin local script integration)', () => {
-      expect(validateWebhookUrl('http://127.0.0.1:8080/hook').ok).toBe(true);
+    it('host.docker.internal (receiver running on the admin host)', () => {
+      expect(validateWebhookUrl('http://host.docker.internal:8080/hook').ok).toBe(true);
     });
 
-    it('localhost hostname (admin local script integration)', () => {
-      expect(validateWebhookUrl('http://localhost:8080/hook').ok).toBe(true);
-    });
-
-    it('RFC1918 (LAN dashboard / NAS)', () => {
+    it('RFC1918 LAN IP (LAN dashboard / NAS)', () => {
       expect(validateWebhookUrl('http://192.168.1.50:9000/api').ok).toBe(true);
     });
 
@@ -47,6 +43,29 @@ describe('validateWebhookUrl', () => {
       // We reject because of the userinfo (the more specific error); the underlying
       // SSRF reading would also be sketchy.
       const result = validateWebhookUrl('https://attacker.com@127.0.0.1/');
+      expect(result.ok).toBe(false);
+    });
+
+    it('loopback IPv4 (gateway container loopback, not the host)', () => {
+      const result = validateWebhookUrl('http://127.0.0.1:8080/hook');
+      expect(result.ok).toBe(false);
+      expect((result as { ok: false; reason: string }).reason).toMatch(/reserved/);
+    });
+
+    it('localhost (bare hostname)', () => {
+      const result = validateWebhookUrl('http://localhost:8080/hook');
+      expect(result.ok).toBe(false);
+      expect((result as { ok: false; reason: string }).reason).toMatch(/single-label/);
+    });
+
+    it('colocated container hostname (gateway-db)', () => {
+      const result = validateWebhookUrl('http://gateway-db:5432/');
+      expect(result.ok).toBe(false);
+      expect((result as { ok: false; reason: string }).reason).toMatch(/single-label/);
+    });
+
+    it('other compose-network service (guestbook)', () => {
+      const result = validateWebhookUrl('http://guestbook:3000/admin/');
       expect(result.ok).toBe(false);
     });
 

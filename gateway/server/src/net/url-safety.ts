@@ -14,6 +14,12 @@ const LINK_LOCAL_PATTERN = /^169\.254\./;
 // some treat it as invalid; either way it's not a real webhook target.
 const UNSPECIFIED_PATTERN = /^0\./;
 
+// Block 127.0.0.0/8 — loopback from inside the gateway container refers to the
+// gateway itself, not the host. An admin who types "http://localhost/hook"
+// thinking "my local receiver on this Mac" would hit nothing useful. The right
+// path for a local receiver is host.docker.internal or the host's LAN IP.
+const IPV4_LOOPBACK_PATTERN = /^127\./;
+
 // Hostnames that resolve to cloud metadata services even without their IP literal.
 // gcp/alibaba/aws all publish these so SDKs don't need to hard-code IPs.
 const METADATA_HOSTNAMES = new Set([
@@ -24,14 +30,19 @@ const METADATA_HOSTNAMES = new Set([
 
 /**
  * Validate a webhook URL: must parse, must be http/https, must not embed
- * credentials in the userinfo component, must not point at cloud metadata
- * services or link-local addresses.
+ * credentials in the userinfo component, must not point at any address the
+ * gateway container shouldn't be POSTing to.
  *
- * Note on policy: this is more permissive than the contact-card SSRF check —
- * loopback and RFC1918 are allowed because outbound webhooks to local scripts
- * or LAN dashboards are a legitimate admin use case (a contact card endpoint
- * pointing at a private IP is never legitimate; a webhook URL pointing at one
- * often is). Only the "always-malicious" targets are blocked.
+ * Policy is tuned for the Docker container context where the gateway runs:
+ *   - Loopback inside the container ≠ the admin's host; an admin who wants a
+ *     local receiver should use host.docker.internal or a LAN IP.
+ *   - Single-label hostnames (no dots) resolve via Docker's embedded DNS to
+ *     colocated container services (gateway-db, guestbook, coredns) — never
+ *     legitimate webhook targets.
+ *   - Cloud metadata services hand out IAM credentials over plain HTTP.
+ *
+ * Allowed: multi-label hostnames (host.docker.internal, public domains),
+ * RFC1918 IPs (LAN dashboards/NAS), public IPs.
  *
  * Used at PUT-time for input validation AND at fire-time to defend against
  * DNS-rebinding where a hostname resolves to a different IP than at config time.
@@ -71,8 +82,16 @@ export function validateWebhookUrl(raw: string): UrlSafetyResult {
     return { ok: false, reason: `URL points at a cloud metadata service (${hostname})` };
   }
 
-  if (LINK_LOCAL_PATTERN.test(hostname) || UNSPECIFIED_PATTERN.test(hostname)) {
+  if (LINK_LOCAL_PATTERN.test(hostname) || UNSPECIFIED_PATTERN.test(hostname) || IPV4_LOOPBACK_PATTERN.test(hostname)) {
     return { ok: false, reason: `URL points at a reserved address range (${hostname})` };
+  }
+
+  // Single-label hostnames resolve via Docker's embedded DNS to colocated
+  // containers on the gateway's compose network (gateway-db, guestbook, coredns)
+  // or to the gateway's own loopback. Neither is a legitimate webhook target.
+  // For a receiver on the host, use host.docker.internal (multi-label).
+  if (!hostname.includes('.')) {
+    return { ok: false, reason: `URL points at a single-label hostname (${hostname}) — use host.docker.internal for a receiver on your host, or a fully-qualified hostname/IP` };
   }
 
   return { ok: true, url };
