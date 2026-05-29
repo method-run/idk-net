@@ -264,6 +264,11 @@ export function Settings() {
   }
 
   async function handleClearNotification() {
+
+    if (!window.confirm('Disconnect email notifications? You\'ll need to re-enter your SMTP credentials to set it up again.')) {
+      return;
+    }
+
     setError('');
     setNotificationStatus(null);
     setNotificationBusy(true);
@@ -325,6 +330,11 @@ export function Settings() {
   }
 
   async function handleClearWebhook() {
+
+    if (!window.confirm('Disconnect this webhook? You\'ll need to re-enter the URL to use it again.')) {
+      return;
+    }
+
     setWebhookError(null);
     setWebhookStatus(null);
     setWebhookBusy(true);
@@ -442,6 +452,11 @@ export function Settings() {
   }
 
   async function handleClearDuckdns() {
+
+    if (!window.confirm('Disconnect Duck DNS? You\'ll need to re-enter your hostname and token to set it up again.')) {
+      return;
+    }
+
     setError('');
     setDuckdnsBusy(true);
 
