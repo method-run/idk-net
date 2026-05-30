@@ -49,6 +49,14 @@ interface NotificationConfig {
   lastSendError: string | null;
 }
 
+interface WebhookState {
+  url: string | null;
+  lastFiredAt: string | null;
+  lastError: string | null;
+  lastAddress: string | null;
+  lastKind: 'ip' | 'duckdns' | null;
+}
+
 // RFC 1918 private ranges + loopback + link-local + CGNAT — anything the public
 // internet can't route to us at, so STUN candidates from these addresses aren't
 // the public IP an external peer would dial.
@@ -119,6 +127,14 @@ export function Settings() {
   const [notifyEmailTo, setNotifyEmailTo] = useState('');
   const [notificationBusy, setNotificationBusy] = useState(false);
   const [notificationStatus, setNotificationStatus] = useState<string | null>(null);
+  const [webhook, setWebhook] = useState<WebhookState | null>(null);
+  const [webhookUrlInput, setWebhookUrlInput] = useState('');
+  const [webhookBusy, setWebhookBusy] = useState(false);
+  const [webhookStatus, setWebhookStatus] = useState<string | null>(null);
+  // Inline error specific to the webhook section. Distinct from the page-level
+  // `error` state so feedback appears next to the failing control, not off-screen
+  // at the top of the long Settings page.
+  const [webhookError, setWebhookError] = useState<string | null>(null);
   const { refreshIdentity } = useAppContext();
 
   const STATUS_LABELS: Record<string, string> = {
@@ -248,6 +264,11 @@ export function Settings() {
   }
 
   async function handleClearNotification() {
+
+    if (!window.confirm('Disconnect email notifications? You\'ll need to re-enter your SMTP credentials to set it up again.')) {
+      return;
+    }
+
     setError('');
     setNotificationStatus(null);
     setNotificationBusy(true);
@@ -270,6 +291,90 @@ export function Settings() {
       setNotifyEmailTo('');
     } finally {
       setNotificationBusy(false);
+    }
+  }
+
+  async function fetchWebhook() {
+    const response = await fetch('/identity/webhook');
+
+    if (!response.ok) return;
+
+    const state = (await response.json()) as WebhookState;
+    setWebhook(state);
+    setWebhookUrlInput(state.url ?? '');
+  }
+
+  async function handleSaveWebhook() {
+    setWebhookError(null);
+    setWebhookStatus(null);
+    setWebhookBusy(true);
+
+    try {
+      const response = await fetch('/identity/webhook', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: webhookUrlInput.trim() }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        setWebhookError(data.error || 'Failed to save webhook URL');
+        return;
+      }
+
+      await fetchWebhook();
+      setWebhookStatus('Saved.');
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  async function handleClearWebhook() {
+
+    if (!window.confirm('Disconnect this webhook? You\'ll need to re-enter the URL to use it again.')) {
+      return;
+    }
+
+    setWebhookError(null);
+    setWebhookStatus(null);
+    setWebhookBusy(true);
+
+    try {
+      const response = await fetch('/identity/webhook', { method: 'DELETE' });
+
+      if (!response.ok) {
+        setWebhookError('Failed to clear webhook');
+        return;
+      }
+
+      setWebhook(null);
+      setWebhookUrlInput('');
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  async function handleTestWebhook() {
+    setWebhookError(null);
+    setWebhookStatus(null);
+    setWebhookBusy(true);
+
+    try {
+      const response = await fetch('/identity/webhook/test', { method: 'POST' });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setWebhookError(data.error || 'Test fire failed');
+        // Test fires that hit the receiver and got a non-2xx still update
+        // lastFiredAt/lastError on the server — refresh to reflect that.
+        await fetchWebhook();
+      } else {
+        setWebhookStatus('Test webhook delivered.');
+        // Refresh so lastFiredAt updates in the status panel.
+        setWebhook(data);
+      }
+    } finally {
+      setWebhookBusy(false);
     }
   }
 
@@ -347,6 +452,11 @@ export function Settings() {
   }
 
   async function handleClearDuckdns() {
+
+    if (!window.confirm('Disconnect Duck DNS? You\'ll need to re-enter your hostname and token to set it up again.')) {
+      return;
+    }
+
     setError('');
     setDuckdnsBusy(true);
 
@@ -373,6 +483,7 @@ export function Settings() {
     fetchDuckdnsStatus();
     fetchConnectivity();
     fetchNotification();
+    fetchWebhook();
   }, []);
 
   async function handleSaveNickname() {
@@ -648,7 +759,9 @@ export function Settings() {
               <a href="https://www.duckdns.org/" target="_blank" rel="noopener noreferrer">
                 duckdns.org
               </a>{' '}
-              to claim a name and get your token.
+              to claim a name and get your token. To get notified when your address changes
+              (e.g. Duck DNS stops working and the node falls back to your raw IP), see the{' '}
+              <a href="#webhook-url">webhook setting below</a>.
             </small>
           </p>
           {duckdnsStatus && (
@@ -724,6 +837,110 @@ export function Settings() {
           </details>
         </section>
       )}
+
+      <section>
+        <h3>Notify another system when your address changes</h3>
+        <p>
+          <small>
+            Optional. Whenever the address peers reach you at changes, your node sends a
+            small JSON message to a URL you choose. Useful for keeping other systems in sync —
+            e.g. updating a DNS record at another provider, posting to a status page, or
+            triggering a script.
+          </small>
+        </p>
+        <p>
+          <small>
+            Triggered when: your public IP changes (most common on home internet), your
+            Duck DNS hostname stops working and the node falls back to the raw IP, or your
+            Duck DNS hostname starts working again after a hiccup.
+          </small>
+        </p>
+
+        {webhook?.url ? (
+          <dl>
+            <dt>Sending to</dt>
+            <dd><code>{webhook.url}</code></dd>
+            <dt>Last sent</dt>
+            <dd>
+              {webhook.lastFiredAt
+                ? new Date(webhook.lastFiredAt).toLocaleString()
+                : 'never'}
+            </dd>
+            {webhook.lastAddress && (
+              <>
+                <dt>Last reported address</dt>
+                <dd>
+                  <code>{webhook.lastAddress}</code>{' '}
+                  <small>({webhook.lastKind === 'duckdns' ? 'Duck DNS hostname' : 'public IP'})</small>
+                </dd>
+              </>
+            )}
+            {webhook.lastError && (
+              <>
+                <dt>Last error</dt>
+                <dd><code>{webhook.lastError}</code></dd>
+              </>
+            )}
+          </dl>
+        ) : (
+          <p><small><em>Not configured.</em></small></p>
+        )}
+
+        <label htmlFor="webhook-url">URL</label>
+        <input
+          id="webhook-url"
+          type="url"
+          value={webhookUrlInput}
+          onChange={(e) => setWebhookUrlInput(e.target.value)}
+          placeholder="https://example.com/idk-net/address"
+        />
+        <button
+          onClick={handleSaveWebhook}
+          disabled={webhookBusy || !webhookUrlInput.trim()}
+        >
+          {webhookBusy ? 'Saving…' : 'Save webhook'}
+        </button>
+        {webhook?.url && (
+          <>
+            {' '}
+            <button onClick={handleTestWebhook} disabled={webhookBusy}>
+              Send test webhook
+            </button>{' '}
+            <button onClick={handleClearWebhook} disabled={webhookBusy}>
+              Disconnect
+            </button>
+          </>
+        )}
+        {webhookError && (
+          <p role="alert">
+            <small>{webhookError}</small>
+          </p>
+        )}
+        <p aria-live="polite">
+          {webhookStatus && <small>{webhookStatus}</small>}
+        </p>
+        <details>
+          <summary>Message shape</summary>
+          <pre>{`POST <your URL>
+Content-Type: application/json
+User-Agent: idk-net/<version>
+
+{
+  "v": 1,
+  "address": "203.0.113.42",
+  "kind": "ip",
+  "changed_at": "2026-05-28T12:00:00.000Z",
+  "previous": { "address": "mynode.duckdns.org", "kind": "duckdns" }
+}`}</pre>
+          <p>
+            <small>
+              <code>kind</code> is <code>"ip"</code> or <code>"duckdns"</code>. The first
+              real fire and any test fire omit <code>previous</code>. Test fires include
+              <code> "test": true</code> so receivers can ignore them.
+            </small>
+          </p>
+        </details>
+      </section>
 
       <section>
         <h3>Email Notifications</h3>

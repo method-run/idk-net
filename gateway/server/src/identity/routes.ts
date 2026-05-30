@@ -4,6 +4,7 @@ import type { ConnectivityLoop } from './connectivity-loop.js';
 import { broadcastContactCard } from './broadcast-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { NotificationService } from '../notification/service.js';
+import { validateWebhookUrl } from '../net/url-safety.js';
 import { SESSION_COOKIE } from '../constants.js';
 
 const NOTIFICATION_TEST_SUBJECT = '[idk-net] Test notification';
@@ -230,6 +231,49 @@ export async function registerIdentityRoutes(
 
     await notificationService.clearConfig();
     return { ok: true };
+  });
+
+  app.get('/identity/webhook', async () => {
+    return identityService.getWebhookState();
+  });
+
+  app.put('/identity/webhook', async (request, reply) => {
+    const { url } = (request.body ?? {}) as { url?: string };
+
+    if (!url?.trim()) {
+      return reply.status(400).send({ error: 'Webhook URL is required' });
+    }
+
+    const validation = validateWebhookUrl(url.trim());
+
+    if (!validation.ok) {
+      return reply.status(400).send({ error: validation.reason });
+    }
+
+    await identityService.setWebhookUrl(validation.url.toString());
+
+    return identityService.getWebhookState();
+  });
+
+  app.delete('/identity/webhook', async () => {
+    await identityService.clearWebhookConfig();
+    return { ok: true };
+  });
+
+  app.post('/identity/webhook/test', async (_request, reply) => {
+    const result = await identityService.testWebhook();
+
+    if (!result.ok && result.error === 'Webhook URL is not configured') {
+      return reply.status(400).send({ ok: false, error: result.error });
+    }
+
+    if (!result.ok) {
+      return reply.status(502).send({ ok: false, error: result.error ?? 'Test send failed' });
+    }
+
+    // Return updated state so the UI's "Last fired / Last error" panel updates
+    // immediately after the test.
+    return identityService.getWebhookState();
   });
 
   app.post('/identity/notifications/test', async (_request, reply) => {

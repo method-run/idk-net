@@ -43,6 +43,13 @@ function createMockIdentityService(): IdentityService {
     async recordDuckdnsCheck() {},
     async getConnectivityState() { return null; },
     async recordConnectivityCheck() {},
+    async getWebhookState() {
+      return { url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null };
+    },
+    async setWebhookUrl() {},
+    async clearWebhookConfig() {},
+    async recordWebhookFire() {},
+    async testWebhook() { return { ok: true }; },
     async updateNickname() {},
     async updateNodeUrl() {},
     async signRequest() {

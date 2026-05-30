@@ -6,28 +6,41 @@ import { updateDuckdnsRecord } from '../net/duckdns.js';
 import { detectPublicIp } from '../net/public-ip.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
 import { broadcastContactCard } from './broadcast-card.js';
-
-// Five-minute cadence balances responsiveness to IP changes against being
-// polite to Duck DNS and public-IP providers (all rate-limit aggressive callers).
-const CONNECTIVITY_REFRESH_MS = 5 * 60 * 1000;
+import { sendAddressChangeWebhook } from '../net/webhook-sender.js';
+import { runWebhookTick } from './webhook-tick.js';
+import { CONNECTIVITY_REFRESH_MS } from './connectivity-loop-constants.js';
 
 const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
 export interface ConnectivityLoop {
-  /** Run a refresh now, outside of the regular schedule. */
+  /**
+   * Run a refresh now, outside of the regular schedule. The synchronous parts
+   * (IP detect, Duck DNS update, IP-literal auto-update + broadcast) complete
+   * before resolving; the admin webhook fire is dispatched but NOT awaited so
+   * a slow webhook receiver can't tarpit admin Settings UI actions that call
+   * triggerNow.
+   */
   triggerNow(): Promise<void>;
   /** Stop the background interval. */
   stop(): void;
 }
 
+interface DuckdnsTickResult {
+  /** Hostname currently configured, or null when DuckDNS isn't set up. */
+  hostname: string | null;
+  /** Set when *this tick's* DuckDNS update succeeded; null otherwise. */
+  lastSuccessAt: Date | null;
+}
+
 /**
  * One full pass: detect public IP, refresh Duck DNS if configured, auto-update
- * the stored nodeUrl + broadcast new contact card to peers when the detected IP
- * differs from the current IP-literal endpoint. No-op for cases not under our
- * control (hostname endpoints, Duck DNS configured, no peers yet).
+ * the stored nodeUrl + broadcast new contact card to peers when the IP changed
+ * (IP-literal endpoint case), and fire the admin webhook on effective-address
+ * changes. The webhook fire is the only step that may resolve asynchronously
+ * relative to the rest of the tick (see {@link ConnectivityLoop.triggerNow}).
  *
  * @complexity O(n) where n is trusted-peer count when a broadcast fires, plus
- *             one round-trip each to public-IP provider and to Duck DNS
+ *             one round-trip each to public-IP provider, Duck DNS, and webhook
  */
 async function refreshOnce(
   identityService: IdentityService,
@@ -53,33 +66,99 @@ async function refreshOnce(
 
   // Step 2: Duck DNS update if admin opted into it.
   const duckdnsConfig = await identityService.getDuckdnsConfig();
+  const duckdnsResult = await maybeUpdateDuckdns(identityService, log, duckdnsConfig);
 
-  if (duckdnsConfig) {
-    try {
-      const result = await updateDuckdnsRecord({
-        hostname: duckdnsConfig.hostname,
-        token: duckdnsConfig.token,
-      });
+  // Step 3: auto-update stored nodeUrl + broadcast (IP-literal endpoint case).
+  await maybeAutoUpdateAndBroadcast(
+    identityService,
+    trustStoreDb,
+    log,
+    notificationService,
+    duckdnsConfig,
+    detectedIp,
+  );
 
-      if (result.ok) {
-        log.info({ hostname: duckdnsConfig.hostname }, 'connectivity: Duck DNS update succeeded');
-        await identityService.recordDuckdnsCheck({ success: true });
-      } else {
-        log.warn({ hostname: duckdnsConfig.hostname, status: result.status }, 'connectivity: Duck DNS returned non-OK');
-        await identityService.recordDuckdnsCheck({
-          success: false,
-          error: `Duck DNS replied: ${result.status}`,
-        });
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      log.warn({ hostname: duckdnsConfig.hostname, err: message }, 'connectivity: Duck DNS update failed');
-      await identityService.recordDuckdnsCheck({ success: false, error: message });
-    }
+  // Step 4: fire admin webhook on effective-address change. Dispatched without
+  // awaiting so a slow webhook can't block admin Settings UI actions that
+  // invoke triggerNow (e.g. "Check now" buttons). The fire-and-log pattern
+  // matches how broadcasts are kicked off elsewhere — errors land in the log.
+  void runWebhookTick(identityService, log, sendAddressChangeWebhook, {
+    duckdnsHostname: duckdnsResult.hostname,
+    duckdnsLastSuccessAt: duckdnsResult.lastSuccessAt,
+    detectedIp: detectedIp ?? null,
+  }).catch((err) => {
+    log.error({ err }, 'connectivity: webhook tick threw unexpectedly');
+  });
+}
+
+/**
+ * Update Duck DNS if configured and record the result. Returns the inputs
+ * downstream steps need: the configured hostname (null when not configured)
+ * and the success timestamp from *this tick* (null on failure). Both fields
+ * come from this tick's local state so the rest of the loop sees a consistent
+ * snapshot without re-reading the DB.
+ *
+ * @complexity O(1) plus one round-trip to Duck DNS when configured
+ */
+async function maybeUpdateDuckdns(
+  identityService: IdentityService,
+  log: FastifyBaseLogger,
+  duckdnsConfig: { hostname: string; token: string } | null,
+): Promise<DuckdnsTickResult> {
+  if (!duckdnsConfig) {
+    return { hostname: null, lastSuccessAt: null };
   }
 
-  // Step 3: auto-update stored nodeUrl + broadcast when the detected public IP
-  // doesn't match the IP-literal in the current advertised endpoint. Skip when:
+  try {
+    const result = await updateDuckdnsRecord({
+      hostname: duckdnsConfig.hostname,
+      token: duckdnsConfig.token,
+    });
+
+    if (result.ok) {
+      log.info({ hostname: duckdnsConfig.hostname }, 'connectivity: Duck DNS update succeeded');
+      await identityService.recordDuckdnsCheck({ success: true });
+      return { hostname: duckdnsConfig.hostname, lastSuccessAt: new Date() };
+    }
+
+    log.warn({ hostname: duckdnsConfig.hostname, status: result.status }, 'connectivity: Duck DNS returned non-OK');
+    await identityService.recordDuckdnsCheck({
+      success: false,
+      error: `Duck DNS replied: ${result.status}`,
+    });
+
+    return { hostname: duckdnsConfig.hostname, lastSuccessAt: await readPriorDuckdnsSuccess(identityService) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn({ hostname: duckdnsConfig.hostname, err: message }, 'connectivity: Duck DNS update failed');
+    await identityService.recordDuckdnsCheck({ success: false, error: message });
+
+    return { hostname: duckdnsConfig.hostname, lastSuccessAt: await readPriorDuckdnsSuccess(identityService) };
+  }
+}
+
+/**
+ * Read the prior DuckDNS success timestamp from the DB for the failure path.
+ * Lets the webhook tick decide if a brief DuckDNS API failure is still inside
+ * the freshness window (no fallback needed) or outside it (fallback to IP).
+ *
+ * @complexity O(1) DB read
+ */
+async function readPriorDuckdnsSuccess(identityService: IdentityService): Promise<Date | null> {
+  const status = await identityService.getDuckdnsStatus();
+
+  return status?.lastSuccessAt ?? null;
+}
+
+async function maybeAutoUpdateAndBroadcast(
+  identityService: IdentityService,
+  trustStoreDb: TrustStoreDb,
+  log: FastifyBaseLogger,
+  notificationService: NotificationService | undefined,
+  duckdnsConfig: { hostname: string } | null,
+  detectedIp: string | undefined,
+): Promise<void> {
+  // Skip the auto-update when:
   //   - We couldn't detect the IP this tick
   //   - Duck DNS handles the rotation (endpoint URL stays stable, DNS catches up)
   //   - The current endpoint isn't an IP literal (we can't safely modify a hostname)

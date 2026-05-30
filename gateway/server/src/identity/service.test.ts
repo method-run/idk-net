@@ -24,6 +24,12 @@ interface StoredIdentity {
   duckdnsLastError: string | null;
   connectivityLastCheckedAt: Date | null;
   connectivityLastDetectedIp: string | null;
+  webhookUrlEncrypted: string | null;
+  webhookUrlIv: string | null;
+  webhookLastFiredAt: Date | null;
+  webhookLastError: string | null;
+  webhookLastAddress: string | null;
+  webhookLastKind: string | null;
 }
 
 function createMockDb(): IdentityDb & { _stored: any } {
@@ -49,6 +55,12 @@ function createMockDb(): IdentityDb & { _stored: any } {
         duckdnsLastError: null,
         connectivityLastCheckedAt: null,
         connectivityLastDetectedIp: null,
+        webhookUrlEncrypted: null,
+        webhookUrlIv: null,
+        webhookLastFiredAt: null,
+        webhookLastError: null,
+        webhookLastAddress: null,
+        webhookLastKind: null,
       };
     },
     async updateNickname(nickname: string) {
@@ -96,6 +108,36 @@ function createMockDb(): IdentityDb & { _stored: any } {
       if (stored) {
         stored.connectivityLastCheckedAt = data.checkedAt;
         if (data.detectedIp !== undefined) stored.connectivityLastDetectedIp = data.detectedIp;
+      }
+    },
+    async setWebhookConfig(data) {
+
+      if (stored) {
+        stored.webhookUrlEncrypted = data.urlEncrypted;
+        stored.webhookUrlIv = data.urlIv;
+      }
+    },
+    async clearWebhookConfig() {
+
+      if (stored) {
+        stored.webhookUrlEncrypted = null;
+        stored.webhookUrlIv = null;
+        stored.webhookLastFiredAt = null;
+        stored.webhookLastError = null;
+        stored.webhookLastAddress = null;
+        stored.webhookLastKind = null;
+      }
+    },
+    async recordWebhookFire(data) {
+
+      if (!stored) return;
+
+      stored.webhookLastFiredAt = data.firedAt;
+      stored.webhookLastError = data.error;
+
+      if (data.error === null && data.address !== undefined && data.kind !== undefined) {
+        stored.webhookLastAddress = data.address;
+        stored.webhookLastKind = data.kind;
       }
     },
   };

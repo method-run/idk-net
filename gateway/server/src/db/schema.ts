@@ -44,6 +44,19 @@ export const nodeIdentity = pgTable('node_identity', {
   // Connectivity-check state: most recent attempt + most recent detected public IP.
   connectivityLastCheckedAt: timestamp('connectivity_last_checked_at', { withTimezone: true }),
   connectivityLastDetectedIp: text('connectivity_last_detected_ip'),
+  // Webhook for "effective address changed" notifications. Admin opt-in.
+  // URL is encrypted at rest (same AEAD as Ed25519/TLS/Duck DNS/SMTP secrets)
+  // because admins commonly paste URLs that embed an auth token in the path
+  // (Slack/Discord/Zapier/n8n shape). last_address + last_kind together let us
+  // detect transitions across restarts. If a webhook secret is ever added
+  // (HMAC signing) or we support multiple webhooks, migrate to a dedicated
+  // webhook_provider table mirroring notification_provider.
+  webhookUrlEncrypted: text('webhook_url_encrypted'),
+  webhookUrlIv: text('webhook_url_iv'),
+  webhookLastFiredAt: timestamp('webhook_last_fired_at', { withTimezone: true }),
+  webhookLastError: text('webhook_last_error'),
+  webhookLastAddress: text('webhook_last_address'),
+  webhookLastKind: text('webhook_last_kind'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

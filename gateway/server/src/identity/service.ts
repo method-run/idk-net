@@ -25,6 +25,12 @@ export interface IdentityDb {
     duckdnsLastError: string | null;
     connectivityLastCheckedAt: Date | null;
     connectivityLastDetectedIp: string | null;
+    webhookUrlEncrypted: string | null;
+    webhookUrlIv: string | null;
+    webhookLastFiredAt: Date | null;
+    webhookLastError: string | null;
+    webhookLastAddress: string | null;
+    webhookLastKind: string | null;
   } | null>;
   createIdentity(data: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
@@ -35,6 +41,9 @@ export interface IdentityDb {
   clearDuckdnsConfig(): Promise<void>;
   recordDuckdnsCheck(data: { checkedAt: Date; successAt?: Date; error?: string }): Promise<void>;
   recordConnectivityCheck(data: { checkedAt: Date; detectedIp?: string }): Promise<void>;
+  setWebhookConfig(data: { urlEncrypted: string; urlIv: string }): Promise<void>;
+  clearWebhookConfig(): Promise<void>;
+  recordWebhookFire(data: { firedAt: Date; address?: string; kind?: string; error: string | null }): Promise<void>;
 }
 
 export interface PublicIdentity {
@@ -68,6 +77,14 @@ export interface ConnectivityState {
   duckdns: DuckdnsStatus | null;
 }
 
+export interface WebhookState {
+  url: string | null;
+  lastFiredAt: Date | null;
+  lastError: string | null;
+  lastAddress: string | null;
+  lastKind: string | null;
+}
+
 export interface IdentityService {
   ensureIdentity(): Promise<void>;
   getIdentity(): Promise<PublicIdentity | null>;
@@ -79,6 +96,11 @@ export interface IdentityService {
   recordDuckdnsCheck(result: { success: boolean; error?: string }): Promise<void>;
   getConnectivityState(): Promise<ConnectivityState | null>;
   recordConnectivityCheck(result: { detectedIp?: string }): Promise<void>;
+  getWebhookState(): Promise<WebhookState>;
+  setWebhookUrl(url: string): Promise<void>;
+  clearWebhookConfig(): Promise<void>;
+  recordWebhookFire(data: { address?: string; kind?: string; error: string | null; firedAt?: Date }): Promise<void>;
+  testWebhook(): Promise<{ ok: boolean; error?: string }>;
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
   signRequest(method: string, path: string, body: string | null): Promise<SignedHeaders>;
@@ -297,6 +319,72 @@ export function createIdentityService(options: {
         checkedAt: new Date(),
         detectedIp: result.detectedIp,
       });
+    },
+
+    async getWebhookState() {
+      const row = await db.getIdentity();
+
+      if (!row || !row.webhookUrlEncrypted || !row.webhookUrlIv) {
+        return { url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null };
+      }
+
+      const urlBytes = decryptPrivateKey(
+        { encrypted: row.webhookUrlEncrypted, iv: row.webhookUrlIv },
+        encryptionSecret,
+      );
+
+      return {
+        url: Buffer.from(urlBytes).toString('utf-8'),
+        lastFiredAt: row.webhookLastFiredAt,
+        lastError: row.webhookLastError,
+        lastAddress: row.webhookLastAddress,
+        lastKind: row.webhookLastKind,
+      };
+    },
+
+    async setWebhookUrl(url: string) {
+      const { encrypted, iv } = encryptPrivateKey(Buffer.from(url, 'utf-8'), encryptionSecret);
+      await db.setWebhookConfig({ urlEncrypted: encrypted, urlIv: iv });
+    },
+
+    async clearWebhookConfig() {
+      await db.clearWebhookConfig();
+    },
+
+    async recordWebhookFire(data) {
+      await db.recordWebhookFire({
+        firedAt: data.firedAt ?? new Date(),
+        address: data.address,
+        kind: data.kind,
+        error: data.error,
+      });
+    },
+
+    async testWebhook() {
+      const state = await this.getWebhookState();
+
+      if (!state.url) {
+        return { ok: false, error: 'Webhook URL is not configured' };
+      }
+
+      const { sendAddressChangeWebhook } = await import('../net/webhook-sender.js');
+      // Test fire uses synthetic identifiers + an explicit test:true flag so
+      // receivers can distinguish from real address-change events. Crucially,
+      // we record the test in lastFiredAt/lastError so the admin gets UI feedback
+      // — but we do NOT touch lastAddress/lastKind, since a test isn't a real
+      // change and we don't want to perturb the real transition cursor.
+      const result = await sendAddressChangeWebhook({
+        url: state.url,
+        current: { address: 'test', kind: 'ip' },
+        previous: null,
+        test: true,
+      });
+
+      await this.recordWebhookFire({
+        error: result.ok ? null : (result.error ?? 'unknown error'),
+      });
+
+      return { ok: result.ok, error: result.error };
     },
 
     async signRequest(method: string, path: string, body: string | null) {
