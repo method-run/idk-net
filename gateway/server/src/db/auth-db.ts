@@ -29,5 +29,13 @@ export function createAuthDb(db: PostgresJsDatabase<typeof schema>): AuthDb {
     async createCredentials(username: string, passwordHash: string) {
       await db.insert(ownerCredentials).values({ username, passwordHash });
     },
+
+    async updatePassword(passwordHash: string) {
+      const rows = await db.select({ id: ownerCredentials.id }).from(ownerCredentials).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(ownerCredentials).set({ passwordHash }).where(eq(ownerCredentials.id, rows[0].id));
+      }
+    },
   };
 }

@@ -1,0 +1,211 @@
+import { useState, useEffect } from 'react';
+import { useTitle } from '../hooks/useTitle.ts';
+
+interface Peer {
+  id: string;
+  nickname: string;
+  publicKey: string;
+  status: 'trusted' | 'blocked' | 'pending_inbound' | 'invited' | 'invite_failed';
+  endpoints: string[];
+  notes: string | null;
+  addedAt: string;
+}
+
+export function Peers() {
+  const [peers, setPeers] = useState<Peer[]>([]);
+  const [error, setError] = useState('');
+  const [cardInput, setCardInput] = useState('');
+  const [noteInput, setNoteInput] = useState('');
+
+  useTitle('Peers');
+
+  async function fetchPeers() {
+    const res = await fetch('/peers');
+
+    if (res.ok) setPeers(await res.json());
+  }
+
+  useEffect(() => {
+    fetchPeers();
+  }, []);
+
+  async function handleAdd(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+
+    let contactCard;
+
+    try {
+      contactCard = JSON.parse(cardInput);
+    } catch {
+      setError('Invalid JSON');
+      return;
+    }
+
+    const payload: { contactCard: unknown; note?: string } = { contactCard };
+
+    if (noteInput.trim()) payload.note = noteInput.trim();
+
+    const res = await fetch('/peers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || 'Failed to add peer');
+      return;
+    }
+
+    setCardInput('');
+    setNoteInput('');
+    await fetchPeers();
+  }
+
+  async function action(url: string, method: 'POST' | 'DELETE', errMsg: string) {
+    setError('');
+    const res = await fetch(url, { method });
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || errMsg);
+      return;
+    }
+
+    await fetchPeers();
+  }
+
+  const inbound = peers.filter((p) => p.status === 'pending_inbound');
+  const trusted = peers.filter((p) => p.status === 'trusted');
+  const invited = peers.filter((p) => p.status === 'invited' || p.status === 'invite_failed');
+  const blocked = peers.filter((p) => p.status === 'blocked');
+
+  return (
+    <>
+      <h2>Peers</h2>
+
+      <nav>
+        <ul>
+          <li><a href="#inbound">Pending inbound ({inbound.length})</a></li>
+          <li><a href="#trusted">Trusted ({trusted.length})</a></li>
+          <li><a href="#invited">Invited ({invited.length})</a></li>
+          <li><a href="#blocked">Blocked ({blocked.length})</a></li>
+        </ul>
+      </nav>
+
+      {error && <p>{error}</p>}
+
+      <section id="inbound">
+        <h3>Pending inbound</h3>
+        {inbound.length === 0 ? (
+          <p>None.</p>
+        ) : (
+          <ul>
+            {inbound.map((p) => (
+              <li key={p.id}>
+                <strong>{p.nickname}</strong>{' '}
+                <small>{p.publicKey.slice(0, 16)}…</small>
+                {p.notes && <p>{p.notes}</p>}
+                <button onClick={() => action(`/peers/${p.id}/accept`, 'POST', 'Failed to accept')}>
+                  Accept
+                </button>{' '}
+                <button onClick={() => action(`/peers/${p.id}/block`, 'POST', 'Failed to block')}>
+                  Block
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section id="trusted">
+        <h3>Trusted</h3>
+        {trusted.length === 0 ? (
+          <p>None.</p>
+        ) : (
+          <ul>
+            {trusted.map((p) => (
+              <li key={p.id}>
+                <strong>{p.nickname}</strong>{' '}
+                {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
+                <button onClick={() => action(`/peers/${p.id}/block`, 'POST', 'Failed to block')}>
+                  Block
+                </button>{' '}
+                <button onClick={() => action(`/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <h4>Add peer</h4>
+        <form onSubmit={handleAdd}>
+          <div>
+            <label htmlFor="peer-card">Contact card JSON</label>
+            <textarea
+              id="peer-card"
+              value={cardInput}
+              onChange={(e) => setCardInput(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="peer-note">Note (optional)</label>
+            <input
+              id="peer-note"
+              value={noteInput}
+              onChange={(e) => setNoteInput(e.target.value)}
+            />
+          </div>
+          <button type="submit">Add</button>
+        </form>
+      </section>
+
+      <section id="invited">
+        <h3>Invited</h3>
+        {invited.length === 0 ? (
+          <p>None.</p>
+        ) : (
+          <ul>
+            {invited.map((p) => (
+              <li key={p.id}>
+                <strong>{p.nickname}</strong>{' '}
+                {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
+                {p.status === 'invite_failed' && <small>(failed)</small>}{' '}
+                <button onClick={() => action(`/peers/${p.id}/retry`, 'POST', 'Failed to retry')}>
+                  Retry
+                </button>{' '}
+                <button onClick={() => action(`/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section id="blocked">
+        <h3>Blocked</h3>
+        {blocked.length === 0 ? (
+          <p>None.</p>
+        ) : (
+          <ul>
+            {blocked.map((p) => (
+              <li key={p.id}>
+                <strong>{p.nickname}</strong>{' '}
+                <button onClick={() => action(`/peers/${p.id}/unblock`, 'POST', 'Failed to unblock')}>
+                  Unblock
+                </button>{' '}
+                <button onClick={() => action(`/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}

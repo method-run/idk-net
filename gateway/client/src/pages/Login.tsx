@@ -32,7 +32,6 @@ export function Login() {
 
   return (
     <>
-      <h1>IDK-Net</h1>
       <p>Log in to your personal internet.</p>
       <form onSubmit={handleSubmit}>
         <div>

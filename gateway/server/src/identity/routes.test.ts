@@ -189,11 +189,32 @@ async function buildTestApp(opts?: { withNotifications?: boolean; sendMail?: (()
   return app;
 }
 
-test('GET /identity without auth returns 401', async () => {
+test('GET /identity without auth returns identity (publicly readable)', async () => {
   const app = await buildTestApp();
   const response = await app.inject({ method: 'GET', url: '/identity' });
   await app.close();
-  expect(response.statusCode).toBe(401);
+  expect(response.statusCode).toBe(200);
+  const body = response.json();
+  expect(body.nickname).toBe('my-node');
+  expect(body.publicKey).toMatch(/^ed25519:/);
+});
+
+test('Other identity routes still require auth (regression guard)', async () => {
+  const app = await buildTestApp();
+
+  // Spot-check a write endpoint and a non-/identity GET to make sure the
+  // loosening only applies to GET /identity, not the whole plugin.
+  const putResp = await app.inject({
+    method: 'PUT',
+    url: '/identity/nickname',
+    payload: { nickname: 'new' },
+  });
+  expect(putResp.statusCode).toBe(401);
+
+  const duckdnsResp = await app.inject({ method: 'GET', url: '/identity/duckdns' });
+  expect(duckdnsResp.statusCode).toBe(401);
+
+  await app.close();
 });
 
 test('GET /identity with auth returns identity and contact card', async () => {

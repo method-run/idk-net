@@ -21,14 +21,21 @@ function createMockDb() {
     createCredentials: async (username: string, passwordHash: string) => {
       stored = { username, passwordHash };
     },
+    updatePassword: async (passwordHash: string) => {
+
+      if (stored) stored.passwordHash = passwordHash;
+    },
     _reset: () => { stored = null; },
   };
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mockIdentityService = { updateNickname: async () => {} } as any;
+
 test('GET /auth/status returns setup:false when no credentials exist', async () => {
   const app = buildTestApp();
   const mockDb = createMockDb();
-  await registerAuthRoutes(app, mockDb);
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
   await app.ready();
 
   const response = await app.inject({ method: 'GET', url: '/auth/status' });
@@ -42,7 +49,7 @@ test('GET /auth/status returns setup:false when no credentials exist', async () 
 test('POST /auth/setup creates credentials on first boot', async () => {
   const app = buildTestApp();
   const mockDb = createMockDb();
-  await registerAuthRoutes(app, mockDb);
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
   await app.ready();
 
   const response = await app.inject({
@@ -65,7 +72,7 @@ test('POST /auth/setup returns 409 if already set up', async () => {
   const app = buildTestApp();
   const mockDb = createMockDb();
   await mockDb.createCredentials('owner', 'existing-hash');
-  await registerAuthRoutes(app, mockDb);
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
   await app.ready();
 
   const response = await app.inject({
@@ -82,7 +89,7 @@ test('POST /auth/setup returns 409 if already set up', async () => {
 test('POST /auth/login returns cookie on valid credentials', async () => {
   const app = buildTestApp();
   const mockDb = createMockDb();
-  await registerAuthRoutes(app, mockDb);
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
   await app.ready();
 
   // Setup first
@@ -112,7 +119,7 @@ test('POST /auth/login returns cookie on valid credentials', async () => {
 test('POST /auth/login returns 401 on wrong password', async () => {
   const app = buildTestApp();
   const mockDb = createMockDb();
-  await registerAuthRoutes(app, mockDb);
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
   await app.ready();
 
   await app.inject({
@@ -135,7 +142,7 @@ test('POST /auth/login returns 401 on wrong password', async () => {
 test('POST /auth/login returns 401 when not set up', async () => {
   const app = buildTestApp();
   const mockDb = createMockDb();
-  await registerAuthRoutes(app, mockDb);
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
   await app.ready();
 
   const response = await app.inject({
@@ -152,7 +159,7 @@ test('POST /auth/login returns 401 when not set up', async () => {
 test('POST /auth/logout clears the session cookie', async () => {
   const app = buildTestApp();
   const mockDb = createMockDb();
-  await registerAuthRoutes(app, mockDb);
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
   await app.ready();
 
   const response = await app.inject({
@@ -173,7 +180,7 @@ test('POST /auth/logout clears the session cookie', async () => {
 test('GET /auth/status returns loggedIn:true with valid cookie', async () => {
   const app = buildTestApp();
   const mockDb = createMockDb();
-  await registerAuthRoutes(app, mockDb);
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
   await app.ready();
 
   // Setup + login

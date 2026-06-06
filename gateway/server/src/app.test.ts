@@ -21,6 +21,10 @@ function createMockDb() {
     createCredentials: async (username: string, passwordHash: string) => {
       stored = { username, passwordHash };
     },
+    updatePassword: async (passwordHash: string) => {
+
+      if (stored) stored.passwordHash = passwordHash;
+    },
     _reset: () => { stored = null; },
   };
 }
