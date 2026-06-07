@@ -3,7 +3,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { buildApp } from './app.js';
+import { buildAdminApp } from './app.js';
 import { createIdentityService, type IdentityDb } from './identity/service.js';
 import { createMockTrustStoreDb } from './db/test-helpers.js';
 import { generateSelfSignedCert } from './crypto/tls-cert.js';
@@ -97,13 +97,12 @@ afterAll(async () => {
 });
 
 test('GET /guestbook without auth returns 302 to /', async () => {
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
-    ownHashDomain: '',
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -119,13 +118,12 @@ test('GET /guestbook without auth returns 302 to /', async () => {
 });
 
 test('GET /guestbook with valid session proxies to guestbook service', async () => {
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
-    ownHashDomain: '',
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -149,13 +147,12 @@ test('GET /admin/ serves static index.html without auth', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'gateway-static-'));
   await writeFile(join(staticDir, 'index.html'), '<h1>IDK-Net</h1>');
 
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
-    ownHashDomain: '',
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -175,13 +172,12 @@ test('GET /admin/settings serves index.html (SPA fallback)', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'gateway-static-'));
   await writeFile(join(staticDir, 'index.html'), '<h1>IDK-Net</h1>');
 
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
-    ownHashDomain: '',
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -198,13 +194,12 @@ test('GET /admin/settings serves index.html (SPA fallback)', async () => {
 });
 
 test('GET / redirects to /admin/', async () => {
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
-    ownHashDomain: '',
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -220,13 +215,12 @@ test('GET / redirects to /admin/', async () => {
 });
 
 test('GET /auth/status is accessible without auth', async () => {
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
-    ownHashDomain: '',
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -246,13 +240,12 @@ test('GET /identity with auth returns identity', async () => {
   const identityService = createIdentityService({ db: identityDb, encryptionSecret: JWT_SECRET });
   await identityService.ensureIdentity();
 
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService,
     trustStoreDb: createMockTrustStoreDb(),
-    ownHashDomain: '',
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -276,13 +269,12 @@ test('buildApp accepts https option and serves requests', async () => {
     validityDays: 30,
   });
 
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
-    ownHashDomain: '',
     serviceMap: { guestbook: upstreamUrl },
     https: { cert: certPem, key: keyPem },
   });
@@ -301,13 +293,12 @@ test('buildApp accepts https option and serves requests', async () => {
 });
 
 test('GET /peers with auth returns empty list', async () => {
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
-    ownHashDomain: '',
     serviceMap: { guestbook: upstreamUrl },
   });
 

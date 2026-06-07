@@ -16,10 +16,16 @@ services:
     ports:
       - "${IDK_PORT:-8080}:8080"
       - "${IDK_HTTPS_PORT:-8443}:8443"
+      # Admin listener. Intentionally separate from the peer ports so the admin
+      # can choose NOT to forward this on their router — admin surface stays
+      # LAN-only by virtue of the deploy config, not by IP-based gating
+      # (which Docker NAT defeats anyway).
+      - "${IDK_ADMIN_HTTPS_PORT:-8444}:8444"
     environment:
       - GUESTBOOK_URL=http://guestbook:3001
       - GATEWAY_PORT=8080
       - GATEWAY_HTTPS_PORT=8443
+      - GATEWAY_ADMIN_HTTPS_PORT=8444
       - NODE_URL=${IDK_NODE_URL:-https://host.docker.internal:${IDK_HTTPS_PORT:-8443}}
       - DATABASE_URL=postgres://idk:${IDK_GATEWAY_DB_PASSWORD:-idk}@gateway-db:5432/${IDK_GATEWAY_DB:-idk_gateway}
       - JWT_SECRET=${IDK_JWT_SECRET:?set IDK_JWT_SECRET in .env (generate with openssl rand -hex 32)}

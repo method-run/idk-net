@@ -1,6 +1,6 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildApp } from './app.js';
+import { buildPeerApp, buildAdminApp } from './app.js';
 import { createDbClient } from './db/client.js';
 import { createAuthDb } from './db/auth-db.js';
 import { createIdentityDb } from './db/identity-db.js';
@@ -18,7 +18,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const GATEWAY_PORT = parseInt(process.env.GATEWAY_PORT || '8080', 10);
 const HTTPS_PORT = parseInt(process.env.GATEWAY_HTTPS_PORT || '8443', 10);
-// Disable by setting to literal 'false'. Default behavior: HTTPS enabled if a TLS cert is present.
+// Admin listener is structurally separate so it can be exposed on a port that
+// the admin doesn't forward to the public internet (LAN-only by deploy config,
+// not by IP-based gating). Default 8444; admin reaches it via the LAN.
+const ADMIN_HTTPS_PORT = parseInt(process.env.GATEWAY_ADMIN_HTTPS_PORT || '8444', 10);
+// Disable HTTPS by setting to literal 'false'. Default behavior: HTTPS enabled if a TLS cert is present.
 const HTTPS_ENABLED = process.env.GATEWAY_HTTPS_ENABLED !== 'false';
 const STATIC_DIR = process.env.STATIC_DIR || join(__dirname, '../../client/dist');
 const DATABASE_URL = process.env.DATABASE_URL || 'postgres://idk:idk@localhost:5432/idk_gateway';
@@ -94,59 +98,76 @@ async function main() {
 
   const connectivityLoop = startConnectivityLoop(identityService, trustStoreDb, bootLogger as any, notificationService);
 
-  // Shared options for both listeners. Both apps reuse the same DB-backed services,
-  // so closing the DB once via httpApp.onClose is sufficient.
-  const sharedOptions = {
+  const serviceMap = { guestbook: process.env.GUESTBOOK_URL || 'http://localhost:3001' };
+  const peerOptions = {
+    identityService,
+    trustStoreDb,
+    ownHashDomain,
+    serviceMap,
+    allowedInternalCidrs: INTERNAL_CIDRS,
+  };
+  const adminOptions = {
     staticDir: STATIC_DIR,
     jwtSecret: JWT_SECRET,
     authDb,
     identityService,
     trustStoreDb,
-    ownHashDomain,
-    serviceMap: { guestbook: process.env.GUESTBOOK_URL || 'http://localhost:3001' },
-    allowedInternalCidrs: INTERNAL_CIDRS,
+    serviceMap,
     connectivityLoop,
     notificationService,
   };
 
-  const httpApp = buildApp(sharedOptions);
-  const httpsApp = tls
-    ? buildApp({ ...sharedOptions, https: { cert: tls.certPem, key: tls.keyPem } })
-    : null;
+  const httpPeerApp = buildPeerApp(peerOptions);
+  const httpsPeerApp = tls ? buildPeerApp({ ...peerOptions, https: { cert: tls.certPem, key: tls.keyPem } }) : null;
+  const httpsAdminApp = tls ? buildAdminApp({ ...adminOptions, https: { cert: tls.certPem, key: tls.keyPem } }) : null;
 
-  httpApp.addHook('onClose', async () => {
+  // Close the DB once when the first listener (httpPeerApp) shuts down — all
+  // listeners share the same connection pool.
+  httpPeerApp.addHook('onClose', async () => {
     await closeDb();
   });
 
-  httpApp.listen({ port: GATEWAY_PORT, host: HOST }, (err, address) => {
+  httpPeerApp.listen({ port: GATEWAY_PORT, host: HOST }, (err, address) => {
 
     if (err) {
-      httpApp.log.error(err);
+      httpPeerApp.log.error(err);
       process.exit(1);
     }
 
-    console.log(`Gateway listening at ${address}`);
+    console.log(`Peer HTTP listening at ${address}`);
   });
 
-  if (httpsApp) {
-    httpsApp.listen({ port: HTTPS_PORT, host: HOST }, (err, address) => {
+  if (httpsPeerApp) {
+    httpsPeerApp.listen({ port: HTTPS_PORT, host: HOST }, (err, address) => {
 
       if (err) {
-        httpsApp.log.error(err);
+        httpsPeerApp.log.error(err);
         process.exit(1);
       }
 
-      console.log(`Gateway listening (HTTPS) at ${address}`);
+      console.log(`Peer HTTPS listening at ${address}`);
+    });
+  }
+
+  if (httpsAdminApp) {
+    httpsAdminApp.listen({ port: ADMIN_HTTPS_PORT, host: HOST }, (err, address) => {
+
+      if (err) {
+        httpsAdminApp.log.error(err);
+        process.exit(1);
+      }
+
+      console.log(`Admin HTTPS listening at ${address} (LAN-only — do not forward this port on your router)`);
     });
   }
 
   process.on('SIGTERM', async () => {
     connectivityLoop.stop();
-    await httpApp.close();
+    await httpPeerApp.close();
 
-    if (httpsApp) {
-      await httpsApp.close();
-    }
+    if (httpsPeerApp) await httpsPeerApp.close();
+
+    if (httpsAdminApp) await httpsAdminApp.close();
 
     process.exit(0);
   });

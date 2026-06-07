@@ -9,44 +9,63 @@ import { registerIdentityRoutes } from './identity/routes.js';
 import type { IdentityService } from './identity/service.js';
 import type { ConnectivityLoop } from './identity/connectivity-loop.js';
 import type { NotificationService } from './notification/service.js';
-import { registerTrustStoreRoutes } from './trust-store/routes.js';
+import {
+  registerTrustStoreInternalRoutes,
+  registerTrustStoreAdminRoutes,
+} from './trust-store/routes.js';
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
 
 /**
- * Configuration for building the gateway Fastify app.
- * Wires together auth, identity, trust store, proxy, and static file serving.
- * Provided by the entry point or test setup.
- *
- * @complexity N/A (data type)
+ * Shared TLS materials accepted by either app builder. When provided, the
+ * Fastify instance binds with HTTPS using these PEM-encoded values.
  */
-export interface GatewayOptions {
-  staticDir: string;
-  jwtSecret: string;
-  authDb: AuthDb;
+export interface TlsOptions {
+  cert: string;
+  key: string;
+}
+
+/**
+ * Options for the peer-facing app — everything an external peer or a Docker-
+ * internal service needs to talk to. Excludes anything admin-only.
+ */
+export interface PeerAppOptions {
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
   ownHashDomain: string;
   serviceMap: Record<string, string>;
   allowedInternalCidrs?: string[];
-  /** When provided, the Fastify app binds with TLS using these PEM-encoded materials. */
-  https?: { cert: string; key: string };
-  /** Background Duck DNS refresh loop; routes use it to trigger out-of-band updates. */
+  https?: TlsOptions;
+}
+
+/**
+ * Options for the admin-facing app — the surface a human admin (or their PWA)
+ * reaches over the LAN-only listener. Excludes peer-rpc and inbound/outbound
+ * Host-header routing; those are peer concerns.
+ */
+export interface AdminAppOptions {
+  staticDir: string;
+  jwtSecret: string;
+  authDb: AuthDb;
+  identityService: IdentityService;
+  trustStoreDb: TrustStoreDb;
+  serviceMap: Record<string, string>;
+  https?: TlsOptions;
   connectivityLoop?: ConnectivityLoop;
-  /** Admin-managed SMTP service for outbound notifications. */
   notificationService?: NotificationService;
 }
 
 /**
- * Strip incoming x-peer-* headers to prevent spoofing, then inject
- * verified peer identity headers for authenticated peers.
+ * Strip incoming x-peer-* headers to prevent spoofing, then let downstream
+ * auth re-inject verified ones.
  *
  * @complexity O(n) where n is number of headers
  */
 function stripPeerHeaders(request: { headers: Record<string, unknown> }): void {
   for (const key of Object.keys(request.headers)) {
+
     if (key.startsWith('x-peer-')) {
       delete request.headers[key];
     }
@@ -54,89 +73,20 @@ function stripPeerHeaders(request: { headers: Record<string, unknown> }): void {
 }
 
 /**
- * Build the gateway Fastify app with auth, identity, trust store, static files, and proxy.
- * Factory function separating app construction from server startup.
- * Used by the entry point and tests.
+ * Register service proxies (/<service-name>/*) using the dual-auth middleware.
+ * Shared by both app builders because services need to be reachable by peers
+ * (signature-authed) and by the admin's PWA (session-authed).
  *
- * @complexity O(1)
+ * @complexity O(n) where n is number of services in the map
  */
-export function buildApp(options: GatewayOptions): FastifyInstance {
-  // The FastifyInstance annotation widens the http|https overloads back into the
-  // shared interface so downstream register/addHook/get calls type-check.
-  const app: FastifyInstance = options.https
-    ? Fastify({ https: { cert: options.https.cert, key: options.https.key } })
-    : Fastify();
-
-  app.register(cookie);
-  app.register(jwt, { secret: options.jwtSecret });
-
-  // Serve gateway admin client at /admin/
-  app.register(fastifyStatic, {
-    root: options.staticDir,
-    prefix: '/admin/',
-    wildcard: false,
-  });
-
-  // SPA fallback: serve index.html for /admin/* routes that don't match static files
-  app.get('/admin/*', async (request, reply) => {
-    return reply.sendFile('index.html', options.staticDir);
-  });
-
-  // Redirect root to admin UI
-  app.get('/', async (request, reply) => {
-    return reply.redirect('/admin/');
-  });
-
-  // Two proxy paths serve different traffic:
-  //
-  // 1. Outbound proxy (onRequest hook): Intercepts requests with Host: *.idknet
-  //    from local services, signs them with Ed25519, and forwards to the peer's
-  //    real endpoint. Skips requests to own hash domain.
-  //
-  // 2. Inbound router (onRequest hook): Catches requests with Host:
-  //    <service>.<own-hash>.idknet, verifies peer signatures, and routes to
-  //    the correct local service container with x-peer-* identity headers.
-  //
-  // 3. Service prefix proxies (/<service-name>): Local browser requests and
-  //    gateway-proxied peer requests. Uses dual auth (peer signature OR JWT).
-  //    Strips spoofed x-peer-* headers before auth, re-injects verified ones.
-  app.register(registerOutboundProxy, {
-    trustStoreDb: options.trustStoreDb,
-    identityService: options.identityService,
-    ownHashDomain: options.ownHashDomain,
-  });
-
-  app.register(registerInboundRouter, {
-    ownHashDomain: options.ownHashDomain,
-    serviceMap: options.serviceMap,
-    trustStoreDb: options.trustStoreDb,
-  });
-
-  app.register(async function authPlugin(app) {
-    await registerAuthRoutes(app, options.authDb, options.identityService);
-  });
-
-  app.register(async function identityPlugin(app) {
-    await registerIdentityRoutes(
-      app,
-      options.identityService,
-      options.trustStoreDb,
-      options.connectivityLoop,
-      options.notificationService,
-    );
-  });
-
-  app.register(async function trustStorePlugin(app) {
-    await registerTrustStoreRoutes(app, options.trustStoreDb, options.identityService, options.allowedInternalCidrs);
-  });
-
-  app.register(async function peerRpcPlugin(app) {
-    await registerPeerRpcRoutes(app, options.trustStoreDb);
-  });
-
-  for (const [name, upstream] of Object.entries(options.serviceMap)) {
+function registerServiceProxies(
+  app: FastifyInstance,
+  serviceMap: Record<string, string>,
+  trustStoreDb: TrustStoreDb,
+): void {
+  for (const [name, upstream] of Object.entries(serviceMap)) {
     app.register(async function serviceProxy(app) {
-      const middleware = createDualAuthMiddleware(app, options.trustStoreDb);
+      const middleware = createDualAuthMiddleware(app, trustStoreDb);
 
       app.register(proxy, {
         upstream,
@@ -153,6 +103,110 @@ export function buildApp(options: GatewayOptions): FastifyInstance {
       });
     });
   }
+}
+
+/**
+ * Build the peer-facing Fastify app: handles inbound peer traffic (peer-rpc,
+ * service requests with peer signatures) and outbound Host: *.idknet proxying
+ * for local Docker services. Plus the internal trust-store lookups that
+ * sibling Docker services use.
+ *
+ * Used by the entry point for the HTTP and HTTPS peer listeners. Does NOT
+ * register the admin surface — that's buildAdminApp.
+ *
+ * @complexity O(1)
+ */
+export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
+  const app: FastifyInstance = options.https
+    ? Fastify({ https: { cert: options.https.cert, key: options.https.key } })
+    : Fastify();
+
+  app.register(cookie);
+
+  app.register(registerOutboundProxy, {
+    trustStoreDb: options.trustStoreDb,
+    identityService: options.identityService,
+    ownHashDomain: options.ownHashDomain,
+  });
+
+  app.register(registerInboundRouter, {
+    ownHashDomain: options.ownHashDomain,
+    serviceMap: options.serviceMap,
+    trustStoreDb: options.trustStoreDb,
+  });
+
+  app.register(async function trustStoreInternalPlugin(app) {
+    await registerTrustStoreInternalRoutes(app, options.trustStoreDb, options.allowedInternalCidrs);
+  });
+
+  app.register(async function peerRpcPlugin(app) {
+    await registerPeerRpcRoutes(app, options.trustStoreDb);
+  });
+
+  registerServiceProxies(app, options.serviceMap, options.trustStoreDb);
+
+  return app;
+}
+
+/**
+ * Build the admin-facing Fastify app: serves the React admin UI, the
+ * password-auth flow, identity/peer admin endpoints, and the same service
+ * proxies the PWA uses to reach configured services.
+ *
+ * Bound to a LAN-only listener at the entry point — never expose its port to
+ * the public internet. (Docker NAT means the gateway can't enforce LAN-only
+ * itself; the structural fix is to not publish this listener's port to the
+ * public internet.)
+ *
+ * @complexity O(1)
+ */
+export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
+  const app: FastifyInstance = options.https
+    ? Fastify({ https: { cert: options.https.cert, key: options.https.key } })
+    : Fastify();
+
+  app.register(cookie);
+  app.register(jwt, { secret: options.jwtSecret });
+
+  // Serve gateway admin client at /admin/
+  app.register(fastifyStatic, {
+    root: options.staticDir,
+    prefix: '/admin/',
+    wildcard: false,
+  });
+
+  // SPA fallback: serve index.html for /admin/* routes that don't match static files.
+  app.get('/admin/*', async (_request, reply) => {
+    return reply.sendFile('index.html', options.staticDir);
+  });
+
+  // Redirect root to admin UI.
+  app.get('/', async (_request, reply) => {
+    return reply.redirect('/admin/');
+  });
+
+  app.register(async function authPlugin(app) {
+    await registerAuthRoutes(app, options.authDb, options.identityService);
+  });
+
+  app.register(async function identityPlugin(app) {
+    await registerIdentityRoutes(
+      app,
+      options.identityService,
+      options.trustStoreDb,
+      options.connectivityLoop,
+      options.notificationService,
+    );
+  });
+
+  app.register(async function trustStoreAdminPlugin(app) {
+    await registerTrustStoreAdminRoutes(app, options.trustStoreDb, options.identityService);
+  });
+
+  // Service proxies are dual-served: the peer app handles peer-signed requests,
+  // the admin app handles PWA session-authed requests for the admin to use
+  // their own services from anywhere their PWA can reach this listener.
+  registerServiceProxies(app, options.serviceMap, options.trustStoreDb);
 
   return app;
 }

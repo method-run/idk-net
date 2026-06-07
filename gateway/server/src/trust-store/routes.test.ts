@@ -2,7 +2,7 @@ import { test, expect, beforeEach, afterEach, vi } from 'vitest';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
-import { registerTrustStoreRoutes } from './routes.js';
+import { registerTrustStoreAdminRoutes, registerTrustStoreInternalRoutes } from './routes.js';
 import type { IdentityService } from '../identity/service.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import type { ContactCard } from '../crypto/contact-card.js';
@@ -76,7 +76,8 @@ async function buildTestApp() {
   await app.register(cookie);
   await app.register(jwt, { secret: JWT_SECRET });
   await app.register(async (app) => {
-    await registerTrustStoreRoutes(app, mockDb, mockIdentityService);
+    await registerTrustStoreInternalRoutes(app, mockDb);
+    await registerTrustStoreAdminRoutes(app, mockDb, mockIdentityService);
   });
   await app.ready();
   return app;

@@ -114,21 +114,21 @@ async function sendInvite(
 }
 
 /**
- * Register trust store API routes on the Fastify instance.
- * Provides CRUD for peers with JWT verification, plus internal lookup.
- * Used by buildApp to mount trust store endpoints.
+ * Register the internal trust-store routes (Docker-network-only lookups).
+ * Used by buildPeerApp on the peer listener. Lives separately from the admin
+ * routes so the admin listener doesn't need to host /internal/* (which is for
+ * gateway-internal Docker services, not admin operations).
  *
  * @complexity O(1) per route registration
  */
-export async function registerTrustStoreRoutes(
+export async function registerTrustStoreInternalRoutes(
   app: FastifyInstance,
   trustStoreDb: TrustStoreDb,
-  identityService: IdentityService,
   allowedInternalCidrs: string[] = [],
 ): Promise<void> {
-  // Internal endpoints — restricted to Docker network and loopback callers
   await app.register(async function internalRoutes(app) {
     app.addHook('onRequest', async (request, reply) => {
+
       if (!isInternalCaller(request.ip, allowedInternalCidrs)) {
         return reply.status(403).send({ error: 'Forbidden — internal endpoint' });
       }
@@ -178,8 +178,19 @@ export async function registerTrustStoreRoutes(
         .map(p => ({ nickname: p.nickname, hashDomain: p.hashDomain, status: p.status }));
     });
   });
+}
 
-  // Protected routes with auth hook
+/**
+ * Register the admin-facing trust-store routes (/peers/* CRUD).
+ * Used by buildAdminApp on the admin listener. Session-cookie gated.
+ *
+ * @complexity O(1) per route registration
+ */
+export async function registerTrustStoreAdminRoutes(
+  app: FastifyInstance,
+  trustStoreDb: TrustStoreDb,
+  identityService: IdentityService,
+): Promise<void> {
   await app.register(async function protectedRoutes(app) {
     app.addHook('onRequest', requireSessionJson(app));
 
