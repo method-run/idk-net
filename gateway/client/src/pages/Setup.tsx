@@ -4,6 +4,7 @@ import { useAppContext } from '../context.tsx';
 import { useTitle } from '../hooks/useTitle.ts';
 
 export function Setup() {
+  const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
@@ -21,31 +22,35 @@ export function Setup() {
       return;
     }
 
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters');
-      return;
-    }
-
-    const response = await fetch('/auth/setup', {
+    const res = await fetch('/auth/setup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password, nickname: nickname.trim() }),
     });
 
-    if (!response.ok) {
+    if (!res.ok) {
       setError('Setup failed');
       return;
     }
 
     await checkAuth();
-    navigate({ to: '/' });
+    navigate({ to: '/settings' });
   }
 
   return (
     <>
-      <h1>IDK-Net Setup</h1>
-      <p>Create your owner password to get started.</p>
+      <h2>Welcome</h2>
+      <p>Set up your node.</p>
       <form onSubmit={handleSubmit}>
+        <div>
+          <label htmlFor="nickname">Node name</label>
+          <input
+            id="nickname"
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+            required
+          />
+        </div>
         <div>
           <label htmlFor="password">Password</label>
           <input
@@ -58,7 +63,7 @@ export function Setup() {
           />
         </div>
         <div>
-          <label htmlFor="confirm">Confirm Password</label>
+          <label htmlFor="confirm">Confirm password</label>
           <input
             id="confirm"
             type="password"
@@ -68,8 +73,8 @@ export function Setup() {
             minLength={8}
           />
         </div>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit">Create Password</button>
+        {error && <p>{error}</p>}
+        <button type="submit">Continue</button>
       </form>
     </>
   );

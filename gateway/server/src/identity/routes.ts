@@ -42,7 +42,15 @@ export async function registerIdentityRoutes(
       app.log.error({ err }, 'broadcast: unexpected error');
     });
   };
+
   app.addHook('onRequest', async (request, reply) => {
+    // GET /identity is open: the response is the same publicly-shareable
+    // contact-card content peers already have. Lets the logged-out admin
+    // page show the node's nickname before sign-in.
+    if (request.method === 'GET' && request.url.split('?')[0] === '/identity') {
+      return;
+    }
+
     try {
       const cookie = request.cookies[SESSION_COOKIE];
 

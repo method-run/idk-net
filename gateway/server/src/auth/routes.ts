@@ -1,6 +1,7 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { hashPassword, verifyPassword } from './password.js';
 import { SESSION_COOKIE } from '../constants.js';
+import type { IdentityService } from '../identity/service.js';
 
 // Session duration: 7 days in seconds.
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
@@ -8,6 +9,7 @@ const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 export interface AuthDb {
   getCredentials(): Promise<{ username: string; passwordHash: string } | null>;
   createCredentials(username: string, passwordHash: string): Promise<void>;
+  updatePassword(passwordHash: string): Promise<void>;
 }
 
 /**
@@ -17,7 +19,22 @@ export interface AuthDb {
  *
  * @complexity O(1) per route registration
  */
-export async function registerAuthRoutes(app: FastifyInstance, db: AuthDb): Promise<void> {
+export async function registerAuthRoutes(
+  app: FastifyInstance,
+  db: AuthDb,
+  identityService: IdentityService,
+): Promise<void> {
+
+  function setSessionCookie(reply: FastifyReply, username: string) {
+    const token = app.jwt.sign({ username }, { expiresIn: '7d' });
+    reply.setCookie(SESSION_COOKIE, token, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    });
+  }
+
   app.get('/auth/status', async (request, reply) => {
     const credentials = await db.getCredentials();
     const setup = credentials !== null;
@@ -46,9 +63,16 @@ export async function registerAuthRoutes(app: FastifyInstance, db: AuthDb): Prom
       return reply.status(409).send({ error: 'Already set up' });
     }
 
-    const { password } = request.body as { password: string };
+    const { password, nickname } = request.body as { password: string; nickname?: string };
     const passwordHash = await hashPassword(password);
     await db.createCredentials('owner', passwordHash);
+
+    if (nickname?.trim()) {
+      await identityService.updateNickname(nickname.trim());
+    }
+
+    // Auto-login so the admin isn't bounced back to /login after their fresh setup.
+    setSessionCookie(reply, 'owner');
 
     return { ok: true };
   });
@@ -67,17 +91,33 @@ export async function registerAuthRoutes(app: FastifyInstance, db: AuthDb): Prom
       return reply.status(401).send({ error: 'Invalid password' });
     }
 
-    const token = app.jwt.sign(
-      { username: credentials.username },
-      { expiresIn: '7d' },
-    );
+    setSessionCookie(reply, credentials.username);
 
-    reply.setCookie(SESSION_COOKIE, token, {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      maxAge: SESSION_MAX_AGE_SECONDS,
-    });
+    return { ok: true };
+  });
+
+  app.put('/auth/password', async (request, reply) => {
+    // Require an existing session — only the current owner can change the password.
+    try {
+      const cookie = request.cookies[SESSION_COOKIE];
+
+      if (!cookie) {
+        return reply.status(401).send({ error: 'Unauthorized' });
+      }
+
+      app.jwt.verify(cookie);
+    } catch {
+      return reply.status(401).send({ error: 'Unauthorized' });
+    }
+
+    const { password } = (request.body ?? {}) as { password?: string };
+
+    if (!password || password.length < 8) {
+      return reply.status(400).send({ error: 'Password must be at least 8 characters' });
+    }
+
+    const passwordHash = await hashPassword(password);
+    await db.updatePassword(passwordHash);
 
     return { ok: true };
   });

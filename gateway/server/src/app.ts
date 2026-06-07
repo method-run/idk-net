@@ -113,7 +113,7 @@ export function buildApp(options: GatewayOptions): FastifyInstance {
   });
 
   app.register(async function authPlugin(app) {
-    await registerAuthRoutes(app, options.authDb);
+    await registerAuthRoutes(app, options.authDb, options.identityService);
   });
 
   app.register(async function identityPlugin(app) {

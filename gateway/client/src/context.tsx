@@ -34,8 +34,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshIdentity = useCallback(async () => {
     try {
-      const idRes = await fetch('/identity');
-      setIdentity(await idRes.json());
+      const idRes = await _getIdentityAsync();
+      setIdentity(idRes);
     } catch {
       // Identity fetch is best-effort
     }
@@ -44,11 +44,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const checkAuth = useCallback(async () => {
     const res = await fetch('/auth/status');
     const status: AuthStatus = await res.json();
+    let identity: Identity;
     setAuth(status);
 
-    if (status.loggedIn) {
-      await refreshIdentity();
-    } else {
+    try {
+       identity = await _getIdentityAsync();
+       console.log({identity});
+
+       if (status.loggedIn) {
+          setIdentity(identity);
+        } else {
+          setIdentity({
+            nickname: identity.nickname,
+            publicKey: '',
+          });
+        }
+    } catch {
+      console.error('Failed to fetch identity');
       setIdentity(null);
     }
 
@@ -65,3 +77,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     </AppContext.Provider>
   );
 }
+
+async function _getIdentityAsync(): Promise<Identity> {
+  return await (await (fetch('/identity'))).json();
+};
