@@ -9,6 +9,13 @@ import { collectBody } from './body.js';
 
 const IDKNET_SUFFIX = '.idknet';
 
+// The peer proxy carries real service responses (pages, media — not just the tiny
+// handshake JSON pinned-fetch handles), so its ceilings are looser than that
+// module's. But they must exist: without a timeout a silent/slow peer pins the
+// handler open forever, and without a size cap a hostile peer can OOM the gateway.
+const PROXY_TIMEOUT_MS = 30_000;
+const PROXY_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
 interface OutboundProxyOptions {
   trustStoreDb: TrustStoreDb;
   identityService: IdentityService;
@@ -118,7 +125,11 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
     }
 
     try {
-      const peerResponse = await new Promise<http.IncomingMessage>((resolve, reject) => {
+      const peerResponse = await new Promise<{
+        statusCode: number;
+        headers: http.IncomingHttpHeaders;
+        body: Buffer;
+      }>((resolve, reject) => {
         const req = createPinnedHttpRequest({
           url: targetUrl,
           method: request.method,
@@ -127,8 +138,41 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
           onPinFailure: (err) => app.log.warn({ peer: peer.hashDomain, err }, 'TLS fingerprint pinning failed'),
         });
 
-        req.on('response', resolve);
-        req.on('error', reject);
+        // A silent peer must not pin this handler open forever.
+        const timeout = setTimeout(() => {
+          req.destroy(new Error(`peer request timed out after ${PROXY_TIMEOUT_MS}ms`));
+        }, PROXY_TIMEOUT_MS);
+
+        req.on('response', (res) => {
+          const chunks: Buffer[] = [];
+          let total = 0;
+
+          res.on('data', (chunk: Buffer) => {
+            total += chunk.length;
+
+            if (total > PROXY_MAX_RESPONSE_BYTES) {
+              res.destroy(new Error(`peer response exceeded ${PROXY_MAX_RESPONSE_BYTES} bytes`));
+              return;
+            }
+
+            chunks.push(chunk);
+          });
+
+          res.on('end', () => {
+            clearTimeout(timeout);
+            resolve({ statusCode: res.statusCode ?? 502, headers: res.headers, body: Buffer.concat(chunks) });
+          });
+
+          res.on('error', (err) => {
+            clearTimeout(timeout);
+            reject(err);
+          });
+        });
+
+        req.on('error', (err) => {
+          clearTimeout(timeout);
+          reject(err);
+        });
 
         if (body) {
           req.write(body);
@@ -137,23 +181,21 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
         req.end();
       });
 
-      reply.status(peerResponse.statusCode ?? 502);
+      reply.status(peerResponse.statusCode);
 
+      // Forward the peer's headers verbatim (minus hop-by-hop transfer-encoding)
+      // and send the raw Buffer — NOT a utf-8 string. Decoding to utf-8 destroyed
+      // any non-text byte (images, media, gzip), and re-encoding desynced the
+      // forwarded Content-Length/Content-Encoding. Raw bytes stay consistent.
       for (const [key, value] of Object.entries(peerResponse.headers)) {
         if (key.toLowerCase() !== 'transfer-encoding' && value) {
           reply.header(key, value);
         }
       }
 
-      const chunks: Buffer[] = [];
-
-      for await (const chunk of peerResponse) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      }
-
-      const responseBody = Buffer.concat(chunks).toString('utf-8');
-      return reply.send(responseBody);
-    } catch {
+      return reply.send(peerResponse.body);
+    } catch (err) {
+      app.log.warn({ peer: peer.hashDomain, err }, 'outbound proxy: failed to reach peer');
       return reply.status(502).send({ error: 'Failed to reach peer' });
     }
   });

@@ -362,6 +362,42 @@ test('outbound proxy returns 502 when peer TLS fingerprint does not match', asyn
   expect(response.statusCode).toBe(502);
 });
 
+test('outbound proxy preserves binary response bodies byte-for-byte', async () => {
+  // Bytes that are NOT valid UTF-8 (PNG magic + lone continuation/lead bytes).
+  // A utf-8 decode+re-encode round-trip would collapse each to U+FFFD, changing
+  // the bytes and length — this asserts the proxy forwards raw bytes instead.
+  const binary = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0x01, 0x80, 0xc0]);
+
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+    res.end(binary);
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const port = (server.address() as { port: number }).port;
+
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: [`http://localhost:${port}`],
+    status: 'trusted',
+  });
+
+  const app = await buildTestApp('99999999');
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/image.png',
+    headers: { host: 'abcd1234.idknet' },
+  });
+
+  await app.close();
+  server.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(Buffer.from(response.rawPayload).equals(binary)).toBe(true);
+});
+
 test('outbound proxy falls back to plain HTTP for v2 peers without fingerprint', async () => {
   const { server, port, waitForRequest } = await createCaptureServer();
 

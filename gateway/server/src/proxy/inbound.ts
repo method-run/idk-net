@@ -6,6 +6,11 @@ import { collectBody } from './body.js';
 
 const IDKNET_SUFFIX = '.idknet';
 
+// Response headers we must not copy verbatim from the local service: hop-by-hop
+// transfer-encoding, plus content-encoding/content-length which fetch() has
+// already made stale by auto-decompressing the body.
+const STRIP_RESPONSE_HEADERS = new Set(['transfer-encoding', 'content-encoding', 'content-length']);
+
 interface InboundRouterOptions {
   ownHashDomain: string;
   serviceMap: Record<string, string>;
@@ -122,15 +127,20 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 
       reply.status(serviceResponse.status);
 
+      // fetch() auto-decompresses the body, so the upstream content-encoding and
+      // content-length no longer describe the bytes we forward; strip them (Fastify
+      // sets the correct length). transfer-encoding is hop-by-hop. Send the raw
+      // Buffer, not .text(), so binary/media responses survive byte-for-byte.
       for (const [key, value] of serviceResponse.headers.entries()) {
-        if (key.toLowerCase() !== 'transfer-encoding') {
+        if (!STRIP_RESPONSE_HEADERS.has(key.toLowerCase())) {
           reply.header(key, value);
         }
       }
 
-      const responseBody = await serviceResponse.text();
+      const responseBody = Buffer.from(await serviceResponse.arrayBuffer());
       return reply.send(responseBody);
-    } catch {
+    } catch (err) {
+      request.log.warn({ err }, 'inbound router: failed to reach local service');
       return reply.status(502).send({ error: 'Failed to reach local service' });
     }
   });
