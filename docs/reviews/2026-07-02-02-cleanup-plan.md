@@ -25,24 +25,36 @@ tag you can diff against._
 
 ## Progress (live)
 
-Landed autonomously this session on `review-cleanup`, tests green at each tag:
+Landed autonomously on `review-cleanup`, tests green at every tag. Baseline
+`review-before-2026-07-02` (348+30) → now **385+30** green; lint + typecheck + all
+four builds clean throughout.
 
-| Phase | Status | Tag | Commit |
-| --- | --- | --- | --- |
-| Review docs | ✅ landed | — | `b6aebb2` |
-| Phase 0 — guardrails | ✅ landed | `review-phase0-guardrails` | `b0f6345` |
-| Phase 1 — A1 default-secret takeover | ✅ landed | `review-phase1-critical` | `28e3e93` |
-| Phase 1 — A2 binary / uncapped proxy | ✅ landed | `review-phase1-critical` | `b77f270` |
-| Phases 2–5 | ⏸ awaiting your review | — | — |
+| Item | Status | Tag |
+| --- | --- | --- |
+| Review docs | ✅ landed | — |
+| Phase 0 — guardrails (typecheck, lint, CI, debug/dead-code) | ✅ landed | `review-phase0-guardrails` |
+| Phase 1 — A1 default-secret takeover (fail-closed guard) | ✅ landed | `review-phase1-critical` |
+| Phase 1 — A1 auto-generate (two independent secrets, foundation) | ✅ landed | `review-phase1-critical` |
+| Phase 1 — A2 binary / uncapped proxy | ✅ landed | `review-phase1-critical` |
+| Phase 2 — A6 hash-domain verification (peer shadowing) | ✅ landed | `review-phase2-hardening` |
+| Phase 2 — A4 replay-guard TOCTOU | ✅ landed | `review-phase2-hardening` |
+| Phase 2 — A7 webhook redirect refusal | ✅ landed | `review-phase2-hardening` |
+| Phase 2 — A9 internal-guard gateway exclusion | ✅ landed | `review-phase2-hardening` |
+| Phase 2 — A8 (partial) setup min-password | ✅ landed | `review-phase2-hardening` |
+| Phase 2 — A5/B4 IPv6/CGNAT SSRF classifier | ✅ landed | `review-phase2-hardening` |
+| Phase 3 — B2 auth-helper consolidation | ✅ landed | `review-phase3-dedup` |
+| Phase 3 — B5 host parser / getSignedBody | ⏸ pending | — |
+| Phase 3 — B6 split oversized handlers | ⏸ pending | — |
+| Phase 2 — A3 audience binding (signature wire-format) | ⏸ deferred — needs care | — |
+| Phase 4 — B1 identity-service split + migration | ⏸ pending — needs a DB to verify | — |
+| Phase 4 — B3 Settings.tsx split + UX (D1/D2/D3) | ⏸ pending — needs the UI to verify | — |
+| Phase 5 — docs truth (C2/C3/C4) | ⏸ pending | — |
 
-Stopped after the two **critical** fixes on purpose: the remaining phases are
-important-but-not-urgent, and several items either need a decision from you
-(A3 signature wire-format, A8 setup binding, the A1 auto-generate approach) or a
-runtime environment I can't verify headless (the B1 DB migration, the B3 UI
-refactor). They're specced below and ready to run on your go-ahead.
-
-Baseline `review-before-2026-07-02` (348+30) → now **359+30** green, lint + typecheck
-+ all four builds clean.
+**Paused after B2** on purpose: every concrete Phase-2 security fix is in, plus the
+highest-value dedup. What remains is either lower-urgency refactoring (B5/B6), the
+delicate signature wire-format change (A3 — better reviewed than rushed), or work
+that needs a real DB / running UI to verify safely (B1/B3). Ready to resume any of
+these on your go-ahead.
 
 ---
 
