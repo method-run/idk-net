@@ -1,14 +1,19 @@
-// Boot-time secret validation + zero-config generation.
+// Boot-time secret validation + generation.
 //
 // The gateway signs admin session JWTs and derives its at-rest encryption key
 // from two secrets. Running with a missing, well-known-default, or too-short
 // secret is a remote admin-takeover: anyone can forge an `owner` session cookie.
 // This module (a) fails the node closed at boot rather than starting silently
-// exploitable, and (b) for a fresh zero-config node, generates and persists two
-// INDEPENDENT strong secrets so plug-and-play setup stays secure with nothing for
-// the operator to configure. The session-signing secret and the at-rest
-// encryption secret are deliberately separate: a session-layer compromise must
-// not be able to decrypt the node's private keys.
+// exploitable, and (b) when NO secret is supplied via env, generates and persists
+// two INDEPENDENT strong secrets. The session-signing secret and the at-rest
+// encryption secret are deliberately separate: a session-layer compromise must not
+// be able to decrypt the node's private keys.
+//
+// NOTE on deployment: the standard docker-compose flow provides IDK_JWT_SECRET
+// (the compose file requires it, since the guestbook container must share the same
+// value), so the generation branch is a fallback for non-compose / single-process
+// runs. Fully zero-config `docker compose up` needs a one-shot secrets-init step
+// that both containers read — see docs/reviews/2026-07-02-02-cleanup-plan.md (A1).
 // See docs/reviews/2026-07-02-01-review-synthesis.md (A1).
 
 import { randomBytes } from 'node:crypto';

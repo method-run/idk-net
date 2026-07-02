@@ -38,6 +38,15 @@ test('classifies IPv4-mapped IPv6 by the embedded IPv4', () => {
   expect(isPrivateOrReservedIp('[::ffff:8.8.8.8]')).toBe(false);
 });
 
+test('classifies IPv4-compatible IPv6 (::a.b.c.d, deprecated) by the embedded IPv4', () => {
+  expect(isPrivateOrReservedIp('[::169.254.169.254]')).toBe(true); // metadata via compat form
+  expect(isPrivateOrReservedIp('[::10.0.0.1]')).toBe(true);
+});
+
+test('classifies deprecated site-local fec0::/10 as unsafe', () => {
+  expect(isPrivateOrReservedIp('[fec0::1]')).toBe(true);
+});
+
 test('allows public IPv6', () => {
   expect(isPrivateOrReservedIp('[2606:4700:4700::1111]')).toBe(false);
   expect(isPrivateOrReservedIp('[2001:4860:4860::8888]')).toBe(false);

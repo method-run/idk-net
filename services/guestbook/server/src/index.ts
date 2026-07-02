@@ -4,13 +4,16 @@ import { buildApp } from './app.js';
 import { createDbClient } from './db/client.js';
 import { createGuestbookDb } from './db/guestbook-db.js';
 import { runMigrations } from './db/migrate.js';
+import { resolveJwtSecret } from './secrets.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const GUESTBOOK_PORT = parseInt(process.env.GUESTBOOK_PORT || '3001', 10);
 const STATIC_DIR = process.env.STATIC_DIR || join(__dirname, '../../client/dist');
 const DATABASE_URL = process.env.DATABASE_URL || 'postgres://idk:idk@localhost:5432/idk_guestbook';
-const JWT_SECRET = process.env.JWT_SECRET || 'change-me-in-production-minimum-32-chars!!';
+// Fail closed on a missing/default/weak shared secret — the guestbook verifies owner
+// session cookies, so a weak one is forgeable (same class the gateway now guards).
+const JWT_SECRET = resolveJwtSecret(process.env.JWT_SECRET);
 const HOST = '0.0.0.0';
 
 async function main() {

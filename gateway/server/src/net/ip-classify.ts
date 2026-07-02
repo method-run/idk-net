@@ -100,14 +100,18 @@ export function isPrivateOrReservedIp(hostname: string): boolean {
 
     if (!bytes) return true; // unparseable v6 → treat as unsafe
 
-    // IPv4-mapped ::ffff:a.b.c.d — classify by the embedded IPv4.
+    // Addresses embedding an IPv4 — classify by that IPv4:
+    //   ::ffff:a.b.c.d  IPv4-mapped
+    //   ::a.b.c.d       IPv4-compatible (deprecated) — first 12 bytes zero; this
+    //                   also subsumes :: (→ 0.0.0.0) and ::1 (→ 0.0.0.1), both of
+    //                   which ipv4BytesArePrivateOrReserved flags via 0/8.
     const isMapped = bytes.slice(0, 10).every((x) => x === 0) && bytes[10] === 0xff && bytes[11] === 0xff;
+    const isCompat = bytes.slice(0, 12).every((x) => x === 0);
 
-    if (isMapped) return ipv4BytesArePrivateOrReserved(bytes.slice(12));
+    if (isMapped || isCompat) return ipv4BytesArePrivateOrReserved(bytes.slice(12));
 
-    if (bytes.every((x) => x === 0)) return true; // :: unspecified
-    if (bytes.slice(0, 15).every((x) => x === 0) && bytes[15] === 1) return true; // ::1 loopback
     if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0x80) return true; // fe80::/10 link-local
+    if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0xc0) return true; // fec0::/10 site-local (deprecated)
     if ((bytes[0] & 0xfe) === 0xfc) return true; // fc00::/7 unique-local
 
     return false; // public IPv6

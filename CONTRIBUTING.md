@@ -54,6 +54,26 @@ Open <http://localhost:8080/admin/> and create your owner password.
 - **Local dev with `npm run dev`:** the gateway/server `dev` script sets `IDK_DEV=1`,
   which relaxes the production secret requirement so you don't need to set one.
 
+## Upgrading a node that ran with the old default secret
+
+Earlier builds fell back to a **public placeholder** `JWT_SECRET` when none was set.
+A node that ran that way encrypted its identity/TLS keys under that public value, so
+it was never actually secure. The node now refuses that default at boot, and setting
+a *new* strong secret means the old encrypted keys can no longer be decrypted — the
+node will fail to start with a decryption error.
+
+Because such a node was never secure, the supported recovery is to **reset and
+re-onboard**:
+
+```bash
+docker compose down -v        # wipes DB volumes (deletes the old, insecure identity)
+echo "IDK_JWT_SECRET=$(openssl rand -hex 32)" >> .env   # a strong secret
+docker compose up -d          # generates a fresh identity — then re-add your peers
+```
+
+Nodes that already ran with a **real** (non-placeholder) `IDK_JWT_SECRET` are
+unaffected: their data keeps decrypting (the encryption secret still falls back to it).
+
 ## Environment variables
 
 `.env.example` is the source of truth and is kept in sync with `docker-compose.yml`.
