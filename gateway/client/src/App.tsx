@@ -6,7 +6,7 @@ import { useAppContext } from './context.tsx';
 const PUBLIC_PATHS = new Set(['/', '/login', '/setup']);
 
 export function App() {
-  const { auth, identity, checkAuth } = useAppContext();
+  const { auth, authError, identity, checkAuth } = useAppContext();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -23,6 +23,15 @@ export function App() {
       navigate({ to: '/login' });
     }
   }, [auth, navigate, location.pathname]);
+
+  if (authError && !auth) {
+    return (
+      <main>
+        <p role="alert">Couldn't reach your node. It may still be starting up.</p>
+        <button onClick={() => { void checkAuth(); }}>Retry</button>
+      </main>
+    );
+  }
 
   if (!auth) {
     return <main><p>Loading…</p></main>;
