@@ -183,12 +183,16 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
 
       reply.status(peerResponse.statusCode);
 
-      // Forward the peer's headers verbatim (minus hop-by-hop transfer-encoding)
-      // and send the raw Buffer — NOT a utf-8 string. Decoding to utf-8 destroyed
-      // any non-text byte (images, media, gzip), and re-encoding desynced the
-      // forwarded Content-Length/Content-Encoding. Raw bytes stay consistent.
+      // Send the raw Buffer — NOT a utf-8 string. Decoding to utf-8 destroyed any
+      // non-text byte (images, media, gzip). We forward the peer's headers, but:
+      //  - drop hop-by-hop transfer-encoding;
+      //  - drop content-length and let Fastify set it from the Buffer we send
+      //    (avoids a stale/mismatched length);
+      //  - KEEP content-encoding — the bytes are still encoded, forwarded as-is.
       for (const [key, value] of Object.entries(peerResponse.headers)) {
-        if (key.toLowerCase() !== 'transfer-encoding' && value) {
+        const lower = key.toLowerCase();
+
+        if (lower !== 'transfer-encoding' && lower !== 'content-length' && value) {
           reply.header(key, value);
         }
       }
