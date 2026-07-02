@@ -35,7 +35,7 @@ export async function registerAuthRoutes(
     });
   }
 
-  app.get('/auth/status', async (request, reply) => {
+  app.get('/auth/status', async (request) => {
     const credentials = await db.getCredentials();
     const setup = credentials !== null;
     let loggedIn = false;

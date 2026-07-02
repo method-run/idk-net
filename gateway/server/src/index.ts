@@ -82,7 +82,7 @@ async function main() {
     level: 'info',
     silent: () => {},
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   const connectivityLoop = startConnectivityLoop(identityService, trustStoreDb, bootLogger as any, notificationService);
 
   // Shared options for both listeners. Both apps reuse the same DB-backed services,

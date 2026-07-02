@@ -34,8 +34,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshIdentity = useCallback(async () => {
     try {
-      const idRes = await _getIdentityAsync();
-      setIdentity(idRes);
+      setIdentity(await fetchIdentity());
     } catch {
       // Identity fetch is best-effort
     }
@@ -44,28 +43,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const checkAuth = useCallback(async () => {
     const res = await fetch('/auth/status');
     const status: AuthStatus = await res.json();
-    let identity: Identity;
     setAuth(status);
 
     try {
-       identity = await _getIdentityAsync();
-       console.log({identity});
+      const fetched = await fetchIdentity();
 
-       if (status.loggedIn) {
-          setIdentity(identity);
-        } else {
-          setIdentity({
-            nickname: identity.nickname,
-            publicKey: '',
-          });
-        }
+      // Logged-out visitors get the nickname (public) but not the public key.
+      if (status.loggedIn) {
+        setIdentity(fetched);
+      } else {
+        setIdentity({ nickname: fetched.nickname, publicKey: '' });
+      }
     } catch {
-      console.error('Failed to fetch identity');
+      // Identity fetch is best-effort.
       setIdentity(null);
     }
 
     return status;
-  }, [refreshIdentity]);
+  }, []);
 
   useEffect(() => {
     checkAuth();
@@ -78,6 +73,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 }
 
-async function _getIdentityAsync(): Promise<Identity> {
-  return await (await (fetch('/identity'))).json();
-};
+async function fetchIdentity(): Promise<Identity> {
+  const res = await fetch('/identity');
+  return res.json();
+}

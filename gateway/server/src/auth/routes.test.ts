@@ -29,7 +29,7 @@ function createMockDb() {
   };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 const mockIdentityService = { updateNickname: async () => {} } as any;
 
 test('GET /auth/status returns setup:false when no credentials exist', async () => {

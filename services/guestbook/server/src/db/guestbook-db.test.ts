@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, afterEach, vi } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import { createGuestbookDb } from './guestbook-db.js';
 
 test('createGuestbookDb returns object with getAllEntries and createEntry', () => {

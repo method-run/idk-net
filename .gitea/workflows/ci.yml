@@ -1,0 +1,46 @@
+# CI for Codeberg (Forgejo/Gitea Actions). Runs on push and PR.
+# The two client packages are NOT npm workspaces, so they're installed and
+# built explicitly alongside the root (which covers the two server workspaces).
+# NOTE: Forgejo Actions must be enabled for this repo in its settings for this
+# to run; until then it's inert. See docs/CONTRIBUTING once updated.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install (root + server workspaces)
+        run: npm ci
+
+      - name: Install (gateway client)
+        run: npm --prefix gateway/client ci
+
+      - name: Install (guestbook client)
+        run: npm --prefix services/guestbook/client ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build (server workspaces)
+        run: npm run build
+
+      - name: Build (clients)
+        run: |
+          npm --prefix gateway/client run build
+          npm --prefix services/guestbook/client run build
