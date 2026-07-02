@@ -23,6 +23,29 @@ tag you can diff against._
 
 ---
 
+## Progress (live)
+
+Landed autonomously this session on `review-cleanup`, tests green at each tag:
+
+| Phase | Status | Tag | Commit |
+| --- | --- | --- | --- |
+| Review docs | ✅ landed | — | `b6aebb2` |
+| Phase 0 — guardrails | ✅ landed | `review-phase0-guardrails` | `b0f6345` |
+| Phase 1 — A1 default-secret takeover | ✅ landed | `review-phase1-critical` | `28e3e93` |
+| Phase 1 — A2 binary / uncapped proxy | ✅ landed | `review-phase1-critical` | `b77f270` |
+| Phases 2–5 | ⏸ awaiting your review | — | — |
+
+Stopped after the two **critical** fixes on purpose: the remaining phases are
+important-but-not-urgent, and several items either need a decision from you
+(A3 signature wire-format, A8 setup binding, the A1 auto-generate approach) or a
+runtime environment I can't verify headless (the B1 DB migration, the B3 UI
+refactor). They're specced below and ready to run on your go-ahead.
+
+Baseline `review-before-2026-07-02` (348+30) → now **359+30** green, lint + typecheck
++ all four builds clean.
+
+---
+
 ## Phase 0 — Boundaries & guardrails
 _Closes: C1, C5, the dead-code half of B2. Risk: very low. Why first: nothing here changes
 behavior, and it gives every later phase an automated backstop + a way to catch regressions._
