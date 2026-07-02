@@ -20,15 +20,15 @@ Low-priority security improvements to consider before production deployment.
 
 ## Service Config URL Validation
 
-**Location:** `src/gateway/service-config.ts`
+**Status (2026-07-02):** Largely obsolete. The YAML `service-config.ts` this item
+referenced was cut in the workspace refactor; service upstreams now come from the
+env-var `serviceMap` in `gateway/server/src/index.ts` (`GUESTBOOK_URL`, etc.), which
+is **operator-set at deploy time, not user-provided** — so the "malicious config"
+threat doesn't apply today.
 
-**Issue:** Service configuration URLs (`internalUrl`) are trusted without validation. A malicious config could point to external URLs, potentially leaking internal requests.
-
-**Recommendation:** Validate that `internalUrl` resolves to:
-- `localhost` / `127.0.0.1`
-- Private network ranges (10.x.x.x, 172.16-31.x.x, 192.168.x.x)
-
-**When to address:** Before accepting user-provided service configurations.
+**Revisit if** a future service-manifest/plugin system lets less-trusted input define
+a service's internal URL. At that point validate the URL (loopback + RFC1918 only) —
+`net/ip-classify.ts` now provides the building blocks.
 
 ---
 

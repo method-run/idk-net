@@ -1,194 +1,92 @@
-# Contributing to IDK-Net
+# Contributing to idk-net
 
 ## Prerequisites
 
-- Node.js 20+
-- Docker and Docker Compose
+- **Node.js 22+** (see `engines` in the root `package.json`)
+- **Docker + Docker Compose** (for running a node; not needed just to run tests)
 
-## Quick Start
+## Install
+
+The two servers are npm workspaces; the two clients are separate packages, so install
+all four:
 
 ```bash
-# Install dependencies
 npm install
-
-# Start PostgreSQL
-docker-compose up -d db
-
-# Wait for database to be ready
-docker-compose exec db pg_isready -U idk -d postgres
-
-# Create databases (first time only)
-docker-compose exec db createdb -U idk idk_net       # Development
-docker-compose exec db createdb -U idk idk_net_test  # Testing
-
-# Run migrations on both databases
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net" npm run db:migrate
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net_test" npm run db:migrate
-
-# Run tests (uses test database)
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net_test" npm test
-
-# Start development server (uses dev database)
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net" \
-JWT_SECRET="dev-jwt-secret-for-gateway" \
-SERVER_SECRET="dev-secret-at-least-32-characters!" \
-npm run dev
+npm --prefix gateway/client install
+npm --prefix services/guestbook/client install
 ```
 
-## Database Strategy
+## The core commands
 
-We use **separate databases** to avoid conflicts:
-
-| Database | Purpose | SERVER_SECRET |
-|----------|---------|---------------|
-| `idk_net` | Local development | Your choice (consistent) |
-| `idk_net_test` | Automated tests | Test fixtures use their own |
-
-Tests automatically truncate tables before each run, so test data never leaks into dev.
-
-## Services
-
-### Database Only
+Run from the repo root:
 
 ```bash
-docker-compose up -d db
+npm test         # Vitest across the server workspaces — mock-based, NO database needed
+npm run typecheck # tsc --noEmit across all four projects
+npm run lint      # eslint across the repo
+npm run build     # tsc build of the server workspaces
 ```
 
-PostgreSQL will be available at `localhost:5432`.
-
-### Full Stack (Database + App)
+Build the clients (Vite) separately when you need their bundles:
 
 ```bash
-docker-compose up -d
+npm --prefix gateway/client run build
+npm --prefix services/guestbook/client run build
 ```
 
-This starts both PostgreSQL and the application container.
+CI (`.gitea/workflows/ci.yml`) runs install → lint → typecheck → test → build on push.
 
-In memory-constrained environments, build sequentially instead:
+## Running a node
 
 ```bash
-docker compose build gateway
-docker compose build guestbook
+cp .env.example .env
+echo "IDK_JWT_SECRET=$(openssl rand -hex 32)" >> .env   # required — the node won't start without it
+docker compose build
 docker compose up -d
 ```
 
-## Database Management
+Open <http://localhost:8080/admin/> and create your owner password.
 
-### Create Database
+- **Database migrations run automatically at server startup** (`runMigrations` in
+  `gateway/server/src/index.ts`) — there is no separate migrate step.
+- **Local development without Docker:** see
+  [docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md).
+- **Local dev with `npm run dev`:** the gateway/server `dev` script sets `IDK_DEV=1`,
+  which relaxes the production secret requirement so you don't need to set one.
 
-```bash
-docker-compose exec db createdb -U idk idk_net
-```
+## Environment variables
 
-### Reset Database (danger!)
+`.env.example` is the source of truth and is kept in sync with `docker-compose.yml`.
+Key ones:
 
-Drops and recreates the dev database, wiping all data including your identity:
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `IDK_JWT_SECRET` | Yes (prod) | Signs admin sessions. Generate with `openssl rand -hex 32`. Refused if missing/default/<32 chars (unless `IDK_DEV=1`). |
+| `IDK_ENCRYPTION_SECRET` | No | At-rest encryption key. Falls back to the session secret; set it separately for stronger key separation. |
+| `IDK_PORT` / `IDK_HTTPS_PORT` | No | Default 8080 / 8443. Forward 8443 for cross-network peering. |
+| `IDK_NODE_URL` | No | Seeds the contact card on first boot; overridable in Settings. |
 
-```bash
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net" npm run db:danger:reset
-```
+## Migrations & schema changes
 
-This is useful when you want a clean slate for testing.
-
-### Run Migrations
-
-```bash
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net" npm run db:migrate
-```
-
-### Generate New Migration
-
-After modifying `src/db/schema/*.ts`:
-
-```bash
-npm run db:generate
-```
-
-### Inspect Database (Drizzle Studio)
+Schema lives in `gateway/server/src/db/schema.ts` (and the guestbook's own
+`db/schema.ts`). After editing it, generate a migration with Drizzle Kit from the
+relevant workspace:
 
 ```bash
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net" npm run db:studio
+npm --prefix gateway/server exec drizzle-kit generate
 ```
 
-## Testing
+Commit the generated SQL under `drizzle/`. Migrations apply on the next server start.
 
-### Unit Tests Only (no database needed)
+## Code conventions
 
-```bash
-npm test
-```
-
-Tests requiring a database will be skipped.
-
-### Full Test Suite (with test database)
-
-```bash
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net_test" npm test
-```
-
-The test suite automatically truncates tables before running.
-
-### Watch Mode
-
-```bash
-DATABASE_URL="postgres://idk:idk@localhost:5432/idk_net_test" npm run test:watch
-```
-
-## Code Quality
-
-```bash
-npm run lint        # Check for issues
-npm run lint:fix    # Auto-fix issues
-npm run format      # Format with Prettier
-npm run typecheck   # TypeScript check
-```
+See [CLAUDE.md](CLAUDE.md) for the house style (doc-comment format, the `_test`
+export pattern for testable internals, `test-helpers.ts` placement, blank-line rules).
+`npm run lint` enforces the mechanical parts.
 
 ## Cleanup
 
-### Stop Services
-
 ```bash
-docker-compose down
-```
-
-### Stop and Remove Volumes (full reset)
-
-```bash
-docker-compose down -v
-```
-
-This deletes all database data. You'll need to recreate the database and run migrations again.
-
-## Environment Variables
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `DATABASE_URL` | Yes | - | PostgreSQL connection string |
-| `JWT_SECRET` | Yes | - | Secret for gateway internal JWTs |
-| `SERVER_SECRET` | No | - | Secret for identity key derivation (32+ chars) |
-| `PORT` | No | 3000 | HTTP server port |
-| `HOST` | No | 0.0.0.0 | HTTP server host |
-| `NODE_ENV` | No | development | Environment mode |
-
-## API Endpoints
-
-### Health Check
-
-```bash
-curl http://localhost:3000/health
-```
-
-### Identity
-
-```bash
-# Check if identity exists
-curl http://localhost:3000/identity
-
-# Create identity
-curl -X POST http://localhost:3000/identity \
-  -H "Content-Type: application/json" \
-  -d '{"nickname": "my-node"}'
-
-# Get contact card
-curl http://localhost:3000/identity/contact-card
+docker compose down       # stop
+docker compose down -v    # stop and delete all database volumes (full reset)
 ```

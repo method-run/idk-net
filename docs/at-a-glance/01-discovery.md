@@ -30,21 +30,23 @@ Peers exchange **contact cards** — JSON containing their public key and networ
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "nickname": "alice.home",
   "public_key": "ed25519:ABC123...",
   "hash_domain": "a1b2c3d4",
-  "endpoints": ["http://203.0.113.45:8080"]
+  "endpoints": ["https://203.0.113.45:8443"],
+  "tls_fingerprint": "…64 hex chars…"
 }
 ```
 
 | Field | Purpose |
 |-------|---------|
-| version | Card format version (currently 2) |
+| version | Card format version (currently 3; v2 without a fingerprint is still accepted from older peers) |
 | nickname | Human-readable name shown in the UI |
 | public_key | Ed25519 cryptographic identity — verifies signatures |
-| hash_domain | 8-character hex string derived from public key, used for `.idknet` routing |
-| endpoints | Where to reach this node (validated against SSRF) |
+| hash_domain | 8-character hex string derived from public key (must derive from it — validated), used for `.idknet` routing |
+| endpoints | Where to reach this node (HTTPS on 8443 by default; validated against SSRF) |
+| tls_fingerprint | SHA-256 of the node's self-signed TLS cert (v3); outbound peer requests pin it |
 
 ### Adding Friends via the Admin UI
 
@@ -61,13 +63,13 @@ For peers on different networks, your node needs a **public endpoint** that peer
 ### Endpoint Configuration
 
 In the admin Settings page:
-- Set your public endpoint manually (e.g., `http://your-ip:8080`)
+- Set your public endpoint manually (e.g., `https://your-ip:8443`)
 - Optionally use **Detect IP** (STUN-based) to auto-fill your public IP
 - The endpoint is stored in the database and included in your contact card
 
 ### Port Forwarding
 
-You'll need to forward port 8080 (or your chosen port) on your router. See [CROSS_NETWORK_SETUP.md](../CROSS_NETWORK_SETUP.md) for detailed instructions.
+You'll need to forward the HTTPS peer port **8443** (or your chosen `IDK_HTTPS_PORT`) on your router — that's the encrypted, fingerprint-pinned peer traffic. See [CROSS_NETWORK_SETUP.md](../CROSS_NETWORK_SETUP.md) for detailed instructions.
 
 ## IP Change Recovery
 
