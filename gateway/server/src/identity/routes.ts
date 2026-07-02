@@ -5,7 +5,7 @@ import { broadcastContactCard } from './broadcast-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { NotificationService } from '../notification/service.js';
 import { validateWebhookUrl } from '../net/url-safety.js';
-import { SESSION_COOKIE } from '../constants.js';
+import { authenticateSession } from '../auth/middleware.js';
 
 const NOTIFICATION_TEST_SUBJECT = '[idk-net] Test notification';
 const NOTIFICATION_TEST_BODY = 'If you received this email, your idk-net node can deliver notifications.\n\nNo action needed — this is just confirmation that the SMTP config works.';
@@ -51,16 +51,7 @@ export async function registerIdentityRoutes(
       return;
     }
 
-    try {
-      const cookie = request.cookies[SESSION_COOKIE];
-
-      if (!cookie) {
-        return reply.status(401).send({ error: 'Unauthorized' });
-      }
-
-      const decoded = app.jwt.verify<{ username: string }>(cookie);
-      request.user = decoded;
-    } catch {
+    if (!authenticateSession(app, request)) {
       return reply.status(401).send({ error: 'Unauthorized' });
     }
   });

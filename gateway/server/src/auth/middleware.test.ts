@@ -2,7 +2,7 @@ import { test, expect } from 'vitest';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
-import { createAuthMiddleware, createDualAuthMiddleware } from './middleware.js';
+import { requireSession, createDualAuthMiddleware } from './middleware.js';
 import { signRequest } from '../crypto/signing.js';
 import { generateKeyPairFromSeed, formatPublicKey } from '../crypto/keys.js';
 import type { TrustStoreDb, PeerStatus } from '../db/trust-store-db.js';
@@ -64,7 +64,7 @@ test('unauthenticated request to protected route returns 302 to /', async () => 
 
   // Register a hook that creates middleware after plugins are loaded
   app.after(() => {
-    const middleware = createAuthMiddleware(app);
+    const middleware = requireSession(app);
 
     app.get('/protected', { onRequest: middleware }, async () => {
       return { data: 'secret' };
@@ -90,7 +90,7 @@ test('authenticated request passes through middleware', async () => {
   app.register(jwt, { secret: JWT_SECRET });
 
   app.after(() => {
-    const middleware = createAuthMiddleware(app);
+    const middleware = requireSession(app);
 
     app.get('/protected', { onRequest: middleware }, async () => {
       return { data: 'secret' };
@@ -119,7 +119,7 @@ test('request with expired token returns 302 to /', async () => {
   app.register(jwt, { secret: JWT_SECRET });
 
   app.after(() => {
-    const middleware = createAuthMiddleware(app);
+    const middleware = requireSession(app);
 
     app.get('/protected', { onRequest: middleware }, async () => {
       return { data: 'secret' };
