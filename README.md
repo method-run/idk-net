@@ -10,6 +10,10 @@ Each node runs a **gateway** (handles identity, trust, and routing) and one or m
 git clone https://codeberg.org/pixelbandito/idk-net.git
 cd idk-net
 cp .env.example .env
+
+# Set a strong session secret — the node refuses to start without one:
+echo "IDK_JWT_SECRET=$(openssl rand -hex 32)" >> .env
+
 docker compose build
 docker compose up -d
 ```
