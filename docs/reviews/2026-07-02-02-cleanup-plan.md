@@ -43,18 +43,29 @@ four builds clean throughout.
 | Phase 2 — A8 (partial) setup min-password | ✅ landed | `review-phase2-hardening` |
 | Phase 2 — A5/B4 IPv6/CGNAT SSRF classifier | ✅ landed | `review-phase2-hardening` |
 | Phase 3 — B2 auth-helper consolidation | ✅ landed | `review-phase3-dedup` |
-| Phase 3 — B5 host parser / getSignedBody | ⏸ pending | — |
-| Phase 3 — B6 split oversized handlers | ⏸ pending | — |
-| Phase 2 — A3 audience binding (signature wire-format) | ⏸ deferred — needs care | — |
-| Phase 4 — B1 identity-service split + migration | ⏸ pending — needs a DB to verify | — |
-| Phase 4 — B3 Settings.tsx split + UX (D1/D2/D3) | ⏸ pending — needs the UI to verify | — |
-| Phase 5 — docs truth (C2/C3/C4) | ⏸ pending | — |
+| Phase 3 — B5 unified `.idknet` host parser | ✅ landed | `review-phase3-dedup` |
+| Phase 3 — B6 extract proxy network-call steps | ✅ landed | `review-phase3-dedup` |
+| Phase 5 — docs truth (C2/C3/C4) | ✅ landed | — |
+| UX — D1 first-boot hang, D2 peer confirm, D3 Peers states | ✅ landed | — |
+| Phase 2 — A3 audience binding (signature wire-format) | ⏸ deferred — needs a coordinated peer-upgrade rollout | — |
+| Phase 4 — B1 identity-service split + migration | ⏸ pending — table split needs a real DB to verify | — |
+| Phase 4 — B3 full Settings.tsx decomposition + Settings-side UX polish | ⏸ pending — needs the running UI | — |
 
-**Paused after B2** on purpose: every concrete Phase-2 security fix is in, plus the
-highest-value dedup. What remains is either lower-urgency refactoring (B5/B6), the
-delicate signature wire-format change (A3 — better reviewed than rushed), or work
-that needs a real DB / running UI to verify safely (B1/B3). Ready to resume any of
-these on your go-ahead.
+**Landed:** all guardrails, both critical fixes, every concrete Phase-2 security
+hardening item, all of Phase-3 dedup, the doc-truth pass, and the UX correctness
+fixes (including the first-boot hang). 386+30 tests green throughout.
+
+**Deliberately still open:**
+- **A3** (audience binding) — the backward-compatible "accept both formats" version
+  doesn't actually close cross-node replay until old-format signatures are *rejected*,
+  which is a coordinated peer-upgrade rollout. It touches the crypto core, so it's a
+  decision + staged rollout, not a quiet refactor.
+- **B1** (identity god-object) — the *interface-level* split is doable now, but the
+  real payoff (satellite tables) is a **DB migration** that needs a live database to
+  verify; landing it blind risks existing data.
+- **B3 full** — the critical UX bug (D1) is fixed; the remaining Settings.tsx
+  decomposition + per-section success/error polish is maintainability work best
+  verified against the running UI.
 
 ---
 
