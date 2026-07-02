@@ -68,6 +68,24 @@ test('POST /auth/setup creates credentials on first boot', async () => {
   expect(creds!.username).toBe('owner');
 });
 
+test('POST /auth/setup rejects a password shorter than 8 characters', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/setup',
+    payload: { password: 'short' },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(400);
+  expect(await mockDb.getCredentials()).toBeNull();
+});
+
 test('POST /auth/setup returns 409 if already set up', async () => {
   const app = buildTestApp();
   const mockDb = createMockDb();

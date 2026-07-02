@@ -64,6 +64,12 @@ export async function registerAuthRoutes(
     }
 
     const { password, nickname } = request.body as { password: string; nickname?: string };
+
+    // Match the change-password rule: an owner credential is the keys to the node.
+    if (!password || password.length < 8) {
+      return reply.status(400).send({ error: 'Password must be at least 8 characters' });
+    }
+
     const passwordHash = await hashPassword(password);
     await db.createCredentials('owner', passwordHash);
 

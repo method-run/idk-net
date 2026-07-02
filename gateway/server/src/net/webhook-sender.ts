@@ -126,7 +126,15 @@ export async function sendAddressChangeWebhook(
 }
 
 async function defaultFetcher(url: string, init: WebhookFetcherInit): Promise<WebhookFetcherResponse> {
-  const response = await fetch(url, init);
+  // redirect: 'error' rejects instead of following redirects. validateWebhookUrl
+  // only vetted the initial URL, so a benign-looking receiver that 302s to a cloud
+  // metadata endpoint (169.254.169.254/...) would otherwise be an SSRF. A real
+  // webhook target responds directly; it doesn't bounce us elsewhere. The rejection
+  // is caught by sendAddressChangeWebhook and reported as a fire failure.
+  // NOTE: this does not close DNS-rebinding (a hostname re-resolving to a private
+  // IP between validation and connect) — that needs resolve-then-pin-IP, tracked as
+  // a follow-up in docs/reviews/2026-07-02-01-review-synthesis.md (A7).
+  const response = await fetch(url, { ...init, redirect: 'error' });
 
   return { ok: response.ok, status: response.status, statusText: response.statusText };
 }
