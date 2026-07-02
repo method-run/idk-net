@@ -6,6 +6,7 @@ import { registerTrustStoreRoutes } from './routes.js';
 import type { IdentityService } from '../identity/service.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import type { ContactCard } from '../crypto/contact-card.js';
+import { computeHashDomain } from '../crypto/hash-domain.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 
 vi.mock('../net/pinned-fetch.js', () => ({
@@ -85,7 +86,7 @@ const VALID_CONTACT_CARD = {
   version: 2,
   nickname: 'alice',
   public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-  hash_domain: 'abcd1234',
+  hash_domain: computeHashDomain('ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='),
   endpoints: ['http://alice-node.example.com:8080'],
 };
 
@@ -866,7 +867,7 @@ test('POST /peers stores tls_fingerprint from v3 contact card', async () => {
     version: 3,
     nickname: 'alice',
     public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-    hash_domain: 'abcd1234',
+    hash_domain: VALID_CONTACT_CARD.hash_domain,
     endpoints: ['http://alice-node.example.com:8080'],
     tls_fingerprint: fingerprint,
   };

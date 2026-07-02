@@ -22,14 +22,24 @@ test('createContactCard hash_domain is deterministic', () => {
 });
 
 test('validateContactCard returns no errors for valid v2 card', () => {
-  const card: ContactCard = {
-    version: 2,
+  // Build via createContactCard so hash_domain correctly derives from public_key.
+  const card = createContactCard({
     nickname: 'test-node',
-    public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-    hash_domain: 'abcd1234',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     endpoints: [],
-  };
+  });
   expect(validateContactCard(card)).toEqual([]);
+});
+
+test('validateContactCard rejects a card whose hash_domain does not derive from public_key', () => {
+  // Shadowing attempt: a card presents a real key but claims a hash_domain that
+  // doesn't derive from it. Flip the first hex char to guarantee a different,
+  // still-valid-format domain.
+  const card = createContactCard({ nickname: 'a', publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' });
+  const wrongDomain = (card.hash_domain[0] === '0' ? '1' : '0') + card.hash_domain.slice(1);
+  const shadowed: ContactCard = { ...card, hash_domain: wrongDomain };
+
+  expect(validateContactCard(shadowed)).toContain('hash_domain does not match public_key');
 });
 
 test('validateContactCard rejects non-object', () => {

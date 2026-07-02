@@ -101,6 +101,29 @@ export function validateContactCard(card: unknown): string[] {
     errors.push('Invalid hash_domain format: must be 8 lowercase hex chars');
   }
 
+  // hash_domain must actually derive from public_key. Without this, a hostile
+  // card can carry a well-formed hash_domain that shadows an existing trusted
+  // peer's (a confused-deputy / trust-store shadowing attack), since outbound
+  // routing and lookups key on hash_domain. Only checkable when both fields are
+  // individually well-formed.
+  if (
+    typeof c.public_key === 'string' && c.public_key.startsWith('ed25519:') &&
+    typeof c.hash_domain === 'string' && HASH_DOMAIN_PATTERN.test(c.hash_domain)
+  ) {
+    let derived: string | null = null;
+
+    try {
+      derived = computeHashDomain(c.public_key);
+    } catch {
+      // public_key isn't a parseable key; the format checks above already recorded
+      // what they could — skip the derivation comparison rather than double-report.
+    }
+
+    if (derived !== null && derived !== c.hash_domain) {
+      errors.push('hash_domain does not match public_key');
+    }
+  }
+
   if (!('endpoints' in c)) {
     errors.push('Missing endpoints');
   } else if (!Array.isArray(c.endpoints)) {
