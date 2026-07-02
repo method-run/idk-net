@@ -12,7 +12,7 @@ import { runMigrations } from './db/migrate.js';
 import { computeHashDomain } from './crypto/hash-domain.js';
 import { primaryEndpoint } from './crypto/contact-card.js';
 import { startConnectivityLoop } from './identity/connectivity-loop.js';
-import { resolveSecret, isDevEnvironment } from './secrets.js';
+import { loadOrCreateSecrets, isDevEnvironment } from './secrets.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -22,17 +22,17 @@ const HTTPS_PORT = parseInt(process.env.GATEWAY_HTTPS_PORT || '8443', 10);
 const HTTPS_ENABLED = process.env.GATEWAY_HTTPS_ENABLED !== 'false';
 const STATIC_DIR = process.env.STATIC_DIR || join(__dirname, '../../client/dist');
 const DATABASE_URL = process.env.DATABASE_URL || 'postgres://idk:idk@localhost:5432/idk_gateway';
-// Fail closed if the session/encryption secret is missing, a known default, or
-// too short — otherwise anyone can forge an admin session. In dev (IDK_DEV=1 /
-// NODE_ENV) a fixed insecure value is used so local runs stay zero-config.
+// Resolve the two secrets the node runs on. Explicit env vars win and are
+// validated (missing / known-default / too-short is fatal — otherwise anyone can
+// forge an admin session). A fresh zero-config node generates two INDEPENDENT
+// strong secrets and persists them to IDK_SECRETS_FILE so setup stays plug-and-play
+// AND secure. In dev (IDK_DEV=1 / NODE_ENV) fixed insecure values are used.
 const IS_DEV = isDevEnvironment();
-const JWT_SECRET = resolveSecret('JWT_SECRET', process.env.JWT_SECRET, { isDev: IS_DEV });
-// Independent secret for at-rest encryption. Falls back to JWT_SECRET (validated
-// above) for backward compatibility with existing deployments whose private keys
-// were encrypted under it; when set explicitly it is validated on its own.
-const ENCRYPTION_SECRET = process.env.ENCRYPTION_SECRET?.trim()
-  ? resolveSecret('ENCRYPTION_SECRET', process.env.ENCRYPTION_SECRET, { isDev: IS_DEV })
-  : JWT_SECRET;
+const SECRETS_FILE = process.env.IDK_SECRETS_FILE || '/data/secrets.json';
+const { jwt: JWT_SECRET, encryption: ENCRYPTION_SECRET } = loadOrCreateSecrets(process.env, {
+  isDev: IS_DEV,
+  secretsFile: SECRETS_FILE,
+});
 const NODE_URL = process.env.NODE_URL || `https://localhost:${HTTPS_PORT}`;
 // Docker Compose network CIDR for internal endpoint access.
 const INTERNAL_CIDRS = (process.env.INTERNAL_CIDRS || '10.10.0.0/24').split(',');

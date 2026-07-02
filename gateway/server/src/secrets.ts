@@ -1,10 +1,19 @@
-// Boot-time secret validation.
+// Boot-time secret validation + zero-config generation.
 //
 // The gateway signs admin session JWTs and derives its at-rest encryption key
-// from operator-supplied secrets. Running with a missing, well-known-default, or
-// too-short secret is a remote admin-takeover: anyone can forge an `owner`
-// session cookie. This module fails the node closed at boot rather than starting
-// silently exploitable. See docs/reviews/2026-07-02-01-review-synthesis.md (A1).
+// from two secrets. Running with a missing, well-known-default, or too-short
+// secret is a remote admin-takeover: anyone can forge an `owner` session cookie.
+// This module (a) fails the node closed at boot rather than starting silently
+// exploitable, and (b) for a fresh zero-config node, generates and persists two
+// INDEPENDENT strong secrets so plug-and-play setup stays secure with nothing for
+// the operator to configure. The session-signing secret and the at-rest
+// encryption secret are deliberately separate: a session-layer compromise must
+// not be able to decrypt the node's private keys.
+// See docs/reviews/2026-07-02-01-review-synthesis.md (A1).
+
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 // Values that have shipped in .env.example / docker-compose / code defaults over
 // time. Present here so a node refuses to boot if any is still in place.
@@ -84,5 +93,122 @@ export function isDevEnvironment(env: NodeJS.ProcessEnv = process.env): boolean 
   return env.IDK_DEV === '1' || env.NODE_ENV === 'development' || env.NODE_ENV === 'test';
 }
 
+/** The two independent secrets the gateway runs on. */
+export interface ResolvedSecrets {
+  /** Signs admin session JWTs. */
+  jwt: string;
+  /** Derives the AES key protecting private keys / tokens at rest. */
+  encryption: string;
+}
+
+/**
+ * Filesystem seam so the resolution logic can be unit-tested without touching
+ * real files. Defaults to node:fs.
+ */
+export interface SecretStore {
+  exists(path: string): boolean;
+  read(path: string): string;
+  write(path: string, contents: string): void;
+}
+
+const nodeFsStore: SecretStore = {
+  exists: (p) => existsSync(p),
+  read: (p) => readFileSync(p, 'utf-8'),
+  write: (p, contents) => {
+    mkdirSync(dirname(p), { recursive: true });
+    // 0600 — the file holds live secrets; only the owner should read it.
+    writeFileSync(p, contents, { mode: 0o600 });
+  },
+};
+
+// 32 random bytes as hex → 64 chars, comfortably past MIN_SECRET_LENGTH.
+function generateStrongSecret(): string {
+  return randomBytes(32).toString('hex');
+}
+
+export interface LoadSecretsOptions {
+  isDev: boolean;
+  /** Where generated secrets are persisted across restarts (a mounted volume in Docker). */
+  secretsFile: string;
+  store?: SecretStore;
+  /** Injectable for deterministic tests; defaults to crypto.randomBytes. */
+  generate?: () => string;
+}
+
+/**
+ * Resolve the JWT + encryption secrets, generating and persisting strong random
+ * ones for a fresh zero-config node. Priority per secret: explicit env var >
+ * persisted file > generated. The encryption secret falls back to the JWT secret
+ * ONLY when the operator set JWT via env and nothing is persisted — that's the
+ * existing-deployment case whose data is already encrypted under it, so we must
+ * not mint a new (data-bricking) key. A fresh node with neither set gets two
+ * independent secrets. In dev, missing secrets use fixed insecure values and are
+ * not persisted. Used by the entry point.
+ *
+ * @complexity O(1) plus one file read/write
+ */
+export function loadOrCreateSecrets(
+  env: NodeJS.ProcessEnv,
+  options: LoadSecretsOptions,
+): ResolvedSecrets {
+  const { isDev, secretsFile } = options;
+  const store = options.store ?? nodeFsStore;
+  const generate = options.generate ?? generateStrongSecret;
+
+  const jwtEnv = env.JWT_SECRET?.trim();
+  const encEnv = env.ENCRYPTION_SECRET?.trim();
+
+  // Dev: use fixed dev values for anything unset; never persist.
+  if (isDev) {
+    const jwt = resolveSecret('JWT_SECRET', jwtEnv, { isDev });
+    const encryption = encEnv ? resolveSecret('ENCRYPTION_SECRET', encEnv, { isDev }) : jwt;
+    return { jwt, encryption };
+  }
+
+  // Read any previously-persisted secrets. A present-but-unparseable file is a
+  // hard error, not a reason to regenerate — regenerating would brick data that
+  // was encrypted under the old value.
+  let persisted: Partial<ResolvedSecrets> | null = null;
+
+  if (store.exists(secretsFile)) {
+    try {
+      persisted = JSON.parse(store.read(secretsFile)) as Partial<ResolvedSecrets>;
+    } catch {
+      throw new Error(
+        `Secrets file ${secretsFile} exists but could not be parsed. Refusing to ` +
+          `regenerate (that would make existing encrypted data unrecoverable). Fix or ` +
+          `remove the file, or set JWT_SECRET / ENCRYPTION_SECRET explicitly.`,
+      );
+    }
+  }
+
+  let generatedSomething = false;
+
+  const jwt = jwtEnv
+    ? resolveSecret('JWT_SECRET', jwtEnv, { isDev })
+    : persisted?.jwt ?? ((generatedSomething = true), generate());
+
+  let encryption: string;
+
+  if (encEnv) {
+    encryption = resolveSecret('ENCRYPTION_SECRET', encEnv, { isDev });
+  } else if (persisted?.encryption) {
+    encryption = persisted.encryption;
+  } else if (jwtEnv) {
+    // Existing deployment: JWT set via env, nothing persisted. Its private keys
+    // may be encrypted under the JWT secret — fall back rather than brick them.
+    encryption = jwt;
+  } else {
+    encryption = generate();
+    generatedSomething = true;
+  }
+
+  if (generatedSomething) {
+    store.write(secretsFile, JSON.stringify({ jwt, encryption }));
+  }
+
+  return { jwt, encryption };
+}
+
 // Exposed for tests that need to assert the exact rejection set / bounds.
-export const _test = { KNOWN_DEFAULTS, MIN_SECRET_LENGTH };
+export const _test = { KNOWN_DEFAULTS, MIN_SECRET_LENGTH, generateStrongSecret };
