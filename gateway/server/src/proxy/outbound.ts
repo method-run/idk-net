@@ -5,9 +5,8 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { createPinnedHttpRequest } from '../net/pinned-fetch.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
+import { parseIdknetHost } from './idknet-host.js';
 import { collectBody } from './body.js';
-
-const IDKNET_SUFFIX = '.idknet';
 
 // The peer proxy carries real service responses (pages, media — not just the tiny
 // handshake JSON pinned-fetch handles), so its ceilings are looser than that
@@ -20,32 +19,6 @@ interface OutboundProxyOptions {
   trustStoreDb: TrustStoreDb;
   identityService: IdentityService;
   ownHashDomain: string;
-}
-
-/**
- * Parse the hash domain from an .idknet Host header.
- * Handles both bare hash (abcd1234.idknet) and service subdomain (svc.abcd1234.idknet).
- * Used by the outbound proxy to identify the target peer.
- *
- * @complexity O(1)
- */
-function _parseIdknetHost(host: string): { hashDomain: string; service?: string } | null {
-  const hostOnly = host.split(':')[0];
-
-  if (!hostOnly.endsWith(IDKNET_SUFFIX)) return null;
-
-  const withoutSuffix = hostOnly.slice(0, -IDKNET_SUFFIX.length);
-  const parts = withoutSuffix.split('.');
-
-  if (parts.length === 1) {
-    return { hashDomain: parts[0] };
-  }
-
-  if (parts.length === 2) {
-    return { hashDomain: parts[1], service: parts[0] };
-  }
-
-  return null;
 }
 
 /**
@@ -64,7 +37,7 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
 
     if (!host) return;
 
-    const parsed = _parseIdknetHost(host);
+    const parsed = parseIdknetHost(host);
 
     if (!parsed) return;
 
@@ -208,6 +181,3 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
 export const registerOutboundProxy = fp(outboundProxyPlugin, {
   name: 'outbound-proxy',
 });
-
-// Implementation details exposed for unit testing
-export const _test = { parseIdknetHost: _parseIdknetHost };

@@ -2,9 +2,8 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 import { verifySignature } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import { parseIdknetHost } from './idknet-host.js';
 import { collectBody } from './body.js';
-
-const IDKNET_SUFFIX = '.idknet';
 
 // Response headers we must not copy verbatim from the local service: hop-by-hop
 // transfer-encoding, plus content-encoding/content-length which fetch() has
@@ -15,26 +14,6 @@ interface InboundRouterOptions {
   ownHashDomain: string;
   serviceMap: Record<string, string>;
   trustStoreDb: TrustStoreDb;
-}
-
-/**
- * Parse the service name and hash domain from an inbound .idknet Host header.
- * Only matches hosts with a service subdomain (e.g. guestbook.abcd1234.idknet).
- * Used by the inbound router to identify which local service to proxy to.
- *
- * @complexity O(1)
- */
-function _parseInboundHost(host: string): { service: string; hashDomain: string } | null {
-  const hostOnly = host.split(':')[0];
-
-  if (!hostOnly.endsWith(IDKNET_SUFFIX)) return null;
-
-  const withoutSuffix = hostOnly.slice(0, -IDKNET_SUFFIX.length);
-  const parts = withoutSuffix.split('.');
-
-  if (parts.length !== 2) return null;
-
-  return { service: parts[0], hashDomain: parts[1] };
 }
 
 /**
@@ -53,9 +32,11 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 
     if (!host) return;
 
-    const parsed = _parseInboundHost(host);
+    const parsed = parseIdknetHost(host);
 
-    if (!parsed) return;
+    // Inbound routing needs a service subdomain (svc.<hash>.idknet); a bare hash
+    // isn't addressable to a local service.
+    if (!parsed || !parsed.service) return;
 
     if (parsed.hashDomain !== ownHashDomain) return;
 
@@ -149,6 +130,3 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 export const registerInboundRouter = fp(inboundRouterPlugin, {
   name: 'inbound-router',
 });
-
-// Implementation details exposed for unit testing
-export const _test = { parseInboundHost: _parseInboundHost };

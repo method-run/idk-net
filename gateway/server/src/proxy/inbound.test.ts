@@ -1,33 +1,11 @@
 import { test, expect } from 'vitest';
 import Fastify from 'fastify';
-import { registerInboundRouter, _test } from './inbound.js';
+import { registerInboundRouter } from './inbound.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
 import { signRequest } from '../crypto/signing.js';
 
-const { parseInboundHost } = _test;
-
-test('parseInboundHost extracts service and hash domain', () => {
-  expect(parseInboundHost('guestbook.abcd1234.idknet')).toEqual({
-    service: 'guestbook',
-    hashDomain: 'abcd1234',
-  });
-});
-
-test('parseInboundHost handles port in host header', () => {
-  expect(parseInboundHost('guestbook.abcd1234.idknet:3001')).toEqual({
-    service: 'guestbook',
-    hashDomain: 'abcd1234',
-  });
-});
-
-test('parseInboundHost returns null for bare hash domain (no service)', () => {
-  expect(parseInboundHost('abcd1234.idknet')).toBeNull();
-});
-
-test('parseInboundHost returns null for non-idknet hosts', () => {
-  expect(parseInboundHost('example.com')).toBeNull();
-});
+// Host parsing is covered by ./idknet-host.test.ts.
 
 test('inbound router proxies signed request with peer identity headers', async () => {
   const { publicKey, privateKey } = await generateKeyPair();
