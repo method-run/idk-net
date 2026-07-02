@@ -130,8 +130,12 @@ export async function verifySignature(
     return { valid: false, reason: 'invalid_format' };
   }
 
-  // Check for replay attack — reject if this exact signature was already seen
-  if (replayGuard.isDuplicate(signatureHeader)) {
+  // Claim the signature synchronously, BEFORE the async verify below. Reserving
+  // (rather than check-now-record-later) closes a TOCTOU race: otherwise N
+  // concurrent requests bearing the same captured signature each pass a separate
+  // duplicate check before any records, and all succeed. If anything after this
+  // fails, we remove() the claim so an invalid signature doesn't poison the cache.
+  if (!replayGuard.reserve(signatureHeader)) {
     return { valid: false, reason: 'replayed' };
   }
 
@@ -141,9 +145,11 @@ export async function verifySignature(
     signature = new Uint8Array(Buffer.from(signatureBase64, 'base64'));
 
     if (signature.length !== ED25519_SIGNATURE_SIZE) {
+      replayGuard.remove(signatureHeader);
       return { valid: false, reason: 'invalid_format' };
     }
   } catch {
+    replayGuard.remove(signatureHeader);
     return { valid: false, reason: 'invalid_format' };
   }
 
@@ -155,13 +161,13 @@ export async function verifySignature(
     const isValid = await ed.verifyAsync(signature, payloadBytes, publicKey);
 
     if (!isValid) {
+      replayGuard.remove(signatureHeader);
       return { valid: false, reason: 'signature_invalid' };
     }
   } catch {
+    replayGuard.remove(signatureHeader);
     return { valid: false, reason: 'signature_invalid' };
   }
-
-  replayGuard.record(signatureHeader);
 
   return { valid: true, timestamp };
 }
