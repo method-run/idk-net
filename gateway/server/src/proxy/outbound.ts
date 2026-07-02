@@ -21,6 +21,83 @@ interface OutboundProxyOptions {
   ownHashDomain: string;
 }
 
+interface ProxyToPeerOptions {
+  targetUrl: URL;
+  method: string;
+  headers: Record<string, string>;
+  body: string | null;
+  tlsFingerprint?: string;
+  onPinFailure: (err: Error) => void;
+}
+
+interface PeerResponse {
+  statusCode: number;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
+}
+
+/**
+ * Send a request to a peer's endpoint over raw http/https (so the custom Host
+ * header survives — undici's fetch drops it) and buffer the response under a
+ * timeout and a size cap. Rejects on network error, timeout, or oversize response.
+ * Extracted from the proxy hook so the hook reads as resolve → sign → forward.
+ *
+ * @complexity O(n) where n is response size, plus the network round-trip
+ */
+function proxyToPeer(options: ProxyToPeerOptions): Promise<PeerResponse> {
+  return new Promise<PeerResponse>((resolve, reject) => {
+    const req = createPinnedHttpRequest({
+      url: options.targetUrl,
+      method: options.method,
+      headers: options.headers,
+      tlsFingerprint: options.tlsFingerprint,
+      onPinFailure: options.onPinFailure,
+    });
+
+    // A silent peer must not pin this handler open forever.
+    const timeout = setTimeout(() => {
+      req.destroy(new Error(`peer request timed out after ${PROXY_TIMEOUT_MS}ms`));
+    }, PROXY_TIMEOUT_MS);
+
+    req.on('response', (res) => {
+      const chunks: Buffer[] = [];
+      let total = 0;
+
+      res.on('data', (chunk: Buffer) => {
+        total += chunk.length;
+
+        if (total > PROXY_MAX_RESPONSE_BYTES) {
+          res.destroy(new Error(`peer response exceeded ${PROXY_MAX_RESPONSE_BYTES} bytes`));
+          return;
+        }
+
+        chunks.push(chunk);
+      });
+
+      res.on('end', () => {
+        clearTimeout(timeout);
+        resolve({ statusCode: res.statusCode ?? 502, headers: res.headers, body: Buffer.concat(chunks) });
+      });
+
+      res.on('error', (err) => {
+        clearTimeout(timeout);
+        reject(err);
+      });
+    });
+
+    req.on('error', (err) => {
+      clearTimeout(timeout);
+      reject(err);
+    });
+
+    if (options.body) {
+      req.write(options.body);
+    }
+
+    req.end();
+  });
+}
+
 /**
  * Fastify plugin that intercepts requests with Host: *.idknet headers,
  * resolves the peer, signs the request, and proxies to the peer's real endpoint.
@@ -98,60 +175,13 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
     }
 
     try {
-      const peerResponse = await new Promise<{
-        statusCode: number;
-        headers: http.IncomingHttpHeaders;
-        body: Buffer;
-      }>((resolve, reject) => {
-        const req = createPinnedHttpRequest({
-          url: targetUrl,
-          method: request.method,
-          headers: outboundHeaders,
-          tlsFingerprint: expectedFingerprint,
-          onPinFailure: (err) => app.log.warn({ peer: peer.hashDomain, err }, 'TLS fingerprint pinning failed'),
-        });
-
-        // A silent peer must not pin this handler open forever.
-        const timeout = setTimeout(() => {
-          req.destroy(new Error(`peer request timed out after ${PROXY_TIMEOUT_MS}ms`));
-        }, PROXY_TIMEOUT_MS);
-
-        req.on('response', (res) => {
-          const chunks: Buffer[] = [];
-          let total = 0;
-
-          res.on('data', (chunk: Buffer) => {
-            total += chunk.length;
-
-            if (total > PROXY_MAX_RESPONSE_BYTES) {
-              res.destroy(new Error(`peer response exceeded ${PROXY_MAX_RESPONSE_BYTES} bytes`));
-              return;
-            }
-
-            chunks.push(chunk);
-          });
-
-          res.on('end', () => {
-            clearTimeout(timeout);
-            resolve({ statusCode: res.statusCode ?? 502, headers: res.headers, body: Buffer.concat(chunks) });
-          });
-
-          res.on('error', (err) => {
-            clearTimeout(timeout);
-            reject(err);
-          });
-        });
-
-        req.on('error', (err) => {
-          clearTimeout(timeout);
-          reject(err);
-        });
-
-        if (body) {
-          req.write(body);
-        }
-
-        req.end();
+      const peerResponse = await proxyToPeer({
+        targetUrl,
+        method: request.method,
+        headers: outboundHeaders,
+        body,
+        tlsFingerprint: expectedFingerprint,
+        onPinFailure: (err) => app.log.warn({ peer: peer.hashDomain, err }, 'TLS fingerprint pinning failed'),
       });
 
       reply.status(peerResponse.statusCode);

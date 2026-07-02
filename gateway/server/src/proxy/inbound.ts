@@ -10,6 +10,30 @@ import { collectBody } from './body.js';
 // already made stale by auto-decompressing the body.
 const STRIP_RESPONSE_HEADERS = new Set(['transfer-encoding', 'content-encoding', 'content-length']);
 
+interface ServiceResponse {
+  status: number;
+  headers: Headers;
+  body: Buffer;
+}
+
+/**
+ * Forward a request to a local service container and buffer its response as raw
+ * bytes (so binary/media survive). Throws if the service is unreachable.
+ * Extracted from the router hook so the hook reads as verify → forward → relay.
+ *
+ * @complexity O(n) where n is response size, plus one local round-trip
+ */
+async function forwardToService(
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  body: string | null,
+): Promise<ServiceResponse> {
+  const response = await fetch(url, { method, headers, body });
+
+  return { status: response.status, headers: response.headers, body: Buffer.from(await response.arrayBuffer()) };
+}
+
 interface InboundRouterOptions {
   ownHashDomain: string;
   serviceMap: Record<string, string>;
@@ -100,26 +124,21 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
     const targetUrl = `${serviceUrl}${request.url}`;
 
     try {
-      const serviceResponse = await fetch(targetUrl, {
-        method: request.method,
-        headers: outboundHeaders,
-        body,
-      });
+      const serviceResponse = await forwardToService(targetUrl, request.method, outboundHeaders, body);
 
       reply.status(serviceResponse.status);
 
       // fetch() auto-decompresses the body, so the upstream content-encoding and
       // content-length no longer describe the bytes we forward; strip them (Fastify
-      // sets the correct length). transfer-encoding is hop-by-hop. Send the raw
-      // Buffer, not .text(), so binary/media responses survive byte-for-byte.
+      // sets the correct length). transfer-encoding is hop-by-hop. The body is raw
+      // bytes, so binary/media responses survive byte-for-byte.
       for (const [key, value] of serviceResponse.headers.entries()) {
         if (!STRIP_RESPONSE_HEADERS.has(key.toLowerCase())) {
           reply.header(key, value);
         }
       }
 
-      const responseBody = Buffer.from(await serviceResponse.arrayBuffer());
-      return reply.send(responseBody);
+      return reply.send(serviceResponse.body);
     } catch (err) {
       request.log.warn({ err }, 'inbound router: failed to reach local service');
       return reply.status(502).send({ error: 'Failed to reach local service' });
