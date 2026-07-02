@@ -123,6 +123,31 @@ test('validateContactCard rejects 10.x.x.x endpoints', () => {
   expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
 });
 
+test('validateContactCard rejects IPv6 loopback / ULA / mapped-metadata endpoints (SSRF)', () => {
+  for (const ep of ['http://[::1]:8080', 'http://[fd00::1]:8080', 'http://[::ffff:169.254.169.254]:8080']) {
+    const errors = validateContactCard({
+      version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234', endpoints: [ep],
+    });
+    expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
+  }
+});
+
+test('validateContactCard rejects CGNAT 100.64/10 endpoints', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['http://100.64.1.2:8080'],
+  });
+  expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
+});
+
+test('validateContactCard accepts a public IPv6 endpoint', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['http://[2606:4700:4700::1111]:8080'],
+  });
+  expect(errors).toEqual([]);
+});
+
 test('validateContactCard rejects non-http endpoints', () => {
   const errors = validateContactCard({
     version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',

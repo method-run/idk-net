@@ -1,4 +1,5 @@
 import { computeHashDomain } from './hash-domain.js';
+import { isPrivateOrReservedIp } from '../net/ip-classify.js';
 
 export interface ContactCard {
   version: 2 | 3;
@@ -152,12 +153,15 @@ export function validateContactCard(card: unknown): string[] {
 
         const hostname = url.hostname;
 
-        // Reject internal/private hostnames to prevent SSRF
+        // Reject internal/private hosts to prevent SSRF — a peer's advertised
+        // endpoint must be publicly routable. isPrivateOrReservedIp covers IPv4,
+        // IPv6, IPv4-mapped IPv6, and CGNAT (bracketed IPv6 literals bypassed the
+        // old IPv4-only regex, and CGNAT 100.64/10 wasn't covered at all).
         if (
           hostname === 'localhost' ||
           hostname.endsWith('.local') ||
           hostname.endsWith('.internal') ||
-          /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.|169\.254\.|0\.)/.test(hostname)
+          isPrivateOrReservedIp(hostname)
         ) {
           errors.push(`Endpoint uses a private/internal address: ${hostname}`);
         }
