@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { hashPassword, verifyPassword } from './password.js';
+import { authenticateSession } from './middleware.js';
 import { SESSION_COOKIE } from '../constants.js';
 import type { IdentityService } from '../identity/service.js';
 
@@ -35,23 +36,10 @@ export async function registerAuthRoutes(
     });
   }
 
-  app.get('/auth/status', async (request, reply) => {
+  app.get('/auth/status', async (request) => {
     const credentials = await db.getCredentials();
     const setup = credentials !== null;
-    let loggedIn = false;
-
-    if (setup) {
-      try {
-        const cookie = request.cookies[SESSION_COOKIE];
-
-        if (cookie) {
-          app.jwt.verify(cookie);
-          loggedIn = true;
-        }
-      } catch {
-        // Invalid or expired token
-      }
-    }
+    const loggedIn = setup && authenticateSession(app, request);
 
     return { setup, loggedIn };
   });
@@ -64,6 +52,12 @@ export async function registerAuthRoutes(
     }
 
     const { password, nickname } = request.body as { password: string; nickname?: string };
+
+    // Match the change-password rule: an owner credential is the keys to the node.
+    if (!password || password.length < 8) {
+      return reply.status(400).send({ error: 'Password must be at least 8 characters' });
+    }
+
     const passwordHash = await hashPassword(password);
     await db.createCredentials('owner', passwordHash);
 
@@ -98,15 +92,7 @@ export async function registerAuthRoutes(
 
   app.put('/auth/password', async (request, reply) => {
     // Require an existing session — only the current owner can change the password.
-    try {
-      const cookie = request.cookies[SESSION_COOKIE];
-
-      if (!cookie) {
-        return reply.status(401).send({ error: 'Unauthorized' });
-      }
-
-      app.jwt.verify(cookie);
-    } catch {
+    if (!authenticateSession(app, request)) {
       return reply.status(401).send({ error: 'Unauthorized' });
     }
 

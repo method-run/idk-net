@@ -11,6 +11,8 @@
     "test": "npm test --workspaces --if-present",
     "test:e2e": "docker compose up -d --wait && npx playwright test; docker compose down -v",
     "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm --prefix gateway/server run typecheck && npm --prefix gateway/client run typecheck && npm --prefix services/guestbook/server run typecheck && npm --prefix services/guestbook/client run typecheck",
+    "lint": "eslint .",
     "upnp": "node scripts/upnp-keepalive.mjs"
   },
   "engines": {
@@ -20,6 +22,10 @@
     "nat-upnp": "^1.1.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.58.1"
+    "@eslint/js": "^9.39.4",
+    "@playwright/test": "^1.58.1",
+    "eslint": "^9.39.4",
+    "globals": "^17.7.0",
+    "typescript-eslint": "^8.62.1"
   }
 }

@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import { isInternalCaller, _test } from './internal-guard.js';
 
-const { ipInCidr } = _test;
+const { ipInCidr, cidrGatewayAddress } = _test;
 
 test('ipInCidr matches IP within range', () => {
   expect(ipInCidr('10.10.0.5', '10.10.0.0/24')).toBe(true);
@@ -51,4 +51,19 @@ test('isInternalCaller handles IPv4-mapped IPv6 addresses', () => {
   expect(isInternalCaller('::ffff:127.0.0.1')).toBe(true);
   expect(isInternalCaller('::ffff:10.10.0.5', ['10.10.0.0/24'])).toBe(true);
   expect(isInternalCaller('::ffff:192.168.1.1')).toBe(false);
+});
+
+test('isInternalCaller rejects the CIDR gateway address but allows real containers', () => {
+  // 10.10.0.1 is the Docker bridge gateway; external traffic can be spoofed to it
+  // under the userland proxy, so it must not count as internal.
+  expect(isInternalCaller('10.10.0.1', ['10.10.0.0/24'])).toBe(false);
+  expect(isInternalCaller('::ffff:10.10.0.1', ['10.10.0.0/24'])).toBe(false);
+  // Actual service containers in the range are still allowed.
+  expect(isInternalCaller('10.10.0.30', ['10.10.0.0/24'])).toBe(true);
+});
+
+test('cidrGatewayAddress computes network base + 1', () => {
+  expect(cidrGatewayAddress('10.10.0.0/24')).toBe('10.10.0.1');
+  expect(cidrGatewayAddress('172.18.0.0/16')).toBe('172.18.0.1');
+  expect(cidrGatewayAddress('not-a-cidr')).toBe('');
 });

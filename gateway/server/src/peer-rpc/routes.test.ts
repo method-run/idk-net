@@ -3,12 +3,13 @@ import Fastify from 'fastify';
 import { registerPeerRpcRoutes } from './routes.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
+import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest } from '../crypto/signing.js';
 
 async function createTestIdentity() {
   const { publicKey, privateKey } = await generateKeyPair();
   const formattedPublicKey = formatPublicKey(publicKey);
-  return { publicKey: formattedPublicKey, privateKey };
+  return { publicKey: formattedPublicKey, privateKey, hashDomain: computeHashDomain(formattedPublicKey) };
 }
 
 let mockDb: ReturnType<typeof createMockTrustStoreDb>;
@@ -34,7 +35,7 @@ test('POST /peer-rpc/invite creates pending_inbound peer from valid signed invit
     version: 2,
     nickname: 'sender-node',
     public_key: sender.publicKey,
-    hash_domain: 'abcd1234',
+    hash_domain: sender.hashDomain,
     endpoints: ['http://203.0.113.1:9090'],
   };
 
@@ -65,7 +66,7 @@ test('POST /peer-rpc/invite returns 401 with invalid signature', async () => {
     version: 2,
     nickname: 'sender-node',
     public_key: sender.publicKey,
-    hash_domain: 'abcd1234',
+    hash_domain: sender.hashDomain,
     endpoints: [],
   };
 
@@ -92,7 +93,7 @@ test('POST /peer-rpc/invite returns 409 for duplicate peer', async () => {
     version: 2,
     nickname: 'sender-node',
     public_key: sender.publicKey,
-    hash_domain: 'abcd1234',
+    hash_domain: sender.hashDomain,
     endpoints: [],
   };
 
@@ -127,7 +128,7 @@ test('POST /peer-rpc/invite returns mutual when peer already trusted', async () 
     version: 2,
     nickname: 'sender-node',
     public_key: sender.publicKey,
-    hash_domain: 'abcd1234',
+    hash_domain: sender.hashDomain,
     endpoints: [],
   };
 
@@ -211,7 +212,7 @@ test('peer-rpc invite stores tls_fingerprint from v3 contact card', async () => 
     version: 3,
     nickname: 'sender-node',
     public_key: sender.publicKey,
-    hash_domain: 'abcd1234',
+    hash_domain: sender.hashDomain,
     endpoints: ['http://203.0.113.1:9090'],
     tls_fingerprint: fingerprint,
   };
@@ -240,7 +241,7 @@ test('peer-rpc invite stores null tls_fingerprint from v2 contact card', async (
     version: 2,
     nickname: 'sender-node',
     public_key: sender.publicKey,
-    hash_domain: 'abcd1234',
+    hash_domain: sender.hashDomain,
     endpoints: ['http://203.0.113.1:9090'],
   };
 
@@ -287,8 +288,6 @@ test('POST /peer-rpc/accept returns 400 for non-invited peer', async () => {
 });
 
 // /peer-rpc/contact-card-update
-
-import { computeHashDomain } from '../crypto/hash-domain.js';
 
 async function makeUpdateCard(sender: { publicKey: string }, overrides: Partial<{
   nickname: string;

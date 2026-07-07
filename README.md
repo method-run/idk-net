@@ -10,6 +10,10 @@ Each node runs a **gateway** (handles identity, trust, and routing) and one or m
 git clone https://codeberg.org/pixelbandito/idk-net.git
 cd idk-net
 cp .env.example .env
+
+# Set a strong session secret — the node refuses to start without one:
+echo "IDK_JWT_SECRET=$(openssl rand -hex 32)" >> .env
+
 docker compose build
 docker compose up -d
 ```
@@ -53,7 +57,7 @@ dns/         # CoreDNS config for .idknet resolution
 
 - TypeScript, Fastify, React 19, TanStack Router
 - PostgreSQL + Drizzle ORM
-- Ed25519 cryptography (Node.js crypto)
+- Ed25519 cryptography (@noble/ed25519)
 - Docker Compose, CoreDNS
 - Vitest for testing
 

@@ -1,5 +1,11 @@
 # Handoff: Current State
 
+> **Authoritative status lives elsewhere now.** For what's shipped vs planned, see
+> [docs/epics/00-overview.md](docs/epics/00-overview.md). For the 2026-07-02 deep
+> review (findings + phased cleanup, landing on the `review-cleanup` branch) see
+> [docs/reviews/](docs/reviews/). This file is a running feature log; treat specific
+> counts below as point-in-time.
+
 ## What's implemented
 
 ### Core Gateway
@@ -38,8 +44,8 @@
 
 ### Infrastructure
 - Docker Compose: gateway, guestbook, 2x PostgreSQL, CoreDNS
-- Drizzle ORM with numbered SQL migrations (0000–0003)
-- Vitest: 197 passing tests (gateway), 30 passing (guestbook)
+- Drizzle ORM with numbered SQL migrations (0000–0010)
+- Vitest: 386 passing tests (gateway), 30 passing (guestbook) as of 2026-07-02 — mock-based, no database required
 - TypeScript compiles clean for all 4 projects
 
 ## Documentation
@@ -52,7 +58,10 @@
 
 ## Known issues
 
-None currently. All tests pass.
+The 2026-07-02 deep review catalogued security/quality findings; fixes are landing on
+the `review-cleanup` branch (see [docs/reviews/](docs/reviews/)). Standing external
+item: one tester hit Docker build failures on bare-metal NixOS + ZFS — root cause not
+yet identified (see `.investigations/`, gitignored).
 
 ## Security concerns
 

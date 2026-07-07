@@ -13,6 +13,8 @@ interface Identity {
 interface AppContextType {
   auth: AuthStatus | null;
   identity: Identity | null;
+  /** True when the node couldn't be reached (e.g. still booting on first plug-in). */
+  authError: boolean;
   checkAuth: () => Promise<AuthStatus>;
   refreshIdentity: () => Promise<void>;
 }
@@ -20,6 +22,7 @@ interface AppContextType {
 const AppContext = createContext<AppContextType>({
   auth: null,
   identity: null,
+  authError: false,
   checkAuth: async () => ({ setup: false, loggedIn: false }),
   refreshIdentity: async () => {},
 });
@@ -31,53 +34,61 @@ export function useAppContext() {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);
+  const [authError, setAuthError] = useState(false);
 
   const refreshIdentity = useCallback(async () => {
     try {
-      const idRes = await _getIdentityAsync();
-      setIdentity(idRes);
+      setIdentity(await fetchIdentity());
     } catch {
       // Identity fetch is best-effort
     }
   }, []);
 
   const checkAuth = useCallback(async () => {
-    const res = await fetch('/auth/status');
-    const status: AuthStatus = await res.json();
-    let identity: Identity;
+    let status: AuthStatus;
+
+    try {
+      const res = await fetch('/auth/status');
+
+      if (!res.ok) throw new Error(`auth/status returned ${res.status}`);
+
+      status = await res.json();
+      setAuthError(false);
+    } catch {
+      // The node may still be booting (the first-plug-in moment) or briefly
+      // unreachable. Flag it so the UI can offer a retry instead of leaving the
+      // whole app stuck on "Loading…" forever.
+      setAuthError(true);
+      return { setup: false, loggedIn: false };
+    }
+
     setAuth(status);
 
     try {
-       identity = await _getIdentityAsync();
-       console.log({identity});
+      const fetched = await fetchIdentity();
 
-       if (status.loggedIn) {
-          setIdentity(identity);
-        } else {
-          setIdentity({
-            nickname: identity.nickname,
-            publicKey: '',
-          });
-        }
+      // Logged-out visitors get the nickname (public) but not the public key.
+      setIdentity(status.loggedIn ? fetched : { nickname: fetched.nickname, publicKey: '' });
     } catch {
-      console.error('Failed to fetch identity');
+      // Identity fetch is best-effort.
       setIdentity(null);
     }
 
     return status;
-  }, [refreshIdentity]);
+  }, []);
 
   useEffect(() => {
     checkAuth();
   }, [checkAuth]);
 
   return (
-    <AppContext.Provider value={{ auth, identity, checkAuth, refreshIdentity }}>
+    <AppContext.Provider value={{ auth, identity, authError, checkAuth, refreshIdentity }}>
       {children}
     </AppContext.Provider>
   );
 }
 
-async function _getIdentityAsync(): Promise<Identity> {
-  return await (await (fetch('/identity'))).json();
-};
+async function fetchIdentity(): Promise<Identity> {
+  const res = await fetch('/identity');
+  return res.json();
+}

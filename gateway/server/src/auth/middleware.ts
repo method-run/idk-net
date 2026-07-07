@@ -30,25 +30,51 @@ declare module 'fastify' {
 }
 
 /**
- * Create an onRequest hook that verifies the idk_session cookie.
- * Redirects unauthenticated requests to / (SPA handles login rendering).
- * Used on proxy routes to protect downstream services.
+ * Verify the idk_session cookie and attach the user to the request.
+ * The single source of truth for "is this a valid owner session"; callers decide
+ * how to reject (redirect vs 401). Returns true on success, false on missing/invalid.
+ * Used by requireSession, requireSessionJson, the dual-auth fallback, and the
+ * identity routes' open-GET exception.
  *
  * @complexity O(1) per request (JWT verify is constant time)
  */
-export function createAuthMiddleware(app: FastifyInstance) {
-  return async function authMiddleware(request: FastifyRequest, reply: FastifyReply) {
-    try {
-      const cookie = request.cookies[SESSION_COOKIE];
+export function authenticateSession(app: FastifyInstance, request: FastifyRequest): boolean {
+  const cookie = request.cookies[SESSION_COOKIE];
 
-      if (!cookie) {
-        return reply.redirect('/');
-      }
+  if (!cookie) return false;
 
-      const decoded = app.jwt.verify<{ username: string }>(cookie);
-      request.user = decoded;
-    } catch {
+  try {
+    request.user = app.jwt.verify<{ username: string }>(cookie);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * onRequest hook requiring a valid session, REDIRECTING to / on failure.
+ * For browser/SPA-facing routes where the SPA renders the login page.
+ *
+ * @complexity O(1) per request
+ */
+export function requireSession(app: FastifyInstance) {
+  return async function requireSessionHook(request: FastifyRequest, reply: FastifyReply) {
+    if (!authenticateSession(app, request)) {
       return reply.redirect('/');
+    }
+  };
+}
+
+/**
+ * onRequest hook requiring a valid session, returning 401 JSON on failure.
+ * For API routes consumed by fetch(), where a redirect would be the wrong shape.
+ *
+ * @complexity O(1) per request
+ */
+export function requireSessionJson(app: FastifyInstance) {
+  return async function requireSessionJsonHook(request: FastifyRequest, reply: FastifyReply) {
+    if (!authenticateSession(app, request)) {
+      return reply.status(401).send({ error: 'Unauthorized' });
     }
   };
 }
@@ -119,16 +145,7 @@ export function createDualAuthMiddleware(app: FastifyInstance, trustStoreDb: Tru
     }
 
     // Fall back to JWT cookie auth
-    try {
-      const cookie = request.cookies[SESSION_COOKIE];
-
-      if (!cookie) {
-        return reply.redirect('/');
-      }
-
-      const decoded = app.jwt.verify<{ username: string }>(cookie);
-      request.user = decoded;
-    } catch {
+    if (!authenticateSession(app, request)) {
       return reply.redirect('/');
     }
   };

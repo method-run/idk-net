@@ -22,7 +22,7 @@ services:
       - GATEWAY_HTTPS_PORT=8443
       - NODE_URL=${IDK_NODE_URL:-https://host.docker.internal:${IDK_HTTPS_PORT:-8443}}
       - DATABASE_URL=postgres://idk:${IDK_GATEWAY_DB_PASSWORD:-idk}@gateway-db:5432/${IDK_GATEWAY_DB:-idk_gateway}
-      - JWT_SECRET=${IDK_JWT_SECRET:-change-me-in-production-minimum-32-chars}
+      - JWT_SECRET=${IDK_JWT_SECRET:?set IDK_JWT_SECRET in .env (generate with openssl rand -hex 32)}
       - ENCRYPTION_SECRET=${IDK_ENCRYPTION_SECRET:-}
     depends_on:
       gateway-db:
@@ -33,14 +33,23 @@ services:
       - 10.10.0.2
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    volumes:
+      # Durable home for any auto-generated secret (IDK_SECRETS_FILE, default
+      # /data/secrets.json). In the standard compose flow IDK_JWT_SECRET is set, so
+      # generation doesn't run — but the mount means that if it ever does (e.g. a
+      # non-compose run), the secret survives container recreation instead of being
+      # regenerated and orphaning the encrypted data.
+      - gateway_data:/data
     networks:
       idknet:
         ipv4_address: 10.10.0.10
 
   gateway-db:
     image: postgres:16-alpine
+    # Bound to loopback so host-local tools (psql, Drizzle Studio) can reach it,
+    # without exposing the DB — default creds and all — on every host interface.
     ports:
-      - "5482:5432"
+      - "127.0.0.1:5482:5432"
     environment:
       - POSTGRES_USER=idk
       - POSTGRES_PASSWORD=${IDK_GATEWAY_DB_PASSWORD:-idk}
@@ -63,7 +72,9 @@ services:
     environment:
       - GUESTBOOK_PORT=3001
       - DATABASE_URL=postgres://idk:${IDK_GUESTBOOK_DB_PASSWORD:-idk}@guestbook-db:5432/${IDK_GUESTBOOK_DB:-idk_guestbook}
-      - JWT_SECRET=${IDK_JWT_SECRET:-change-me-in-production-minimum-32-chars}
+      # Must match the gateway's secret — the guestbook verifies the same session
+      # cookies. The gateway's :? guard above blocks startup if this is unset.
+      - JWT_SECRET=${IDK_JWT_SECRET:?set IDK_JWT_SECRET in .env (generate with openssl rand -hex 32)}
     depends_on:
       guestbook-db:
         condition: service_healthy
@@ -119,3 +130,4 @@ networks:
 volumes:
   gateway_postgres_data:
   guestbook_postgres_data:
+  gateway_data:

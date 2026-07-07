@@ -1,0 +1,45 @@
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+import globals from 'globals';
+
+// Intentionally minimal: this catches the specific "AI slop" classes that
+// accumulated (stray console logging, unused imports/vars) without imposing a
+// broad reformat. Type-aware rules are deliberately off so the linter needs no
+// per-project TS program and stays fast. Tighten incrementally, not all at once.
+export default tseslint.config(
+  {
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/coverage/**',
+      '.worktrees/**',
+      'e2e/**',
+      'scripts/**',
+      'dns/**',
+    ],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    files: ['**/*.{ts,tsx}'],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
+    },
+    rules: {
+      // `any` is used deliberately in a few well-commented spots (e.g. the boot
+      // logger shim); flagging it here would just add noise + disable comments.
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      'no-console': 'warn',
+      // This codebase deliberately matches control characters to *reject* them
+      // (log-injection / header-smuggling defense in contact-card + url-safety).
+      // The rule would flag exactly those intentional security checks.
+      'no-control-regex': 'off',
+    },
+  },
+  {
+    // Server bootstrap legitimately logs to the console; tests do too.
+    files: ['**/index.ts', '**/*.test.ts', '**/*.test.tsx'],
+    rules: { 'no-console': 'off' },
+  },
+);

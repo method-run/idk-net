@@ -14,15 +14,27 @@ interface Peer {
 export function Peers() {
   const [peers, setPeers] = useState<Peer[]>([]);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [cardInput, setCardInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
 
   useTitle('Peers');
 
   async function fetchPeers() {
-    const res = await fetch('/peers');
+    try {
+      const res = await fetch('/peers');
 
-    if (res.ok) setPeers(await res.json());
+      if (res.ok) {
+        setPeers(await res.json());
+        setError('');
+      } else {
+        setError('Failed to load peers');
+      }
+    } catch {
+      setError('Failed to load peers');
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -76,10 +88,30 @@ export function Peers() {
     await fetchPeers();
   }
 
+  // Destructive actions confirm first — a removed peer can only be re-added by
+  // re-exchanging contact cards in person.
+  async function confirmAction(message: string, url: string, method: 'POST' | 'DELETE', errMsg: string) {
+    if (!window.confirm(message)) return;
+
+    await action(url, method, errMsg);
+  }
+
   const inbound = peers.filter((p) => p.status === 'pending_inbound');
   const trusted = peers.filter((p) => p.status === 'trusted');
   const invited = peers.filter((p) => p.status === 'invited' || p.status === 'invite_failed');
   const blocked = peers.filter((p) => p.status === 'blocked');
+
+  // Loading is mutually exclusive with the sections below: otherwise the four
+  // sections render "None." and the nav shows counts of 0 while we're still
+  // fetching — asserting "no peers" before we actually know.
+  if (loading) {
+    return (
+      <>
+        <h2>Peers</h2>
+        <p role="status">Loading…</p>
+      </>
+    );
+  }
 
   return (
     <>
@@ -94,7 +126,7 @@ export function Peers() {
         </ul>
       </nav>
 
-      {error && <p>{error}</p>}
+      {error && <p role="alert">{error}</p>}
 
       <section id="inbound">
         <h3>Pending inbound</h3>
@@ -110,7 +142,7 @@ export function Peers() {
                 <button onClick={() => action(`/peers/${p.id}/accept`, 'POST', 'Failed to accept')}>
                   Accept
                 </button>{' '}
-                <button onClick={() => action(`/peers/${p.id}/block`, 'POST', 'Failed to block')}>
+                <button onClick={() => confirmAction(`Block ${p.nickname}? They'll lose access to your services.`, `/peers/${p.id}/block`, 'POST', 'Failed to block')}>
                   Block
                 </button>
               </li>
@@ -129,10 +161,10 @@ export function Peers() {
               <li key={p.id}>
                 <strong>{p.nickname}</strong>{' '}
                 {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
-                <button onClick={() => action(`/peers/${p.id}/block`, 'POST', 'Failed to block')}>
+                <button onClick={() => confirmAction(`Block ${p.nickname}? They'll lose access to your services.`, `/peers/${p.id}/block`, 'POST', 'Failed to block')}>
                   Block
                 </button>{' '}
-                <button onClick={() => action(`/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
+                <button onClick={() => confirmAction(`Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`, `/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
                   Remove
                 </button>
               </li>
@@ -177,7 +209,7 @@ export function Peers() {
                 <button onClick={() => action(`/peers/${p.id}/retry`, 'POST', 'Failed to retry')}>
                   Retry
                 </button>{' '}
-                <button onClick={() => action(`/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
+                <button onClick={() => confirmAction(`Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`, `/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
                   Remove
                 </button>
               </li>
@@ -198,7 +230,7 @@ export function Peers() {
                 <button onClick={() => action(`/peers/${p.id}/unblock`, 'POST', 'Failed to unblock')}>
                   Unblock
                 </button>{' '}
-                <button onClick={() => action(`/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
+                <button onClick={() => confirmAction(`Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`, `/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
                   Remove
                 </button>
               </li>

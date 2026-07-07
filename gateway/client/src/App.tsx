@@ -1,14 +1,15 @@
 import { Outlet, Link, useNavigate, useLocation } from '@tanstack/react-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useAppContext } from './context.tsx';
 
 // Pages a logged-out visitor is allowed to land on directly.
 const PUBLIC_PATHS = new Set(['/', '/login', '/setup']);
 
 export function App() {
-  const { auth, identity, checkAuth } = useAppContext();
+  const { auth, authError, identity, checkAuth } = useAppContext();
   const navigate = useNavigate();
   const location = useLocation();
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
 
@@ -23,6 +24,27 @@ export function App() {
       navigate({ to: '/login' });
     }
   }, [auth, navigate, location.pathname]);
+
+  if (authError && !auth) {
+    async function retry() {
+      setRetrying(true);
+
+      try {
+        await checkAuth();
+      } finally {
+        setRetrying(false);
+      }
+    }
+
+    return (
+      <main>
+        <p role="alert">Couldn't reach your node. It may still be starting up.</p>
+        <button onClick={() => { void retry(); }} disabled={retrying} aria-busy={retrying}>
+          {retrying ? 'Retrying…' : 'Retry'}
+        </button>
+      </main>
+    );
+  }
 
   if (!auth) {
     return <main><p>Loading…</p></main>;

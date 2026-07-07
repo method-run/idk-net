@@ -22,14 +22,24 @@ test('createContactCard hash_domain is deterministic', () => {
 });
 
 test('validateContactCard returns no errors for valid v2 card', () => {
-  const card: ContactCard = {
-    version: 2,
+  // Build via createContactCard so hash_domain correctly derives from public_key.
+  const card = createContactCard({
     nickname: 'test-node',
-    public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-    hash_domain: 'abcd1234',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     endpoints: [],
-  };
+  });
   expect(validateContactCard(card)).toEqual([]);
+});
+
+test('validateContactCard rejects a card whose hash_domain does not derive from public_key', () => {
+  // Shadowing attempt: a card presents a real key but claims a hash_domain that
+  // doesn't derive from it. Flip the first hex char to guarantee a different,
+  // still-valid-format domain.
+  const card = createContactCard({ nickname: 'a', publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' });
+  const wrongDomain = (card.hash_domain[0] === '0' ? '1' : '0') + card.hash_domain.slice(1);
+  const shadowed: ContactCard = { ...card, hash_domain: wrongDomain };
+
+  expect(validateContactCard(shadowed)).toContain('hash_domain does not match public_key');
 });
 
 test('validateContactCard rejects non-object', () => {
@@ -111,6 +121,31 @@ test('validateContactCard rejects 10.x.x.x endpoints', () => {
     endpoints: ['http://10.10.0.5:8080'],
   });
   expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
+});
+
+test('validateContactCard rejects IPv6 loopback / ULA / mapped-metadata endpoints (SSRF)', () => {
+  for (const ep of ['http://[::1]:8080', 'http://[fd00::1]:8080', 'http://[::ffff:169.254.169.254]:8080']) {
+    const errors = validateContactCard({
+      version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234', endpoints: [ep],
+    });
+    expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
+  }
+});
+
+test('validateContactCard rejects CGNAT 100.64/10 endpoints', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['http://100.64.1.2:8080'],
+  });
+  expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
+});
+
+test('validateContactCard accepts a public IPv6 endpoint', () => {
+  const errors = validateContactCard({
+    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    endpoints: ['http://[2606:4700:4700::1111]:8080'],
+  });
+  expect(errors).toEqual([]);
 });
 
 test('validateContactCard rejects non-http endpoints', () => {

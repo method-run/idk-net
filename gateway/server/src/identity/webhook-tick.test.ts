@@ -12,7 +12,7 @@ const SILENT_LOG = {
   child: () => SILENT_LOG,
   level: 'info',
   silent: () => {},
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
 } as any;
 
 function createMockIdentityService(initial: WebhookState): {
@@ -21,7 +21,7 @@ function createMockIdentityService(initial: WebhookState): {
 } {
   let state = initial;
   const recordedFires: Array<{ address?: string; kind?: string; error: string | null }> = [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   const service = {
     async getWebhookState() {
       return state;

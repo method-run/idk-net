@@ -2,34 +2,42 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 import { verifySignature } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import { parseIdknetHost } from './idknet-host.js';
 import { collectBody } from './body.js';
 
-const IDKNET_SUFFIX = '.idknet';
+// Response headers we must not copy verbatim from the local service: hop-by-hop
+// transfer-encoding, plus content-encoding/content-length which fetch() has
+// already made stale by auto-decompressing the body.
+const STRIP_RESPONSE_HEADERS = new Set(['transfer-encoding', 'content-encoding', 'content-length']);
+
+interface ServiceResponse {
+  status: number;
+  headers: Headers;
+  body: Buffer;
+}
+
+/**
+ * Forward a request to a local service container and buffer its response as raw
+ * bytes (so binary/media survive). Throws if the service is unreachable.
+ * Extracted from the router hook so the hook reads as verify → forward → relay.
+ *
+ * @complexity O(n) where n is response size, plus one local round-trip
+ */
+async function forwardToService(
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  body: string | null,
+): Promise<ServiceResponse> {
+  const response = await fetch(url, { method, headers, body });
+
+  return { status: response.status, headers: response.headers, body: Buffer.from(await response.arrayBuffer()) };
+}
 
 interface InboundRouterOptions {
   ownHashDomain: string;
   serviceMap: Record<string, string>;
   trustStoreDb: TrustStoreDb;
-}
-
-/**
- * Parse the service name and hash domain from an inbound .idknet Host header.
- * Only matches hosts with a service subdomain (e.g. guestbook.abcd1234.idknet).
- * Used by the inbound router to identify which local service to proxy to.
- *
- * @complexity O(1)
- */
-function _parseInboundHost(host: string): { service: string; hashDomain: string } | null {
-  const hostOnly = host.split(':')[0];
-
-  if (!hostOnly.endsWith(IDKNET_SUFFIX)) return null;
-
-  const withoutSuffix = hostOnly.slice(0, -IDKNET_SUFFIX.length);
-  const parts = withoutSuffix.split('.');
-
-  if (parts.length !== 2) return null;
-
-  return { service: parts[0], hashDomain: parts[1] };
 }
 
 /**
@@ -48,9 +56,11 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 
     if (!host) return;
 
-    const parsed = _parseInboundHost(host);
+    const parsed = parseIdknetHost(host);
 
-    if (!parsed) return;
+    // Inbound routing needs a service subdomain (svc.<hash>.idknet); a bare hash
+    // isn't addressable to a local service.
+    if (!parsed || !parsed.service) return;
 
     if (parsed.hashDomain !== ownHashDomain) return;
 
@@ -114,23 +124,23 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
     const targetUrl = `${serviceUrl}${request.url}`;
 
     try {
-      const serviceResponse = await fetch(targetUrl, {
-        method: request.method,
-        headers: outboundHeaders,
-        body,
-      });
+      const serviceResponse = await forwardToService(targetUrl, request.method, outboundHeaders, body);
 
       reply.status(serviceResponse.status);
 
+      // fetch() auto-decompresses the body, so the upstream content-encoding and
+      // content-length no longer describe the bytes we forward; strip them (Fastify
+      // sets the correct length). transfer-encoding is hop-by-hop. The body is raw
+      // bytes, so binary/media responses survive byte-for-byte.
       for (const [key, value] of serviceResponse.headers.entries()) {
-        if (key.toLowerCase() !== 'transfer-encoding') {
+        if (!STRIP_RESPONSE_HEADERS.has(key.toLowerCase())) {
           reply.header(key, value);
         }
       }
 
-      const responseBody = await serviceResponse.text();
-      return reply.send(responseBody);
-    } catch {
+      return reply.send(serviceResponse.body);
+    } catch (err) {
+      request.log.warn({ err }, 'inbound router: failed to reach local service');
       return reply.status(502).send({ error: 'Failed to reach local service' });
     }
   });
@@ -139,6 +149,3 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 export const registerInboundRouter = fp(inboundRouterPlugin, {
   name: 'inbound-router',
 });
-
-// Implementation details exposed for unit testing
-export const _test = { parseInboundHost: _parseInboundHost };

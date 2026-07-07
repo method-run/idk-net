@@ -5,9 +5,35 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { createPinnedHttpRequest } from '../net/pinned-fetch.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
+import { parseIdknetHost } from './idknet-host.js';
 import { collectBody } from './body.js';
 
-const IDKNET_SUFFIX = '.idknet';
+// The peer proxy carries real service responses (pages, media — not just the tiny
+// handshake JSON pinned-fetch handles), so its ceilings are looser than that
+// module's. But they must exist: without a timeout a silent/slow peer pins the
+// handler open forever, and without a size cap a hostile peer can OOM the gateway.
+const PROXY_TIMEOUT_MS = 30_000;
+const PROXY_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
+// Response headers we must NOT relay verbatim from a peer to the browser under our
+// own origin: the standard hop-by-hop set (RFC 7230 §6.1), plus content-length
+// (dropped so Fastify recomputes it from the Buffer we send — a stale length breaks
+// the response) and set-cookie (a peer must not set cookies on the gateway's origin).
+// Deliberate asymmetry with inbound's STRIP_RESPONSE_HEADERS: outbound KEEPS
+// content-encoding because it forwards the peer's raw still-encoded bytes as-is,
+// whereas inbound strips it after fetch() has already auto-decompressed.
+const STRIP_PEER_RESPONSE_HEADERS = new Set([
+  'transfer-encoding',
+  'content-length',
+  'connection',
+  'keep-alive',
+  'upgrade',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'set-cookie',
+]);
 
 interface OutboundProxyOptions {
   trustStoreDb: TrustStoreDb;
@@ -15,30 +41,81 @@ interface OutboundProxyOptions {
   ownHashDomain: string;
 }
 
+interface ProxyToPeerOptions {
+  targetUrl: URL;
+  method: string;
+  headers: Record<string, string>;
+  body: string | null;
+  tlsFingerprint?: string;
+  onPinFailure: (err: Error) => void;
+}
+
+interface PeerResponse {
+  statusCode: number;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
+}
+
 /**
- * Parse the hash domain from an .idknet Host header.
- * Handles both bare hash (abcd1234.idknet) and service subdomain (svc.abcd1234.idknet).
- * Used by the outbound proxy to identify the target peer.
+ * Send a request to a peer's endpoint over raw http/https (so the custom Host
+ * header survives — undici's fetch drops it) and buffer the response under a
+ * timeout and a size cap. Rejects on network error, timeout, or oversize response.
+ * Extracted from the proxy hook so the hook reads as resolve → sign → forward.
  *
- * @complexity O(1)
+ * @complexity O(n) where n is response size, plus the network round-trip
  */
-function _parseIdknetHost(host: string): { hashDomain: string; service?: string } | null {
-  const hostOnly = host.split(':')[0];
+function proxyToPeer(options: ProxyToPeerOptions): Promise<PeerResponse> {
+  return new Promise<PeerResponse>((resolve, reject) => {
+    const req = createPinnedHttpRequest({
+      url: options.targetUrl,
+      method: options.method,
+      headers: options.headers,
+      tlsFingerprint: options.tlsFingerprint,
+      onPinFailure: options.onPinFailure,
+    });
 
-  if (!hostOnly.endsWith(IDKNET_SUFFIX)) return null;
+    // A silent peer must not pin this handler open forever.
+    const timeout = setTimeout(() => {
+      req.destroy(new Error(`peer request timed out after ${PROXY_TIMEOUT_MS}ms`));
+    }, PROXY_TIMEOUT_MS);
 
-  const withoutSuffix = hostOnly.slice(0, -IDKNET_SUFFIX.length);
-  const parts = withoutSuffix.split('.');
+    req.on('response', (res) => {
+      const chunks: Buffer[] = [];
+      let total = 0;
 
-  if (parts.length === 1) {
-    return { hashDomain: parts[0] };
-  }
+      res.on('data', (chunk: Buffer) => {
+        total += chunk.length;
 
-  if (parts.length === 2) {
-    return { hashDomain: parts[1], service: parts[0] };
-  }
+        if (total > PROXY_MAX_RESPONSE_BYTES) {
+          res.destroy(new Error(`peer response exceeded ${PROXY_MAX_RESPONSE_BYTES} bytes`));
+          return;
+        }
 
-  return null;
+        chunks.push(chunk);
+      });
+
+      res.on('end', () => {
+        clearTimeout(timeout);
+        resolve({ statusCode: res.statusCode ?? 502, headers: res.headers, body: Buffer.concat(chunks) });
+      });
+
+      res.on('error', (err) => {
+        clearTimeout(timeout);
+        reject(err);
+      });
+    });
+
+    req.on('error', (err) => {
+      clearTimeout(timeout);
+      reject(err);
+    });
+
+    if (options.body) {
+      req.write(options.body);
+    }
+
+    req.end();
+  });
 }
 
 /**
@@ -57,7 +134,7 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
 
     if (!host) return;
 
-    const parsed = _parseIdknetHost(host);
+    const parsed = parseIdknetHost(host);
 
     if (!parsed) return;
 
@@ -118,42 +195,30 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
     }
 
     try {
-      const peerResponse = await new Promise<http.IncomingMessage>((resolve, reject) => {
-        const req = createPinnedHttpRequest({
-          url: targetUrl,
-          method: request.method,
-          headers: outboundHeaders,
-          tlsFingerprint: expectedFingerprint,
-          onPinFailure: (err) => app.log.warn({ peer: peer.hashDomain, err }, 'TLS fingerprint pinning failed'),
-        });
-
-        req.on('response', resolve);
-        req.on('error', reject);
-
-        if (body) {
-          req.write(body);
-        }
-
-        req.end();
+      const peerResponse = await proxyToPeer({
+        targetUrl,
+        method: request.method,
+        headers: outboundHeaders,
+        body,
+        tlsFingerprint: expectedFingerprint,
+        onPinFailure: (err) => app.log.warn({ peer: peer.hashDomain, err }, 'TLS fingerprint pinning failed'),
       });
 
-      reply.status(peerResponse.statusCode ?? 502);
+      reply.status(peerResponse.statusCode);
 
+      // Send the raw Buffer — NOT a utf-8 string. Decoding to utf-8 destroyed any
+      // non-text byte (images, media, gzip). Copy the peer's headers except the
+      // hop-by-hop / rewritten set (see STRIP_PEER_RESPONSE_HEADERS); content-encoding
+      // is intentionally kept so the still-encoded bytes forward as-is.
       for (const [key, value] of Object.entries(peerResponse.headers)) {
-        if (key.toLowerCase() !== 'transfer-encoding' && value) {
+        if (!STRIP_PEER_RESPONSE_HEADERS.has(key.toLowerCase()) && value) {
           reply.header(key, value);
         }
       }
 
-      const chunks: Buffer[] = [];
-
-      for await (const chunk of peerResponse) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      }
-
-      const responseBody = Buffer.concat(chunks).toString('utf-8');
-      return reply.send(responseBody);
-    } catch {
+      return reply.send(peerResponse.body);
+    } catch (err) {
+      app.log.warn({ peer: peer.hashDomain, err }, 'outbound proxy: failed to reach peer');
       return reply.status(502).send({ error: 'Failed to reach peer' });
     }
   });
@@ -162,6 +227,3 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
 export const registerOutboundProxy = fp(outboundProxyPlugin, {
   name: 'outbound-proxy',
 });
-
-// Implementation details exposed for unit testing
-export const _test = { parseIdknetHost: _parseIdknetHost };

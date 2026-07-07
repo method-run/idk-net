@@ -29,7 +29,7 @@ function createMockDb() {
   };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 const mockIdentityService = { updateNickname: async () => {} } as any;
 
 test('GET /auth/status returns setup:false when no credentials exist', async () => {
@@ -66,6 +66,24 @@ test('POST /auth/setup creates credentials on first boot', async () => {
   const creds = await mockDb.getCredentials();
   expect(creds).not.toBeNull();
   expect(creds!.username).toBe('owner');
+});
+
+test('POST /auth/setup rejects a password shorter than 8 characters', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/setup',
+    payload: { password: 'short' },
+  });
+
+  await app.close();
+
+  expect(response.statusCode).toBe(400);
+  expect(await mockDb.getCredentials()).toBeNull();
 });
 
 test('POST /auth/setup returns 409 if already set up', async () => {

@@ -4,7 +4,7 @@ import fastifyStatic from '@fastify/static';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerAuthRoutes, type AuthDb } from './auth/routes.js';
-import { createAuthMiddleware, createDualAuthMiddleware } from './auth/middleware.js';
+import { createDualAuthMiddleware } from './auth/middleware.js';
 import { registerIdentityRoutes } from './identity/routes.js';
 import type { IdentityService } from './identity/service.js';
 import type { ConnectivityLoop } from './identity/connectivity-loop.js';

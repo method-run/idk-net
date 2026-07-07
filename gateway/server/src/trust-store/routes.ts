@@ -4,7 +4,7 @@ import { pinnedRequest } from '../net/pinned-fetch.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { PeerStatus } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
-import { SESSION_COOKIE } from '../constants.js';
+import { requireSessionJson } from '../auth/middleware.js';
 import { isInternalCaller } from '../internal-guard.js';
 
 const INVITE_PATH = '/peer-rpc/invite';
@@ -181,20 +181,7 @@ export async function registerTrustStoreRoutes(
 
   // Protected routes with auth hook
   await app.register(async function protectedRoutes(app) {
-    app.addHook('onRequest', async (request, reply) => {
-      try {
-        const cookie = request.cookies[SESSION_COOKIE];
-
-        if (!cookie) {
-          return reply.status(401).send({ error: 'Unauthorized' });
-        }
-
-        const decoded = app.jwt.verify<{ username: string }>(cookie);
-        request.user = decoded;
-      } catch {
-        return reply.status(401).send({ error: 'Unauthorized' });
-      }
-    });
+    app.addHook('onRequest', requireSessionJson(app));
 
     app.get('/peers', async () => {
       return trustStoreDb.listPeers();
