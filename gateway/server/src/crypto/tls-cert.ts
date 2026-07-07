@@ -96,7 +96,8 @@ export function verifyPinnedFingerprint(socket: TLSSocket, expectedFingerprint: 
   }
 }
 
-function pemToDer(pem: string): Buffer {
+/** Decode a PEM block's base64 body to DER bytes. Shared by the custom-CA module. */
+export function pemToDer(pem: string): Buffer {
   const body = pem
     .replace(/-----BEGIN [^-]+-----/, '')
     .replace(/-----END [^-]+-----/, '')
@@ -104,7 +105,8 @@ function pemToDer(pem: string): Buffer {
   return Buffer.from(body, 'base64');
 }
 
-function pkcs8ToPem(der: Uint8Array): string {
+/** Wrap DER PKCS#8 private-key bytes as a PEM string. Shared by the custom-CA module. */
+export function pkcs8ToPem(der: Uint8Array): string {
   const base64 = Buffer.from(der).toString('base64');
   const wrapPattern = new RegExp(`.{1,${PEM_LINE_WIDTH}}`, 'g');
   const wrapped = base64.match(wrapPattern)?.join('\n') ?? base64;
