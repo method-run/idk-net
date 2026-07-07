@@ -11,7 +11,11 @@
 
 import { isIP } from 'node:net';
 
-/** Strip the surrounding brackets WHATWG puts on IPv6 literals in url.hostname. */
+/**
+ * Strip the surrounding brackets WHATWG puts on IPv6 literals in url.hostname.
+ *
+ * @complexity O(1)
+ */
 export function stripIpBrackets(hostname: string): string {
   return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
 }
@@ -115,6 +119,53 @@ export function isPrivateOrReservedIp(hostname: string): boolean {
     if ((bytes[0] & 0xfe) === 0xfc) return true; // fc00::/7 unique-local
 
     return false; // public IPv6
+  }
+
+  return false; // not an IP literal
+}
+
+function ipv4BytesAreLoopbackLinkLocalOrUnspecified(b: number[]): boolean {
+  const [a, second] = b;
+
+  if (a === 127) return true; // loopback 127/8
+  if (a === 169 && second === 254) return true; // link-local 169.254/16 (incl. cloud metadata)
+  if (a === 0) return true; // unspecified / "this network" 0/8
+
+  return false;
+}
+
+/**
+ * True if a hostname is an IP literal that is loopback, link-local (incl. cloud
+ * metadata at 169.254.169.254 and fe80::/10), or unspecified — in any IPv4, IPv6,
+ * or IPv4-mapped form. This is the "never a legitimate target even on a LAN" set:
+ * unlike isPrivateOrReservedIp it deliberately does NOT flag RFC1918 or IPv6 ULA,
+ * so a policy that intentionally allows LAN devices (the webhook validator) can
+ * still block cloud-metadata SSRF over IPv6 instead of relying on an IPv4-only
+ * regex that a bracketed IPv6 literal would slip past.
+ *
+ * @complexity O(1)
+ */
+export function isLoopbackLinkLocalOrUnspecified(hostname: string): boolean {
+  const host = stripIpBrackets(hostname);
+  const kind = isIP(host);
+
+  if (kind === 4) {
+    return ipv4BytesAreLoopbackLinkLocalOrUnspecified(ipv4ToBytes(host)!);
+  }
+
+  if (kind === 6) {
+    const bytes = ipv6ToBytes(host);
+
+    if (!bytes) return true; // unparseable v6 → treat as unsafe
+
+    const isMapped = bytes.slice(0, 10).every((x) => x === 0) && bytes[10] === 0xff && bytes[11] === 0xff;
+    const isCompat = bytes.slice(0, 12).every((x) => x === 0);
+
+    if (isMapped || isCompat) return ipv4BytesAreLoopbackLinkLocalOrUnspecified(bytes.slice(12));
+
+    if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0x80) return true; // fe80::/10 link-local
+
+    return false;
   }
 
   return false; // not an IP literal

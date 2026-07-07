@@ -91,7 +91,7 @@ async function main() {
     level: 'info',
     silent: () => {},
   };
-   
+
   const connectivityLoop = startConnectivityLoop(identityService, trustStoreDb, bootLogger as any, notificationService);
 
   // Shared options for both listeners. Both apps reuse the same DB-backed services,

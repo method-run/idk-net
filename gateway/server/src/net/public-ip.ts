@@ -19,6 +19,8 @@ const DEFAULT_PROVIDERS = [
 // doesn't stall the whole detection cycle.
 const PER_PROVIDER_TIMEOUT_MS = 5_000;
 
+import { isPrivateOrReservedIp } from './ip-classify.js';
+
 const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
 export interface PublicIpDetectionOptions {
@@ -44,7 +46,14 @@ async function fetchIp(provider: string, signal: AbortSignal): Promise<string | 
 
     const text = (await response.text()).trim();
 
-    return IPV4_PATTERN.test(text) ? text : null;
+    if (!IPV4_PATTERN.test(text)) return null;
+
+    // A lying or compromised provider could return a private/reserved address
+    // (127.0.0.1, 169.254.169.254, 10.x, …), which we'd otherwise advertise in the
+    // contact card or push to Duck DNS. Only accept a genuinely public IP.
+    if (isPrivateOrReservedIp(text)) return null;
+
+    return text;
   } catch {
     return null;
   }

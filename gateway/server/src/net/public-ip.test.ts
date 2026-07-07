@@ -81,6 +81,21 @@ test('detectPublicIp rejects bodies that are not a bare IPv4', async () => {
   }
 });
 
+test('detectPublicIp skips a provider that returns a private/reserved IP', async () => {
+  // A lying/compromised provider hands back loopback (or metadata/RFC1918); we must
+  // not advertise it. Detection should fall through to the honest provider.
+  const liar = await startFake('127.0.0.1');
+  const good = await startFake('9.9.9.9');
+
+  try {
+    const result = await detectPublicIp({ providers: [liar.url, good.url] });
+    expect(result.ip).toBe('9.9.9.9');
+  } finally {
+    liar.close();
+    good.close();
+  }
+});
+
 test('detectPublicIp throws when no provider returns a valid IP', async () => {
   const dead = await startFake('placeholder');
   dead.close();

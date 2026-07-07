@@ -44,7 +44,7 @@
 
 ### Infrastructure
 - Docker Compose: gateway, guestbook, 2x PostgreSQL, CoreDNS
-- Drizzle ORM with numbered SQL migrations (0000–0003)
+- Drizzle ORM with numbered SQL migrations (0000–0010)
 - Vitest: 386 passing tests (gateway), 30 passing (guestbook) as of 2026-07-02 — mock-based, no database required
 - TypeScript compiles clean for all 4 projects
 

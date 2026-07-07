@@ -2,7 +2,7 @@
 # The two client packages are NOT npm workspaces, so they're installed and
 # built explicitly alongside the root (which covers the two server workspaces).
 # NOTE: Forgejo Actions must be enabled for this repo in its settings for this
-# to run; until then it's inert. See docs/CONTRIBUTING once updated.
+# to run; until then it's inert. See CONTRIBUTING.md.
 name: CI
 
 on:

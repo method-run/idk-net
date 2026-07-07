@@ -26,7 +26,7 @@ Peers exchange **contact cards** — JSON containing their public key and networ
    └─────────┘                          └─────────┘
 ```
 
-### Contact Card (v2)
+### Contact Card (v3)
 
 ```json
 {

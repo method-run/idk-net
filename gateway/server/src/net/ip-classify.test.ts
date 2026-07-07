@@ -1,5 +1,10 @@
 import { test, expect } from 'vitest';
-import { isPrivateOrReservedIp, stripIpBrackets, ipv6ToBytes } from './ip-classify.js';
+import {
+  isPrivateOrReservedIp,
+  isLoopbackLinkLocalOrUnspecified,
+  stripIpBrackets,
+  ipv6ToBytes,
+} from './ip-classify.js';
 
 test('classifies private/reserved IPv4 as unsafe', () => {
   for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.1', '192.168.1.1', '169.254.169.254', '0.0.0.0']) {
@@ -67,4 +72,33 @@ test('ipv6ToBytes expands :: and embedded IPv4', () => {
   expect(ipv6ToBytes('::1')).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
   expect(ipv6ToBytes('::ffff:127.0.0.1')?.slice(12)).toEqual([127, 0, 0, 1]);
   expect(ipv6ToBytes('not-a-v6')).toBeNull();
+});
+
+test('isLoopbackLinkLocalOrUnspecified blocks loopback / link-local / unspecified (v4 + v6 + mapped)', () => {
+  for (const ip of [
+    '127.0.0.1', // loopback
+    '169.254.169.254', // link-local (cloud metadata)
+    '0.0.0.0', // unspecified
+    '[::1]', // IPv6 loopback (→ 0.0.0.1 via compat, 0/8)
+    '[::]', // IPv6 unspecified
+    '[fe80::1]', // IPv6 link-local
+    '[::ffff:169.254.169.254]', // IPv4-mapped metadata
+    '[::ffff:127.0.0.1]', // IPv4-mapped loopback
+  ]) {
+    expect(isLoopbackLinkLocalOrUnspecified(ip)).toBe(true);
+  }
+});
+
+test('isLoopbackLinkLocalOrUnspecified deliberately ALLOWS RFC1918 / ULA (LAN webhook targets)', () => {
+  // The key difference from isPrivateOrReservedIp: a webhook may point at a LAN device.
+  for (const ip of ['10.0.0.1', '172.16.0.1', '192.168.1.50', '100.64.0.1', '[fc00::1]', '[fd00::abcd]']) {
+    expect(isLoopbackLinkLocalOrUnspecified(ip)).toBe(false);
+    expect(isPrivateOrReservedIp(ip)).toBe(true); // …but the stricter peer-endpoint policy still blocks them
+  }
+});
+
+test('isLoopbackLinkLocalOrUnspecified allows public and non-IP hosts', () => {
+  expect(isLoopbackLinkLocalOrUnspecified('8.8.8.8')).toBe(false);
+  expect(isLoopbackLinkLocalOrUnspecified('[2606:4700:4700::1111]')).toBe(false);
+  expect(isLoopbackLinkLocalOrUnspecified('example.com')).toBe(false);
 });

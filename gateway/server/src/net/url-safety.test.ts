@@ -49,7 +49,7 @@ describe('validateWebhookUrl', () => {
     it('loopback IPv4 (gateway container loopback, not the host)', () => {
       const result = validateWebhookUrl('http://127.0.0.1:8080/hook');
       expect(result.ok).toBe(false);
-      expect((result as { ok: false; reason: string }).reason).toMatch(/reserved/);
+      expect((result as { ok: false; reason: string }).reason).toMatch(/loopback/);
     });
 
     it('localhost (bare hostname)', () => {
@@ -72,7 +72,7 @@ describe('validateWebhookUrl', () => {
     it('AWS IMDS by IP', () => {
       const result = validateWebhookUrl('http://169.254.169.254/latest/meta-data/');
       expect(result.ok).toBe(false);
-      expect((result as { ok: false; reason: string }).reason).toMatch(/reserved/);
+      expect((result as { ok: false; reason: string }).reason).toMatch(/link-local/);
     });
 
     it('GCP metadata by hostname', () => {
@@ -89,7 +89,25 @@ describe('validateWebhookUrl', () => {
     it('0.0.0.0 unspecified', () => {
       const result = validateWebhookUrl('http://0.0.0.0/hook');
       expect(result.ok).toBe(false);
-      expect((result as { ok: false; reason: string }).reason).toMatch(/reserved/);
+      expect((result as { ok: false; reason: string }).reason).toMatch(/unspecified/);
+    });
+
+    it('IPv6 loopback [::1] — blocked explicitly, not via the single-label accident', () => {
+      const result = validateWebhookUrl('http://[::1]:8080/hook');
+      expect(result.ok).toBe(false);
+      expect((result as { ok: false; reason: string }).reason).toMatch(/loopback|link-local|unspecified/);
+    });
+
+    it('IPv6 link-local [fe80::1]', () => {
+      const result = validateWebhookUrl('http://[fe80::1]/hook');
+      expect(result.ok).toBe(false);
+      expect((result as { ok: false; reason: string }).reason).toMatch(/loopback|link-local|unspecified/);
+    });
+
+    it('IPv4-mapped IPv6 metadata [::ffff:169.254.169.254]', () => {
+      const result = validateWebhookUrl('http://[::ffff:169.254.169.254]/latest/meta-data/');
+      expect(result.ok).toBe(false);
+      expect((result as { ok: false; reason: string }).reason).toMatch(/loopback|link-local|unspecified/);
     });
 
     it('ftp scheme', () => {

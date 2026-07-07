@@ -17,11 +17,17 @@
 // See docs/reviews/2026-07-02-01-review-synthesis.md (A1).
 
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 // Values that have shipped in .env.example / docker-compose / code defaults over
 // time. Present here so a node refuses to boot if any is still in place.
+//
+// INVARIANT: every value usable as IDK_JWT_SECRET must ALSO be rejected by the
+// guestbook (services/guestbook/server/src/secrets.ts) — it verifies the same owner
+// session cookies, so a shared JWT default it fails to reject is a forgeable session
+// there. The two lists stay separate (independent deployables), but their
+// JWT-relevant entries must mirror; the guestbook has a test locking in the default.
 const KNOWN_DEFAULTS = new Set([
   'change-me-in-production-minimum-32-chars',
   'change-me-in-production-minimum-32-chars!!',
@@ -120,9 +126,12 @@ const nodeFsStore: SecretStore = {
   exists: (p) => existsSync(p),
   read: (p) => readFileSync(p, 'utf-8'),
   write: (p, contents) => {
-    mkdirSync(dirname(p), { recursive: true });
-    // 0600 — the file holds live secrets; only the owner should read it.
+    mkdirSync(dirname(p), { recursive: true, mode: 0o700 });
+    // 0600 — the file holds live secrets; only the owner should read it. chmod
+    // explicitly: writeFileSync's `mode` only applies when it CREATES the file, so a
+    // pre-existing file with looser permissions wouldn't otherwise be tightened.
     writeFileSync(p, contents, { mode: 0o600 });
+    chmodSync(p, 0o600);
   },
 };
 
@@ -189,16 +198,25 @@ export function loadOrCreateSecrets(
 
   let generatedSomething = false;
 
-  const jwt = jwtEnv
-    ? resolveSecret('JWT_SECRET', jwtEnv, { isDev })
-    : persisted?.jwt ?? ((generatedSomething = true), generate());
+  let jwt: string;
+
+  if (jwtEnv) {
+    jwt = resolveSecret('JWT_SECRET', jwtEnv, { isDev });
+  } else if (persisted?.jwt) {
+    // Re-validate persisted secrets rather than trusting them verbatim: a hand-edited
+    // file with a weak/short value should fail closed, not boot silently exploitable.
+    jwt = resolveSecret('JWT_SECRET', persisted.jwt, { isDev });
+  } else {
+    jwt = generate();
+    generatedSomething = true;
+  }
 
   let encryption: string;
 
   if (encEnv) {
     encryption = resolveSecret('ENCRYPTION_SECRET', encEnv, { isDev });
   } else if (persisted?.encryption) {
-    encryption = persisted.encryption;
+    encryption = resolveSecret('ENCRYPTION_SECRET', persisted.encryption, { isDev });
   } else if (jwtEnv) {
     // Existing deployment: JWT set via env, nothing persisted. Its private keys
     // may be encrypted under the JWT secret — fall back rather than brick them.

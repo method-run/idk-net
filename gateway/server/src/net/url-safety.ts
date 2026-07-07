@@ -1,24 +1,17 @@
+import { isLoopbackLinkLocalOrUnspecified } from './ip-classify.js';
+
 /**
  * Outcome of safety-checking an admin-supplied URL.
  * Used by webhook URL validation at PUT-time and at fire-time.
  */
 export type UrlSafetyResult = { ok: true; url: URL } | { ok: false; reason: string };
 
-// Block link-local (169.254.0.0/16) — this is where cloud metadata services live
-// (AWS IMDS 169.254.169.254, GCP 169.254.169.254, DigitalOcean, Alibaba, etc.).
-// They expose IAM-bearing credentials over plain HTTP to any local process and are
-// the highest-value SSRF target. Essentially never a legitimate webhook receiver.
-const LINK_LOCAL_PATTERN = /^169\.254\./;
-
-// Block 0.0.0.0/8 — the "unspecified" address. Some kernels route it to localhost,
-// some treat it as invalid; either way it's not a real webhook target.
-const UNSPECIFIED_PATTERN = /^0\./;
-
-// Block 127.0.0.0/8 — loopback from inside the gateway container refers to the
-// gateway itself, not the host. An admin who types "http://localhost/hook"
-// thinking "my local receiver on this Mac" would hit nothing useful. The right
-// path for a local receiver is host.docker.internal or the host's LAN IP.
-const IPV4_LOOPBACK_PATTERN = /^127\./;
+// Loopback / link-local / unspecified are blocked via isLoopbackLinkLocalOrUnspecified
+// below (IPv4, IPv6, and IPv4-mapped) — link-local (169.254.x, fe80::/10) is where
+// cloud metadata services expose IAM credentials over plain HTTP, the highest-value
+// SSRF target. We do this with an IP classifier rather than IPv4-only regexes so a
+// bracketed IPv6 literal (e.g. [::ffff:169.254.169.254]) can't slip past. RFC1918 and
+// IPv6 ULA are intentionally NOT blocked here — a webhook may target a LAN device.
 
 // Hostnames that resolve to cloud metadata services even without their IP literal.
 // gcp/alibaba/aws all publish these so SDKs don't need to hard-code IPs.
@@ -82,8 +75,11 @@ export function validateWebhookUrl(raw: string): UrlSafetyResult {
     return { ok: false, reason: `URL points at a cloud metadata service (${hostname})` };
   }
 
-  if (LINK_LOCAL_PATTERN.test(hostname) || UNSPECIFIED_PATTERN.test(hostname) || IPV4_LOOPBACK_PATTERN.test(hostname)) {
-    return { ok: false, reason: `URL points at a reserved address range (${hostname})` };
+  // Explicit, IPv6-aware block for loopback / link-local (metadata) / unspecified —
+  // works whether hostname is an IPv4 literal, a bracketed IPv6 literal, or an
+  // IPv4-mapped IPv6 form. RFC1918 / ULA fall through (LAN webhook targets are allowed).
+  if (isLoopbackLinkLocalOrUnspecified(hostname)) {
+    return { ok: false, reason: `URL points at a loopback, link-local, or unspecified address (${hostname})` };
   }
 
   // Single-label hostnames resolve via Docker's embedded DNS to colocated

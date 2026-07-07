@@ -15,6 +15,26 @@ import { collectBody } from './body.js';
 const PROXY_TIMEOUT_MS = 30_000;
 const PROXY_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
+// Response headers we must NOT relay verbatim from a peer to the browser under our
+// own origin: the standard hop-by-hop set (RFC 7230 §6.1), plus content-length
+// (dropped so Fastify recomputes it from the Buffer we send — a stale length breaks
+// the response) and set-cookie (a peer must not set cookies on the gateway's origin).
+// Deliberate asymmetry with inbound's STRIP_RESPONSE_HEADERS: outbound KEEPS
+// content-encoding because it forwards the peer's raw still-encoded bytes as-is,
+// whereas inbound strips it after fetch() has already auto-decompressed.
+const STRIP_PEER_RESPONSE_HEADERS = new Set([
+  'transfer-encoding',
+  'content-length',
+  'connection',
+  'keep-alive',
+  'upgrade',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'set-cookie',
+]);
+
 interface OutboundProxyOptions {
   trustStoreDb: TrustStoreDb;
   identityService: IdentityService;
@@ -187,15 +207,11 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
       reply.status(peerResponse.statusCode);
 
       // Send the raw Buffer — NOT a utf-8 string. Decoding to utf-8 destroyed any
-      // non-text byte (images, media, gzip). We forward the peer's headers, but:
-      //  - drop hop-by-hop transfer-encoding;
-      //  - drop content-length and let Fastify set it from the Buffer we send
-      //    (avoids a stale/mismatched length);
-      //  - KEEP content-encoding — the bytes are still encoded, forwarded as-is.
+      // non-text byte (images, media, gzip). Copy the peer's headers except the
+      // hop-by-hop / rewritten set (see STRIP_PEER_RESPONSE_HEADERS); content-encoding
+      // is intentionally kept so the still-encoded bytes forward as-is.
       for (const [key, value] of Object.entries(peerResponse.headers)) {
-        const lower = key.toLowerCase();
-
-        if (lower !== 'transfer-encoding' && lower !== 'content-length' && value) {
+        if (!STRIP_PEER_RESPONSE_HEADERS.has(key.toLowerCase()) && value) {
           reply.header(key, value);
         }
       }

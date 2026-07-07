@@ -57,7 +57,7 @@ dns/         # CoreDNS config for .idknet resolution
 
 - TypeScript, Fastify, React 19, TanStack Router
 - PostgreSQL + Drizzle ORM
-- Ed25519 cryptography (Node.js crypto)
+- Ed25519 cryptography (@noble/ed25519)
 - Docker Compose, CoreDNS
 - Vitest for testing
 

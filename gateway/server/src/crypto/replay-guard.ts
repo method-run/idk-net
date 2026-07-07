@@ -56,26 +56,6 @@ export function createReplayGuard(windowMs: number = 300_000) {
       seen.delete(signatureHeader);
     },
 
-    /**
-     * Check if a signature has been seen before.
-     * Returns true if this is a replay (already seen).
-     *
-     * @complexity O(1)
-     */
-    isDuplicate(signatureHeader: string): boolean {
-      evict();
-      return seen.has(signatureHeader);
-    },
-
-    /**
-     * Record a signature as seen.
-     *
-     * @complexity O(1)
-     */
-    record(signatureHeader: string): void {
-      seen.set(signatureHeader, Date.now());
-    },
-
     /** Test-only: current cache size. */
     get size() {
       return seen.size;

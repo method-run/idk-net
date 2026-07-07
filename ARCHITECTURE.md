@@ -56,8 +56,9 @@ only through the gateway on the internal Docker network.
 | Peer node | Ed25519 signature on the request | Peer-RPC + signed service traffic |
 | Local user → service | session cookie forwarded through the proxy | The service |
 
-Secrets: the session-signing secret (`JWT_SECRET`) and the at-rest encryption secret
-(`ENCRYPTION_SECRET`) are **separate roles** — an admin session never exposes the
+Secrets: the session-signing secret (`JWT_SECRET`, supplied as `IDK_JWT_SECRET` in
+docker-compose) and the at-rest encryption secret (`ENCRYPTION_SECRET` /
+`IDK_ENCRYPTION_SECRET`) are **separate roles** — an admin session never exposes the
 private keys, and a session-layer compromise must not decrypt them. The node refuses
 to boot with a missing/default/weak secret; a fresh node can generate strong ones.
 

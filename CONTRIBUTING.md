@@ -51,7 +51,7 @@ Open <http://localhost:8080/admin/> and create your owner password.
   `gateway/server/src/index.ts`) — there is no separate migrate step.
 - **Local development without Docker:** see
   [docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md).
-- **Local dev with `npm run dev`:** the gateway/server `dev` script sets `IDK_DEV=1`,
+- **Local dev with `npm --prefix gateway/server run dev`:** the gateway/server `dev` script sets `IDK_DEV=1`,
   which relaxes the production secret requirement so you don't need to set one.
 
 ## Upgrading a node that ran with the old default secret

@@ -6,6 +6,11 @@
 // an owner session, exactly the takeover the gateway now fails closed on. Kept local
 // (not imported from the gateway) to preserve the gateway/guestbook boundary.
 
+// Must reject every value usable as the SHARED IDK_JWT_SECRET — see
+// gateway/server/src/secrets.ts KNOWN_DEFAULTS. Kept as a separate copy (to preserve
+// the deployable boundary), but the JWT-relevant entries MUST mirror the gateway's:
+// a shared default the gateway rejects would still forge owner sessions here. The
+// test 'rejects the JWT defaults the gateway also ships' locks the current set in.
 const KNOWN_DEFAULTS = new Set([
   'change-me-in-production-minimum-32-chars',
   'change-me-in-production-minimum-32-chars!!',

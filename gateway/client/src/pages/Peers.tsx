@@ -101,11 +101,21 @@ export function Peers() {
   const invited = peers.filter((p) => p.status === 'invited' || p.status === 'invite_failed');
   const blocked = peers.filter((p) => p.status === 'blocked');
 
+  // Loading is mutually exclusive with the sections below: otherwise the four
+  // sections render "None." and the nav shows counts of 0 while we're still
+  // fetching — asserting "no peers" before we actually know.
+  if (loading) {
+    return (
+      <>
+        <h2>Peers</h2>
+        <p role="status">Loading…</p>
+      </>
+    );
+  }
+
   return (
     <>
       <h2>Peers</h2>
-
-      {loading && <p role="status">Loading…</p>}
 
       <nav>
         <ul>
