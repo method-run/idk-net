@@ -74,6 +74,13 @@ function createMockIdentityDb(): IdentityDb {
         stored.tlsFingerprint = data.tlsFingerprint;
       }
     },
+    async setCustomCa(data) {
+      if (stored) {
+        stored.customCaCertPem = data.certPem;
+        stored.customCaKeyEncrypted = data.keyEncrypted;
+        stored.customCaKeyIv = data.keyIv;
+      }
+    },
     async setDuckdnsConfig() {},
     async clearDuckdnsConfig() {},
     async recordDuckdnsCheck() {},
@@ -290,6 +297,49 @@ test('buildApp accepts https option and serves requests', async () => {
 
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual({ setup: false, loggedIn: false });
+});
+
+test('GET /identity/ca-cert returns 404 before a personal CA is generated', async () => {
+  const app = buildAdminApp({
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb: { list: async () => [], findActiveByPublicKey: async () => null, enroll: async () => ({ id: '1', nickname: 'x', publicKeyJwk: '{}', originKind: 'lan', status: 'active', enrolledAt: new Date(), lastSeenAt: null, lastSeenIp: null } as any), revoke: async () => true, remove: async () => true, recordSeen: async () => {} } as any,
+    lanSidecarSecret: 'test-lan-sidecar-secret-1234567890',
+    lanAttestationTtlMs: 300_000,
+    serviceMap: { guestbook: upstreamUrl },
+  });
+
+  const response = await app.inject({ method: 'GET', url: '/identity/ca-cert' });
+  await app.close();
+  expect(response.statusCode).toBe(404);
+});
+
+test('GET /identity/ca-cert serves the CA cert as a download (open, no auth) once generated', async () => {
+  const identityService = createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET });
+  await identityService.ensureIdentity();
+  await identityService.ensureCustomCa();
+
+  const app = buildAdminApp({
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService,
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb: { list: async () => [], findActiveByPublicKey: async () => null, enroll: async () => ({ id: '1', nickname: 'x', publicKeyJwk: '{}', originKind: 'lan', status: 'active', enrolledAt: new Date(), lastSeenAt: null, lastSeenIp: null } as any), revoke: async () => true, remove: async () => true, recordSeen: async () => {} } as any,
+    lanSidecarSecret: 'test-lan-sidecar-secret-1234567890',
+    lanAttestationTtlMs: 300_000,
+    serviceMap: { guestbook: upstreamUrl },
+  });
+
+  const response = await app.inject({ method: 'GET', url: '/identity/ca-cert' });
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(response.headers['content-disposition']).toContain('idknet-ca.crt');
+  expect(response.body).toContain('BEGIN CERTIFICATE');
 });
 
 test('GET /peers with auth returns empty list', async () => {

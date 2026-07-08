@@ -44,10 +44,13 @@ export async function registerIdentityRoutes(
   };
 
   app.addHook('onRequest', async (request, reply) => {
-    // GET /identity is open: the response is the same publicly-shareable
-    // contact-card content peers already have. Lets the logged-out admin
-    // page show the node's nickname before sign-in.
-    if (request.method === 'GET' && request.url.split('?')[0] === '/identity') {
+    // Open GETs: /identity (the publicly-shareable contact-card content peers
+    // already have — lets the logged-out page show the nickname) and
+    // /identity/ca-cert (the personal CA's PUBLIC cert — not secret, meant to be
+    // installed on devices, so any LAN device may fetch it).
+    const path = request.url.split('?')[0];
+
+    if (request.method === 'GET' && (path === '/identity' || path === '/identity/ca-cert')) {
       return;
     }
 
@@ -58,6 +61,21 @@ export async function registerIdentityRoutes(
 
   app.get('/identity', async () => {
     return identityService.getIdentity();
+  });
+
+  // Download the personal CA's public certificate to install on a device (one-time,
+  // at home). Served as a .crt attachment so browsers/OSes offer the install flow.
+  app.get('/identity/ca-cert', async (_request, reply) => {
+    const caCertPem = await identityService.getCustomCaCert();
+
+    if (!caCertPem) {
+      return reply.status(404).send({ error: 'No personal CA has been generated on this node' });
+    }
+
+    return reply
+      .header('content-type', 'application/x-pem-file')
+      .header('content-disposition', 'attachment; filename="idknet-ca.crt"')
+      .send(caCertPem);
   });
 
   app.put('/identity/nickname', async (request, reply) => {

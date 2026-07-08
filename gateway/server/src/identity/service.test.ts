@@ -30,6 +30,9 @@ interface StoredIdentity {
   webhookLastError: string | null;
   webhookLastAddress: string | null;
   webhookLastKind: string | null;
+  customCaCertPem: string | null;
+  customCaKeyEncrypted: string | null;
+  customCaKeyIv: string | null;
 }
 
 function createMockDb(): IdentityDb & { _stored: any } {
@@ -61,10 +64,20 @@ function createMockDb(): IdentityDb & { _stored: any } {
         webhookLastError: null,
         webhookLastAddress: null,
         webhookLastKind: null,
+        customCaCertPem: null,
+        customCaKeyEncrypted: null,
+        customCaKeyIv: null,
       };
     },
     async updateNickname(nickname: string) {
       if (stored) stored.nickname = nickname;
+    },
+    async setCustomCa(data) {
+      if (stored) {
+        stored.customCaCertPem = data.certPem;
+        stored.customCaKeyEncrypted = data.keyEncrypted;
+        stored.customCaKeyIv = data.keyIv;
+      }
     },
     async updateNodeUrl(nodeUrl: string) {
       if (stored) stored.nodeUrl = nodeUrl;
@@ -303,6 +316,29 @@ test('getTlsCert throws when encryption secret is wrong', async () => {
   await service.ensureIdentity();
   const wrongService = createIdentityService({ db: mockDb, encryptionSecret: 'wrong-secret-also-32-chars-or-more!!' });
   await expect(wrongService.getTlsCert()).rejects.toThrow();
+});
+
+test('getCustomCaCert is null before a CA is generated', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  expect(await service.getCustomCaCert()).toBeNull();
+});
+
+test('ensureCustomCa generates + persists a personal CA (key encrypted at rest), idempotently', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+
+  await service.ensureCustomCa();
+  const caCert = await service.getCustomCaCert();
+  expect(caCert).toContain('BEGIN CERTIFICATE');
+  // The private key is stored encrypted, never as plaintext PEM.
+  expect(mockDb._stored.customCaKeyEncrypted).toBeTruthy();
+  expect(mockDb._stored.customCaKeyEncrypted).not.toContain('BEGIN');
+  expect(mockDb._stored.customCaKeyIv).toBeTruthy();
+
+  // Idempotent: a second call does not mint a new CA.
+  await service.ensureCustomCa();
+  expect(await service.getCustomCaCert()).toBe(caCert);
 });
 
 test('getIdentity returns a v3 contact card containing the TLS fingerprint', async () => {

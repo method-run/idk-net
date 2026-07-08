@@ -36,6 +36,9 @@ function createMockDb(): IdentityDb {
     webhookLastError: string | null;
     webhookLastAddress: string | null;
     webhookLastKind: string | null;
+  customCaCertPem: string | null;
+  customCaKeyEncrypted: string | null;
+  customCaKeyIv: string | null;
   } | null = null;
   return {
     async getIdentity() { return stored; },
@@ -61,7 +64,17 @@ function createMockDb(): IdentityDb {
         webhookLastError: null,
         webhookLastAddress: null,
         webhookLastKind: null,
+        customCaCertPem: null,
+        customCaKeyEncrypted: null,
+        customCaKeyIv: null,
       };
+    },
+    async setCustomCa(data) {
+      if (stored) {
+        stored.customCaCertPem = data.certPem;
+        stored.customCaKeyEncrypted = data.keyEncrypted;
+        stored.customCaKeyIv = data.keyIv;
+      }
     },
     async updateNickname(nickname: string) {
 

@@ -4,6 +4,7 @@ import { createContactCard, type ContactCard } from '../crypto/contact-card.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
+import { generateCa } from '../tls/custom-ca.js';
 
 export interface IdentityDb {
   getIdentity(): Promise<{
@@ -31,12 +32,16 @@ export interface IdentityDb {
     webhookLastError: string | null;
     webhookLastAddress: string | null;
     webhookLastKind: string | null;
+    customCaCertPem: string | null;
+    customCaKeyEncrypted: string | null;
+    customCaKeyIv: string | null;
   } | null>;
   createIdentity(data: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
   clearNodeUrl(): Promise<void>;
   updateTlsCert(data: { tlsCertPem: string; tlsKeyEncrypted: string; tlsKeyIv: string; tlsFingerprint: string }): Promise<void>;
+  setCustomCa(data: { certPem: string; keyEncrypted: string; keyIv: string }): Promise<void>;
   setDuckdnsConfig(data: { hostname: string; tokenEncrypted: string; tokenIv: string }): Promise<void>;
   clearDuckdnsConfig(): Promise<void>;
   recordDuckdnsCheck(data: { checkedAt: Date; successAt?: Date; error?: string }): Promise<void>;
@@ -89,6 +94,10 @@ export interface IdentityService {
   ensureIdentity(): Promise<void>;
   getIdentity(): Promise<PublicIdentity | null>;
   getTlsCert(): Promise<TlsMaterial | null>;
+  /** Generate + persist a personal CA on first call if none exists (private key encrypted at rest). */
+  ensureCustomCa(): Promise<void>;
+  /** The personal CA's PUBLIC certificate (PEM) for download/install, or null if none. */
+  getCustomCaCert(): Promise<string | null>;
   getDuckdnsConfig(): Promise<DuckdnsConfig | null>;
   getDuckdnsStatus(): Promise<DuckdnsStatus | null>;
   setDuckdnsConfig(config: DuckdnsConfig): Promise<void>;
@@ -220,6 +229,27 @@ export function createIdentityService(options: {
         keyPem: Buffer.from(keyBytes).toString('utf-8'),
         fingerprint: row.tlsFingerprint,
       };
+    },
+
+    async ensureCustomCa() {
+      const row = await db.getIdentity();
+
+      if (!row) {
+        throw new Error('ensureCustomCa called before ensureIdentity — no node identity exists');
+      }
+
+      if (row.customCaCertPem) return; // already generated; a CA is minted once and kept
+
+      const ca = await generateCa(`${row.nickname} personal CA`);
+      // Only the CA private key is secret; the cert is public (downloadable). Encrypt
+      // the key at rest with the same AEAD as the node's other private keys.
+      const { encrypted, iv } = encryptPrivateKey(Buffer.from(ca.keyPem, 'utf-8'), encryptionSecret);
+      await db.setCustomCa({ certPem: ca.certPem, keyEncrypted: encrypted, keyIv: iv });
+    },
+
+    async getCustomCaCert() {
+      const row = await db.getIdentity();
+      return row?.customCaCertPem ?? null;
     },
 
     async updateNickname(nickname: string) {

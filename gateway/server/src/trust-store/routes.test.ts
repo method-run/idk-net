@@ -37,6 +37,8 @@ function createMockIdentityService(): IdentityService {
     async getTlsCert() {
       return null;
     },
+    async ensureCustomCa() {},
+    async getCustomCaCert() { return null; },
     async getDuckdnsConfig() { return null; },
     async getDuckdnsStatus() { return null; },
     async setDuckdnsConfig() {},

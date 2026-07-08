@@ -57,6 +57,13 @@ export const nodeIdentity = pgTable('node_identity', {
   webhookLastError: text('webhook_last_error'),
   webhookLastAddress: text('webhook_last_address'),
   webhookLastKind: text('webhook_last_kind'),
+  // Encrypt). The CA public cert is downloadable (/admin/ca-cert) for one-time
+  // install on a device; its private key is encrypted at rest with the same AEAD as
+  // the other secrets. Leaf certs the gateway serves are signed by this CA and stored
+  // in tls_cert_pem/tls_key_* above.
+  customCaCertPem: text('custom_ca_cert_pem'),
+  customCaKeyEncrypted: text('custom_ca_key_encrypted'),
+  customCaKeyIv: text('custom_ca_key_iv'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -14,6 +14,8 @@ beforeEach(() => {
   mockDb = createMockTrustStoreDb();
   mockIdentityService = {
     async ensureIdentity() {},
+    async ensureCustomCa() {},
+    async getCustomCaCert() { return null; },
     async getIdentity() {
       return {
         nickname: 'my-node',

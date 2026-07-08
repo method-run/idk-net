@@ -67,6 +67,11 @@ async function main() {
   await identityService.ensureIdentity();
   console.log('Identity ready.');
 
+  // Generate the personal CA on first boot (idempotent) so /identity/ca-cert can serve
+  // it for one-time install on devices. Doesn't change what cert is served on the wire
+  // yet — leaf-signing (LE > CA-leaf > self-signed) is the follow-up.
+  await identityService.ensureCustomCa();
+
   const identity = await identityService.getIdentity();
   const ownHashDomain = identity ? computeHashDomain(identity.publicKey) : '';
   const advertisedEndpoint = (identity && primaryEndpoint(identity.contactCard)) ?? '(none — set via admin Settings)';

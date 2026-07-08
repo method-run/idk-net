@@ -43,6 +43,9 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         webhookLastError: rows[0].webhookLastError,
         webhookLastAddress: rows[0].webhookLastAddress,
         webhookLastKind: rows[0].webhookLastKind,
+        customCaCertPem: rows[0].customCaCertPem,
+        customCaKeyEncrypted: rows[0].customCaKeyEncrypted,
+        customCaKeyIv: rows[0].customCaKeyIv,
       };
     },
 
@@ -83,6 +86,18 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
           tlsKeyEncrypted: data.tlsKeyEncrypted,
           tlsKeyIv: data.tlsKeyIv,
           tlsFingerprint: data.tlsFingerprint,
+        }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
+    async setCustomCa(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({
+          customCaCertPem: data.certPem,
+          customCaKeyEncrypted: data.keyEncrypted,
+          customCaKeyIv: data.keyIv,
         }).where(eq(nodeIdentity.id, rows[0].id));
       }
     },
