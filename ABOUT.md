@@ -1,3 +1,12 @@
+---
+id: vision
+title: Vision
+summary: Why idk-net exists, and the experience that it should give people.
+parent: idk-net
+kind: reference
+order: 0
+tags: [system/vision]
+---
 # IDK-Net
 
 This project doesn't have a brand name yet, so idk-net is a placeholder.
@@ -31,3 +40,20 @@ I haven't worked out all the kinks, but a few pillars of the plan are these:
 - Something like Gnu DNS (GNS) for federated domain management and discovery, with the caveat that domain access should be restricted to only known users.
 - Various existing federated open source projects that are alternatives to existing big tech social online services, like Mastodon, Peertube, Syncthing, Bluesky.
 - No dependency on centralized systems.
+
+## Principles
+
+These principles come from how the project is built, not only from what the docs say. When a change conflicts with one of them, the principle wins, or the change says why.
+
+1. **No central dependency.** Every convenience that adds an outside service is optional and can be removed: Duck DNS, STUN, UPnP, tunnels. A node works without all of them.
+2. **Each step ships whole.** A "demo" slice is real software: schema, service, client, tests, and docs land together.
+3. **Security and correctness come first.** See [Security](./docs/concerns/security.md "security").
+4. **Tests prove behavior.** New behavior comes with tests that fail without it.
+5. **Decisions are written down.** Each concept's page says why it works the way it does, and what it would cost to change.
+
+<details>
+<summary>Where these principles come from</summary>
+
+They come from a review of the code and its history in July 2026. The review found that anti-centralization is the value that a refactor must least erode. For example, the tunnel guide prefers TCP passthrough, which keeps certificate pinning, over HTTP relays, which require trust in the relay operator. Free outside services may be supported, but only when the admin chooses them, and all of them must meet the same ethical bar.
+
+</details>

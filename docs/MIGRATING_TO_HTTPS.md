@@ -1,8 +1,18 @@
+---
+id: migrating-to-https
+title: Upgrade to HTTPS peering
+summary: Update an older node so that peers can reach it over encrypted HTTPS.
+parent: guides
+kind: guide
+order: 5
+aliases: [Upgrade to HTTPS peering]
+tags: [system/guides/migrating-to-https]
+---
 # Upgrading an existing node to HTTPS peering
 
 After pulling the version of idk-net that introduces TLS-encrypted peer traffic, existing nodes need three updates to be reachable on the encrypted path:
 
-1. **Open port 8443 on your router.** This is the new peer-to-peer port. Port 8080 (the admin UI) does not need to be reachable from the internet — most admins should close it from external access.
+1. **Open port 8443 on your router.** This is the new peer-to-peer port. Port 8080 (the plain-HTTP admin UI) does not need to be reachable from the internet — most admins should close it from external access. Note that 8443 serves the admin UI too, so your login page is reachable once 8443 is forwarded; keep your owner password strong.
 
 2. **Update your public endpoint** in the admin Settings page to `https://<your-public-ip>:8443`.
 

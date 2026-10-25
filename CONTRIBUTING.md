@@ -1,3 +1,12 @@
+---
+id: contributing
+title: Contributing
+summary: Install, test, and change the code. Read it before you send a change.
+parent: guides
+kind: guide
+order: 7
+tags: [system/guides/contributing]
+---
 # Contributing to idk-net
 
 ## Prerequisites
@@ -7,8 +16,7 @@
 
 ## Install
 
-The two servers are npm workspaces; the two clients are separate packages, so install
-all four:
+The two servers are npm workspaces; the two clients are separate packages, so install all four:
 
 ```bash
 npm install
@@ -47,23 +55,15 @@ docker compose up -d
 
 Open <http://localhost:8080/admin/> and create your owner password.
 
-- **Database migrations run automatically at server startup** (`runMigrations` in
-  `gateway/server/src/index.ts`) — there is no separate migrate step.
-- **Local development without Docker:** see
-  [docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md).
-- **Local dev with `npm --prefix gateway/server run dev`:** the gateway/server `dev` script sets `IDK_DEV=1`,
-  which relaxes the production secret requirement so you don't need to set one.
+- **Database migrations run automatically at server startup** (`runMigrations` in `gateway/server/src/index.ts`) — there is no separate migrate step.
+- **Local development without Docker:** see [docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md).
+- **Local dev with `npm --prefix gateway/server run dev`:** the gateway/server `dev` script sets `IDK_DEV=1`, which relaxes the production secret requirement so you don't need to set one.
 
 ## Upgrading a node that ran with the old default secret
 
-Earlier builds fell back to a **public placeholder** `JWT_SECRET` when none was set.
-A node that ran that way encrypted its identity/TLS keys under that public value, so
-it was never actually secure. The node now refuses that default at boot, and setting
-a *new* strong secret means the old encrypted keys can no longer be decrypted — the
-node will fail to start with a decryption error.
+Earlier builds fell back to a **public placeholder** `JWT_SECRET` when none was set. A node that ran that way encrypted its identity/TLS keys under that public value, so it was never actually secure. The node now refuses that default at boot, and setting a *new* strong secret means the old encrypted keys can no longer be decrypted — the node will fail to start with a decryption error.
 
-Because such a node was never secure, the supported recovery is to **reset and
-re-onboard**:
+Because such a node was never secure, the supported recovery is to **reset and re-onboard**:
 
 ```bash
 docker compose down -v        # wipes DB volumes (deletes the old, insecure identity)
@@ -71,13 +71,11 @@ echo "IDK_JWT_SECRET=$(openssl rand -hex 32)" >> .env   # a strong secret
 docker compose up -d          # generates a fresh identity — then re-add your peers
 ```
 
-Nodes that already ran with a **real** (non-placeholder) `IDK_JWT_SECRET` are
-unaffected: their data keeps decrypting (the encryption secret still falls back to it).
+Nodes that already ran with a **real** (non-placeholder) `IDK_JWT_SECRET` are unaffected: their data keeps decrypting (the encryption secret still falls back to it).
 
 ## Environment variables
 
-`.env.example` is the source of truth and is kept in sync with `docker-compose.yml`.
-Key ones:
+`.env.example` is the source of truth and is kept in sync with `docker-compose.yml`. Key ones:
 
 | Variable | Required | Notes |
 | --- | --- | --- |
@@ -88,9 +86,7 @@ Key ones:
 
 ## Migrations & schema changes
 
-Schema lives in `gateway/server/src/db/schema.ts` (and the guestbook's own
-`db/schema.ts`). After editing it, generate a migration with Drizzle Kit from the
-relevant workspace:
+Schema lives in `gateway/server/src/db/schema.ts` (and the guestbook's own `db/schema.ts`). After editing it, generate a migration with Drizzle Kit from the relevant workspace:
 
 ```bash
 npm --prefix gateway/server exec drizzle-kit generate
@@ -100,9 +96,7 @@ Commit the generated SQL under `drizzle/`. Migrations apply on the next server s
 
 ## Code conventions
 
-See [CLAUDE.md](CLAUDE.md) for the house style (doc-comment format, the `_test`
-export pattern for testable internals, `test-helpers.ts` placement, blank-line rules).
-`npm run lint` enforces the mechanical parts.
+See [CLAUDE.md](CLAUDE.md) for the house style (doc-comment format, the `_test` export pattern for testable internals, `test-helpers.ts` placement, blank-line rules). `npm run lint` enforces the mechanical parts.
 
 ## Cleanup
 
@@ -110,3 +104,12 @@ export pattern for testable internals, `test-helpers.ts` placement, blank-line r
 docker compose down       # stop
 docker compose down -v    # stop and delete all database volumes (full reset)
 ```
+
+## Docs and progress
+
+The architecture docs are Markdown pages next to the code, in the idk-plans format: each page has an `id` and a `parent`, and progress comes only from task checkboxes (`[ ]` todo, `[/]` doing, `[x]` done, `[>]` deferred, `[-]` dropped). Mark a blocked task by adding `#blocked` and the reason to an open task.
+
+- When you finish work, tick its task on the page that owns it. When you start new work, add tasks there first.
+- Link to other pages by id: `[trust store][trust-store]`. Do not write link targets; `npm run docs:fix` writes them, with the progress and child-page sections.
+- `npm run docs:check` runs in CI. `npm run docs:tree` shows the map with progress.
+- Optional hooks: `git config core.hooksPath .githooks` runs `fix` before each commit and `check` before each push.

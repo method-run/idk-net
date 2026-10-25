@@ -1,0 +1,115 @@
+---
+id: identity
+title: Identity
+summary: >-
+  Gives your node its own key pair and its name on the network. It also builds the
+  contact card that you share with friends.
+parent: gateway
+parents:
+  concern: security.peer-auth
+kind: module
+code:
+  - gateway/server/src/identity/
+aliases: [node identity, key pair, nickname, public endpoint]
+tags: [system/gateway/identity, concern/security/peer-auth/identity]
+---
+
+# Identity
+
+<!-- idk-plans:progress:start (generated) -->
+◐ 2% (1/48)
+<!-- idk-plans:progress:end -->
+
+Your node creates its identity the first time it starts. The identity is a key pair: a public key that everyone can see, and a private key that only your node knows. Your node signs every request to a friend with the private key. Your friends check the signature with your public key.
+
+The identity also has a nickname, which is a label for people, and a public endpoint, which is the address where friends reach your node. The node puts these values in your [contact card](../crypto/README.md "crypto"). When your address changes, the node sends the new card to all of your trusted friends.
+
+If you lose the identity, friends cannot recognize your node again. See [Backup and restore](../../../../docs/features/backup-restore.md "backup-restore") for how to keep a copy.
+
+```mermaid
+flowchart TD
+  identity[Identity] --> backup_restore[Backup and restore]
+  identity -->|signs requests for| proxy[Proxy]
+  identity -->|sends card updates via| peer_rpc[Peer RPC]
+```
+
+<!-- idk-plans:zoom:start (generated) -->
+Zoom in: [Backup and restore](../../../../docs/features/backup-restore.md "backup-restore") · [Proxy](../proxy/README.md "proxy") · [Peer RPC](../peer-rpc/README.md "peer-rpc")
+<!-- idk-plans:zoom:end -->
+
+<!-- idk-plans:children:start (generated) -->
+- [Backup and restore](../../../../docs/features/backup-restore.md "backup-restore"): You will save an encrypted backup of your node's identity and friends list. You will restore it on a new device and keep your identity and friendships. ○ 0% (0/40)
+<!-- idk-plans:children:end -->
+
+<details>
+<summary>How it works</summary>
+
+**First boot.** [`ensureIdentity`](service.ts) runs at every start. When no row exists in `node_identity`, it:
+
+1. Generates an Ed25519 key pair (see [Crypto](../crypto/README.md "crypto") for the key format).
+2. Computes the hash domain from the public key (see [Crypto](../crypto/README.md "crypto")).
+3. Encrypts the private key at rest with AES-256-GCM, keyed from the encryption secret (see [Security](../../../../docs/concerns/security.md "security") for the secret roles).
+4. Stores the row with the default nickname `my-node`.
+
+It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, common name = hash domain) when none exists. The TLS key is encrypted the same way. `getTlsCert` returns the certificate, the decrypted key and the SHA-256 fingerprint. [index.ts](../index.ts) serves the certificate on the HTTPS listener, and the contact card carries the fingerprint. A personal CA and a CA-signed serving certificate are planned; see [TLS certificates](../tls/README.md "tls").
+
+**Signing.** `signRequest(method, path, body)` decrypts the private key on each call and returns the `X-IDK-Signature` and `X-IDK-PublicKey` headers. The signature format is on the [Crypto](../crypto/README.md "crypto") page. The [Proxy](../proxy/README.md "proxy"), [Trust store](../trust-store/README.md "trust-store") and the card broadcast use it.
+
+**Public endpoint.** `getIdentity()` builds the contact card. It picks the one endpoint in this order:
+
+1. The endpoint that the admin saved in Settings (`nodeUrl`).
+2. `https://<hostname>.duckdns.org:<https port>`, when Duck DNS is set up.
+3. The `NODE_URL` environment variable (default `https://localhost:8443`).
+
+**Contact-card broadcast.** [`broadcastContactCard`](broadcast-card.ts) signs the current card and posts it to `/peer-rpc/contact-card-update` on every peer whose status is `trusted`. Other peers do not learn the new address. It runs after the admin saves a new endpoint, and from the connectivity loop when the detected IP changes. It is best effort: an 8-second timeout for each peer, and failures are logged and counted. The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
+
+**Routes** ([routes.ts](routes.ts)). All `/identity/*` routes need an owner session, except one open GET:
+
+| Route | Purpose |
+|---|---|
+| `GET /identity` (open) | Nickname, public key, endpoint, contact card. The card is public. |
+| `PUT /identity/nickname` | Change the nickname. |
+| `PUT /identity/node-url` | Save the public endpoint (http or https only), then broadcast the card. |
+| `/identity/duckdns`, `/identity/connectivity`, `/identity/webhook`, `/identity/notifications` | Reachability settings. See [Network helpers](../net/README.md "net") and [Notifications](../notification/README.md "notifications"). |
+
+**Other files in this folder.** The connectivity loop ([connectivity-loop.ts](connectivity-loop.ts)), the effective address ([effective-address.ts](effective-address.ts)) and the webhook tick ([webhook-tick.ts](webhook-tick.ts)) belong to [Network connectivity](../../../../docs/features/network-connectivity.md "network-connectivity"). Device enrollment routes are planned in this folder; see [Trusted devices](../device-rpc/README.md "trusted-devices"). The identity service also stores the encrypted Duck DNS token and webhook URL, with the same at-rest encryption.
+
+</details>
+
+<details>
+<summary>Why it works this way</summary>
+
+- The public key is the real identity. The nickname is only a label, so a nickname change does not break trust. Peers identify you by public key.
+- The private key never leaves the database in clear text. An owner session can use the key to sign, but it cannot read the key (see [Security](../../../../docs/concerns/security.md "security")).
+- The broadcast goes only to trusted peers. Pending, blocked and failed peers have not accepted you, so they must not learn your current address.
+
+</details>
+
+## Tasks
+
+- [x] Let the owner change the nickname after setup ([routes.ts](routes.ts), `PUT /identity/nickname`)
+- [ ] Send a nickname change to peers (today it changes only the local card; peers see it at the next card broadcast)
+- [ ] Split [service.ts](service.ts) into smaller modules (405 lines; review B1)
+- [ ] Rotate the identity key without losing peers
+  - [ ] Support more than one active key per identity (primary and backup)
+  - [ ] Send a rotation announcement that the old key signs and that carries the new key
+  - [ ] Accept both keys during a transition period
+  - [ ] Let the owner retire the old key after all peers update
+  - [ ] Show peers an "Alice rotated keys — verify?" prompt, with an out-of-band check option for high-security peers
+
+<details>
+<summary>Key rotation: design notes</summary>
+
+Today there is no rotation. If a key is compromised, the owner must create a new identity and add all peers again by hand:
+
+1. The owner creates a new identity.
+2. The owner shares the new contact card with all peers out of band (QR, email).
+3. Each peer removes the old entry and adds the new one.
+
+Problems that the rotation design must solve:
+
+- Peers keep the old public key in their trust store.
+- A rotation announcement signed by the old key is open to a race: an attacker who has the compromised key can rotate first.
+- A transition period is necessary, when both keys are valid.
+
+</details>

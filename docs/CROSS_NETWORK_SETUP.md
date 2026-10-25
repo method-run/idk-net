@@ -1,3 +1,13 @@
+---
+id: cross-network-setup
+title: Cross-network setup
+summary: Connect two nodes on different home networks. Follow it together with a friend.
+parent: guides
+kind: guide
+order: 2
+aliases: [Cross-network setup]
+tags: [system/guides/cross-network-setup]
+---
 # Cross-Network Setup Guide
 
 Connect two idk-net nodes running on different home networks. Follow this guide with a friend — one of you is **Person A**, the other is **Person B**. Both people follow the same steps on their own machine.
@@ -99,7 +109,7 @@ Your router blocks incoming connections by default. You need to forward port 844
    - **Protocol:** TCP
 4. Save the rule
 
-Forwarding port 8080 is **optional** and most admins should leave it closed. Port 8080 serves the admin UI over plain HTTP for your local browser. You only need to forward it if you specifically want your admin login reachable from outside your network — which exposes the admin password prompt to the internet and is not recommended.
+Forwarding port 8080 is **optional** and most admins should leave it closed. Port 8080 serves the admin UI over plain HTTP for your local browser. Note that the HTTPS port 8443 serves the same admin UI. Once you forward 8443, your admin login page is reachable from the internet. Your owner password is the only protection in front of it, so choose a strong one. A separate LAN-only admin listener is planned; see [Trusted devices](../gateway/server/src/device-rpc/README.md "trusted-devices").
 
 **CGNAT:** Some ISPs use Carrier-Grade NAT, which prevents port forwarding entirely. Signs: your router's "WAN IP" (in router admin) differs from what "what is my IP" shows in your browser, or your WAN IP starts with `100.64.x.x`. If you're behind CGNAT, you can contact your ISP for a public IP, or use a reverse tunnel like [bore](https://github.com/ekzhang/bore) to expose your local port:
 

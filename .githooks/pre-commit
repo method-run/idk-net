@@ -1,0 +1,3 @@
+#!/bin/sh
+# Update generated doc sections (progress, links) and stage them.
+npx --no-install idk-plans fix >/dev/null && git add -u

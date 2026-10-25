@@ -1,0 +1,63 @@
+---
+id: guestbook
+title: Guestbook
+summary: >-
+  A shared guestbook. You and your trusted friends can read it and write in it, and you
+  can write in your friends' guestbooks.
+parent: services
+parents:
+  feature: apps
+kind: module
+status: done
+code:
+  - services/guestbook/
+aliases: [first-party service]
+tags: [system/services/guestbook, feature/apps/guestbook]
+---
+
+# Guestbook
+
+<!-- idk-plans:progress:start (generated) -->
+● 100% (1/1)
+<!-- idk-plans:progress:end -->
+
+The guestbook is the first app on idk-net. Open it at `/guestbook/` on your node. You can read the entries, write a new one, and open a trusted friend's guestbook to read and write there too. Each entry shows who wrote it and whether it came from your node or from a friend.
+
+The guestbook also proves the main idea of idk-net: only people that you trust can use your services. Strangers get no access.
+
+<details>
+<summary>How it works</summary>
+
+Two parts, built into one image ([Dockerfile](Dockerfile)):
+
+- **Server** ([server/src](server/src/)): Fastify on port 3001, with its own Postgres (`guestbook-db`). It never touches the gateway's database. One table, `guestbook_entries`: `author`, `body`, `source` (`local` or `peer`), `peer_public_key`, `created_at` ([schema.ts](server/src/db/schema.ts)).
+- **Client** ([client/src](client/src/)): React with TanStack Router, base path `/guestbook`. Routes: `/` (your guestbook) and `/peers/$hashDomain` (a friend's).
+
+**Auth** (`authHook` in [routes.ts](server/src/routes.ts)). The guestbook accepts either:
+
+- `x-peer-publickey` and `x-peer-nickname` headers, which only the gateway sets after it checks a peer signature (see [Proxy](../../gateway/server/src/proxy/README.md "proxy")), or
+- the owner's `idk_session` cookie. The guestbook checks it with the same `JWT_SECRET` as the gateway, set in [docker-compose.yml](../../docker-compose.yml).
+
+**API.**
+
+| Route | What it does |
+|---|---|
+| `GET /entries` | All entries |
+| `POST /entries {body}` | Writes an entry, as the peer (source `peer`) or the owner (source `local`). At most one post every 2 seconds for each author. |
+| `GET /entries/peer/:hashDomain` | Reads a friend's guestbook through `http://guestbook.<hash>.idknet:8080/entries` |
+| `POST /entries {body, targetDomain}` | Writes in a friend's guestbook through the same path |
+
+Calls to a friend go to the gateway (CoreDNS resolves `.idknet` to it, see [DNS](../../dns/README.md "dns")). The gateway signs them as your node and sends them over pinned HTTPS.
+
+[scripts/sign-guestbook-entry.ts](../../scripts/sign-guestbook-entry.ts) signs a test entry with the node key, for manual testing.
+
+</details>
+
+<details>
+<summary>Why it works this way</summary>
+
+The guestbook is the only service in the gateway's service map today (see [Services](../README.md "services")). It has privileges that a third-party service must never get: the shared session secret (which can also mint admin sessions), blind trust in `x-peer-*` headers, the use of the outbound proxy to sign as the node, and a flat network shared with the gateway. The planned [Service registry](../../gateway/server/src/services/README.md "service-registry") will mark it `first-party` and give other services less trust.
+
+The cookie name `idk_session` is defined once in the gateway and once in the guestbook. A shared package for one constant would cost more than the duplication. Grep for `idk_session` to find both.
+
+</details>

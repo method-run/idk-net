@@ -1,0 +1,58 @@
+---
+id: dns
+title: DNS
+summary: >-
+  Resolves the private .idknet names inside your node. Every .idknet name points to the
+  gateway, so a service can call a friend's service by name.
+parent: idk-net
+parents:
+  concern: reachability
+kind: module
+order: 4
+code:
+  - dns/
+aliases: [CoreDNS, .idknet, idknet DNS]
+tags: [system/dns, concern/reachability/dns]
+---
+
+# DNS
+
+<!-- idk-plans:progress:start (generated) -->
+○ 0% (0/1)
+<!-- idk-plans:progress:end -->
+
+Each node has a name on the network: `<hash>.idknet`, made from its public key. Each service has a name under it, such as `guestbook.<hash>.idknet`. These names work only inside your node's Docker network. They are not public internet names.
+
+The DNS server sends every `.idknet` name to the [Gateway](../gateway/README.md "gateway"). The gateway then decides what to do: it sends a request for your own name to your local service, and it signs and forwards a request for a friend's name to the friend's node. So a service can call a friend's service by name, with no knowledge of where the friend is.
+
+<details>
+<summary>How it works</summary>
+
+CoreDNS 1.12 runs as the `dns` container at 10.10.0.2 on the `idknet` bridge (10.10.0.0/24). The gateway and the guestbook use it through `dns:` in [docker-compose.yml](../docker-compose.yml).
+
+- [Corefile](Corefile): serves the `idknet` zone from a file, and forwards all other names to Docker's resolver (127.0.0.11), then 8.8.8.8 and 8.8.4.4.
+- [idknet.db](idknet.db): the zone. `idknet` and the wildcard `*.idknet` both resolve to 10.10.0.10, the gateway's fixed address. `ns.idknet` is 10.10.0.2.
+
+The DNS server has no state and no API. It does not need to know which peers exist. The gateway reads the `Host` header:
+
+| Host | Direction | Gateway action |
+|---|---|---|
+| `<service>.<own-hash>.idknet` | Inbound | Route to the local service (see [Proxy](../gateway/server/src/proxy/README.md "proxy")) |
+| `<own-hash>.idknet` | Inbound | Gateway routes |
+| `<service>.<peer-hash>.idknet` | Outbound | Sign and forward to the peer |
+| `<peer-hash>.idknet` | Outbound | Sign and forward to the peer's gateway |
+
+A `.idknet` name is never put in a contact card's endpoints. It is a local overlay, not a routable address. The node's self-signed certificate does not name `.idknet` hosts today. A certificate that covers `<hash>.idknet` and `*.<hash>.idknet` is planned in [TLS certificates](../gateway/server/src/tls/README.md "tls").
+
+</details>
+
+<details>
+<summary>Why it works this way</summary>
+
+A wildcard to one address keeps the DNS server static: one config file, no updates when peers change. Third-party federated apps, such as [Federated apps (Mastodon-style social)](../docs/features/mastodon.md "mastodon"), can then use `.idknet` names with no code changes, while the gateway handles signing and proxying below them.
+
+</details>
+
+## Tasks
+
+- [ ] Let an environment variable override the compose subnet (10.10.0.x) and the fixed addresses in the zone file. Resolving `.idknet` from the home LAN is on the [Owner access](../docs/features/owner-access.md "owner-access") page.

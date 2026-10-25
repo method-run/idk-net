@@ -1,0 +1,83 @@
+---
+id: admin-dashboard
+title: Admin dashboard
+summary: >-
+  The web app where you manage your node. You add friends, open your services, and change
+  settings here.
+parent: gateway
+parents:
+  feature: setup.mobile-pwa
+kind: module
+code:
+  - gateway/client/
+aliases: [admin UI, dashboard, PWA shell, admin client, Admin dashboard]
+tags: [system/gateway/admin-dashboard, feature/setup/mobile-pwa/admin-dashboard]
+---
+
+# Admin dashboard
+
+<!-- idk-plans:progress:start (generated) -->
+◐ 16% (9/56) · 4 dropped
+<!-- idk-plans:progress:end -->
+
+The admin dashboard is the web app for your node. Open it at `/admin/` on your home network. On first start it asks you for a node name and a password. After that, you sign in with the password.
+
+In the dashboard you can:
+
+- See your public address and connection status, and share your contact card.
+- Add friends, accept or block them, and retry failed invites.
+- Open your services. Today the list is fixed: the guestbook.
+- Change your node name, public address, recovery alerts, and password.
+
+Planned: install the dashboard on your phone as an app ([Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa")), and enroll and revoke your [trusted devices](../server/src/device-rpc/README.md "trusted-devices") from Settings. On a trusted device away from home, the app will show a smaller screen with only the safe remote actions.
+
+```mermaid
+flowchart LR
+  admin_dashboard[Admin dashboard] --> mobile_pwa[Mobile app]
+  admin_dashboard -->|password session| owner_auth[Owner sign-in]
+  mobile_pwa -->|signed requests| trusted_devices[Trusted devices]
+```
+
+<!-- idk-plans:zoom:start (generated) -->
+Zoom in: [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") · [Owner authentication](../server/src/auth/README.md "owner-auth") · [Trusted devices](../server/src/device-rpc/README.md "trusted-devices")
+<!-- idk-plans:zoom:end -->
+
+<!-- idk-plans:children:start (generated) -->
+- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Planned: install the admin dashboard on your phone as an app. On the road, a trusted phone will open your services, invite friends, and update your node's address. ◐ 9% (4/43) · 4 dropped
+<!-- idk-plans:children:end -->
+
+<details>
+<summary>How it works</summary>
+
+React 19 with TanStack Router, built by Vite with base `/admin/` ([vite.config.ts](vite.config.ts), [router.tsx](src/router.tsx)). The gateway serves the built files from `STATIC_DIR` at `/admin/` on both listeners (HTTP 8080 and HTTPS 8443), with an SPA fallback ([app.ts](../server/src/app.ts)). The client has its own `package-lock.json` and is not an npm workspace.
+
+| Route | Page | What it shows |
+|---|---|---|
+| `/` | [Home.tsx](src/pages/Home.tsx) | Public address, last check, Duck DNS state, "Check now", pending inbound requests, contact card (QR, copy JSON, show JSON) |
+| `/peers` | [Peers.tsx](src/pages/Peers.tsx) | Pending, trusted, invited, and blocked peers. Add a peer by pasting a contact card, with an optional note. |
+| `/services` | [Services.tsx](src/pages/Services.tsx) | A fixed link to the guestbook. The planned [Service registry](../server/src/services/README.md "service-registry") will make this list dynamic. |
+| `/settings` | [Settings.tsx](src/pages/Settings.tsx) | Name, host (Duck DNS, detect IP), recovery (webhook, email), password |
+| `/login`, `/setup` | [Login.tsx](src/pages/Login.tsx), [Setup.tsx](src/pages/Setup.tsx) | Password sign-in, and first-boot name and password ([Owner authentication](../server/src/auth/README.md "owner-auth")) |
+
+[App.tsx](src/App.tsx) picks the view from `/auth/status`. Before setup, every visitor goes to `/setup`. Without a session, only `/`, `/login`, and `/setup` are open; other paths redirect to `/login`. When the node can not be reached, the app shows an error with a Retry button. There is no service worker and no device key yet; see [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") for the planned installed-app shell and road screen.
+
+</details>
+
+## Tasks
+
+- [ ] Split [Settings.tsx](src/pages/Settings.tsx) (535 lines) into smaller sections
+- [/] Show the node's status, peers, and services on the Home page
+  - [x] Show the connection status and public address ([Home.tsx](src/pages/Home.tsx))
+  - [x] Show pending inbound peer requests ([Home.tsx](src/pages/Home.tsx))
+  - [ ] Show trusted peers and sent invites
+  - [ ] Show enabled services
+- [ ] Manage services on the Services page
+  - [ ] Add, open, enable, disable, and remove a service
+  - [ ] Edit a service's upstream URL and path
+- [/] Manage peers on the Peers page
+  - [x] Paste a contact card with an optional note, block, remove, and retry ([Peers.tsx](src/pages/Peers.tsx))
+  - [ ] Add a peer by scanning a contact card QR code with the camera
+  - [ ] Show the note on invited peers
+- [x] Ask for the node name at first boot ([Setup.tsx](src/pages/Setup.tsx))
+- [x] Set the name, host, recovery webhook and email, and password in Settings ([Settings.tsx](src/pages/Settings.tsx))
+- [ ] Show the node's name on the sign-in page

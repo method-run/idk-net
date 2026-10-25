@@ -31,11 +31,17 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Docs map (idk-plans)
+        run: npm run docs:check
+
       - name: Typecheck
         run: npm run typecheck
 
       - name: Test
         run: npm test
+
+      - name: Test (gateway client)
+        run: npm --prefix gateway/client test
 
       - name: Build (server workspaces)
         run: npm run build

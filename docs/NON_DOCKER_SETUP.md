@@ -1,3 +1,13 @@
+---
+id: non-docker-setup
+title: Non-Docker setup
+summary: Run a node directly on the host, without Docker. Use it only when Docker is not available.
+parent: guides
+kind: guide
+order: 3
+aliases: [Non-Docker setup]
+tags: [system/guides/non-docker-setup]
+---
 # Non-Docker Setup
 
 Run an idk-net node directly on the host, without Docker. This is **not the recommended path** — the Docker Compose setup in [the README](../README.md) is faster to get going and matches what's tested in CI. Use this guide if Docker isn't available or isn't building cleanly on your system (e.g., bare-metal NixOS, restricted environments, or as a debugging step when isolating a Docker-specific failure).
@@ -103,8 +113,8 @@ Most are optional with sensible defaults. The full set the gateway reads:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `GATEWAY_PORT` | `8080` | HTTP port the gateway listens on (admin UI, local services). |
-| `GATEWAY_HTTPS_PORT` | `8443` | HTTPS port the gateway listens on (inter-node peer traffic). |
+| `GATEWAY_PORT` | `8080` | HTTP port the gateway listens on (admin UI, local services, legacy v2 peers). |
+| `GATEWAY_HTTPS_PORT` | `8443` | HTTPS port for inter-node peer traffic (fingerprint-pinned). It serves the same routes as 8080, including the admin UI. |
 | `GATEWAY_HTTPS_ENABLED` | `true` | Set to `false` to skip the HTTPS listener (e.g., terminating TLS at a reverse proxy). |
 | `DATABASE_URL` | `postgres://idk:idk@localhost:5432/idk_gateway` | Gateway DB. |
 | `JWT_SECRET` | dev placeholder (32+ chars required) | Signs session tokens. **Must match the guestbook's `JWT_SECRET`.** |
@@ -120,7 +130,7 @@ The guestbook reads `GUESTBOOK_PORT`, `DATABASE_URL`, and `JWT_SECRET`.
 The Docker-specific concern is the build/run; the *networking* steps (port forwarding, public endpoint detection, contact card exchange, peering) work the same way regardless of how the node is running. Once you have a node running locally:
 
 1. Set `NODE_URL` to your public HTTPS URL before starting the gateway — e.g., `export NODE_URL="https://<your-public-ip>:8443"`. You can also change this later from the admin Settings page (the DB value wins over the env var after first boot).
-2. Forward your router's external port 8443 to the host machine's `GATEWAY_HTTPS_PORT`. This is the peer-to-peer port. Forwarding `GATEWAY_PORT` (the admin UI) is optional and most admins should leave it closed.
+2. Forward your router's external port 8443 to the host machine's `GATEWAY_HTTPS_PORT`. This is the peer-to-peer port. It also serves the admin UI, so your login page becomes reachable from the internet; keep your owner password strong. Forwarding `GATEWAY_PORT` (8080, the plain-HTTP admin UI and legacy v2 peers) is optional and most admins should leave it closed.
 3. From step 5 onward, follow [CROSS_NETWORK_SETUP.md](CROSS_NETWORK_SETUP.md) — the steps for finding your public IP, setting up port forwarding, exchanging contact cards, and testing with a peer are platform-agnostic.
 
 CoreDNS is **not** required for cross-network operation. Peers route via endpoints stored in each other's contact cards, not DNS.

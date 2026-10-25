@@ -38,3 +38,8 @@ playwright-report/
 
 # Investigation notes (local debugging, not committed)
 .investigations/
+
+# Obsidian
+.obsidian
+# idk-plans site build
+_site/

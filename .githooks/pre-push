@@ -1,0 +1,3 @@
+#!/bin/sh
+# Block the push if the docs map has errors.
+npx --no-install idk-plans check --quiet

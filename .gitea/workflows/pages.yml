@@ -1,0 +1,50 @@
+# Publishes the architecture site (built by idk-plans from the docs) to
+# Codeberg Pages: https://<owner>.codeberg.page/<repo>/
+#
+# Setup, once:
+# 1. Create a Codeberg access token with "repository: read and write" scope.
+# 2. Add it to this repo as an Actions secret named PAGES_TOKEN.
+# The workflow force-pushes the built site to the `pages` branch, which
+# Codeberg Pages serves. Forgejo Actions must be enabled (see ci.yml).
+name: Docs site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install
+        run: npm ci
+
+      - name: Check the docs map
+        run: npm run docs:check
+
+      - name: Build the site
+        run: >-
+          npx idk-plans site --out _site
+          --source-url "${{ github.server_url }}/${{ github.repository }}/src/commit/${{ github.sha }}"
+
+      - name: Publish to the pages branch
+        env:
+          PAGES_TOKEN: ${{ secrets.PAGES_TOKEN }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          cd _site
+          git init -q -b pages
+          git config user.name "idk-plans"
+          git config user.email "noreply@codeberg.org"
+          git add -A
+          git commit -q -m "Docs site for ${SHA}"
+          git push -q --force "https://oauth2:${PAGES_TOKEN}@${SERVER#https://}/${REPO}.git" pages

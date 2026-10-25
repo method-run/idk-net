@@ -129,3 +129,12 @@ if (response.ok) {
   // ...
 }
 ```
+
+## Architecture docs (idk-plans)
+
+The architecture map starts at README.md and lives in `README.md` files next to the
+code, plus `docs/features/` and `docs/concerns/`. Before you change a module, read its
+page. When you finish a task, tick it on the page that owns it (`[x]`); when you plan new
+work, add tasks there, not in a separate plan file. Run `npm run docs:fix` after editing
+docs, and `npm run docs:check` before you finish. See CONTRIBUTING.md "Docs and progress".
+

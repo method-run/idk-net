@@ -13,7 +13,11 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm --prefix gateway/server run typecheck && npm --prefix gateway/client run typecheck && npm --prefix services/guestbook/server run typecheck && npm --prefix services/guestbook/client run typecheck",
     "lint": "eslint .",
-    "upnp": "node scripts/upnp-keepalive.mjs"
+    "upnp": "node scripts/upnp-keepalive.mjs",
+    "docs:check": "idk-plans check",
+    "docs:fix": "idk-plans fix",
+    "docs:tree": "idk-plans tree",
+    "docs:site": "idk-plans site --out _site"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -23,6 +27,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@method-run/idk-plans": "^0.1.0",
     "@playwright/test": "^1.58.1",
     "eslint": "^9.39.4",
     "globals": "^17.7.0",

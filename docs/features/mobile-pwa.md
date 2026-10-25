@@ -1,0 +1,138 @@
+---
+id: mobile-pwa
+title: Mobile app (PWA)
+summary: >-
+  Planned: install the admin dashboard on your phone as an app. On the road, a trusted phone
+  will open your services, invite friends, and update your node's address.
+parent: admin-dashboard
+parents:
+  feature: setup
+kind: feature
+aliases: [PWA, progressive web app, on the road, road mode, Mobile app (PWA)]
+tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa]
+---
+
+# Mobile app (PWA)
+
+<!-- idk-plans:progress:start (generated) -->
+◐ 9% (4/43) · 4 dropped
+<!-- idk-plans:progress:end -->
+
+This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your contact card as a QR code and lets you paste a friend's card, but you can not install it as an app.
+
+The plan: you install the admin dashboard on your phone from your home network. It then opens like a normal app, full-screen, from your home screen.
+
+At home, the app shows the full dashboard. Away from home, a phone that you enrolled as a [trusted device](../../gateway/server/src/device-rpc/README.md "trusted-devices") shows a smaller "on the road" screen. From that screen you can open your services, invite a friend, and tell your node its new address. You can not change admin settings from the road.
+
+If your home address changes, you type the new address into the app. You do not need to enroll the phone again.
+
+<details>
+<summary>How it works</summary>
+
+**What main has today.** The dashboard is served at `/admin/` on both gateway listeners (HTTP 8080 and HTTPS 8443) by [app.ts](../../gateway/server/src/app.ts). There is no web app manifest, no service worker, no app icon, and no device key. The Home page shows your contact card as a QR code with a copy button ([Home.tsx](../../gateway/client/src/pages/Home.tsx)). The Peers page accepts a pasted contact card ([Peers.tsx](../../gateway/client/src/pages/Peers.tsx)). [index.html](../../gateway/client/index.html) makes long keys and URLs wrap on narrow screens. The node serves a self-signed certificate ([tls-cert.ts](../../gateway/server/src/crypto/tls-cert.ts)), so a phone browser shows a certificate warning. Everything below is design.
+
+**Install (planned).** Serve the dashboard with a web app manifest (`manifest.json`): name `idk-net`, start URL and scope `/admin/`, `display: standalone`, theme color `#1f2933`. Icons: an SVG (any, maskable) and PNGs at 192 and 512 pixels. Android install prompts want the square PNGs. `index.html` links the manifest and sets the theme color. The `apple-touch-icon` is the SVG.
+
+How to install:
+
+- iPhone (Safari): Share, then *Add to Home Screen*.
+- Android (Chrome): menu, then *Install app* or *Add to Home screen*.
+
+**Service worker (planned).** Register `sw.js` only in production builds, because it conflicts with Vite hot reload. Offline strategy:
+
+- Navigations: network first. Save a fresh copy of the shell; when offline, serve the cached shell. So the installed app opens even when the node can not be reached.
+- `/admin/assets/*` (content-hashed build files): cache first.
+- All API calls (`/identity`, `/auth`, `/device-rpc`, `/guestbook`, and others): never cached. Auth state and device calls must always be live.
+- A new cache name (`idknet-shell-vN`) removes old caches on activate.
+
+**Two addresses (planned).** The app is installed from a stable address, usually a LAN admin address. It keeps two things in IndexedDB at that origin: the device key and a configurable gateway URL. The gateway URL starts as the node's public endpoint. A "This device" control changes it, for example after an email or webhook says the home IP changed. Device calls go cross-origin to that URL; the gateway answers with CORS headers, and the signed request is the authentication.
+
+**Road mode (planned).** On start, the app reads `/auth/status` (which will include the session scope) and looks for a device key. With a device key and no admin session, it shows a `DeviceView` screen instead of the login page. DeviceView signs in with `POST /device-rpc/login` (this sets a device-scope cookie for opening services), shows whether the node is reachable, and offers four actions: open your services, invite a friend by pasting their contact card, update the node address, and change this device's gateway URL. Enrollment and the device key are described in [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
+
+**Contact cards and QR.** The Home page shows your contact card as a QR code and has a copy button ([Home.tsx](../../gateway/client/src/pages/Home.tsx)). You add a friend by pasting their contact card JSON on the Peers page. Planned: the same paste in road mode, and an enrollment panel that shows a QR code which opens the enroll page with the code filled in.
+
+**Certificates (planned).** A phone must trust the node's TLS certificate before it can install the app. The plan: the node creates a personal CA and serves its public certificate at `GET /identity/ca-cert`. You install that CA one time on each device; the node then serves leaf certificates signed by it. See [TLS certificates](../../gateway/server/src/tls/README.md "tls"). A test guide with per-platform CA install steps belongs next to that work.
+
+**Browser support (from the epic, not tested here).**
+
+| Browser | PWA install | Camera API | Web Share |
+|---|---|---|---|
+| Chrome Android | Yes | Yes | Yes |
+| Safari iOS | Limited | Limited | Yes |
+| Firefox Android | Limited | Yes | Yes |
+| Chrome iOS | No | No | Yes |
+
+iOS limits: installed web apps have fewer capabilities; the camera API may not work; push notifications are limited; and iOS can clear storage after 7 days without use. If iOS clears storage, the device key is lost and the phone must enroll again. Design every feature with a fallback.
+
+Planned offline scope (epic): cache only static files and your own contact card. Do not cache the peer list, guestbook entries, or settings, because old data confuses people.
+
+</details>
+
+<details>
+<summary>Open questions</summary>
+
+- Push notifications: stub only for now, add later.
+- Biometric sign-in, NFC contact sharing, and background sync are out of scope for now.
+
+</details>
+
+## Tasks
+
+- [ ] Install the dashboard on a phone as an app
+  - [ ] Supported browsers offer to install the app
+  - [ ] The installed app shows the idk-net name and icon
+  - [ ] The app opens full-screen, without browser bars
+  - [ ] A splash screen shows when the app starts
+- [ ] Open the app when the node can not be reached
+  - [ ] Cache the app shell and build files, never API responses
+  - [ ] Show a clear status when the app can not reach the node
+- [ ] Use your node on the road from a trusted phone
+  - [ ] Enroll the phone as a trusted device
+  - [ ] Show the restricted road screen when the app has a device key and no admin session
+  - [ ] Open services, invite a friend, and update the node address from the road screen
+  - [ ] Confirm the whole flow on a real phone on a cellular network
+- [ ] Keep your contact card available offline
+  - [ ] Store the contact card after the first fetch
+  - [ ] Update the stored card when the endpoints change
+  - [ ] Show the stored card and QR code when offline
+- [ ] Scan a friend's QR code with the camera
+  - [ ] A "Scan QR" button opens the camera
+  - [ ] Ask for camera permission with an explanation
+  - [ ] Fill the add-peer form from a valid QR code
+  - [ ] Show an error for an invalid QR code
+  - [ ] Scanning works on Android Chrome
+- [/] Add a friend without the camera
+  - [ ] Show the fallback when the camera is not available
+  - [ ] Give clear steps for the manual flow
+  - [x] Accept pasted contact card JSON ([Peers.tsx](../../gateway/client/src/pages/Peers.tsx))
+  - [ ] Validate pasted cards the same way as scanned cards
+- [ ] Find your node without typing its address
+  - [-] Try local discovery when the app opens (replaced by install from the LAN address)
+  - [-] Connect automatically on success
+  - [-] Fall back to manual entry on failure
+  - [-] Offer "Change server" in settings
+  - [ ] Set which gateway URL this install talks to
+- [/] Make every page work on a small screen
+  - [ ] Every page works at 375 pixels wide
+  - [ ] No page scrolls sideways
+  - [x] Long keys and URLs wrap on narrow screens ([index.html](../../gateway/client/index.html))
+  - [ ] Navigation opens from a menu button
+  - [ ] Buttons are easy to tap
+  - [ ] Forms work with the phone keyboard
+- [/] Share your contact card from the phone
+  - [x] Show your contact card as a QR code ([Home.tsx](../../gateway/client/src/pages/Home.tsx))
+  - [ ] A "Share" button opens the phone's share sheet
+  - [ ] Share the card as text
+  - [ ] Share the card as a QR image
+  - [x] Copy the card to the clipboard ([Home.tsx](../../gateway/client/src/pages/Home.tsx))
+- [ ] Help people trust the node's certificate
+  - [ ] Show a clear error when the certificate is rejected
+  - [ ] Link to help from that error
+  - [ ] Give step-by-step CA install instructions for each platform
+  - [ ] Serve the personal CA certificate for download
+  - [ ] Serve certificates that work after the device trusts the CA
+- [ ] Prepare for push notifications
+  - [ ] Document what push notifications need (VAPID keys, service worker)
+  - [ ] Let the service worker handle push events
+  - [ ] Send no notifications yet
+  - [ ] Write down how to turn them on later

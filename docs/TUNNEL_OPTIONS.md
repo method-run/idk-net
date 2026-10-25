@@ -1,3 +1,13 @@
+---
+id: tunnel-options
+title: Tunnel options
+summary: Get a public address for your node when you cannot open a port on your router.
+parent: guides
+kind: guide
+order: 4
+aliases: [Tunnel options]
+tags: [system/guides/tunnel-options]
+---
 # Tunnel options (when you can't open a port)
 
 If your router can't port-forward (UPnP disabled, no admin access, CGNAT-style ISP), or you don't want to open one, a tunnel can give your node a publicly reachable address. This guide walks through the options idk-net works with and the real trade-offs of each.

@@ -1,0 +1,233 @@
+---
+id: getting-started
+title: Getting started
+summary: Run a node and use it, from first boot to reading a friend's guestbook.
+parent: guides
+kind: guide
+order: 1
+aliases: [Getting started]
+tags: [system/guides/getting-started]
+---
+# Getting Started
+
+How to run an idk-net node and actually use it — from `docker compose up` to swapping contact cards with a friend and reading their guestbook.
+
+This is the middle of the road. The [README](../README.md) gets you booted in six lines; [CROSS_NETWORK_SETUP.md](CROSS_NETWORK_SETUP.md) walks two people through peering across the internet. This guide covers everything in between: what each screen is for, what the words mean, and what to do when something looks wrong.
+
+---
+
+## 1. What you need
+
+- A computer that can stay on — a Raspberry Pi 5, an old laptop, a NAS, a cheap VPS. Anything that runs Docker.
+- **Docker** and **Docker Compose**. (No Docker? See [NON_DOCKER_SETUP.md](NON_DOCKER_SETUP.md) — it works, it's just more steps.)
+- A LAN. Everything in sections 2–6 works entirely on your home network. You only need to think about routers and public IPs when you want to reach a friend on a *different* network (section 8).
+
+You do **not** need a domain name, an account with anyone, or a certificate authority.
+
+---
+
+## 2. Get the node running
+
+```bash
+git clone https://codeberg.org/pixelbandito/idk-net.git
+cd idk-net
+cp .env.example .env
+
+# Required. The node refuses to boot without a strong value.
+echo "IDK_JWT_SECRET=$(openssl rand -hex 32)" >> .env
+
+docker compose build
+docker compose up -d
+```
+
+That brings up five containers:
+
+| Container | What it does |
+| --- | --- |
+| `gateway` | The front door. Identity, trust, auth, routing, admin UI. |
+| `gateway-db` | Postgres for the gateway. |
+| `guestbook` | The demo service — a shared wall your friends can post to. |
+| `guestbook-db` | Postgres for the guestbook. Separate on purpose; services never share a schema. |
+| `dns` | CoreDNS, resolving `.idknet` names *inside* the Docker network. |
+
+Check they're up:
+
+```bash
+docker compose ps
+docker compose logs -f gateway
+```
+
+A healthy gateway logs two listeners, one HTTP and one HTTPS. That's not a bug — see the next section.
+
+### The two doors
+
+This trips people up, so it's worth being explicit. The gateway listens on two ports, and they are **not** interchangeable:
+
+| Port | Who it's for | Forward it on your router? |
+| --- | --- | --- |
+| **8443** | Other people's nodes. Peer traffic, HTTPS, signature-authenticated. | **Yes** — this is the one. |
+| **8080** | You, on your LAN: the admin dashboard over plain HTTP. Also legacy plain-HTTP peer traffic from nodes too old to speak v3 contact cards. | **No**, unless you have such a peer. |
+
+Both ports serve the same routes, so the admin dashboard and its login page are also reachable on 8443. When you forward 8443, the login page is reachable from the internet. Your owner password is the only control in front of it, so choose a strong one. A separate LAN-only admin listener is planned; see [Trusted devices](../gateway/server/src/device-rpc/README.md "trusted-devices").
+
+---
+
+## 3. First boot: claim your node
+
+Open **`http://<your-node's-LAN-IP>:8080/admin/`** from a device on the same network. (On the node itself, `http://localhost:8080/admin/`.)
+
+You can also use `https://<your-node's-LAN-IP>:8443/admin/`. Your browser will then warn you about the certificate. That's expected: the node generated its own self-signed certificate on first boot, and your browser has never heard of it. Click through the warning. Teaching your devices to trust the node properly is planned; see [TLS certificates](../gateway/server/src/tls/README.md "tls").
+
+You'll land on the setup screen. **Pick an owner password.** This is the only password in the system; there are no accounts, no email, no recovery flow. If you lose it, you re-provision the node. Use a password manager.
+
+Then set a **nickname** in Settings. It's what your friends see next to your posts. It is cosmetic and not a security boundary — anyone can call themselves anything. Your real identity is the key pair, below.
+
+---
+
+## 4. Your identity and your contact card
+
+On first boot the node generated an **Ed25519 key pair**. The private half is encrypted at rest and never leaves the node. The public half *is* your identity — there's no registry, no username server, nothing to sign up for.
+
+The first 8 hex characters of the SHA-256 of your public key are your **hash domain**: something like `a3f9c012`. Your node's name on the network is `a3f9c012.idknet`. It's permanent, derived from the key, and unforgeable.
+
+Your **contact card** is the shareable version. Settings shows it as JSON and as a QR code. It carries:
+
+| Field | What it is |
+| --- | --- |
+| `public_key` | Your Ed25519 public key. The thing that proves it's you. |
+| `hash_domain` | The `a3f9c012` above. |
+| `endpoints` | Where to reach you, e.g. `https://203.0.113.7:8443`. |
+| `tls_fingerprint` | The SHA-256 fingerprint of your node's TLS certificate. Peers pin it, so they need no public CA to verify you. |
+
+Sharing a contact card is the whole friend-request mechanism. It's public information — there's no secret in it — but it's also the only way anyone learns your node exists. Hand it out deliberately.
+
+---
+
+## 5. Add your first friend
+
+Both people need each other's contact card. Swap them however you like — QR scan in person, a chat message, email.
+
+**You:** Settings → Peers → **Add peer** → paste their card.
+
+Your node signs an invite and sends it to the endpoint in their card. Then:
+
+**Them:** Settings → Peers → the invite shows as **pending inbound** → **Accept**.
+
+Trust is mutual and signed in both directions. When it's done you each appear in the other's peer list as **trusted**.
+
+### What the peer statuses mean
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| `invited` | You sent an invite; they haven't accepted. | Wait, or nudge them. |
+| `pending_inbound` | They invited you. | Accept or ignore. |
+| `trusted` | Mutual. You can reach each other's services. | Nothing. |
+| `blocked` | You cut them off. Their requests are refused. | Unblock to restore. |
+| `invite_failed` | The invite couldn't be delivered. | Their endpoint is wrong or unreachable — see section 8. Retry after they fix it. |
+
+`invite_failed` is almost always a reachability problem, not a crypto problem. Nine times in ten it's a router that isn't forwarding 8443.
+
+### Blocking
+
+Blocking is immediate and two-way in effect: their signed requests stop verifying, so nothing they send reaches your services. It's reversible; the peer row stays, just flipped.
+
+---
+
+## 6. Use the guestbook
+
+The guestbook is the demo service — deliberately small, but it exercises the entire stack: session auth, peer signatures, cross-node proxying.
+
+- **Your own wall:** `http://<node>:8080/guestbook/`
+- **A friend's wall:** the peers view, or `/guestbook/peers/<their-hash-domain>`
+
+When you post to a friend's guestbook, your gateway signs the request with your Ed25519 key, opens an HTTPS connection to their node pinned to the certificate fingerprint in their contact card, and their gateway verifies the signature against its trust store before the guestbook ever sees it. If you aren't trusted, the request dies at their gateway.
+
+Rate limit: one post per author per 2 seconds. The wall holds 10,000 entries and then evicts the oldest.
+
+---
+
+## 7. Take your node on the road (planned)
+
+Using your node from your phone when you are away from home is designed but not built. The plan is a **trusted device**: your phone gets its own key pair and limited powers, so your owner password never travels with it. See [Trusted devices](../gateway/server/src/device-rpc/README.md "trusted-devices") for the device model and [Mobile app (PWA)](./features/mobile-pwa.md "mobile-pwa") for the installable app. [TLS certificates](../gateway/server/src/tls/README.md "tls") explains how your devices will learn to trust the node. Today, the admin dashboard with your owner password is the only way to manage your node.
+
+---
+
+## 8. Reaching your node from outside your home
+
+Sections 2–6 need nothing from your router. Peering with someone on a *different* network does.
+
+**The baseline:** forward TCP **8443** on your router to your node, then set Settings → **Public Endpoint** to `https://<your-public-IP>:8443`. Changing it re-broadcasts your updated contact card to every trusted peer automatically, so they don't go stale.
+
+Everything past that point is **optional and opt-in** — the node works fully without any of it:
+
+| Helper | What it's for |
+| --- | --- |
+| **Detect IP** (Settings) | Uses STUN to fill in your current public IP. |
+| **Duck DNS** | A free stable hostname that tracks your changing home IP. |
+| **UPnP** | Asks your router to forward 8443 for you. `docker compose --profile upnp up -d` on Linux, or `npm run upnp` from the host on Mac/Windows. |
+| **Tunnels** | See [TUNNEL_OPTIONS.md](TUNNEL_OPTIONS.md) — read the TLS-termination trade-off there before choosing one. |
+
+**Carrier-grade NAT will defeat all of this.** If your ISP doesn't give you a real public IP, no amount of port forwarding helps; you need a tunnel.
+
+For the full two-person walkthrough, see [CROSS_NETWORK_SETUP.md](CROSS_NETWORK_SETUP.md).
+
+---
+
+## 9. Day-to-day
+
+```bash
+docker compose logs -f gateway      # follow the gateway
+docker compose ps                   # what's running
+docker compose restart gateway      # restart one container
+docker compose down                 # stop everything (data survives)
+```
+
+**Update:**
+
+```bash
+git pull
+docker compose build
+docker compose up -d
+```
+
+Database migrations run automatically at gateway boot.
+
+**Where your data lives.** Three Docker volumes: `gateway_postgres_data`, `guestbook_postgres_data`, and `gateway_data` (auto-generated secrets). Your encrypted private key is in the gateway database.
+
+> **`docker compose down -v` destroys your identity.** The `-v` deletes the volumes, which deletes your key pair — and your key pair *is* your identity. Every peer you've built trust with will no longer recognise the new node. There is no recovery. Encrypted identity backup is designed but not built ([backup and restore](./features/backup-restore.md "backup-restore")).
+
+**Start over deliberately:**
+
+```bash
+docker compose down -v && docker compose up -d
+```
+
+You'll come back to a fresh node with a new hash domain, and you'll need to re-peer with everyone.
+
+---
+
+## 10. When something's wrong
+
+**"The gateway won't start."** Read `docker compose logs gateway`. The usual cause is a missing or weak `IDK_JWT_SECRET` — the node refuses to boot rather than accept a forgeable session secret.
+
+**"My browser warns about the certificate."** Expected on `https://…:8443` — the certificate is self-signed. Click through, or use `http://<LAN-IP>:8080/admin/` from your LAN instead.
+
+**"I'm on 8080 and getting nothing."** `docker compose ps` — is the gateway up? Are you using the node's LAN IP rather than `localhost` from a different machine?
+
+**"My invite failed."** Their node isn't reachable at the endpoint in their card. Have them confirm port 8443 is forwarded and their Public Endpoint is right. From your node, `curl -k https://<their-endpoint>/info` should answer.
+
+**"A peer says my endpoint is stale."** Update Public Endpoint in Settings — that alone re-broadcasts your card to every trusted peer.
+
+**"Port 8080 or 8443 is already taken."** Change `IDK_PORT` / `IDK_HTTPS_PORT` in `.env` and recreate. Keep your router's forwarding rule in sync.
+
+**Docker build failures on unusual hosts.** At least one bare-metal NixOS + ZFS build failure is known and unexplained (the maintainer's notes are in the gitignored `.investigations/` folder). [NON_DOCKER_SETUP.md](NON_DOCKER_SETUP.md) is the fallback.
+
+---
+
+## 11. Where to go next
+
+- [How the system is built](../README.md "idk-net"): the map of the whole system, starting at the top.
+- [How requests are authenticated](./concerns/security.md "security"), and [how requests reach services](../gateway/server/src/proxy/README.md "proxy").
+- [CROSS_NETWORK_SETUP.md](CROSS_NETWORK_SETUP.md) — peer with a friend across the internet.
+- [MIGRATING_TO_HTTPS.md](MIGRATING_TO_HTTPS.md) — for nodes predating encrypted peer traffic.
+- [Hosting federated apps](./features/mastodon.md "mastodon") — where this is heading: hosting real federated apps like GoToSocial, reachable at your `.idknet` identity, federating only with your peers.

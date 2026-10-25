@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/@method-run/idk-plans/schema/config.schema.json",
+  "include": [
+    "**/*.md"
+  ],
+  "exclude": [
+    "**/CHANGELOG.md",
+    "CLAUDE.md",
+    "test-results/**",
+    "e2e/**",
+    "vendor/**",
+    "HANDOFF.md"
+  ],
+  "root": {
+    "file": "README.md",
+    "id": "idk-net"
+  },
+  "trees": {
+    "system": {
+      "title": "System",
+      "primary": true
+    },
+    "feature": {
+      "title": "Features",
+      "groups": [
+        "connect",
+        "setup",
+        "apps",
+        "safety"
+      ]
+    },
+    "concern": {
+      "title": "Concerns",
+      "groups": [
+        "reachability",
+        "privacy",
+        "data-safety",
+        "security.peer-auth",
+        "security.owner-auth",
+        "security.secrets",
+        "security.transport",
+        "security.input-safety"
+      ]
+    }
+  },
+  "rules": {
+    "no-progress": "off"
+  },
+  "site": {
+    "title": "idk-net architecture",
+    "sourceUrl": "https://codeberg.org/pixelbandito/idk-net/src/branch/main"
+  }
+}

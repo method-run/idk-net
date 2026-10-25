@@ -1,8 +1,111 @@
 # idk-net
 
-A decentralized peer-to-peer network where each person runs their own node. Nodes communicate directly — no central servers, no accounts on someone else's platform.
+<!-- idk-plans:progress:start (generated) -->
+◐ 25% (83/320) · 29 deferred · 27 dropped
+<!-- idk-plans:progress:end -->
 
-Each node runs a **gateway** (handles identity, trust, and routing) and one or more **services** (apps that peers can interact with). Currently ships with a **guestbook** service.
+A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
+
+Read the [Vision](./ABOUT.md "vision") for why the project exists. Read [How it works](./docs/how-it-works.md "how-it-works") for the story of how the pieces fit together, in plain language. Read on for the map of how it is built.
+
+## How a node is built
+
+A node has a **gateway** and one or more **services**. The gateway proves who you are, keeps the list of people you trust, and checks every request. Services are apps, such as a guestbook, that your friends use through the gateway.
+
+```mermaid
+flowchart LR
+  peer((Friend's node)) -- signed HTTPS --> gateway
+  you((You)) -- admin and apps --> gateway
+  gateway[Gateway] --> services[Services]
+  gateway --> dns[DNS]
+  security{{Security}} -.- gateway
+```
+
+<!-- idk-plans:zoom:start (generated) -->
+Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/README.md "services") · [DNS](./dns/README.md "dns") · [Security](./docs/concerns/security.md "security")
+<!-- idk-plans:zoom:end -->
+
+<!-- idk-plans:children:start (generated) -->
+- [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
+- [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 27% (78/280) · 17 deferred · 27 dropped
+- [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 6% (2/31) · 12 deferred
+- [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ○ 0% (0/1)
+- [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 37% (3/8)
+- [Guides](./docs/README.md "guides"): Step-by-step instructions for running, connecting, and changing a node.
+<!-- idk-plans:children:end -->
+
+<details>
+<summary>How the code is laid out</summary>
+
+| Path | What it is |
+|---|---|
+| `gateway/server` | Gateway API: Fastify and TypeScript |
+| `gateway/client` | Admin dashboard: React and TanStack Router. A phone app is planned; see [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa"). |
+| `services/*` | Hosted services and helper sidecars, each with its own database |
+| `dns/` | CoreDNS configuration for `.idknet` names |
+| `docs/` | Guides, feature pages, and concern pages |
+
+Only `gateway/server` and `services/guestbook/server` are npm workspaces. The two clients have their own lockfiles. See [Contributing](./CONTRIBUTING.md "contributing") for install and test commands.
+
+Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL with Drizzle ORM, Ed25519 (`@noble/ed25519`), TLS certificates (`@peculiar/x509`), argon2id, Docker Compose, CoreDNS, Vitest, and Playwright.
+
+</details>
+
+## Other views
+
+The same pages, arranged by what you can do and by cross-cutting concern.
+
+<!-- idk-plans:trees:start (generated) -->
+**Features** ◐ 27% (78/288) · 25 deferred · 27 dropped
+
+- Apps ◐ 3% (1/27) · 12 deferred
+  - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/26) · 12 deferred
+  - [Guestbook](./services/guestbook/README.md "guestbook") ● 100% (1/1)
+- Connect ◐ 42% (52/122) · 3 deferred · 17 dropped
+  - [Add a friend](./docs/features/add-a-friend.md "add-a-friend") ◐ 88% (8/9)
+    - [Peer RPC](./gateway/server/src/peer-rpc/README.md "peer-rpc")
+    - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (1/1)
+  - [Address updates and gossip](./docs/features/gossip.md "gossip") ◐ 35% (14/40) · 7 dropped
+  - [Network connectivity](./docs/features/network-connectivity.md "network-connectivity") ◐ 60% (29/48) · 3 deferred · 10 dropped
+    - [Network helpers](./gateway/server/src/net/README.md "net") ○ 0% (0/2) · 1 deferred
+    - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
+  - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 4% (1/25)
+- Safety ○ 0% (0/40)
+  - [Backup and restore](./docs/features/backup-restore.md "backup-restore") ○ 0% (0/40)
+- Setup ◐ 25% (25/99) · 10 deferred · 10 dropped
+  - [First-boot setup](./docs/features/first-boot-setup.md "first-boot-setup") ◐ 40% (16/40) · 10 deferred · 6 dropped
+  - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 15% (9/59) · 4 dropped
+    - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 38% (5/13)
+    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ○ 0% (0/3)
+
+**Concerns** ◐ 26% (50/187) · 6 deferred · 17 dropped
+
+- [Security](./docs/concerns/security.md "security") ◐ 11% (6/54) · 3 deferred
+  - Input safety
+  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 3% (1/31)
+    - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 4% (1/25)
+    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ○ 0% (0/3)
+  - Peer auth ◐ 16% (2/12) · 2 deferred
+    - [Crypto](./gateway/server/src/crypto/README.md "crypto") · no tasks · 2 deferred
+    - [Identity](./gateway/server/src/identity/README.md "identity") ◐ 12% (1/8)
+    - [Proxy](./gateway/server/src/proxy/README.md "proxy") ○ 0% (0/3)
+    - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (1/1)
+  - Secrets
+  - Transport ○ 0% (0/3) · 1 deferred
+    - [TLS certificates](./gateway/server/src/tls/README.md "tls") ○ 0% (0/3) · 1 deferred
+- Data safety ○ 0% (0/40)
+  - [Backup and restore](./docs/features/backup-restore.md "backup-restore") ○ 0% (0/40)
+- Privacy
+- Reachability ◐ 47% (44/93) · 3 deferred · 17 dropped
+  - [DNS](./dns/README.md "dns") ○ 0% (0/1)
+  - [Address updates and gossip](./docs/features/gossip.md "gossip") ◐ 35% (14/40) · 7 dropped
+  - [LAN sidecar](./services/lan-sidecar/README.md "lan-sidecar") ○ 0% (0/3)
+  - [Network connectivity](./docs/features/network-connectivity.md "network-connectivity") ◐ 62% (28/45) · 2 deferred · 10 dropped
+  - [Network helpers](./gateway/server/src/net/README.md "net") ○ 0% (0/2) · 1 deferred
+  - [Notifications](./gateway/server/src/notification/README.md "notifications") ● 100% (1/1)
+  - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
+<!-- idk-plans:trees:end -->
 
 ## Quick Start (Local)
 
@@ -18,49 +121,23 @@ docker compose build
 docker compose up -d
 ```
 
-Open http://localhost:8080/admin/ and create your owner password.
+Open http://localhost:8080/admin/ and create your owner password. The same dashboard is also served on the HTTPS peer port 8443. When you forward 8443 for peering, the login page becomes reachable from the internet. Your owner password is the only thing that protects it, so choose a strong one. A separate LAN-only admin listener is planned; see [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices").
 
-Can't or don't want to use Docker? See **[docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md)** for running the node directly on the host. Slower path, expects familiarity with Node.js and PostgreSQL.
+Then read **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)** — first boot, your contact card, adding a friend, using the guestbook, and what to do when something looks wrong.
+
+For every guide, see [Guides](./docs/README.md "guides"). Can't or don't want to use Docker? See **[docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md)** for running the node directly on the host. Slower path, expects familiarity with Node.js and PostgreSQL.
 
 ## Cross-Network Setup
 
 Want to connect two nodes on different home networks? See **[docs/CROSS_NETWORK_SETUP.md](docs/CROSS_NETWORK_SETUP.md)** for a step-by-step guide you can follow with a friend.
 
-## Architecture
+## About these docs
 
-Each node is a Docker Compose stack:
+Each page in this map is a Markdown file next to the code that it describes. The idk-plans tool (a dev dependency) checks the pages and writes the progress and link sections. Progress comes only from task checkboxes on the pages; parents add up their children.
 
-- **Gateway** — Fastify server handling identity (Ed25519 keypair), peer trust store, request signing/verification, and routing
-- **Services** — Independent apps (currently: guestbook) that peers access through the gateway
-- **CoreDNS** — Resolves `.idknet` hostnames within the Docker network
-- **PostgreSQL** — Separate databases for gateway and each service
-
-Peers authenticate via Ed25519 request signatures. No passwords are exchanged between nodes — trust is established by exchanging **contact cards** (JSON containing public key and endpoint).
-
-For detailed architecture docs, see [docs/at-a-glance/](docs/at-a-glance/).
-
-## Project Structure
-
+```bash
+npx idk-plans tree                 # the map, with progress
+npx idk-plans tree --tree feature  # by feature
+npx idk-plans check                # find broken links and stale sections
+npx idk-plans fix                  # update generated sections
 ```
-gateway/
-  server/    # Gateway API (Fastify + TypeScript)
-  client/    # Admin dashboard (React + TanStack Router)
-services/
-  guestbook/
-    server/  # Guestbook API (Fastify + TypeScript)
-    client/  # Guestbook UI (React + TanStack Router)
-docs/        # Architecture docs, design specs, plans
-dns/         # CoreDNS config for .idknet resolution
-```
-
-## Tech Stack
-
-- TypeScript, Fastify, React 19, TanStack Router
-- PostgreSQL + Drizzle ORM
-- Ed25519 cryptography (@noble/ed25519)
-- Docker Compose, CoreDNS
-- Vitest for testing
-
-## Status
-
-Active development. Core peer-to-peer communication works. See [HANDOFF.md](HANDOFF.md) for current implementation status.
