@@ -11,7 +11,7 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: codeberg-medium
     steps:
       - uses: actions/checkout@v4
 
