@@ -11,7 +11,7 @@ tags: [system/gateway]
 # Gateway
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 27% (78/280) · 17 deferred · 27 dropped
+◐ 27% (78/281) · 17 deferred · 27 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to or from your node goes through the gateway. It holds your identity and the list of people you trust. It checks each request from a friend's node, and it signs each request that your node sends. You manage it in the admin dashboard.
@@ -42,7 +42,7 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 - [Service registry](./server/src/services/README.md "service-registry"): Keeps the list of services that your node offers. The gateway uses the list to send each request to the right service and to show your services in the app. ○ 0% (0/2) · 1 deferred
 - [TLS certificates](./server/src/tls/README.md "tls"): Encrypts the traffic between your node, your friends' nodes, and your devices. The plan is for your node to run its own small certificate authority, so it needs no outside service. ○ 0% (0/3) · 1 deferred
 - [Trust store](./server/src/trust-store/README.md "trust-store"): Keeps the list of peers that you know, with their public keys and their status. Only trusted peers can use your services. ◐ 88% (8/9)
-- [Trusted devices](./server/src/device-rpc/README.md "trusted-devices"): Lets your phone manage your node and open your services when you are away from home. You enroll the phone one time at home, and it then signs each request. ○ 0% (0/3)
+- [Trusted devices](./server/src/device-rpc/README.md "trusted-devices"): Lets your phone manage your node and open your services when you are away from home. You enroll the phone one time at home, and it then signs each request. ○ 0% (0/4)
 <!-- idk-plans:children:end -->
 
 <details>

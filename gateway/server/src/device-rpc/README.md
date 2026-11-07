@@ -16,7 +16,7 @@ tags: [system/gateway/trusted-devices, feature/setup/mobile-pwa/trusted-devices,
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/3)
+○ 0% (0/4)
 <!-- idk-plans:progress:end -->
 
 **Planned.** This part is not on this branch yet. It is built and tested on the `feature/mastodon` branch, and the design below describes it as built there.
@@ -81,3 +81,4 @@ Each route after login needs a freshly signed request. The [Proxy](../proxy/READ
 - [ ] Mark `trusted_devices.origin_kind` as audit-only, not used for auth (`db/schema.ts`)
 - [ ] Remove the legacy LAN-attestation enrollment route (`POST /identity/devices`) and its `verifyLanAttestation` import
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost
+- [ ] Retire the restricted on-the-road view once the tunnel lands, so a trusted device away from home opens the same admin panel and login page as at home (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))

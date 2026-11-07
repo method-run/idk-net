@@ -20,6 +20,72 @@ After that, your computers talk to each other **directly**. Every message your c
 
 That is the whole idea. Everything else is the machinery that makes it survive real home internet connections: routers that hide you and addresses that change.
 
+## Two pictures
+
+These two drawings are for explaining idk-net to someone who will never read the code. The first shows who can reach what. The second shows why a person would want one.
+
+### Who can reach what
+
+Every request, from anyone, arrives at the same front door: the gateway. The door decides what the caller may reach by *how they proved who they are*, not by where they are.
+
+```mermaid
+flowchart LR
+  laptop[Your laptop, on your home wifi]
+  phone[Your phone, anywhere]
+  friend[A friend's node]
+  stranger[Anyone else on the internet]
+  subgraph node[Your node, at home]
+    door[The gateway: the one front door]
+    list[(Your friends list)]
+    admin[Admin panel]
+    apps[Your apps: guestbook, social, photos]
+  end
+  laptop -- "home-only door, then your password" --> door
+  phone -- "a private tunnel only your phone holds the key to" --> door
+  friend -- "request signed with the friend's key" --> door
+  stranger -- "cannot find the name, cannot fake a signature" --x door
+  door -- "is this key on the list?" --> list
+  door -- "you, at home" --> admin
+  door -- "you, from any device" --> apps
+  door -- "a friend, only what the app shares" --> apps
+```
+
+There are three ways in, and three kinds of caller: you, a friend's node, and everyone else. At home you prove yourself with your password. Away from home, your phone first opens a private tunnel to your node, with a key only that phone holds, and then you see the same login page. Nobody without the tunnel key can reach your admin panel or your apps from outside. A friend's node proves itself by signing every request with its key, which the door checks against your friends list. Everyone else gets nothing, because they cannot sign as a friend and cannot even look up your name.
+
+**Built today:** the door, the friends list, signed friend requests, the admin panel with its password login, and friends using each other's guestbooks. On this branch the admin panel is served on the same port as friends' traffic, so forwarding that port also exposes the login page; see the sharp edges below. **Planned:** a home-only door for the admin panel, a key of its own for your phone, and the tunnel that reaches your own apps at their `.idknet` name. These are built on the `feature/mastodon` branch. See [Owner access](./features/owner-access.md "owner-access").
+
+### Why you would want one
+
+Each house runs its own node. Friendship is between nodes, one pair at a time, and apps only talk along those friendships.
+
+```mermaid
+flowchart TB
+  subgraph fh[Friend's house]
+    fnode[Friend's node]
+    fsocial[Friend's social app]
+  end
+  subgraph mh[My house]
+    mnode[My node]
+    msocial[My social app]
+    mphotos[My photo app]
+  end
+  subgraph gh[Grandma's house]
+    gnode[Grandma's node]
+    gphotos[Grandma's photo app]
+  end
+  fsocial --- fnode
+  msocial --- mnode
+  mphotos --- mnode
+  gphotos --- gnode
+  fnode <-- "friends: swapped cards, every message signed" --> mnode
+  mnode <-- "friends: swapped cards, every message signed" --> gnode
+  fnode x-- "not friends: neither can see the other" --x gnode
+```
+
+Nothing sits in the middle. There is no company that holds the accounts, sees the traffic, or can close the service. My social app follows my friend's social app because our two nodes are friends, and the nodes carry every message. Grandma and my friend are not friends, so their nodes cannot see each other at all, and nothing I do changes that.
+
+**Built today:** nodes, friendships, and a shared guestbook. **Planned:** social apps on two nodes following each other, which is [Federated apps (Mastodon-style social)](./features/mastodon.md "mastodon"). **Not designed:** backups spread across friends' houses. The plan is one encrypted file that you keep yourself; see [Backup and restore](./features/backup-restore.md "backup-restore").
+
 ## The big rocks
 
 Each row is one idea. The link goes to the page that owns it, with the mechanism and the reasons.

@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 25% (83/320) · 29 deferred · 27 dropped
+◐ 25% (83/321) · 29 deferred · 27 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,7 +28,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 27% (78/280) · 17 deferred · 27 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 27% (78/281) · 17 deferred · 27 dropped
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 6% (2/31) · 12 deferred
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ○ 0% (0/1)
 - [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 37% (3/8)
@@ -57,7 +57,7 @@ Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL wit
 The same pages, arranged by what you can do and by cross-cutting concern.
 
 <!-- idk-plans:trees:start (generated) -->
-**Features** ◐ 27% (78/288) · 25 deferred · 27 dropped
+**Features** ◐ 26% (78/289) · 25 deferred · 27 dropped
 
 - Apps ◐ 3% (1/27) · 12 deferred
   - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/26) · 12 deferred
@@ -73,19 +73,19 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 4% (1/25)
 - Safety ○ 0% (0/40)
   - [Backup and restore](./docs/features/backup-restore.md "backup-restore") ○ 0% (0/40)
-- Setup ◐ 25% (25/99) · 10 deferred · 10 dropped
+- Setup ◐ 25% (25/100) · 10 deferred · 10 dropped
   - [First-boot setup](./docs/features/first-boot-setup.md "first-boot-setup") ◐ 40% (16/40) · 10 deferred · 6 dropped
-  - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 15% (9/59) · 4 dropped
+  - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 15% (9/60) · 4 dropped
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 38% (5/13)
-    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ○ 0% (0/3)
+    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ○ 0% (0/4)
 
-**Concerns** ◐ 26% (50/187) · 6 deferred · 17 dropped
+**Concerns** ◐ 26% (50/188) · 6 deferred · 17 dropped
 
-- [Security](./docs/concerns/security.md "security") ◐ 11% (6/54) · 3 deferred
+- [Security](./docs/concerns/security.md "security") ◐ 10% (6/55) · 3 deferred
   - Input safety
-  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 3% (1/31)
+  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 3% (1/32)
     - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 4% (1/25)
-    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ○ 0% (0/3)
+    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ○ 0% (0/4)
   - Peer auth ◐ 16% (2/12) · 2 deferred
     - [Crypto](./gateway/server/src/crypto/README.md "crypto") · no tasks · 2 deferred
     - [Identity](./gateway/server/src/identity/README.md "identity") ◐ 12% (1/8)
