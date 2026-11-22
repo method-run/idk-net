@@ -109,7 +109,7 @@ Your router blocks incoming connections by default. You need to forward port 844
    - **Protocol:** TCP
 4. Save the rule
 
-Forwarding port 8080 is **optional** and most admins should leave it closed. It serves plain HTTP for your home network and for friends' nodes too old to speak HTTPS. Never forward port 8444. That is the admin door, and it stays safe because nothing outside your home can reach it. See [Admin door][admin-door].
+Forwarding port 8080 is **optional** and most admins should leave it closed. It serves plain HTTP for your home network and for friends' nodes too old to speak HTTPS. Never forward port 8444. That is the admin door, and it stays safe because nothing outside your home can reach it. See [Admin door](./features/admin-door.md "admin-door").
 
 **CGNAT:** Some ISPs use Carrier-Grade NAT, which prevents port forwarding entirely. Signs: your router's "WAN IP" (in router admin) differs from what "what is my IP" shows in your browser, or your WAN IP starts with `100.64.x.x`. If you're behind CGNAT, you can contact your ISP for a public IP, or use a reverse tunnel like [bore](https://github.com/ekzhang/bore) to expose your local port:
 

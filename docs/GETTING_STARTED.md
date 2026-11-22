@@ -69,7 +69,7 @@ This trips people up, so it's worth being explicit. The gateway listens on three
 | **8444** | You. The admin dashboard and your own services. | **No. Never.** |
 | **8080** | Legacy plain-HTTP peer traffic, for nodes too old to speak v3 contact cards. | Only if you have such a peer. |
 
-The admin door is safe because nothing outside your home can reach it, not because the node checks addresses. Docker rewrites the source address of every connection, so an address check would not be reliable. Leaving 8444 unforwarded is the lock. Treat it that way. See [Admin door][admin-door].
+The admin door is safe because nothing outside your home can reach it, not because the node checks addresses. Docker rewrites the source address of every connection, so an address check would not be reliable. Leaving 8444 unforwarded is the lock. Treat it that way. See [Admin door](./features/admin-door.md "admin-door").
 
 ---
 

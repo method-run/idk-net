@@ -11,7 +11,7 @@ tags: [system/gateway]
 # Gateway
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 25% (78/306) · 17 deferred · 28 dropped
+◐ 26% (81/306) · 17 deferred · 28 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to or from your node goes through the gateway. It holds your identity and the list of people you trust. It checks each request from a friend's node, and it signs each request that your node sends. You manage it in the admin dashboard.
@@ -32,7 +32,7 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 
 <!-- idk-plans:children:start (generated) -->
 - [Admin dashboard](./client/README.md "admin-dashboard"): The web app where you manage your node. You add friends, open your services, and change settings here. ◐ 15% (9/57) · 4 dropped
-- [Admin door](../docs/features/admin-door.md "admin-door"): The admin dashboard and the owner login get their own port, 8444, that only your home network can reach. ○ 0% (0/3)
+- [Admin door](../docs/features/admin-door.md "admin-door"): The admin dashboard and the owner login get their own port, 8444, that only your home network can reach. ● 100% (3/3)
 - [Crypto](./server/src/crypto/README.md "crypto"): Holds the cryptographic building blocks of your node. It signs and checks requests, defines the contact card, and encrypts secrets at rest. · no tasks · 2 deferred
 - [Identity](./server/src/identity/README.md "identity"): Gives your node its own key pair and its name on the network. It also builds the contact card that you share with friends. ◐ 2% (1/48)
 - [Network helpers](./server/src/net/README.md "net"): Helps friends reach your node from a home internet connection. It finds your public address, keeps a Duck DNS name current, and makes safe outbound requests. ◐ 59% (28/47) · 3 deferred · 10 dropped
@@ -55,7 +55,7 @@ The gateway is one Node.js process with three listeners:
 |---|---|---|
 | 8080 | HTTP | The home network, and legacy peers. Set `GATEWAY_HTTPS_ENABLED=false` to run with this listener only. |
 | 8443 | HTTPS, peer listener | Friends' nodes. This is the port to forward. |
-| 8444 | HTTPS, admin listener | You, on the home network only. Do not forward it. See [Admin door][admin-door]. |
+| 8444 | HTTPS, admin listener | You, on the home network only. Do not forward it. See [Admin door](../docs/features/admin-door.md "admin-door"). |
 
 `buildPeerApp` and `buildAdminApp` in [app.ts](server/src/app.ts) build the two apps from shared parts, and [index.ts](server/src/index.ts) starts each on its listeners. The service map comes from the environment (`GUESTBOOK_URL`); a [Service registry](./server/src/services/README.md "service-registry") is planned. [internal-guard.ts](server/src/internal-guard.ts) keeps `/internal` endpoints for services on the Docker network. [secrets.ts](server/src/secrets.ts) loads or makes the session and encryption secrets at boot.
 

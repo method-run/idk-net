@@ -107,7 +107,7 @@ Each row is one idea. The link goes to the page that owns it, with the mechanism
 
 **Your identity is not recoverable.** Delete the node's data and you are a different person to every friend you had. Encrypted backup is designed and not built; see [Backup and restore](./features/backup-restore.md "backup-restore").
 
-**Three ports, three audiences.** Port 8443 is for friends' nodes and is the only one you forward on your router. Port 8444 is the admin dashboard, for you on your home network, and you never forward it. Port 8080 is plain HTTP for the home network and old peers. Mixing these up is the most common confusion; see [Admin door][admin-door] and [Security](./concerns/security.md "security").
+**Three ports, three audiences.** Port 8443 is for friends' nodes and is the only one you forward on your router. Port 8444 is the admin dashboard, for you on your home network, and you never forward it. Port 8080 is plain HTTP for the home network and old peers. Mixing these up is the most common confusion; see [Admin door](./features/admin-door.md "admin-door") and [Security](./concerns/security.md "security").
 
 **Getting a home server reachable is most of the work.** Routers hide you, home addresses change, and some providers put you behind a shared address that no port forward can cross. The helpers exist for this, and [Cross-network setup](./CROSS_NETWORK_SETUP.md "cross-network-setup") walks two people through it.
 

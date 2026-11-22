@@ -40,7 +40,7 @@ A guided, step-by-step wizard is planned but not built. It would also check your
 
 **Owner account.** `POST /auth/setup` ([routes.ts](../../gateway/server/src/auth/routes.ts)) refuses with 409 when an owner exists. It requires a password of at least 8 characters, hashes it with argon2id ([password.ts](../../gateway/server/src/auth/password.ts)), stores it under the single account `owner`, sets the node name if given, and logs the owner in. The form checks that the two passwords match ([Setup.tsx](../../gateway/client/src/pages/Setup.tsx)). Setup state lives in the database, so a restart does not start setup again.
 
-**Other devices.** A headless node (for example a Raspberry Pi) is managed from other devices on the LAN with the owner password. You reach the node on the [Admin door][admin-door] (port 8444). Trusted devices and admin-issued one-time codes are planned; see [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
+**Other devices.** A headless node (for example a Raspberry Pi) is managed from other devices on the LAN with the owner password. You reach the node on the [Admin door](./admin-door.md "admin-door") (port 8444). Trusted devices and admin-issued one-time codes are planned; see [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
 
 **Planned setup state machine**
 

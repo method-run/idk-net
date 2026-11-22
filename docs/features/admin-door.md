@@ -16,7 +16,7 @@ tags: [system/gateway/admin-door, concern/security/owner-auth/admin-door, work/w
 # Admin door
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/3)
+● 100% (3/3)
 <!-- idk-plans:progress:end -->
 
 The gateway has one door for friends' nodes and one door for you. Friends use port 8443, and that is the port you forward on your router. You use port 8444 from your home network, and you never forward it. The login page, the dashboard, and every owner setting live only behind 8444. Someone on the internet cannot reach the login page, so your password is not the only lock.

@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 24% (83/340) · 29 deferred · 29 dropped
+◐ 25% (86/340) · 29 deferred · 29 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,7 +28,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 25% (78/306) · 17 deferred · 28 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 26% (81/306) · 17 deferred · 28 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 12 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ○ 0% (0/1)
@@ -80,12 +80,12 @@ The same pages, arranged by what you can do and by cross-cutting concern.
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 38% (5/13)
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ○ 0% (0/12) · 1 dropped
 
-**Concerns** ◐ 24% (50/208) · 6 deferred · 19 dropped
+**Concerns** ◐ 25% (53/208) · 6 deferred · 19 dropped
 
-- [Security](./docs/concerns/security.md "security") ◐ 8% (6/75) · 3 deferred · 1 dropped
+- [Security](./docs/concerns/security.md "security") ◐ 12% (9/75) · 3 deferred · 1 dropped
   - Input safety
-  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 2% (1/43) · 1 dropped
-    - [Admin door](./docs/features/admin-door.md "admin-door") ○ 0% (0/3)
+  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 9% (4/43) · 1 dropped
+    - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
     - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 4% (1/25)
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ○ 0% (0/12) · 1 dropped
   - Peer auth ◐ 16% (2/12) · 2 deferred
@@ -109,10 +109,10 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Notifications](./gateway/server/src/notification/README.md "notifications") ● 100% (1/1)
   - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
 
-**Workstreams** ◐ 3% (5/127) · 14 deferred · 6 dropped
+**Workstreams** ◐ 6% (8/127) · 14 deferred · 6 dropped
 
-- [Admin on its own door](./docs/work/admin-door.md "work-admin-door") ○ 0% (0/3)
-  - [Admin door](./docs/features/admin-door.md "admin-door") ○ 0% (0/3)
+- [Admin on its own door](./docs/work/admin-door.md "work-admin-door") ● 100% (3/3)
+  - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
 - [Personal certificate authority](./docs/work/personal-ca.md "work-personal-ca") ○ 0% (0/10) · 1 deferred · 1 dropped
   - [LAN sidecar](./services/lan-sidecar/README.md "lan-sidecar") ○ 0% (0/3) · 1 dropped
   - [TLS certificates](./gateway/server/src/tls/README.md "tls") ○ 0% (0/7) · 1 deferred
@@ -143,7 +143,7 @@ docker compose build
 docker compose up -d
 ```
 
-Open https://localhost:8444/admin/ from a device on your home network and create your owner password. Your browser warns about the certificate, because the node made it itself. Click through. Port 8444 is the admin door. Never forward it on your router; see [Admin door][admin-door].
+Open https://localhost:8444/admin/ from a device on your home network and create your owner password. Your browser warns about the certificate, because the node made it itself. Click through. Port 8444 is the admin door. Never forward it on your router; see [Admin door](./docs/features/admin-door.md "admin-door").
 
 Then read **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)** — first boot, your contact card, adding a friend, using the guestbook, and what to do when something looks wrong.
 
