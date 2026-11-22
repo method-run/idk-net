@@ -48,6 +48,7 @@
   },
   "site": {
     "title": "idk-net architecture",
-    "sourceUrl": "https://codeberg.org/method-run/idk-net/src/branch/main"
+    "sourceUrl": "https://codeberg.org/method-run/idk-net/src/branch/main",
+    "theme": "theme/idk-net.inputs.json"
   }
 }
