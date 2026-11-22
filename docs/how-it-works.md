@@ -52,7 +52,7 @@ flowchart LR
 
 There are three ways in, and three kinds of caller: you, a friend's node, and everyone else. At home you prove yourself with your password. Away from home, your phone first opens a private tunnel to your node, with a key only that phone holds, and then you see the same login page. Nobody without the tunnel key can reach your admin panel or your apps from outside. A friend's node proves itself by signing every request with its key, which the door checks against your friends list. Everyone else gets nothing, because they cannot sign as a friend and cannot even look up your name.
 
-**Built today:** the door, the friends list, signed friend requests, the admin panel with its password login, and friends using each other's guestbooks. On this branch the admin panel is served on the same port as friends' traffic, so forwarding that port also exposes the login page; see the sharp edges below. **Planned:** a home-only door for the admin panel, a key of its own for your phone, and the tunnel that reaches your own apps at their `.idknet` name. These are built on the `feature/mastodon` branch. See [Owner access](./features/owner-access.md "owner-access").
+The pieces in this picture, and how far each one has come, are on [Owner access](./features/owner-access.md "owner-access").
 
 ### Why you would want one
 
@@ -84,7 +84,7 @@ flowchart TB
 
 Nothing sits in the middle. There is no company that holds the accounts, sees the traffic, or can close the service. My social app follows my friend's social app because our two nodes are friends, and the nodes carry every message. Grandma and my friend are not friends, so their nodes cannot see each other at all, and nothing I do changes that.
 
-**Built today:** nodes, friendships, and a shared guestbook. **Planned:** social apps on two nodes following each other, which is [Federated apps (Mastodon-style social)](./features/mastodon.md "mastodon"). **Not designed:** backups spread across friends' houses. The plan is one encrypted file that you keep yourself; see [Backup and restore](./features/backup-restore.md "backup-restore").
+Social apps on two nodes following each other is [Federated apps (Mastodon-style social)](./features/mastodon.md "mastodon"). Backups spread across friends' houses are not part of the plan. The plan is one encrypted file that you keep yourself; see [Backup and restore](./features/backup-restore.md "backup-restore").
 
 ## The big rocks
 
