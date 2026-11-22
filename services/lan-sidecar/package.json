@@ -1,0 +1,14 @@
+{
+  "name": "@idk-net/lan-sidecar",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "src/server.mjs",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^4.0.16"
+  }
+}

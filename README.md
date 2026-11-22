@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 25% (86/340) · 29 deferred · 29 dropped
+◐ 25% (87/340) · 29 deferred · 29 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -30,7 +30,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
 - [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 26% (81/306) · 17 deferred · 28 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
-- [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 12 deferred · 1 dropped
+- [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 12% (3/25) · 12 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ○ 0% (0/1)
 - [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 37% (3/8)
 - [Guides](./docs/README.md "guides"): Step-by-step instructions for running, connecting, and changing a node.
@@ -80,7 +80,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 38% (5/13)
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ○ 0% (0/12) · 1 dropped
 
-**Concerns** ◐ 25% (53/208) · 6 deferred · 19 dropped
+**Concerns** ◐ 25% (54/208) · 6 deferred · 19 dropped
 
 - [Security](./docs/concerns/security.md "security") ◐ 12% (9/75) · 3 deferred · 1 dropped
   - Input safety
@@ -100,21 +100,21 @@ The same pages, arranged by what you can do and by cross-cutting concern.
 - Data safety ○ 0% (0/40)
   - [Backup and restore](./docs/features/backup-restore.md "backup-restore") ○ 0% (0/40)
 - Privacy
-- Reachability ◐ 47% (44/93) · 3 deferred · 18 dropped
+- Reachability ◐ 48% (45/93) · 3 deferred · 18 dropped
   - [DNS](./dns/README.md "dns") ○ 0% (0/1)
   - [Address updates and gossip](./docs/features/gossip.md "gossip") ◐ 35% (14/40) · 7 dropped
-  - [LAN sidecar](./services/lan-sidecar/README.md "lan-sidecar") ○ 0% (0/3) · 1 dropped
+  - [LAN sidecar](./services/lan-sidecar/README.md "lan-sidecar") ◐ 33% (1/3) · 1 dropped
   - [Network connectivity](./docs/features/network-connectivity.md "network-connectivity") ◐ 62% (28/45) · 2 deferred · 10 dropped
   - [Network helpers](./gateway/server/src/net/README.md "net") ○ 0% (0/2) · 1 deferred
   - [Notifications](./gateway/server/src/notification/README.md "notifications") ● 100% (1/1)
   - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
 
-**Workstreams** ◐ 6% (8/127) · 14 deferred · 6 dropped
+**Workstreams** ◐ 7% (9/127) · 14 deferred · 6 dropped
 
 - [Admin on its own door](./docs/work/admin-door.md "work-admin-door") ● 100% (3/3)
   - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
-- [Personal certificate authority](./docs/work/personal-ca.md "work-personal-ca") ○ 0% (0/10) · 1 deferred · 1 dropped
-  - [LAN sidecar](./services/lan-sidecar/README.md "lan-sidecar") ○ 0% (0/3) · 1 dropped
+- [Personal certificate authority](./docs/work/personal-ca.md "work-personal-ca") ◐ 10% (1/10) · 1 deferred · 1 dropped
+  - [LAN sidecar](./services/lan-sidecar/README.md "lan-sidecar") ◐ 33% (1/3) · 1 dropped
   - [TLS certificates](./gateway/server/src/tls/README.md "tls") ○ 0% (0/7) · 1 deferred
 - [Public certificate](./docs/work/public-certificate.md "work-public-certificate") ○ 0% (0/5)
   - [Let's Encrypt](./gateway/server/src/tls/letsencrypt.md "letsencrypt") ○ 0% (0/5)
@@ -143,7 +143,7 @@ docker compose build
 docker compose up -d
 ```
 
-Open https://localhost:8444/admin/ from a device on your home network and create your owner password. Your browser warns about the certificate, because the node made it itself. Click through. Port 8444 is the admin door. Never forward it on your router; see [Admin door](./docs/features/admin-door.md "admin-door").
+Open http://localhost:8080/admin/ and create your owner password. The same dashboard is also served on the HTTPS peer port 8443. When you forward 8443 for peering, the login page becomes reachable from the internet. Your owner password is the only thing that protects it, so choose a strong one. A separate LAN-only admin listener is planned; see [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices").
 
 Then read **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)** — first boot, your contact card, adding a friend, using the guestbook, and what to do when something looks wrong.
 

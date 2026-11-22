@@ -126,6 +126,26 @@ services:
       - IDK_UPNP_DESCRIPTION=idk-net peer port (${COMPOSE_PROJECT_NAME:-idk-net})
     restart: unless-stopped
 
+  # Opt-in LAN sidecar. Enable with:
+  #   docker compose --profile lan-sidecar up -d
+  # Runs with network_mode: host, so it can see the host's real LAN address,
+  # which the gateway container cannot (Docker rewrites every address to the
+  # bridge). The gateway asks it for that address at boot and puts it in the
+  # served certificate, so a phone on the home network can trust the node.
+  # On Docker Desktop Mac/Windows, host networking shows the VM's network, not
+  # the real LAN, so the sidecar is only useful on Linux Docker; on dev
+  # machines, run it bare: `npm start --workspace=@idk-net/lan-sidecar`.
+  lan-sidecar:
+    profiles: ["lan-sidecar"]
+    build:
+      context: .
+      dockerfile: services/lan-sidecar/Dockerfile
+    network_mode: host
+    environment:
+      - IDK_LAN_SIDECAR_PORT=${IDK_LAN_SIDECAR_PORT:-8445}
+      - IDK_LAN_CIDRS=${IDK_LAN_CIDRS:-}
+    restart: unless-stopped
+
 networks:
   idknet:
     driver: bridge

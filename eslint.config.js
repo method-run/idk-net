@@ -42,4 +42,15 @@ export default tseslint.config(
     files: ['**/index.ts', '**/*.test.ts', '**/*.test.tsx'],
     rules: { 'no-console': 'off' },
   },
+  {
+    // The LAN sidecar is plain Node ESM (.mjs), not TypeScript. Give it Node
+    // globals (console/process/setTimeout) so they aren't flagged no-undef, and
+    // let it log freely — it's a standalone process with no structured logger.
+    files: ['**/*.mjs'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+    rules: { 'no-console': 'off' },
+  },
 );

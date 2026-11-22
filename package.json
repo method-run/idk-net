@@ -5,7 +5,8 @@
   "type": "module",
   "workspaces": [
     "gateway/server",
-    "services/guestbook/server"
+    "services/guestbook/server",
+    "services/lan-sidecar"
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
