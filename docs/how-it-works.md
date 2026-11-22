@@ -18,7 +18,7 @@ To become friends with someone, you swap **contact cards**. A card is a small bl
 
 After that, your computers talk to each other **directly**. Every message your computer sends is signed with its secret key. The friend's computer checks the signature against its list of accepted friends before it lets the message anywhere near an app. Someone who is not on the list cannot fake the signature. More important, they cannot even find your computer to try, because `.idknet` names do not exist in the public internet's address book.
 
-That is the whole idea. Everything else is the machinery that makes it survive real home internet connections: routers that hide you and addresses that change.
+That is the whole idea. Everything else is the machinery that makes it survive real home internet connections: routers that hide you, addresses that change, and phones that do not trust homemade certificates.
 
 ## Two pictures
 
