@@ -108,7 +108,7 @@ const DEFAULT_DIRECTORY_URL = acme.directory.letsencrypt.production;
  * @complexity O(1) — wraps construction only
  */
 function defaultAcmeClientFactory(config: { directoryUrl: string; accountKey: Buffer }): AcmeClient {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   return new (acme as any).Client({
     directoryUrl: config.directoryUrl,
     accountKey: config.accountKey,
