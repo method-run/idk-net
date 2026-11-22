@@ -49,7 +49,7 @@ Zoom in: [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") · [
 <details>
 <summary>How it works</summary>
 
-React 19 with TanStack Router, built by Vite with base `/admin/` ([vite.config.ts](vite.config.ts), [router.tsx](src/router.tsx)). The gateway serves the built files from `STATIC_DIR` at `/admin/` on both listeners (HTTP 8080 and HTTPS 8443), with an SPA fallback ([app.ts](../server/src/app.ts)). The client has its own `package-lock.json` and is not an npm workspace.
+React 19 with TanStack Router, built by Vite with base `/admin/` ([vite.config.ts](vite.config.ts), [router.tsx](src/router.tsx)). The gateway serves the built files from `STATIC_DIR` at `/admin/` on the admin listener, with an SPA fallback ([app.ts](../server/src/app.ts)). The client has its own `package-lock.json` and is not an npm workspace.
 
 | Route | Page | What it shows |
 |---|---|---|

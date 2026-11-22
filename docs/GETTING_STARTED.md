@@ -57,26 +57,27 @@ docker compose ps
 docker compose logs -f gateway
 ```
 
-A healthy gateway logs two listeners, one HTTP and one HTTPS. That's not a bug — see the next section.
+A healthy gateway logs three listeners. That's not a bug — see the next section.
 
-### The two doors
+### The three doors
 
-This trips people up, so it's worth being explicit. The gateway listens on two ports, and they are **not** interchangeable:
+This trips people up, so it's worth being explicit. The gateway listens on three ports, and they are **not** interchangeable:
 
 | Port | Who it's for | Forward it on your router? |
 | --- | --- | --- |
 | **8443** | Other people's nodes. Peer traffic, HTTPS, signature-authenticated. | **Yes** — this is the one. |
-| **8080** | You, on your LAN: the admin dashboard over plain HTTP. Also legacy plain-HTTP peer traffic from nodes too old to speak v3 contact cards. | **No**, unless you have such a peer. |
+| **8444** | You. The admin dashboard and your own services. | **No. Never.** |
+| **8080** | Legacy plain-HTTP peer traffic, for nodes too old to speak v3 contact cards. | Only if you have such a peer. |
 
-Both ports serve the same routes, so the admin dashboard and its login page are also reachable on 8443. When you forward 8443, the login page is reachable from the internet. Your owner password is the only control in front of it, so choose a strong one. A separate LAN-only admin listener is planned; see [Trusted devices](../gateway/server/src/device-rpc/README.md "trusted-devices").
+The admin door is safe because nothing outside your home can reach it, not because the node checks addresses. Docker rewrites the source address of every connection, so an address check would not be reliable. Leaving 8444 unforwarded is the lock. Treat it that way. See [Admin door][admin-door].
 
 ---
 
 ## 3. First boot: claim your node
 
-Open **`http://<your-node's-LAN-IP>:8080/admin/`** from a device on the same network. (On the node itself, `http://localhost:8080/admin/`.)
+Open **`https://<your-node's-LAN-IP>:8444/admin/`** from a device on the same network. (On the node itself, `https://localhost:8444/admin/`.)
 
-You can also use `https://<your-node's-LAN-IP>:8443/admin/`. Your browser will then warn you about the certificate. That's expected: the node generated its own self-signed certificate on first boot, and your browser has never heard of it. Click through the warning. Teaching your devices to trust the node properly is planned; see [TLS certificates](../gateway/server/src/tls/README.md "tls").
+Your browser warns you about the certificate. That's expected: the node made its own certificate at first boot, and your browser has never heard of it. Click through the warning. Teaching your devices to trust the node properly is planned; see [TLS certificates](../gateway/server/src/tls/README.md "tls").
 
 You'll land on the setup screen. **Pick an owner password.** This is the only password in the system; there are no accounts, no email, no recovery flow. If you lose it, you re-provision the node. Use a password manager.
 
@@ -137,7 +138,7 @@ Blocking is immediate and two-way in effect: their signed requests stop verifyin
 
 The guestbook is the demo service — deliberately small, but it exercises the entire stack: session auth, peer signatures, cross-node proxying.
 
-- **Your own wall:** `http://<node>:8080/guestbook/`
+- **Your own wall:** `https://<node>:8444/guestbook/`
 - **A friend's wall:** the peers view, or `/guestbook/peers/<their-hash-domain>`
 
 When you post to a friend's guestbook, your gateway signs the request with your Ed25519 key, opens an HTTPS connection to their node pinned to the certificate fingerprint in their contact card, and their gateway verifies the signature against its trust store before the guestbook ever sees it. If you aren't trusted, the request dies at their gateway.
@@ -210,15 +211,15 @@ You'll come back to a fresh node with a new hash domain, and you'll need to re-p
 
 **"The gateway won't start."** Read `docker compose logs gateway`. The usual cause is a missing or weak `IDK_JWT_SECRET` — the node refuses to boot rather than accept a forgeable session secret.
 
-**"My browser warns about the certificate."** Expected on `https://…:8443` — the certificate is self-signed. Click through, or use `http://<LAN-IP>:8080/admin/` from your LAN instead.
+**"My browser warns about the certificate."** Expected: the node made the certificate itself. Click through. Also check you're on port **8444**, not 8443, and on the same LAN.
 
-**"I'm on 8080 and getting nothing."** `docker compose ps` — is the gateway up? Are you using the node's LAN IP rather than `localhost` from a different machine?
+**"I'm on 8444 and getting nothing."** `docker compose ps` — is the gateway up? Are you using the node's LAN IP rather than `localhost` from a different machine?
 
 **"My invite failed."** Their node isn't reachable at the endpoint in their card. Have them confirm port 8443 is forwarded and their Public Endpoint is right. From your node, `curl -k https://<their-endpoint>/info` should answer.
 
 **"A peer says my endpoint is stale."** Update Public Endpoint in Settings — that alone re-broadcasts your card to every trusted peer.
 
-**"Port 8080 or 8443 is already taken."** Change `IDK_PORT` / `IDK_HTTPS_PORT` in `.env` and recreate. Keep your router's forwarding rule in sync.
+**"Port 8080 or 8443 is already taken."** Change `IDK_PORT` / `IDK_HTTPS_PORT` / `IDK_ADMIN_HTTPS_PORT` in `.env` and recreate. Keep your router's forwarding rule in sync.
 
 **Docker build failures on unusual hosts.** At least one bare-metal NixOS + ZFS build failure is known and unexplained (the maintainer's notes are in the gitignored `.investigations/` folder). [NON_DOCKER_SETUP.md](NON_DOCKER_SETUP.md) is the fallback.
 

@@ -68,7 +68,7 @@ Any peer can be removed (`DELETE`). After removal, you must exchange contact car
 
 ### Admin routes
 
-[routes.ts](routes.ts) `registerTrustStoreRoutes` registers them. Every route needs an owner session (`requireSessionJson`, see [Owner authentication](../auth/README.md "owner-auth")).
+[routes.ts](routes.ts) `registerTrustStoreAdminRoutes`, on the admin listener. Every route needs an owner session (`requireSessionJson`, see [Owner authentication](../auth/README.md "owner-auth")).
 
 | Route | Effect |
 |---|---|
@@ -85,7 +85,7 @@ Outgoing invites and accepts are signed with the node's key ([Identity](../ident
 
 ### Internal routes
 
-The same function registers the internal routes. Only callers on loopback or the Docker network may use them (see [Security](../../../../docs/concerns/security.md "security")). They need no other auth. Sibling services use them to look up peers.
+`registerTrustStoreInternalRoutes`, on the peer listener. Only callers on loopback or the Docker network may use them (see [Security](../../../../docs/concerns/security.md "security")). They need no other auth. Sibling services use them to look up peers.
 
 | Route | Returns |
 |---|---|

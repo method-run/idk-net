@@ -95,7 +95,7 @@ Each row is one idea. The link goes to the page that owns it, with the mechanism
 | **Identity** | An Ed25519 key pair, made at first boot. Your public key *is* your name. There is no account and no reset. | [Identity](../gateway/server/src/identity/README.md "identity") |
 | **Contact cards** | Signed text that you hand out. The entire discovery mechanism. | [Crypto](../gateway/server/src/crypto/README.md "crypto") |
 | **Trust store** | The list of people you have accepted, and the state of each friendship. The gateway consults it on every request. | [Trust store](../gateway/server/src/trust-store/README.md "trust-store") |
-| **The gateway** | The single front door, with two listeners: HTTPS on 8443 for friends' nodes, and plain HTTP on 8080 for you on the LAN. Both serve the admin dashboard. | [Gateway](../gateway/README.md "gateway") |
+| **The gateway** | The single front door, with a door for friends' nodes on 8443 and a door for you on 8444, which you never forward. | [Gateway](../gateway/README.md "gateway") |
 | **The two proxies** | Outbound signs your requests and pins the friend's certificate. Inbound checks the friend's signature and stamps the request with who sent it. | [Proxy](../gateway/server/src/proxy/README.md "proxy") |
 | **TLS certificates** | Your node makes its own certificate at first boot, and friends pin its fingerprint from your contact card. A personal certificate authority that your devices trust once is planned. | [TLS certificates](../gateway/server/src/tls/README.md "tls") |
 | **Trusted devices** | Planned: your phone gets its own key and limited powers, so your owner password never travels with it. | [Trusted devices](../gateway/server/src/device-rpc/README.md "trusted-devices") |
@@ -107,7 +107,7 @@ Each row is one idea. The link goes to the page that owns it, with the mechanism
 
 **Your identity is not recoverable.** Delete the node's data and you are a different person to every friend you had. Encrypted backup is designed and not built; see [Backup and restore](./features/backup-restore.md "backup-restore").
 
-**Two ports, two audiences.** Port 8443 is HTTPS for friends' nodes and is the only one you forward on your router. Port 8080 is plain HTTP for you on the LAN and for old peers. Both ports serve the admin dashboard, so forwarding 8443 also exposes the login page to the internet. A separate LAN-only admin port is planned. Mixing these up is the most common confusion; see [Gateway](../gateway/README.md "gateway") and [Security](./concerns/security.md "security").
+**Three ports, three audiences.** Port 8443 is for friends' nodes and is the only one you forward on your router. Port 8444 is the admin dashboard, for you on your home network, and you never forward it. Port 8080 is plain HTTP for the home network and old peers. Mixing these up is the most common confusion; see [Admin door][admin-door] and [Security](./concerns/security.md "security").
 
 **Getting a home server reachable is most of the work.** Routers hide you, home addresses change, and some providers put you behind a shared address that no port forward can cross. The helpers exist for this, and [Cross-network setup](./CROSS_NETWORK_SETUP.md "cross-network-setup") walks two people through it.
 

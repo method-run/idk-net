@@ -48,7 +48,7 @@ Zoom in: [First-boot setup](../../../../docs/features/first-boot-setup.md "first
 ```mermaid
 sequenceDiagram
   participant B as Your browser
-  participant N as Your node
+  participant N as Your node (admin listener)
   B->>N: POST /auth/login {password}
   N-->>B: Set-Cookie: idk_session=<JWT>
   B->>N: Later requests send the cookie
@@ -78,7 +78,7 @@ Passwords are hashed with argon2id ([password.ts](password.ts)). The session is 
 
 ### Open endpoints
 
-These need no session: `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, the admin dashboard files under `/admin/`, `GET /identity`, the signed `/peer-rpc/*` routes, and the `/internal/*` routes (guarded by caller address). Every other owner route needs a session. Service routes need a session or a peer signature.
+These need no session: `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, the admin dashboard files under `/admin/`, `GET /identity`, the signed `/peer-rpc/*` routes, and the `/internal/*` routes on the peer listener (guarded by caller address). Everything else on the admin listener needs a session. Service routes need a session or a peer signature.
 
 </details>
 

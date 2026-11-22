@@ -23,7 +23,7 @@ tags: [system/services/upnp-sidecar, feature/connect/network-connectivity/upnp-s
 ● 100% (1/1)
 <!-- idk-plans:progress:end -->
 
-Friends' nodes reach yours on port 8443. Most home routers block that port until you forward it. If your router supports UPnP, this helper forwards the port for you and keeps the forward active. It forwards only the HTTPS peer port, never the plain HTTP port 8080.
+Friends' nodes reach yours on port 8443. Most home routers block that port until you forward it. If your router supports UPnP, this helper forwards the port for you and keeps the forward active. It forwards only the peer port, never the admin port.
 
 The helper is optional. You can also forward the port by hand in your router settings.
 

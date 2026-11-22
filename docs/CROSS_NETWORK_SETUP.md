@@ -72,7 +72,7 @@ All services should show "Up" and "(healthy)" for the databases.
 
 ### 3. Create your owner password
 
-Open http://localhost:8080/admin/ in your browser.
+Open https://localhost:8444/admin/ in your browser. Click through the certificate warning. The node made the certificate itself.
 
 You'll see the **IDK-Net Setup** page. Create a password (minimum 8 characters). This password protects your node's admin panel — it's stored locally and never shared with peers.
 
@@ -109,7 +109,7 @@ Your router blocks incoming connections by default. You need to forward port 844
    - **Protocol:** TCP
 4. Save the rule
 
-Forwarding port 8080 is **optional** and most admins should leave it closed. Port 8080 serves the admin UI over plain HTTP for your local browser. Note that the HTTPS port 8443 serves the same admin UI. Once you forward 8443, your admin login page is reachable from the internet. Your owner password is the only protection in front of it, so choose a strong one. A separate LAN-only admin listener is planned; see [Trusted devices](../gateway/server/src/device-rpc/README.md "trusted-devices").
+Forwarding port 8080 is **optional** and most admins should leave it closed. It serves plain HTTP for your home network and for friends' nodes too old to speak HTTPS. Never forward port 8444. That is the admin door, and it stays safe because nothing outside your home can reach it. See [Admin door][admin-door].
 
 **CGNAT:** Some ISPs use Carrier-Grade NAT, which prevents port forwarding entirely. Signs: your router's "WAN IP" (in router admin) differs from what "what is my IP" shows in your browser, or your WAN IP starts with `100.64.x.x`. If you're behind CGNAT, you can contact your ISP for a public IP, or use a reverse tunnel like [bore](https://github.com/ekzhang/bore) to expose your local port:
 
@@ -181,7 +181,7 @@ Once both people have added each other, the status should show **Trusted** on bo
 
 ### 10. Visit the guestbook
 
-Go to http://localhost:8080/guestbook/ on your machine.
+Go to https://localhost:8444/guestbook/ on your machine. The admin door serves your own services too, and your login carries through.
 
 You'll see your local guestbook with a form to sign it. Write something and click **Sign Guestbook**.
 

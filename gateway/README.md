@@ -49,16 +49,15 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 <details>
 <summary>How it works</summary>
 
-The gateway is one Node.js process with two listeners. Both serve the same app: the admin dashboard, the owner API, peer RPC and the proxies.
+The gateway is one Node.js process with three listeners:
 
 | Port | Listener | Who uses it |
 |---|---|---|
-| 8080 | HTTP | You, on the LAN. Set `GATEWAY_HTTPS_ENABLED=false` to run with this listener only. |
-| 8443 | HTTPS, self-signed certificate | Friends' nodes, and you. This is the port to forward. |
+| 8080 | HTTP | The home network, and legacy peers. Set `GATEWAY_HTTPS_ENABLED=false` to run with this listener only. |
+| 8443 | HTTPS, peer listener | Friends' nodes. This is the port to forward. |
+| 8444 | HTTPS, admin listener | You, on the home network only. Do not forward it. See [Admin door][admin-door]. |
 
-A separate LAN-only admin listener for the dashboard and your devices is planned. See [Trusted devices](./server/src/device-rpc/README.md "trusted-devices") and [TLS certificates](./server/src/tls/README.md "tls").
-
-`buildApp` in [app.ts](server/src/app.ts) builds one Fastify app, and [index.ts](server/src/index.ts) starts it once per listener. The service map comes from the environment (`GUESTBOOK_URL`); a [Service registry](./server/src/services/README.md "service-registry") is planned. [internal-guard.ts](server/src/internal-guard.ts) keeps `/internal` endpoints for services on the Docker network. [secrets.ts](server/src/secrets.ts) loads or makes the session and encryption secrets at boot.
+`buildPeerApp` and `buildAdminApp` in [app.ts](server/src/app.ts) build the two apps from shared parts, and [index.ts](server/src/index.ts) starts each on its listeners. The service map comes from the environment (`GUESTBOOK_URL`); a [Service registry](./server/src/services/README.md "service-registry") is planned. [internal-guard.ts](server/src/internal-guard.ts) keeps `/internal` endpoints for services on the Docker network. [secrets.ts](server/src/secrets.ts) loads or makes the session and encryption secrets at boot.
 
 The gateway's database is PostgreSQL through Drizzle. The schema and data access are in [server/src/db](server/src/db/). Migrations run at boot.
 

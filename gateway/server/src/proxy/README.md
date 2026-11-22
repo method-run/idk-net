@@ -35,7 +35,7 @@ The `Host` header decides the direction. [idknet-host.ts](idknet-host.ts) `parse
 |---|---|---|
 | `*.<peer hash>.idknet` | Outbound: sign and forward to the trusted peer. | [outbound.ts](outbound.ts) |
 | `<service>.<own hash>.idknet` | Inbound: verify and route to a local service. | [inbound.ts](inbound.ts) |
-| Other host, path `/<service>/…` | Service prefix proxy, dual auth. | The service loop in `buildApp` ([app.ts](../app.ts)) |
+| Other host, path `/<service>/…` | Service prefix proxy, dual auth. | `registerServiceProxies` in [app.ts](../app.ts) |
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,7 @@ The outbound proxy uses `http.request`, not `fetch`, because Node's `fetch` (und
 
 ### Service prefix proxy
 
-For each service, `/<name>/*` is proxied to the upstream URL with the full path kept (`GET /guestbook/entries` → `http://guestbook:3001/guestbook/entries`). Its pre-handler first deletes every incoming `x-peer-*` header, then runs dual auth (see [Owner authentication](../auth/README.md "owner-auth")), then adds `x-peer-*` headers only for a verified peer. It runs on both the HTTP and HTTPS listeners.
+For each service, `/<name>/*` is proxied to the upstream URL with the full path kept (`GET /guestbook/entries` → `http://guestbook:3001/guestbook/entries`). Its pre-handler first deletes every incoming `x-peer-*` header, then runs dual auth (see [Owner authentication](../auth/README.md "owner-auth")), then adds `x-peer-*` headers only for a verified peer. It runs on both the peer and admin listeners.
 
 ### Owner `.idknet` routing
 

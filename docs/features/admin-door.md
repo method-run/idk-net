@@ -7,6 +7,9 @@ parents:
   concern: security.owner-auth
   work: work-admin-door
 kind: feature
+code:
+  - gateway/server/src/app.ts
+  - gateway/server/src/index.ts
 aliases: [Admin door]
 tags: [system/gateway/admin-door, concern/security/owner-auth/admin-door, work/work-admin-door/admin-door]
 ---
@@ -24,7 +27,7 @@ Port 8080 stays for plain HTTP on your home network and for friends' nodes that 
 
 ## Tasks
 
-- [ ] Serve the dashboard and the owner API on their own LAN-only port, and take them off the forwarded port
-  - [ ] Build the admin app and the peer app from one set of parts, and start each on its own listener
-  - [ ] Move the owner routes for peers off the admin app, and keep the internal lookups on the peer app
-  - [ ] Change the compose file, the example settings, and the guides to the new port
+- [x] Serve the dashboard and the owner API on their own LAN-only port, and take them off the forwarded port
+  - [x] Build the admin app and the peer app from one set of parts, and start each on its own listener ([app.ts](../../gateway/server/src/app.ts))
+  - [x] Move the owner routes for peers off the admin app, and keep the internal lookups on the peer app ([routes.ts](../../gateway/server/src/trust-store/routes.ts))
+  - [x] Change the compose file, the example settings, and the guides to the new port ([docker-compose.yml](../../docker-compose.yml))

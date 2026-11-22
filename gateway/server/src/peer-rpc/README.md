@@ -42,7 +42,7 @@ Zoom in: [Address updates and gossip](../../../../docs/features/gossip.md "gossi
 <details>
 <summary>How it works</summary>
 
-[routes.ts](routes.ts) registers three `POST` routes. They need no session. Each route checks the signature itself with `verifySignature` ([Crypto](../crypto/README.md "crypto")), over the raw request body. A custom JSON content-type parser keeps the raw bytes, because parsing and re-serializing the JSON could change them and break the signature.
+[routes.ts](routes.ts) registers three `POST` routes on the peer listener. They need no session. Each route checks the signature itself with `verifySignature` ([Crypto](../crypto/README.md "crypto")), over the raw request body. A custom JSON content-type parser keeps the raw bytes, because parsing and re-serializing the JSON could change them and break the signature.
 
 | Route | Body | Signature checked against | Result |
 |---|---|---|---|

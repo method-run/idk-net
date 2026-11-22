@@ -53,7 +53,7 @@ docker compose build
 docker compose up -d
 ```
 
-Open <http://localhost:8080/admin/> and create your owner password.
+Open <https://localhost:8444/admin/>, click through the certificate warning, and create your owner password. Port 8444 is the admin door; never forward it.
 
 - **Database migrations run automatically at server startup** (`runMigrations` in `gateway/server/src/index.ts`) — there is no separate migrate step.
 - **Local development without Docker:** see [docs/NON_DOCKER_SETUP.md](docs/NON_DOCKER_SETUP.md).

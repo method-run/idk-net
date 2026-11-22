@@ -143,7 +143,7 @@ docker compose build
 docker compose up -d
 ```
 
-Open http://localhost:8080/admin/ and create your owner password. The same dashboard is also served on the HTTPS peer port 8443. When you forward 8443 for peering, the login page becomes reachable from the internet. Your owner password is the only thing that protects it, so choose a strong one. A separate LAN-only admin listener is planned; see [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices").
+Open https://localhost:8444/admin/ from a device on your home network and create your owner password. Your browser warns about the certificate, because the node made it itself. Click through. Port 8444 is the admin door. Never forward it on your router; see [Admin door][admin-door].
 
 Then read **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)** — first boot, your contact card, adding a friend, using the guestbook, and what to do when something looks wrong.
 

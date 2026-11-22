@@ -60,7 +60,7 @@ Two more helpers are planned, not built: a Duck DNS TXT helper for the Let's Enc
 
 **Endpoint priority.** The node advertises one endpoint. It uses the address that the admin saved first, then the Duck DNS name, then the detected IP. When the saved endpoint is an IPv4 literal and the detected IP differs, the loop rewrites the endpoint, sends the new contact card to peers, and emails the admin (see [Notifications](../notification/README.md "notifications")).
 
-**Port forwarding.** Peers need port 8443 open on the router. The [UPnP sidecar](../../../../services/upnp/README.md "upnp-sidecar") can ask the router to forward it. It forwards only 8443, never the plain HTTP port 8080. Under Docker, UPnP needs host networking: run the host script, or the Linux `--profile upnp` sidecar.
+**Port forwarding.** Peers need port 8443 open on the router. The [UPnP sidecar](../../../../services/upnp/README.md "upnp-sidecar") can ask the router to forward it. It forwards only 8443, never the admin port. Under Docker, UPnP needs host networking: run the host script, or the Linux `--profile upnp` sidecar.
 
 </details>
 
