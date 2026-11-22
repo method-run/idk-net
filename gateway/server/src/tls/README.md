@@ -16,16 +16,12 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/12) · 1 deferred
+◐ 16% (2/12) · 1 deferred
 <!-- idk-plans:progress:end -->
 
-**Partly built.** On this branch the node serves a self-signed certificate and peers pin its fingerprint. The personal certificate authority, Let's Encrypt, and the `.idknet` names are built on the `feature/mastodon` branch and are planned here.
+Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
 
-Your node encrypts its traffic with HTTPS. On this branch, the node makes one self-signed certificate at first boot and serves it on the peer listener (8443). Your friends' nodes learn its fingerprint from your contact card and accept only that exact certificate. Your own browser shows a warning for a self-signed certificate.
-
-The plan adds a personal certificate authority (a personal CA). On first start, the node makes its own CA, and the CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
-
-Your friends' nodes will not install your personal CA. Each friend's node will keep a copy of it from your contact card and use it only to check your node.
+Your friends' nodes do not install your personal CA. Each friend's node keeps a copy of it from your contact card and uses it only to check your node.
 
 If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md "letsencrypt") instead. It needs Duck DNS. It is optional, and the node works fully without it.
 
@@ -34,20 +30,17 @@ If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md
 <!-- idk-plans:children:end -->
 
 <details>
-<summary>How it will work</summary>
+<summary>How it works</summary>
 
 **Three kinds of certificate.** The node can serve:
 
-1. A **self-signed certificate** (built). [Identity](../identity/README.md "identity") makes it at first boot ([service.ts](../identity/service.ts), [tls-cert.ts](../crypto/tls-cert.ts)): ECDSA P-256, 5-year validity, common name = hash domain, and no subject alternative names. The private key is encrypted at rest with the encryption secret. On this branch it is the only certificate. In the plan it is the fallback only.
-2. A **CA-signed leaf** (planned). `ensureCustomCa` mints the personal CA one time (ECDSA P-256, 10-year validity, `tls/custom-ca.ts`). The CA key is encrypted at rest with the encryption secret. The CA cert is public: devices download it from `GET /identity/ca-cert`. `ensureServingCert` then signs a leaf (fresh P-256 key, 397-day validity) and stores it as the served cert.
-3. A **Let's Encrypt certificate** (planned), from ACME DNS-01 through Duck DNS TXT records (`tls/letsencrypt.ts`, `net/duckdns-txt.ts`). DNS-01 is used because most home networks cannot accept inbound port 80.
+1. A **self-signed certificate**. [Identity](../identity/README.md "identity") makes it at first boot ([service.ts](../identity/service.ts), [tls-cert.ts](../crypto/tls-cert.ts)): ECDSA P-256, 5-year validity, common name = hash domain, and no subject alternative names. It is the fallback when no CA-signed leaf exists.
+2. A **CA-signed leaf**. `ensureCustomCa` mints the personal CA one time (ECDSA P-256, 10-year validity, [custom-ca.ts](custom-ca.ts)). The CA key is encrypted at rest with the encryption secret. The CA cert is public: devices download it from `GET /identity/ca-cert`. `ensureServingCert` then signs a leaf (fresh P-256 key, 397-day validity) and stores it as the served cert.
+3. A **Let's Encrypt certificate**, from ACME DNS-01 through Duck DNS TXT records ([Let's Encrypt](./letsencrypt.md "letsencrypt")). DNS-01 is used because most home networks cannot accept inbound port 80.
 
-The intended priority is Let's Encrypt, then CA leaf, then self-signed. On this branch, [index.ts](../index.ts) serves the self-signed certificate on 8443 and plain HTTP on 8080. On the feature branch:
+The priority is Let's Encrypt, then CA leaf, then self-signed. The peer listener (8443) serves the CA leaf, or the self-signed fallback. The admin listener (8444) serves a stored, unexpired Let's Encrypt cert when there is one. Otherwise it serves the same cert as the peer listener.
 
-- The peer listener (8443) serves the CA leaf, or the self-signed fallback.
-- The admin listener (8444) serves a stored, unexpired Let's Encrypt cert when there is one. Otherwise it serves the same cert as the peer listener.
-
-**Leaf SANs** (planned). `ensureServingCert` puts these names in the leaf:
+**Leaf SANs.** `ensureServingCert` puts these names in the leaf:
 
 - `localhost` and `127.0.0.1`
 - the host of the saved `nodeUrl` and of the `NODE_URL` setting
@@ -58,9 +51,7 @@ The intended priority is Let's Encrypt, then CA leaf, then self-signed. On this 
 
 The leaf is re-signed at boot when it is not signed by the CA, has fewer than 30 days left, or is missing a SAN. Nothing re-signs it while the node runs.
 
-**Let's Encrypt renewal** (planned). `tls/renewal.ts` runs when `IDK_LETSENCRYPT_EMAIL` is set and Duck DNS is set up. It checks at boot and then each day. It renews when fewer than 30 days are left, and it swaps the admin listener's cert in place with `setSecureContext` (no restart). It records the last error for the dashboard. The ACME account key is kept, encrypted, so renewals reuse one account.
-
-**Peer pinning.** On this branch, a v3 contact card carries `tls_fingerprint`, the SHA-256 hash of the node's self-signed certificate ([contact-card.ts](../crypto/contact-card.ts)). Peers store it in `trusted_peers.tls_fingerprint`. [pinned-fetch.ts](../net/pinned-fetch.ts) then accepts only that exact leaf for that one connection, and skips the hostname check. This pin breaks when the leaf changes, so a new certificate needs a new card. The plan adds `tls_ca`, the node's CA cert (PEM), to the card. This field is additive, so the card version does not change. Peers will store it in `trusted_peers.tls_ca_cert_pem` and trust only that peer's CA for that one connection. A peer with no `tls_ca` falls back to the `tls_fingerprint` pin. See [Upgrade to HTTPS peering](../../../../docs/MIGRATING_TO_HTTPS.md "migrating-to-https") for older nodes.
+**Peer pinning.** A contact card carries `tls_ca`, the node's CA cert (PEM). The field is additive, so the card version does not change. Peers store it in `trusted_peers.tls_ca_cert_pem`. [pinned-fetch.ts](../net/pinned-fetch.ts) then trusts only that peer's CA for that one connection, and skips the hostname check. A peer with no `tls_ca` falls back to the older `tls_fingerprint` pin of the exact leaf, which breaks when the leaf changes. See [Upgrade to HTTPS peering](../../../../docs/MIGRATING_TO_HTTPS.md "migrating-to-https") for older nodes.
 
 Set `GATEWAY_HTTPS_ENABLED=false` to run with HTTP only. Use this only for local tests.
 
@@ -71,7 +62,7 @@ Set `GATEWAY_HTTPS_ENABLED=false` to run with HTTP only. Use this only for local
 
 **A personal CA first, Let's Encrypt as an option.** The CA works on bare LAN IPs and needs no third party, so the node works with no central service. A PWA does not install, and `crypto.subtle` does not run, without a trusted certificate. So the LAN needs a trusted certificate before a phone can become a [trusted device](../device-rpc/README.md "trusted-devices").
 
-**Pin the CA, not the leaf.** The CA is stable for about ten years, so a new leaf (new IP, renewal) does not break any peer. Only a CA compromise needs a new card for every peer. Short leaves limit the damage of a leaked leaf key, which is the key that is always in use. The leaf-fingerprint pin on this branch is the first step: it already removes the need for a public CA between peers.
+**Pin the CA, not the leaf.** The CA is stable for about ten years, so a new leaf (new IP, renewal) does not break any peer. Only a CA compromise needs a new card for every peer. Short leaves limit the damage of a leaked leaf key, which is the key that is always in use.
 
 **Scoped pinning.** A peer checks a leaf against one specific peer's CA, and only when it connects to that peer. Peers never put each other's CAs into an OS trust store.
 
@@ -83,9 +74,9 @@ Set `GATEWAY_HTTPS_ENABLED=false` to run with HTTP only. Use this only for local
 
 ## Tasks
 
-- [ ] Make a personal CA at first boot, and let devices download its certificate
-  - [ ] Make and sign with the CA, and sign a leaf for a set of names and addresses
-  - [ ] Make the CA once at boot, keep its key encrypted at rest, and serve it at `GET /identity/ca-cert`
+- [x] Make a personal CA at first boot, and let devices download its certificate
+  - [x] Make and sign with the CA, and sign a leaf for a set of names and addresses ([custom-ca.ts](custom-ca.ts))
+  - [x] Make the CA once at boot, keep its key encrypted at rest, and serve it at `GET /identity/ca-cert` ([service.ts](../identity/service.ts))
 - [ ] Serve a leaf signed by the personal CA, with the node's addresses in it
   - [ ] Sign the leaf at boot, and sign it again when it is not from the CA, runs out soon, or misses a name
   - [ ] Put the host's LAN address in the leaf, from the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar")

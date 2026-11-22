@@ -51,7 +51,7 @@ Zoom in: [Backup and restore](../../../../docs/features/backup-restore.md "backu
 3. Encrypts the private key at rest with AES-256-GCM, keyed from the encryption secret (see [Security](../../../../docs/concerns/security.md "security") for the secret roles).
 4. Stores the row with the default nickname `my-node`.
 
-It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, common name = hash domain) when none exists. The TLS key is encrypted the same way. `getTlsCert` returns the certificate, the decrypted key and the SHA-256 fingerprint. [index.ts](../index.ts) serves the certificate on the HTTPS listener, and the contact card carries the fingerprint. A personal CA and a CA-signed serving certificate are planned; see [TLS certificates](../tls/README.md "tls").
+It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, common name = hash domain) when none exists, and makes the personal CA (`ensureCustomCa`) when none exists. The TLS key and the CA key are encrypted the same way, in this same row. Which certificate the node serves, and how the CA signs it, is on the [TLS certificates](../tls/README.md "tls") page.
 
 **Signing.** `signRequest(method, path, body)` decrypts the private key on each call and returns the `X-IDK-Signature` and `X-IDK-PublicKey` headers. The signature format is on the [Crypto](../crypto/README.md "crypto") page. The [Proxy](../proxy/README.md "proxy"), [Trust store](../trust-store/README.md "trust-store") and the card broadcast use it.
 
@@ -63,11 +63,12 @@ It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, c
 
 **Contact-card broadcast.** [`broadcastContactCard`](broadcast-card.ts) signs the current card and posts it to `/peer-rpc/contact-card-update` on every peer whose status is `trusted`. Other peers do not learn the new address. It runs after the admin saves a new endpoint, and from the connectivity loop when the detected IP changes. It is best effort: an 8-second timeout for each peer, and failures are logged and counted. The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
 
-**Routes** ([routes.ts](routes.ts)). All `/identity/*` routes need an owner session, except one open GET:
+**Routes** ([routes.ts](routes.ts)). All `/identity/*` routes need an owner session, except two open GETs:
 
 | Route | Purpose |
 |---|---|
 | `GET /identity` (open) | Nickname, public key, endpoint, contact card. The card is public. |
+| `GET /identity/ca-cert` (open) | Download the personal CA's public certificate as `idknet-ca.crt`, to install on a device one time. |
 | `PUT /identity/nickname` | Change the nickname. |
 | `PUT /identity/node-url` | Save the public endpoint (http or https only), then broadcast the card. |
 | `/identity/duckdns`, `/identity/connectivity`, `/identity/webhook`, `/identity/notifications` | Reachability settings. See [Network helpers](../net/README.md "net") and [Notifications](../notification/README.md "notifications"). |

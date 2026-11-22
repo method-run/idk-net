@@ -106,7 +106,7 @@ The body hash stops a man in the middle from changing the body while the signatu
 
 ### At-rest encryption
 
-[encryption.ts](encryption.ts): AES-256-GCM with a random 12-byte IV and a 16-byte tag. The key comes from the encryption secret with scrypt and a fixed salt (`idk-net-identity-v1`). Decryption fails if the secret is wrong or the data changed. The gateway uses it for the identity key, the TLS key, the Duck DNS token, the webhook URL and the SMTP password.
+[encryption.ts](encryption.ts): AES-256-GCM with a random 12-byte IV and a 16-byte tag. The key comes from the encryption secret with scrypt and a fixed salt (`idk-net-identity-v1`). Decryption fails if the secret is wrong or the data changed. The gateway uses it for the identity key, the TLS key, the personal CA key, the Duck DNS token, the webhook URL and the SMTP password.
 
 ### TLS certificates
 

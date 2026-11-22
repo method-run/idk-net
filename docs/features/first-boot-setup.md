@@ -21,7 +21,7 @@ tags: [system/gateway/owner-auth/first-boot-setup, feature/setup/first-boot-setu
 ◐ 42% (16/38) · 10 deferred · 6 dropped
 <!-- idk-plans:progress:end -->
 
-When a node starts for the first time, it makes everything it needs by itself. It makes its secrets, its identity keys, its contact card, and a self-signed TLS certificate. You do not configure these. A personal certificate authority is planned.
+When a node starts for the first time, it makes everything it needs by itself. It makes its secrets, its identity keys, its contact card, and a personal certificate authority. You do not configure these.
 
 Then you open the node in a browser. The node sends you to a setup page. You choose a node name and an owner password. After that, the node logs you in and opens Settings, where you set your public address.
 
@@ -34,7 +34,7 @@ A guided, step-by-step wizard is planned but not built. It would also check your
 
 1. **Secrets.** [secrets.ts](../../gateway/server/src/secrets.ts) resolves two independent secrets: one signs session cookies, one protects keys at rest. Environment variables win. With none set, the node generates both and saves them to `IDK_SECRETS_FILE` (default `/data/secrets.json`). In production the node refuses to start with a missing, known-default, or short (under 32 characters) secret. A guard against the default database password is planned. In dev (`IDK_DEV=1` or `NODE_ENV` development/test) it uses a fixed insecure value instead.
 2. **Identity.** `ensureIdentity()` makes the Ed25519 key pair and contact card if they do not exist (see [Identity](../../gateway/server/src/identity/README.md "identity")).
-3. **Certificate.** `ensureIdentity()` also makes a self-signed TLS certificate for the HTTPS listener when none exists ([service.ts](../../gateway/server/src/identity/service.ts)). Peers pin its fingerprint from the contact card. A personal CA, a CA-signed serving certificate, and a `GET /identity/ca-cert` download are planned (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")).
+3. **Certificates.** `ensureIdentity()` makes a self-signed TLS certificate when none exists, and `ensureCustomCa()` makes the personal CA once ([service.ts](../../gateway/server/src/identity/service.ts)). Anyone on the LAN can download the CA certificate from `GET /identity/ca-cert`. Which certificate the node serves is on [TLS certificates](../../gateway/server/src/tls/README.md "tls").
 
 **Setup mode.** `GET /auth/status` returns `setup: false` until an owner credential exists. The client then sends every page to `/setup` ([App.tsx](../../gateway/client/src/App.tsx)). Admin routes need a session, and no session can exist before the owner credential, so the rest of the admin surface is closed.
 
