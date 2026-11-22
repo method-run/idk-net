@@ -7,15 +7,16 @@ summary: >-
 parent: gateway
 parents:
   concern: security.transport
+  work: work-personal-ca
 kind: module
 aliases: [personal CA, certificate authority, Let's Encrypt, HTTPS, TLS certificates]
-tags: [system/gateway/tls, concern/security/transport/tls]
+tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca/tls]
 ---
 
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/3) · 1 deferred
+○ 0% (0/12) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 **Partly built.** On this branch the node serves a self-signed certificate and peers pin its fingerprint. The personal certificate authority, Let's Encrypt, and the `.idknet` names are built on the `feature/mastodon` branch and are planned here.
@@ -26,7 +27,11 @@ The plan adds a personal certificate authority (a personal CA). On first start, 
 
 Your friends' nodes will not install your personal CA. Each friend's node will keep a copy of it from your contact card and use it only to check your node.
 
-If you prefer a public certificate, the plan also offers Let's Encrypt. This option needs Duck DNS. It is optional, and the node works fully without it.
+If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md "letsencrypt") instead. It needs Duck DNS. It is optional, and the node works fully without it.
+
+<!-- idk-plans:children:start (generated) -->
+- [Let's Encrypt](./letsencrypt.md "letsencrypt"): An optional public certificate for the admin door, for a node with a Duck DNS name. The node proves the name with a DNS record. ○ 0% (0/5)
+<!-- idk-plans:children:end -->
 
 <details>
 <summary>How it will work</summary>
@@ -78,6 +83,12 @@ Set `GATEWAY_HTTPS_ENABLED=false` to run with HTTP only. Use this only for local
 
 ## Tasks
 
+- [ ] Make a personal CA at first boot, and let devices download its certificate
+  - [ ] Make and sign with the CA, and sign a leaf for a set of names and addresses
+  - [ ] Make the CA once at boot, keep its key encrypted at rest, and serve it at `GET /identity/ca-cert`
+- [ ] Serve a leaf signed by the personal CA, with the node's addresses in it
+  - [ ] Sign the leaf at boot, and sign it again when it is not from the CA, runs out soon, or misses a name
+  - [ ] Put the host's LAN address in the leaf, from the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar")
 - [ ] Pin each peer's personal CA from the contact card, with a fallback to the leaf fingerprint ([pinned-fetch.ts](../net/pinned-fetch.ts))
 - [ ] Put the node's own `<hash>.idknet` and `*.<hash>.idknet` names in the leaf ([service.ts](../identity/service.ts))
 - [ ] Keep leaves short (weeks, not 397 days) and re-sign the leaf when the IP changes, not only at boot

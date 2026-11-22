@@ -16,7 +16,7 @@ tags: [system/services]
 # Services
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 6% (2/31) · 12 deferred
+◐ 8% (2/25) · 12 deferred · 1 dropped
 <!-- idk-plans:progress:end -->
 
 A service is an app that your node offers to you and to your friends, such as the [Guestbook](./guestbook/README.md "guestbook"). Each service runs in its own container, with its own database. The service is not open to the internet. All traffic to it goes through the [Gateway](../gateway/README.md "gateway"), which checks who is calling before it lets the request in.
@@ -39,9 +39,9 @@ Zoom in: [Guestbook](./guestbook/README.md "guestbook") · [UPnP sidecar](./upnp
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Federated apps (Mastodon-style social)](../docs/features/mastodon.md "mastodon"): Planned: host a federated social app, such as GoToSocial, on your node. Your app will federate only with your trusted peers, never with the open fediverse. ○ 0% (0/26) · 12 deferred
+- [Federated apps (Mastodon-style social)](../docs/features/mastodon.md "mastodon"): Planned: host a federated social app, such as GoToSocial, on your node. Your app will federate only with your trusted peers, never with the open fediverse. ○ 0% (0/20) · 12 deferred
 - [Guestbook](./guestbook/README.md "guestbook"): A shared guestbook. You and your trusted friends can read it and write in it, and you can write in your friends' guestbooks. ● 100% (1/1)
-- [LAN sidecar](./lan-sidecar/README.md "lan-sidecar"): A small optional helper that tells the gateway your home network address. With it, your devices trust your node's certificate on the home network. ○ 0% (0/3)
+- [LAN sidecar](./lan-sidecar/README.md "lan-sidecar"): A small optional helper that tells the gateway your home network address. With it, your devices trust your node's certificate on the home network. ○ 0% (0/3) · 1 dropped
 - [UPnP sidecar](./upnp/README.md "upnp-sidecar"): An optional helper that asks your home router to open the peer port. Then your friends' nodes can reach yours with no manual router setup. ● 100% (1/1)
 <!-- idk-plans:children:end -->
 

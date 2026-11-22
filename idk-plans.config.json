@@ -41,6 +41,9 @@
         "security.transport",
         "security.input-safety"
       ]
+    },
+    "work": {
+      "title": "Workstreams"
     }
   },
   "rules": {

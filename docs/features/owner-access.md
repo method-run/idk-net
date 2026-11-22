@@ -8,11 +8,12 @@ parent: proxy
 parents:
   feature: connect
   concern: security.owner-auth
+  work: work-owner-access
 kind: feature
 code:
   - gateway/server/src/proxy/idknet-host.ts
 aliases: [resolution-first, owner services, reach your services, Owner access]
-tags: [system/gateway/proxy/owner-access, feature/connect/owner-access, concern/security/owner-auth/owner-access]
+tags: [system/gateway/proxy/owner-access, feature/connect/owner-access, concern/security/owner-auth/owner-access, work/work-owner-access/owner-access]
 ---
 
 # Owner access

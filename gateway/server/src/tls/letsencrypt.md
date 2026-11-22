@@ -1,0 +1,31 @@
+---
+id: letsencrypt
+title: Let's Encrypt
+summary: An optional public certificate for the admin door, for a node with a Duck DNS name. The node proves the name with a DNS record.
+parent: tls
+parents:
+  concern: security.transport
+  work: work-public-certificate
+kind: module
+aliases: ["Let's Encrypt"]
+tags: [system/gateway/tls/letsencrypt, concern/security/transport/letsencrypt, work/work-public-certificate/letsencrypt]
+---
+# Let's Encrypt
+
+<!-- idk-plans:progress:start (generated) -->
+○ 0% (0/5)
+<!-- idk-plans:progress:end -->
+
+If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Your browser trusts Let's Encrypt already, so the admin door opens with no warning and no install step. The node proves that it owns the name by writing a DNS record through Duck DNS, because most home routers do not let the usual proof over port 80 in.
+
+This is optional. Set an email address to turn it on. The node renews the certificate by itself and swaps it in without a restart. A node without Duck DNS uses the personal certificate authority instead; see [TLS certificates](./README.md "tls").
+
+## Tasks
+
+- [ ] Prove a Duck DNS name to Let's Encrypt with a DNS record
+  - [ ] Set and clear the `_acme-challenge` record through Duck DNS
+  - [ ] Drive the ACME order with a pluggable client, so tests need no network
+- [ ] Get the certificate, keep it, serve it on the admin door, and renew it before it ends
+  - [ ] Keep the certificate, its key, and the account key encrypted at rest
+  - [ ] Check at boot and once a day, renew under 30 days, and swap the certificate in place
+  - [ ] Show the last error on the dashboard

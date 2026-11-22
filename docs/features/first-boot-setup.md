@@ -18,7 +18,7 @@ tags: [system/gateway/owner-auth/first-boot-setup, feature/setup/first-boot-setu
 # First-boot setup
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 40% (16/40) · 10 deferred · 6 dropped
+◐ 42% (16/38) · 10 deferred · 6 dropped
 <!-- idk-plans:progress:end -->
 
 When a node starts for the first time, it makes everything it needs by itself. It makes its secrets, its identity keys, its contact card, and a self-signed TLS certificate. You do not configure these. A personal certificate authority is planned.
@@ -84,11 +84,9 @@ Zoom in: [Identity](../../gateway/server/src/identity/README.md "identity")
   - [x] Make the node identity automatically at first boot ([index.ts](../../gateway/server/src/index.ts))
   - [x] Keep setup state across restarts ([routes.ts](../../gateway/server/src/auth/routes.ts))
   - [>] Protect an unclaimed node from a first-visitor land grab (loopback-only setup or a setup token)
-- [/] Prepare secrets and certificates at first boot
+- [x] Prepare secrets at first boot (the certificates are on [TLS certificates](../../gateway/server/src/tls/README.md "tls"))
   - [x] Generate two independent secrets when none are given ([secrets.ts](../../gateway/server/src/secrets.ts))
   - [x] Refuse to start in production with default or weak secrets ([secrets.ts](../../gateway/server/src/secrets.ts))
-  - [ ] Make a personal CA and a CA-signed serving certificate
-  - [ ] Let LAN devices download the CA certificate
 - [-] Announce the node at `idk-net.local` during setup (mDNS dropped)
   - [-] Resolve `idk-net.local` during setup
   - [-] Work on a fresh device

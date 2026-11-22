@@ -1,0 +1,30 @@
+---
+id: admin-door
+title: Admin door
+summary: The admin dashboard and the owner login get their own port, 8444, that only your home network can reach.
+parent: gateway
+parents:
+  concern: security.owner-auth
+  work: work-admin-door
+kind: feature
+aliases: [Admin door]
+tags: [system/gateway/admin-door, concern/security/owner-auth/admin-door, work/work-admin-door/admin-door]
+---
+# Admin door
+
+<!-- idk-plans:progress:start (generated) -->
+○ 0% (0/3)
+<!-- idk-plans:progress:end -->
+
+The gateway has one door for friends' nodes and one door for you. Friends use port 8443, and that is the port you forward on your router. You use port 8444 from your home network, and you never forward it. The login page, the dashboard, and every owner setting live only behind 8444. Someone on the internet cannot reach the login page, so your password is not the only lock.
+
+The node cannot check where a request comes from, because Docker rewrites the address of every connection. So the lock is the port itself: a port that is not forwarded is not reachable. Keep it that way.
+
+Port 8080 stays for plain HTTP on your home network and for friends' nodes that are too old to speak HTTPS.
+
+## Tasks
+
+- [ ] Serve the dashboard and the owner API on their own LAN-only port, and take them off the forwarded port
+  - [ ] Build the admin app and the peer app from one set of parts, and start each on its own listener
+  - [ ] Move the owner routes for peers off the admin app, and keep the internal lookups on the peer app
+  - [ ] Change the compose file, the example settings, and the guides to the new port

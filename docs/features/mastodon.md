@@ -6,18 +6,19 @@ summary: >-
   Your app will federate only with your trusted peers, never with the open fediverse.
 parent: services
 parents:
+  work: work-federated-apps
   feature: apps
 kind: feature
 code:
   - gateway/client/src/pages/Services.tsx
 aliases: [social, gotosocial, fediverse, peer federation, federated apps, Federated apps (Mastodon-style social)]
-tags: [system/services/mastodon, feature/apps/mastodon]
+tags: [system/services/mastodon, feature/apps/mastodon, work/work-federated-apps/mastodon]
 ---
 
 # Federated apps (Mastodon-style social)
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/26) · 12 deferred
+○ 0% (0/20) · 12 deferred
 <!-- idk-plans:progress:end -->
 
 This page is the plan for hosting social apps that use ActivityPub on your node. Today the node hosts one service, the guestbook, from a hard-coded list. GoToSocial is the reference app, but the design works for any app (Mastodon, PeerTube, Lemmy, or your own server). Each app keeps its permanent identity at your node's `<hash>.idknet` name.
@@ -42,7 +43,7 @@ The two hardest, most privileged parts (the federation relay and the Docker-sock
 
 ### The shared foundation (M0)
 
-Today [index.ts](../../gateway/server/src/index.ts) passes a hard-coded `serviceMap` (`guestbook` only, from `GUESTBOOK_URL`) into [app.ts](../../gateway/server/src/app.ts), and [Services.tsx](../../gateway/client/src/pages/Services.tsx) shows a fixed link to the guestbook. M0 replaces that map with the planned [service registry](../../gateway/server/src/services/README.md "service-registry"): a `services` table, admin `/services` CRUD, a device-facing service list that reads the registry, and a Services page that lists services dynamically. M0 also adds the dedicated-port door builder `buildServiceDoorApp` next to `buildApp` (built but bound to no listener) and a boot guard that refuses a default DB password in production. Verify M0 against real Postgres before M3.
+Today [index.ts](../../gateway/server/src/index.ts) passes a hard-coded `serviceMap` (`guestbook` only, from `GUESTBOOK_URL`) into [app.ts](../../gateway/server/src/app.ts), and [Services.tsx](../../gateway/client/src/pages/Services.tsx) shows a fixed link to the guestbook. M0 replaces that map with the planned [service registry](../../gateway/server/src/services/README.md "service-registry"): a `services` table, admin `/services` CRUD, a device-facing service list that reads the registry, and a Services page that lists services dynamically. M0 also adds the dedicated-port door builder `buildServiceDoorApp` next to `buildApp` (built but bound to no listener) and a boot guard that refuses a default DB password in production. Verify M0 against real Postgres before M3. Its tasks are on [Service registry](../../gateway/server/src/services/README.md "service-registry"), in the [Hosting apps](../work/hosting-apps.md "work-hosting-apps") stream.
 
 ### Runtime choice
 
@@ -151,13 +152,6 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
 
 ## Tasks
 
-- [ ] Build the shared foundation (M0)
-  - [ ] Store services in a registry table
-  - [ ] Manage services with admin `/services` CRUD
-  - [ ] Serve the device service list from the registry
-  - [ ] Show services dynamically in the client
-  - [ ] Build the dedicated-port door, not yet bound
-  - [ ] Refuse a default DB password in production at boot
 - [ ] Run GoToSocial as a resolution-ready example (M3)
   - [ ] Ship `examples/gotosocial/` compose: digest-pinned, own DB and network, `GTS_HOST=<hash>.idknet`, behind-proxy settings **[H]**
   - [ ] Ship `.env.example` with non-default creds, resource caps, healthcheck, and volumes

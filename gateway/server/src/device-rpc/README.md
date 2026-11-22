@@ -8,15 +8,16 @@ parent: gateway
 parents:
   concern: security.owner-auth
   feature: setup.mobile-pwa
+  work: work-on-the-road
 kind: module
 aliases: [device RPC, device credential, enrollment code, device key, Trusted devices]
-tags: [system/gateway/trusted-devices, feature/setup/mobile-pwa/trusted-devices, concern/security/owner-auth/trusted-devices]
+tags: [system/gateway/trusted-devices, feature/setup/mobile-pwa/trusted-devices, concern/security/owner-auth/trusted-devices, work/work-on-the-road/trusted-devices]
 ---
 
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/4)
+○ 0% (0/12) · 1 dropped
 <!-- idk-plans:progress:end -->
 
 **Planned.** This part is not on this branch yet. It is built and tested on the `feature/mastodon` branch, and the design below describes it as built there.
@@ -79,6 +80,18 @@ Each route after login needs a freshly signed request. The [Proxy](../proxy/READ
 ## Tasks
 
 - [ ] Mark `trusted_devices.origin_kind` as audit-only, not used for auth (`db/schema.ts`)
-- [ ] Remove the legacy LAN-attestation enrollment route (`POST /identity/devices`) and its `verifyLanAttestation` import
+- [ ] Check a device's signature, and keep the list of enrolled devices
+  - [ ] Verify a P-256 signature over the method, path, time, and body, and refuse old timestamps
+  - [ ] Keep enrolled devices in a table, with a nickname, the public key, and a status
+- [ ] Let a device log in, with a session that can do less than yours
+  - [ ] `POST /device-rpc/login` sets a device-scoped session cookie
+  - [ ] `GET /auth/status` says whether a session is `admin` or `device`
+  - [ ] Answer the four device actions: list services, invite a friend, update the node address, and log out
+  - [ ] Let the app call the node across origins, so an installed app can talk to a changed address
+- [ ] Issue one-time enrollment codes from the dashboard
+  - [ ] Make a code on the admin door, keep only its hash, and let it run out after ten minutes
+  - [ ] Redeem a code with a new device key, once
+  - [ ] List, revoke, and delete devices from an admin session only
+- [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost
 - [ ] Retire the restricted on-the-road view once the tunnel lands, so a trusted device away from home opens the same admin panel and login page as at home (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))

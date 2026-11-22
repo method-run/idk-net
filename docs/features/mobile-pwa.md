@@ -7,15 +7,16 @@ summary: >-
 parent: admin-dashboard
 parents:
   feature: setup
+  work: work-on-the-road
 kind: feature
 aliases: [PWA, progressive web app, on the road, road mode, Mobile app (PWA)]
-tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa]
+tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work/work-on-the-road/mobile-pwa]
 ---
 
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 9% (4/43) · 4 dropped
+◐ 9% (4/44) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your contact card as a QR code and lets you paste a friend's card, but you can not install it as an app.
@@ -87,6 +88,7 @@ Planned offline scope (epic): cache only static files and your own contact card.
   - [ ] Cache the app shell and build files, never API responses
   - [ ] Show a clear status when the app can not reach the node
 - [ ] Use your node on the road from a trusted phone
+  - [ ] Keep a device key in the app that no script can copy out, and sign device requests with it
   - [ ] Enroll the phone as a trusted device
   - [ ] Show the restricted road screen when the app has a device key and no admin session
   - [ ] Open services, invite a friend, and update the node address from the road screen

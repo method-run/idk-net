@@ -7,15 +7,16 @@ summary: >-
 parent: services
 parents:
   concern: reachability
+  work: work-personal-ca
 kind: module
 aliases: [sidecar, LAN attestation sidecar, LAN sidecar]
-tags: [system/services/lan-sidecar, concern/reachability/lan-sidecar]
+tags: [system/services/lan-sidecar, concern/reachability/lan-sidecar, work/work-personal-ca/lan-sidecar]
 ---
 
 # LAN sidecar
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/3)
+○ 0% (0/3) · 1 dropped
 <!-- idk-plans:progress:end -->
 
 **Planned.** This part is not on this branch yet. It is built and tested on the `feature/mastodon` branch, and the design below describes it as built there.
@@ -51,5 +52,6 @@ Docker NAT rewrites every source IP to the bridge gateway, so the gateway cannot
 ## Tasks
 
 - [ ] Rewrite the sidecar as a small Go binary for Linux, macOS, and Windows, signed and notarized for macOS and Windows
-- [ ] Provision the gateway and sidecar shared secret at install (on the feature branch you set `IDK_LAN_SIDECAR_SECRET` by hand)
+- [ ] Report the host's home-network address to the gateway at `GET /lan-ip`, and answer only callers on the home network
+- [-] Provision the gateway and sidecar shared secret at install (the secret was for LAN attestation, which does not land)
 - [ ] Advertise `<nodename>.local` over mDNS, so a phone finds the node without an IP and the certificate name stays stable

@@ -5,15 +5,17 @@ summary: >-
   Keeps the list of services that your node offers. The gateway uses the list to send each
   request to the right service and to show your services in the app.
 parent: gateway
+parents:
+  work: work-hosting-apps
 kind: module
 aliases: [services table, service map, service door, Service registry]
-tags: [system/gateway/service-registry]
+tags: [system/gateway/service-registry, work/work-hosting-apps/service-registry]
 ---
 
 # Service registry
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/2) · 1 deferred
+○ 0% (0/8) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 **Planned.** This part is not on this branch yet. It is built and tested on the `feature/mastodon` branch, and the design below describes it as built there.
@@ -90,6 +92,14 @@ A third mode, host subdomains under Duck DNS, is a design idea only. The host-on
 
 ## Tasks
 
+- [ ] Keep services in a table, and build the routing map from it
+  - [ ] Add the `services` table, with name, tier, upstream, exposure, egress, and enabled
+  - [ ] Seed the guestbook row at boot, and build the service map from the enabled rows
+- [ ] Build the dedicated-port service door, bound to no listener yet
+- [ ] Add, change, and remove services from the dashboard
+  - [ ] `/services` routes for an admin session, with a safe name, a reserved-name guard, and an http(s) upstream
+  - [ ] Read the device-facing service list from the table
+  - [ ] A Services page that lists, adds, turns off, and removes services
 - [ ] Accept an `upstream_url` only when it is loopback or RFC1918 (on the feature branch `services/routes.ts` checks only the scheme)
 - [>] Start each enabled `dedicated-port` service door on its own listener
 - [ ] Remove the `idk_session` cookie before the `/<name>/` path proxy sends a request to a `byo` service (on the feature branch only the service door removes it)

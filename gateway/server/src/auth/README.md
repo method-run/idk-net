@@ -17,7 +17,7 @@ tags: [system/gateway/owner-auth, concern/security/owner-auth]
 # Owner authentication
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 37% (16/43) · 10 deferred · 6 dropped
+◐ 39% (16/41) · 10 deferred · 6 dropped
 <!-- idk-plans:progress:end -->
 
 You manage your node from the admin dashboard. The node has one owner account. You set its password the first time you open the dashboard. After you log in, your browser keeps a session cookie for 7 days.
@@ -37,7 +37,7 @@ Zoom in: [First-boot setup](../../../../docs/features/first-boot-setup.md "first
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [First-boot setup](../../../../docs/features/first-boot-setup.md "first-boot-setup"): Gets a new node ready to use. You choose a node name and an owner password, and the node makes its own keys and certificates. ◐ 40% (16/40) · 10 deferred · 6 dropped
+- [First-boot setup](../../../../docs/features/first-boot-setup.md "first-boot-setup"): Gets a new node ready to use. You choose a node name and an owner password, and the node makes its own keys and certificates. ◐ 42% (16/38) · 10 deferred · 6 dropped
 <!-- idk-plans:children:end -->
 
 <details>
