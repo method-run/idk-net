@@ -43,6 +43,7 @@ function makeIdentityService(): IdentityService {
     },
     async getTlsCert() { return null; },
     async ensureCustomCa() {},
+    async ensureServingCert() {},
     async getCustomCaCert() { return null; },
     async getDuckdnsConfig() { return null; },
     async getDuckdnsStatus() { return null; },

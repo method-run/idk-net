@@ -7,6 +7,7 @@ import { createIdentityDb } from './db/identity-db.js';
 import { createNotificationDb } from './db/notification-db.js';
 import { createTrustStoreDb } from './db/trust-store-db.js';
 import { createIdentityService } from './identity/service.js';
+import { fetchSidecarLanIp } from './net/sidecar-lan-ip.js';
 import { createNotificationService } from './notification/service.js';
 import { runMigrations } from './db/migrate.js';
 import { computeHashDomain } from './crypto/hash-domain.js';
@@ -52,11 +53,23 @@ async function main() {
   const identityDb = createIdentityDb(db);
   const notificationDb = createNotificationDb(db);
   const trustStoreDb = createTrustStoreDb(db);
+  // SANs for the served CA-leaf: operator-configured extras (comma-separated) plus, when a
+  // sidecar is configured, the host LAN IP it reports — the Docker gateway can't see the
+  // LAN itself. This is what makes the home LAN a browser-trusted secure context for
+  // enrollment. Best-effort: an unreachable sidecar just falls back to the configured SANs.
+  const envCertSans = process.env.IDK_CERT_EXTRA_SANS?.split(',').map((s) => s.trim()).filter(Boolean) ?? [];
+  const sidecarLanIp = process.env.IDK_SIDECAR_URL ? await fetchSidecarLanIp(process.env.IDK_SIDECAR_URL) : null;
+
+  if (process.env.IDK_SIDECAR_URL) {
+    console.log(sidecarLanIp ? `Sidecar reported LAN IP: ${sidecarLanIp}` : 'Sidecar LAN IP unavailable — using configured SANs only');
+  }
+
   const identityService = createIdentityService({
     db: identityDb,
     encryptionSecret: ENCRYPTION_SECRET,
     nodeUrl: NODE_URL,
     httpsPort: HTTPS_PORT,
+    certExtraSans: sidecarLanIp ? [...envCertSans, sidecarLanIp] : envCertSans,
   });
   const notificationService = createNotificationService({
     db: notificationDb,
@@ -68,9 +81,14 @@ async function main() {
   console.log('Identity ready.');
 
   // Generate the personal CA on first boot (idempotent) so /identity/ca-cert can serve
-  // it for one-time install on devices. Doesn't change what cert is served on the wire
-  // yet — leaf-signing (LE > CA-leaf > self-signed) is the follow-up.
+  // it for one-time install on devices.
   await identityService.ensureCustomCa();
+
+  // Serve a CA-signed leaf (idempotent) so a device that trusts the CA gets a valid
+  // secure context on the LAN — the thing a PWA + crypto.subtle require. Falls back to
+  // the self-signed cert when no CA exists; LE (when configured) still wins at the
+  // listener wiring below.
+  await identityService.ensureServingCert();
 
   const identity = await identityService.getIdentity();
   const ownHashDomain = identity ? computeHashDomain(identity.publicKey) : '';

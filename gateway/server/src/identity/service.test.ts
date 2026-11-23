@@ -1,7 +1,10 @@
 import { test, expect, beforeEach } from 'vitest';
-import { createIdentityService, type IdentityDb } from './service.js';
+import { createIdentityService, type IdentityDb, _test } from './service.js';
 import { verifySignature } from '../crypto/verification.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
+import { generateCa, signLeaf } from '../tls/custom-ca.js';
+import { generateSelfSignedCert } from '../crypto/tls-cert.js';
+import { X509Certificate } from 'node:crypto';
 
 const TEST_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -316,6 +319,88 @@ test('getTlsCert throws when encryption secret is wrong', async () => {
   await service.ensureIdentity();
   const wrongService = createIdentityService({ db: mockDb, encryptionSecret: 'wrong-secret-also-32-chars-or-more!!' });
   await expect(wrongService.getTlsCert()).rejects.toThrow();
+});
+
+test('ensureServingCert with no CA keeps the self-signed fallback', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureServingCert(); // no CA yet → no-op
+
+  const cert = new X509Certificate((await service.getTlsCert())!.certPem);
+  expect(cert.issuer).toBe(cert.subject); // still self-signed
+});
+
+test('ensureServingCert swaps the self-signed cert for a CA-signed leaf covering localhost', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  await service.ensureServingCert();
+
+  const cert = new X509Certificate((await service.getTlsCert())!.certPem);
+  const ca = new X509Certificate((await service.getCustomCaCert())!);
+  expect(cert.verify(ca.publicKey)).toBe(true); // leaf is signed by the personal CA
+  expect(cert.issuer).toBe(ca.subject); // and chains to it by name
+  expect(cert.subjectAltName ?? '').toContain('localhost');
+});
+
+test('ensureServingCert covers the node .idknet apex + wildcard (M1.1), scoped to our hash', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  await service.ensureServingCert();
+
+  const hash = mockDb._stored.hashDomain as string;
+  const cert = new X509Certificate((await service.getTlsCert())!.certPem);
+  const ca = new X509Certificate((await service.getCustomCaCert())!);
+  const san = cert.subjectAltName ?? '';
+
+  expect(cert.verify(ca.publicKey)).toBe(true); // still a CA leaf
+  expect(san).toContain(`DNS:${hash}.idknet`); // the node/federation identity (apex)
+  expect(san).toContain(`DNS:*.${hash}.idknet`); // per-service subdomains
+  expect(san).not.toContain('DNS:*.idknet'); // never a bare wildcard — that would claim peers' identities
+});
+
+test('ensureServingCert is idempotent — no re-sign when the leaf is already fresh', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  await service.ensureServingCert();
+  const first = (await service.getTlsCert())!.fingerprint;
+
+  await service.ensureServingCert();
+  expect((await service.getTlsCert())!.fingerprint).toBe(first);
+});
+
+test('ensureServingCert includes operator-supplied extra SANs (e.g. the host LAN IP)', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET, certExtraSans: ['192.168.1.50'] });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  await service.ensureServingCert();
+
+  const cert = new X509Certificate((await service.getTlsCert())!.certPem);
+  expect(cert.subjectAltName ?? '').toContain('192.168.1.50');
+});
+
+test('_servingCertIsFresh: the self-signed fallback is not fresh (issuer ≠ CA)', async () => {
+  const { certPem } = await generateSelfSignedCert({ commonName: 'node', validityDays: 100 });
+  const ca = await generateCa('test CA');
+  expect(_test.servingCertIsFresh(certPem, ca.certPem, ['localhost'])).toBe(false);
+});
+
+test('_servingCertIsFresh: a CA-leaf covering the desired SANs is fresh', async () => {
+  const ca = await generateCa('test CA');
+  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'node', sans: ['localhost', '127.0.0.1', '10.0.0.5'] });
+  expect(_test.servingCertIsFresh(leaf.certPem, ca.certPem, ['localhost', '10.0.0.5'])).toBe(true);
+});
+
+test('_servingCertIsFresh: a CA-leaf missing a desired SAN is not fresh (triggers re-sign)', async () => {
+  const ca = await generateCa('test CA');
+  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'node', sans: ['localhost'] });
+  expect(_test.servingCertIsFresh(leaf.certPem, ca.certPem, ['localhost', '203.0.113.9'])).toBe(false);
+});
+
+test('_servingCertIsFresh: unparseable input is not fresh', () => {
+  expect(_test.servingCertIsFresh('garbage', 'garbage', ['x'])).toBe(false);
 });
 
 test('getCustomCaCert is null before a CA is generated', async () => {

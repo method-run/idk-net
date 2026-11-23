@@ -15,6 +15,7 @@ beforeEach(() => {
   mockIdentityService = {
     async ensureIdentity() {},
     async ensureCustomCa() {},
+    async ensureServingCert() {},
     async getCustomCaCert() { return null; },
     async getIdentity() {
       return {

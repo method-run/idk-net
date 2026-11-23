@@ -26,6 +26,11 @@ services:
       - GATEWAY_PORT=8080
       - GATEWAY_HTTPS_PORT=8443
       - GATEWAY_ADMIN_HTTPS_PORT=8444
+      # Where the LAN sidecar answers, if you run it (see .env.example). The gateway
+      # asks it for the host's LAN address at boot and puts it in the certificate.
+      - IDK_SIDECAR_URL=${IDK_SIDECAR_URL:-}
+      # Extra names or addresses for the served certificate, comma-separated.
+      - IDK_CERT_EXTRA_SANS=${IDK_CERT_EXTRA_SANS:-}
       - NODE_URL=${IDK_NODE_URL:-https://host.docker.internal:${IDK_HTTPS_PORT:-8443}}
       - DATABASE_URL=postgres://idk:${IDK_GATEWAY_DB_PASSWORD:-idk}@gateway-db:5432/${IDK_GATEWAY_DB:-idk_gateway}
       - JWT_SECRET=${IDK_JWT_SECRET:?set IDK_JWT_SECRET in .env (generate with openssl rand -hex 32)}

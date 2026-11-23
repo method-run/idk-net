@@ -4,7 +4,8 @@ import { createContactCard, type ContactCard } from '../crypto/contact-card.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
-import { generateCa } from '../tls/custom-ca.js';
+import { generateCa, signLeaf } from '../tls/custom-ca.js';
+import { X509Certificate } from 'node:crypto';
 
 export interface IdentityDb {
   getIdentity(): Promise<{
@@ -98,6 +99,14 @@ export interface IdentityService {
   ensureCustomCa(): Promise<void>;
   /** The personal CA's PUBLIC certificate (PEM) for download/install, or null if none. */
   getCustomCaCert(): Promise<string | null>;
+  /**
+   * Replace the served cert with a CA-signed leaf (when a CA exists) so a device that
+   * trusts the CA gets a valid secure context — the thing a PWA + crypto.subtle require.
+   * Idempotent: a no-op once the served cert is already a fresh CA-leaf covering the
+   * node's addresses; keeps the self-signed fallback when no CA exists yet. Called at
+   * boot after ensureCustomCa.
+   */
+  ensureServingCert(): Promise<void>;
   getDuckdnsConfig(): Promise<DuckdnsConfig | null>;
   getDuckdnsStatus(): Promise<DuckdnsStatus | null>;
   setDuckdnsConfig(config: DuckdnsConfig): Promise<void>;
@@ -124,6 +133,34 @@ const DEFAULT_NICKNAME = 'my-node';
 // to bound the impact if a node's TLS key is ever compromised.
 const TLS_CERT_VALIDITY_DAYS = 365 * 5;
 
+// Re-sign the served CA-leaf when it's within this window of expiry.
+const LEAF_RENEW_MARGIN_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Whether the currently-served cert is a CA-signed leaf that still covers the addresses
+ * we want to serve and isn't near expiry — i.e. no re-sign needed. Returns false for the
+ * self-signed fallback (its signature won't verify against the CA), an expired/expiring
+ * leaf, or missing SANs. Lets ensureServingCert stay idempotent across boots.
+ *
+ * @complexity O(n) in the SAN count
+ */
+function _servingCertIsFresh(certPem: string, caCertPem: string, sans: string[]): boolean {
+  try {
+    const cert = new X509Certificate(certPem);
+    const ca = new X509Certificate(caCertPem);
+
+    // Signed by OUR CA — the self-signed fallback is signed by its own key, so this fails for it.
+    if (!cert.verify(ca.publicKey)) return false;
+
+    if (new Date(cert.validTo).getTime() < Date.now() + LEAF_RENEW_MARGIN_MS) return false;
+
+    const san = cert.subjectAltName ?? '';
+    return sans.every((s) => san.includes(s));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Create the identity service for managing the node's Ed25519 key pair.
  * Generates a key pair on first boot and encrypts the private key at rest.
@@ -137,8 +174,10 @@ export function createIdentityService(options: {
   nodeUrl?: string;
   /** Used to build the Duck DNS-derived endpoint URL when admin opts into Duck DNS. */
   httpsPort?: number;
+  /** Extra SAN entries (e.g. the host LAN IP) for the served CA-leaf, until the sidecar supplies them. */
+  certExtraSans?: string[];
 }): IdentityService {
-  const { db, encryptionSecret, nodeUrl, httpsPort } = options;
+  const { db, encryptionSecret, nodeUrl, httpsPort, certExtraSans = [] } = options;
 
   return {
     async ensureIdentity() {
@@ -250,6 +289,70 @@ export function createIdentityService(options: {
     async getCustomCaCert() {
       const row = await db.getIdentity();
       return row?.customCaCertPem ?? null;
+    },
+
+    async ensureServingCert() {
+      const row = await db.getIdentity();
+
+      if (!row || !row.customCaCertPem || !row.customCaKeyEncrypted || !row.customCaKeyIv) {
+        // No CA yet — keep serving the self-signed fallback ensureIdentity backfilled.
+        return;
+      }
+
+      const sans = ['localhost', '127.0.0.1'];
+      const pushHost = (value: string | null | undefined) => {
+        if (!value) return;
+
+        try {
+          sans.push(new URL(value).hostname);
+        } catch {
+          sans.push(value);
+        }
+      };
+
+      pushHost(row.nodeUrl);
+      pushHost(nodeUrl);
+
+      if (row.duckdnsHostname) sans.push(`${row.duckdnsHostname}.duckdns.org`);
+      if (row.connectivityLastDetectedIp) sans.push(row.connectivityLastDetectedIp);
+
+      sans.push(...certExtraSans);
+
+      // M1.1 — the node's own .idknet names, so a device that resolves .idknet (home LAN
+      // DNS / WireGuard tunnel) reaches services natively under this same trusted leaf: the
+      // apex is the node/federation identity, the wildcard covers per-service subdomains
+      // (<svc>.<hash>.idknet). Scoped to OUR hash — a bare *.idknet would also claim peers'
+      // identities, which we must never do.
+      if (row.hashDomain) {
+        sans.push(`${row.hashDomain}.idknet`, `*.${row.hashDomain}.idknet`);
+      }
+
+      // Idempotent: only re-sign when the served cert isn't already a CA-leaf covering
+      // these addresses and comfortably unexpired.
+      if (row.tlsCertPem && _servingCertIsFresh(row.tlsCertPem, row.customCaCertPem, sans)) {
+        return;
+      }
+
+      const caKeyBytes = decryptPrivateKey(
+        { encrypted: row.customCaKeyEncrypted, iv: row.customCaKeyIv },
+        encryptionSecret,
+      );
+
+      const leaf = await signLeaf({
+        caCertPem: row.customCaCertPem,
+        caKeyPem: Buffer.from(caKeyBytes).toString('utf-8'),
+        commonName: row.hashDomain,
+        sans,
+      });
+
+      const { encrypted, iv } = encryptPrivateKey(Buffer.from(leaf.keyPem, 'utf-8'), encryptionSecret);
+
+      await db.updateTlsCert({
+        tlsCertPem: leaf.certPem,
+        tlsKeyEncrypted: encrypted,
+        tlsKeyIv: iv,
+        tlsFingerprint: computeCertFingerprint(leaf.certPem),
+      });
     },
 
     async updateNickname(nickname: string) {
@@ -433,3 +536,6 @@ export function createIdentityService(options: {
     },
   };
 }
+
+// Implementation details exposed for unit testing (see CLAUDE.md _test pattern).
+export const _test = { servingCertIsFresh: _servingCertIsFresh };
