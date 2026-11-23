@@ -62,7 +62,7 @@ Your router must let friends' connections in. You can set up port forwarding on 
 <details>
 <summary>Why it works this way</summary>
 
-- **Duck DNS instead of mDNS.** The epic planned `idk-net.local` over mDNS for LAN discovery and left dynamic DNS for later. The build went the other way: Duck DNS gives a stable name that works from anywhere, and the LAN reaches the node by IP address. A certificate that includes the LAN IP is planned (see [TLS certificates](../../gateway/server/src/tls/README.md "tls") and [LAN sidecar](../../services/lan-sidecar/README.md "lan-sidecar")).
+- **Duck DNS instead of mDNS.** The epic planned `idk-net.local` over mDNS for LAN discovery and left dynamic DNS for later. The build went the other way: Duck DNS gives a stable name that works from anywhere, and the LAN reaches the node by IP, with a certificate that includes the LAN IP (see [TLS certificates](../../gateway/server/src/tls/README.md "tls") and [LAN sidecar](../../services/lan-sidecar/README.md "lan-sidecar")).
 - **Signed card broadcasts instead of an event bus.** An IP change is handled in the same tick that sees it. There is no `ip_changed` event and no `connectivity_state` table; the identity row holds the last check.
 - **UPnP as a separate process.** UPnP discovery from inside the Docker bridge network cannot reach the home router, so the helper runs with host networking or on the host.
 - **`setInterval`, not cron.** One periodic job does not justify a scheduler. Every tick catches its own errors so the interval cannot crash the gateway.
@@ -101,7 +101,7 @@ Your router must let friends' connections in. You can set up port forwarding on 
   - [x] Show a QR code built from the current card on Home ([Home.tsx](../../gateway/client/src/pages/Home.tsx))
   - [x] Send the signed card to every trusted peer when the endpoint changes ([broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts))
   - [x] Keep a Duck DNS name pointed at the current IP ([duckdns.ts](../../gateway/server/src/net/duckdns.ts))
-- [-] Announce the node on the LAN with mDNS (replaced by Duck DNS; LAN-IP certificates are planned)
+- [-] Announce the node on the LAN with mDNS (replaced by Duck DNS and LAN-IP certificates)
   - [-] Resolve `idk-net.local` to the node's LAN IP
   - [-] Work with the macOS and Linux mDNS stacks
   - [-] Survive a network reconnection

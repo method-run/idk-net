@@ -54,9 +54,10 @@ The connectivity loop in [Identity](../identity/README.md "identity") calls thes
 | [webhook-sender.ts](webhook-sender.ts) | Posts `{v, address, kind, changed_at, previous?, test?}` to the admin's webhook when the effective address changes. |
 | [url-safety.ts](url-safety.ts) | Checks a webhook URL when it is saved and again when it fires. Blocks loopback, link-local, unspecified, and metadata hostnames. Allows RFC1918, because a webhook can target a LAN device. |
 | [ip-classify.ts](ip-classify.ts) | IPv6-aware address predicates. Each call site composes its own policy from them. |
+| [sidecar-lan-ip.ts](sidecar-lan-ip.ts) | Asks the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") for the host LAN IP at boot (`GET /lan-ip`), so it can go in the served certificate. Returns null on any error. |
 | [pinned-fetch.ts](pinned-fetch.ts) | HTTPS requests to a peer, pinned to the SHA-256 fingerprint of the peer's self-signed leaf certificate from its contact card. One TLS handshake for each request, no pooling, 10-second timeout, 64 KB response cap. |
 
-Two more helpers are planned, not built: a Duck DNS TXT helper for the Let's Encrypt DNS-01 challenge (see [TLS certificates](../tls/README.md "tls")) and a LAN-IP lookup from the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar").
+One more helper is planned, not built: a Duck DNS TXT helper for the Let's Encrypt DNS-01 challenge (see [Let's Encrypt](../tls/letsencrypt.md "letsencrypt")).
 
 **Endpoint priority.** The node advertises one endpoint. It uses the address that the admin saved first, then the Duck DNS name, then the detected IP. When the saved endpoint is an IPv4 literal and the detected IP differs, the loop rewrites the endpoint, sends the new contact card to peers, and emails the admin (see [Notifications](../notification/README.md "notifications")).
 

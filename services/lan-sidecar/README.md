@@ -32,7 +32,7 @@ A plain Node HTTP server ([server.mjs](src/server.mjs), [handler.mjs](src/handle
 
 | Route | Response |
 |---|---|
-| `GET /lan-ip` | `{ip}`: the host's first private IPv4 address (loopback excluded), or `null` when there is none. The gateway reads it at boot and puts it in the names of its served certificate; that part lands with [TLS certificates](../../gateway/server/src/tls/README.md "tls"). |
+| `GET /lan-ip` | `{ip}`: the host's first private IPv4 address (loopback excluded), or `null` when there is none. The gateway reads it at boot through `IDK_SIDECAR_URL` and puts it in the names of its served certificate ([sidecar-lan-ip.ts](../../gateway/server/src/net/sidecar-lan-ip.ts)). |
 
 **Running it.**
 

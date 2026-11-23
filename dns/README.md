@@ -42,7 +42,7 @@ The DNS server has no state and no API. It does not need to know which peers exi
 | `<service>.<peer-hash>.idknet` | Outbound | Sign and forward to the peer |
 | `<peer-hash>.idknet` | Outbound | Sign and forward to the peer's gateway |
 
-A `.idknet` name is never put in a contact card's endpoints. It is a local overlay, not a routable address. The node's self-signed certificate does not name `.idknet` hosts today. A certificate that covers `<hash>.idknet` and `*.<hash>.idknet` is planned in [TLS certificates](../gateway/server/src/tls/README.md "tls").
+A `.idknet` name is never put in a contact card's endpoints. It is a local overlay, not a routable address. The served certificate covers `<hash>.idknet` and `*.<hash>.idknet`, for devices that resolve these names (see [TLS certificates](../gateway/server/src/tls/README.md "tls")).
 
 </details>
 
