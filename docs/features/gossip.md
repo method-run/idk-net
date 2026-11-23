@@ -31,7 +31,7 @@ A friend that is offline at that time misses the update. The gossip part of this
 <details>
 <summary>How it works</summary>
 
-**What is built: signed contact-card broadcast.** [broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts) sends the node's current contact card to every peer with status `trusted`, as a signed `POST /peer-rpc/contact-card-update`. Each send goes through the pinned TLS client (peer certificate fingerprint) with an 8-second timeout per peer. The sends run in parallel. A failed send is logged and counted; there is no retry.
+**What is built: signed contact-card broadcast.** [broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts) sends the node's current contact card to every peer with status `trusted`, as a signed `POST /peer-rpc/contact-card-update`. Each send goes through the pinned TLS client (peer CA, or fingerprint for old cards) with an 8-second timeout per peer. The sends run in parallel. A failed send is logged and counted; there is no retry.
 
 Triggers:
 
@@ -45,7 +45,7 @@ The receiver ([peer-rpc/routes.ts](../../gateway/server/src/peer-rpc/routes.ts))
 3. Looks up the peer by public key (404 if unknown). An update can not add a new peer.
 4. Accepts only peers with status `trusted` or `invited` (403 otherwise).
 5. Rejects a card whose `hash_domain` differs from the stored value (400).
-6. Updates nickname, endpoints, and TLS fingerprint. The public key and hash domain never change.
+6. Updates nickname, endpoints, TLS fingerprint, and CA certificate. The public key and hash domain never change.
 
 **What is planned: gossip queries.** The epic design adds a store of the latest signed update from each peer that allows sharing, and an authenticated query endpoint. When a node can not reach a peer, it asks up to three other trusted peers for that peer's latest update, verifies the signature against the public key it already has, and keeps it only if it is newer.
 

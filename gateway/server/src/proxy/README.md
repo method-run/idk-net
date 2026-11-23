@@ -49,7 +49,7 @@ flowchart LR
 1. Look up the hash domain in the [Trust store](../trust-store/README.md "trust-store"). Not found or not `trusted`: 502.
 2. Read the body (non-GET/HEAD), at most 1 MB ([body.ts](body.ts)); larger: 413.
 3. Sign method, URL and body with the node key ([Identity](../identity/README.md "identity"), format on [Crypto](../crypto/README.md "crypto")).
-4. Send to `endpoints[0]` + the same path with `createPinnedHttpRequest` ([Network helpers](../net/README.md "net")). For HTTPS, it pins the peer's TLS certificate fingerprint from its card and skips CA checks ([Crypto](../crypto/README.md "crypto") `verifyPinnedFingerprint`). If an HTTPS peer has no fingerprint, it logs a warning and uses system CA checks. Pinning a peer's personal CA is planned; see [TLS certificates](../tls/README.md "tls").
+4. Send to `endpoints[0]` + the same path with `createPinnedHttpRequest` ([Network helpers](../net/README.md "net")). It pins the peer's CA when the card had one, else its TLS leaf fingerprint (see [TLS certificates](../tls/README.md "tls")). If an HTTPS peer has neither, it logs a warning and uses system CA checks.
 5. Wait at most 30 seconds and read at most 10 MB of response.
 6. Relay the raw bytes. Drop hop-by-hop headers, `content-length` and `set-cookie` (a peer must not set cookies on your gateway's origin). Keep `content-encoding`, because the bytes are still encoded.
 

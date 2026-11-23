@@ -74,7 +74,7 @@ After the gateway checks a peer, it adds `x-peer-publickey` and `x-peer-nickname
 
 The gateway has separate listeners, so the admin surface is not on the internet port:
 
-- Peer listeners: HTTP 8080 and HTTPS 8443. Peer RPC, the inbound and outbound proxy, internal routes, and the service proxies. Forward only 8443 on your router. Peers reach it over HTTPS pinned to the node's self-signed certificate.
+- Peer listeners: HTTP 8080 and HTTPS 8443. Peer RPC, the inbound and outbound proxy, internal routes, and the service proxies. Forward only 8443 on your router. Peers reach it over HTTPS pinned to the node's own certificate authority.
 - Admin listener: HTTPS 8444. Dashboard, owner auth, identity, trust store, settings, and the service proxies. Do not forward this port on your router. The gateway cannot enforce LAN-only itself, because Docker NAT hides the real source address; the deploy configuration does it. See [Admin door](../features/admin-door.md "admin-door").
 
 Services are reachable only through the gateway on the internal Docker network. See [Gateway](../../gateway/README.md "gateway").

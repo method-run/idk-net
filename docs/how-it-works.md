@@ -119,7 +119,7 @@ Alice's guestbook wants to show Bob's entries.
 1. Alice's guestbook container asks for `http://guestbook.<bob>.idknet/entries`. It knows nothing about keys or the internet.
 2. Inside Alice's Docker network, [DNS](../dns/README.md "dns") answers every `.idknet` name with Alice's gateway, so the request lands on her [Proxy](../gateway/server/src/proxy/README.md "proxy").
 3. The outbound proxy reads Bob's hash from the host name and looks him up in Alice's [Trust store](../gateway/server/src/trust-store/README.md "trust-store"). If Bob is not `trusted`, it stops here.
-4. It signs the method, path, and body with Alice's key ([Crypto](../gateway/server/src/crypto/README.md "crypto")) and sends the request to Bob's address from his contact card, pinning the certificate fingerprint from that same card ([TLS certificates](../gateway/server/src/tls/README.md "tls")).
+4. It signs the method, path, and body with Alice's key ([Crypto](../gateway/server/src/crypto/README.md "crypto")) and sends the request to Bob's address from his contact card, pinning the certificate authority from that same card ([TLS certificates](../gateway/server/src/tls/README.md "tls")).
 5. Bob's gateway receives it on port 8443. The inbound proxy checks the timestamp, the replay guard, and the signature, then looks the key up in Bob's trust store. Unknown or not trusted gets a 403.
 6. It builds a fresh set of headers that name Alice as the caller, and forwards the request to Bob's guestbook on his internal network. The guestbook trusts those headers because only the gateway can set them.
 7. The reply comes back the same way, byte for byte.

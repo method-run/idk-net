@@ -46,7 +46,8 @@ Two ideas start here. The **hash domain** is your node's name on the network: a 
   "public_key": "ed25519:ABC123...",
   "hash_domain": "a1b2c3d4",
   "endpoints": ["https://203.0.113.45:8443"],
-  "tls_fingerprint": "…64 hex chars…"
+  "tls_fingerprint": "…64 hex chars…",
+  "tls_ca": "-----BEGIN CERTIFICATE-----…"
 }
 ```
 
@@ -57,9 +58,8 @@ Two ideas start here. The **hash domain** is your node's name on the network: a 
 | `public_key` | Ed25519 identity. Checks the peer's signatures. |
 | `hash_domain` | Must equal the value derived from `public_key`. Used for `.idknet` routing. |
 | `endpoints` | Where to reach the node. Every consumer uses `endpoints[0]` (`primaryEndpoint`). |
-| `tls_fingerprint` | v3 only: SHA-256 of the node's self-signed TLS certificate, 64 lowercase hex. Peers pin it. |
-
-A `tls_ca` field that carries a node's personal CA certificate is planned. See [TLS certificates](../tls/README.md "tls").
+| `tls_fingerprint` | v3 only: SHA-256 of the node's served TLS leaf, 64 lowercase hex. |
+| `tls_ca` | Optional, any version: the node's personal CA cert (PEM). Peers pin this when present. See [TLS certificates](../tls/README.md "tls"). |
 
 `validateContactCard` collects all errors (it does not stop at the first one). It checks:
 
@@ -67,7 +67,7 @@ A `tls_ca` field that carries a node's personal CA certificate is planned. See [
 - `hash_domain` derives from `public_key`. Without this check, a hostile card could carry the hash domain of a trusted peer and take its place in routing and lookups.
 - Each endpoint has no control characters (checked before URL parsing, because the URL parser silently strips them and would let log-injection text through).
 - Each endpoint is `http:` or `https:` and is not `localhost`, `*.local`, `*.internal`, or a private or reserved IP (IPv4, IPv6, IPv4-mapped IPv6, CGNAT `100.64/10`). This stops SSRF. The IP rules are in `net/ip-classify.ts` (see [Network helpers](../net/README.md "net")).
-- v3 cards have a well-formed `tls_fingerprint`. v2 cards ignore the field.
+- v3 cards have a well-formed `tls_fingerprint`; a present `tls_ca` is a PEM certificate.
 
 The [Identity](../identity/README.md "identity") module builds your card. The [Trust store](../trust-store/README.md "trust-store") and [Peer RPC](../peer-rpc/README.md "peer-rpc") modules check cards that arrive.
 
@@ -110,7 +110,7 @@ The body hash stops a man in the middle from changing the body while the signatu
 
 ### TLS certificates
 
-[tls-cert.ts](tls-cert.ts) makes a self-signed ECDSA P-256 certificate and computes a certificate's SHA-256 fingerprint (lowercase hex, no colons). `verifyPinnedFingerprint` compares a TLS socket's leaf certificate with an expected fingerprint. `createPinnedHttpRequest` in [Network helpers](../net/README.md "net") calls it after the handshake, for the [Proxy](../proxy/README.md "proxy") and the peer-RPC senders. A personal CA that signs the serving certificate is planned; see [TLS certificates](../tls/README.md "tls").
+[tls-cert.ts](tls-cert.ts) makes a self-signed ECDSA P-256 certificate and computes a certificate's SHA-256 fingerprint (lowercase hex, no colons). `verifyPinnedFingerprint` compares a TLS socket's leaf certificate with an expected fingerprint. How pinning is used, CA first and fingerprint as the fallback, is on the [TLS certificates](../tls/README.md "tls") page.
 
 </details>
 

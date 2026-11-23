@@ -98,7 +98,8 @@ Your **contact card** is the shareable version. Settings shows it as JSON and as
 | `public_key` | Your Ed25519 public key. The thing that proves it's you. |
 | `hash_domain` | The `a3f9c012` above. |
 | `endpoints` | Where to reach you, e.g. `https://203.0.113.7:8443`. |
-| `tls_fingerprint` | The SHA-256 fingerprint of your node's TLS certificate. Peers pin it, so they need no public CA to verify you. |
+| `tls_ca` | Your node's certificate authority, so peers can verify your TLS without a public CA. |
+| `tls_fingerprint` | Older, narrower version of the same idea. Kept for compatibility. |
 
 Sharing a contact card is the whole friend-request mechanism. It's public information — there's no secret in it — but it's also the only way anyone learns your node exists. Hand it out deliberately.
 
@@ -141,7 +142,7 @@ The guestbook is the demo service — deliberately small, but it exercises the e
 - **Your own wall:** `https://<node>:8444/guestbook/`
 - **A friend's wall:** the peers view, or `/guestbook/peers/<their-hash-domain>`
 
-When you post to a friend's guestbook, your gateway signs the request with your Ed25519 key, opens an HTTPS connection to their node pinned to the certificate fingerprint in their contact card, and their gateway verifies the signature against its trust store before the guestbook ever sees it. If you aren't trusted, the request dies at their gateway.
+When you post to a friend's guestbook, your gateway signs the request with your Ed25519 key, opens an HTTPS connection to their node pinned to the CA in their contact card, and their gateway verifies the signature against its trust store before the guestbook ever sees it. If you aren't trusted, the request dies at their gateway.
 
 Rate limit: one post per author per 2 seconds. The wall holds 10,000 entries and then evicts the oldest.
 

@@ -25,7 +25,7 @@ Most home internet connections change their public address from time to time. Wh
 
 All of these helpers are optional. You can set a fixed public address yourself, and the node works with no outside service.
 
-The helpers also make outbound requests safe. A request to a friend's node goes only to the certificate fingerprint in that friend's contact card. A webhook address can never point at the node itself or at a cloud metadata service.
+The helpers also make outbound requests safe. A request to a friend's node goes only to that friend's own certificate authority, from that friend's contact card. A webhook address can never point at the node itself or at a cloud metadata service.
 
 ```mermaid
 flowchart LR
@@ -55,7 +55,7 @@ The connectivity loop in [Identity](../identity/README.md "identity") calls thes
 | [url-safety.ts](url-safety.ts) | Checks a webhook URL when it is saved and again when it fires. Blocks loopback, link-local, unspecified, and metadata hostnames. Allows RFC1918, because a webhook can target a LAN device. |
 | [ip-classify.ts](ip-classify.ts) | IPv6-aware address predicates. Each call site composes its own policy from them. |
 | [sidecar-lan-ip.ts](sidecar-lan-ip.ts) | Asks the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") for the host LAN IP at boot (`GET /lan-ip`), so it can go in the served certificate. Returns null on any error. |
-| [pinned-fetch.ts](pinned-fetch.ts) | HTTPS requests to a peer, pinned to the SHA-256 fingerprint of the peer's self-signed leaf certificate from its contact card. One TLS handshake for each request, no pooling, 10-second timeout, 64 KB response cap. |
+| [pinned-fetch.ts](pinned-fetch.ts) | HTTPS requests to a peer, pinned to the peer's CA (or, for old cards, to the leaf fingerprint). One TLS handshake for each request, no pooling, 10-second timeout, 64 KB response cap. See [TLS certificates](../tls/README.md "tls"). |
 
 One more helper is planned, not built: a Duck DNS TXT helper for the Let's Encrypt DNS-01 challenge (see [Let's Encrypt](../tls/letsencrypt.md "letsencrypt")).
 

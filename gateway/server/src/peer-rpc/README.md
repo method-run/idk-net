@@ -48,7 +48,7 @@ Zoom in: [Address updates and gossip](../../../../docs/features/gossip.md "gossi
 |---|---|---|---|
 | `/peer-rpc/invite` | `{contactCard, note?}` | `public_key` in the card | Validates the card. New key: store as `pending_inbound` (200). Already `trusted`: 200 `{mutual: true}`. Other status: 409. |
 | `/peer-rpc/accept` | `{publicKey}` | `publicKey` in the body | Peer must exist (404) and be `invited` (400). Sets `trusted`. |
-| `/peer-rpc/contact-card-update` | `{contactCard}` | `public_key` in the card | Peer must exist (404) and be `trusted` or `invited` (403). `hash_domain` must equal the stored value (400). Updates nickname, endpoints and TLS fingerprint. |
+| `/peer-rpc/contact-card-update` | `{contactCard}` | `public_key` in the card | Peer must exist (404) and be `trusted` or `invited` (403). `hash_domain` must equal the stored value (400). Updates nickname, endpoints, TLS fingerprint and CA. |
 
 Bad signatures return 401 with the reason from `verifySignature`. Invalid cards return 400 with all validation errors.
 

@@ -46,7 +46,7 @@ Zoom in: [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"
 
 ### Peer record
 
-The `trusted_peers` table ([schema.ts](../db/schema.ts), [trust-store-db.ts](../db/trust-store-db.ts)) has: `id`, `nickname`, `public_key` (unique), `hash_domain`, `endpoints`, `status`, `notes`, `added_at`, `last_seen`, and `tls_fingerprint`. A column for the peer's personal CA certificate is planned; see [TLS certificates](../tls/README.md "tls").
+The `trusted_peers` table ([schema.ts](../db/schema.ts), [trust-store-db.ts](../db/trust-store-db.ts)) has: `id`, `nickname`, `public_key` (unique), `hash_domain`, `endpoints`, `status`, `notes`, `added_at`, `last_seen`, `tls_fingerprint`, and `tls_ca_cert_pem`.
 
 ### Peer lifecycle
 
@@ -81,7 +81,7 @@ Any peer can be removed (`DELETE`). After removal, you must exchange contact car
 | `POST /peers/:id/unblock` | `blocked` → `trusted`. |
 | `DELETE /peers/:id` | Remove the peer. |
 
-Outgoing invites and accepts are signed with the node's key ([Identity](../identity/README.md "identity")) and sent with `pinnedRequest` ([Network helpers](../net/README.md "net")), which pins the peer's TLS fingerprint from its card. The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
+Outgoing invites and accepts are signed with the node's key ([Identity](../identity/README.md "identity")) and sent with `pinnedRequest` ([Network helpers](../net/README.md "net")), which pins the peer's CA, or its TLS fingerprint, from its card. The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
 
 ### Internal routes
 
