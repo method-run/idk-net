@@ -300,12 +300,11 @@ test('buildApp accepts https option and serves requests', async () => {
 });
 
 test('GET /identity/ca-cert returns 404 before a personal CA is generated', async () => {
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
-    ownHashDomain: '',
     trustStoreDb: createMockTrustStoreDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
@@ -320,12 +319,11 @@ test('GET /identity/ca-cert serves the CA cert as a download (open, no auth) onc
   await identityService.ensureIdentity();
   await identityService.ensureCustomCa();
 
-  const app = buildApp({
+  const app = buildAdminApp({
     staticDir: sharedStaticDir,
     jwtSecret: JWT_SECRET,
     authDb: createMockDb(),
     identityService,
-    ownHashDomain: '',
     trustStoreDb: createMockTrustStoreDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
