@@ -85,6 +85,9 @@ export const trustedPeers = pgTable('trusted_peers', {
   addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeen: timestamp('last_seen', { withTimezone: true }),
   tlsFingerprint: text('tls_fingerprint'),
+  // The peer's personal CA cert (PEM), from their contact card's tls_ca. When present we
+  // pin THIS (rotation-proof) instead of tlsFingerprint. See net/pinned-fetch.ts.
+  tlsCaCertPem: text('tls_ca_cert_pem'),
 });
 
 /**

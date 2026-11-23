@@ -241,6 +241,7 @@ export function createIdentityService(options: {
         publicKey: row.publicKey,
         endpoints,
         tlsFingerprint: row.tlsFingerprint ?? undefined,
+        caCertPem: row.customCaCertPem ?? undefined,
       });
 
       return {

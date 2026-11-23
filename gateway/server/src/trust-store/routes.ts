@@ -20,6 +20,8 @@ interface SignedPeerRpcOptions {
   body: string;
   /** Peer's TLS cert SHA-256 fingerprint. When set on an HTTPS endpoint, the request pins it. */
   tlsFingerprint?: string;
+  /** Peer's personal CA cert (PEM). Preferred over tlsFingerprint (rotation-proof). */
+  caCertPem?: string;
   log: FastifyBaseLogger;
 }
 
@@ -31,7 +33,7 @@ interface SignedPeerRpcOptions {
  * @complexity O(1) plus network round-trip and response body size
  */
 async function sendSignedPeerRpc(options: SignedPeerRpcOptions): Promise<{ status: number; body: string }> {
-  const { identityService, endpoint, path, body, tlsFingerprint, log } = options;
+  const { identityService, endpoint, path, body, tlsFingerprint, caCertPem, log } = options;
   const headers = await identityService.signRequest('POST', path, body);
   const url = new URL(`${endpoint}${path}`);
 
@@ -42,6 +44,7 @@ async function sendSignedPeerRpc(options: SignedPeerRpcOptions): Promise<{ statu
       headers: { 'Content-Type': 'application/json', ...headers },
       body,
       tlsFingerprint,
+      caCertPem,
     });
   } catch (err) {
     log.warn({ endpoint, path, err }, 'signed peer-RPC failed');
@@ -64,6 +67,8 @@ async function sendInvite(
   note?: string,
   /** Peer's TLS cert SHA-256 fingerprint. When set on an HTTPS endpoint, the request pins it. */
   tlsFingerprint?: string,
+  /** Peer's personal CA cert (PEM). Preferred over tlsFingerprint (rotation-proof). */
+  caCertPem?: string,
 ): Promise<InviteStatus> {
   if (!endpoint) return 'invite_failed';
 
@@ -86,6 +91,7 @@ async function sendInvite(
       path: INVITE_PATH,
       body: JSON.stringify(bodyObj),
       tlsFingerprint,
+      caCertPem,
       log,
     });
 
@@ -213,7 +219,7 @@ export async function registerTrustStoreAdminRoutes(
         return reply.status(409).send({ error: 'Peer with this public key already exists' });
       }
 
-      const inviteResult = await sendInvite(identityService, primaryEndpoint(card), request.log, note, card.tls_fingerprint);
+      const inviteResult = await sendInvite(identityService, primaryEndpoint(card), request.log, note, card.tls_fingerprint, card.tls_ca);
 
       const peer = await trustStoreDb.addPeer({
         nickname: card.nickname,
@@ -221,6 +227,7 @@ export async function registerTrustStoreAdminRoutes(
         hashDomain: card.hash_domain,
         endpoints: card.endpoints,
         tlsFingerprint: card.tls_fingerprint ?? null,
+        tlsCaCertPem: card.tls_ca ?? null,
         status: inviteResult,
         notes: note ?? null,
       });
@@ -273,6 +280,7 @@ export async function registerTrustStoreAdminRoutes(
               path: ACCEPT_PATH,
               body: JSON.stringify({ publicKey: identity.publicKey }),
               tlsFingerprint: peer.tlsFingerprint ?? undefined,
+              caCertPem: peer.tlsCaCertPem ?? undefined,
               log: request.log,
             });
           } catch {
@@ -302,7 +310,7 @@ export async function registerTrustStoreAdminRoutes(
         return reply.status(400).send({ error: 'Peer has no endpoints' });
       }
 
-      const newStatus = await sendInvite(identityService, endpoint, request.log, peer.notes ?? undefined, peer.tlsFingerprint ?? undefined);
+      const newStatus = await sendInvite(identityService, endpoint, request.log, peer.notes ?? undefined, peer.tlsFingerprint ?? undefined, peer.tlsCaCertPem ?? undefined);
 
       if (newStatus === 'invite_failed') {
         return reply.status(502).send({ error: 'Invite delivery failed' });

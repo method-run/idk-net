@@ -24,7 +24,13 @@ export interface PinnedHttpRequestOptions {
   url: URL;
   method: string;
   headers: Record<string, string>;
-  /** When set on an HTTPS URL, pins the leaf cert fingerprint and skips CA validation. */
+  /**
+   * When set on an HTTPS URL, pins the peer's personal CA (PEM): the TLS stack validates
+   * the served leaf chains to it. Preferred over tlsFingerprint — leaves rotate (IP change,
+   * renewal) without breaking the pin, since the CA is the stable trust anchor.
+   */
+  caCertPem?: string;
+  /** Legacy leaf-fingerprint pin (skips CA validation). Used only when caCertPem is absent. */
   tlsFingerprint?: string;
   /** Called when post-handshake fingerprint verification fails, before req is destroyed. */
   onPinFailure?: (err: Error) => void;
@@ -39,11 +45,14 @@ export interface PinnedHttpRequestOptions {
  * @complexity O(1) plus the actual network round-trip cost
  */
 export function createPinnedHttpRequest(options: PinnedHttpRequestOptions): http.ClientRequest {
-  const { url, method, headers, tlsFingerprint, onPinFailure } = options;
+  const { url, method, headers, caCertPem, tlsFingerprint, onPinFailure } = options;
   const useHttps = url.protocol === 'https:';
   const transport = useHttps ? https : http;
   const defaultPort = useHttps ? 443 : 80;
-  const pinTo = useHttps && tlsFingerprint ? tlsFingerprint : undefined;
+  // Prefer CA-pinning (rotation-proof). Fall back to legacy leaf-fingerprint pinning only
+  // when the peer hasn't advertised a CA yet (un-migrated contact card).
+  const caPin = useHttps && caCertPem ? caCertPem : undefined;
+  const pinTo = useHttps && !caPin && tlsFingerprint ? tlsFingerprint : undefined;
 
   const requestOptions: https.RequestOptions = {
     hostname: url.hostname,
@@ -53,7 +62,16 @@ export function createPinnedHttpRequest(options: PinnedHttpRequestOptions): http
     headers,
   };
 
-  if (pinTo) {
+  if (caPin) {
+    // Trust ONLY the peer's CA for this connection (this replaces the system roots): the
+    // TLS stack rejects any leaf that doesn't chain to it. The CA pin is the identity
+    // guarantee, so we skip the hostname/SAN check — a peer's SANs can lag its current
+    // address, and Ed25519 request-signing is the independent second identity layer.
+    requestOptions.ca = caPin;
+    requestOptions.rejectUnauthorized = true;
+    requestOptions.checkServerIdentity = () => undefined;
+    requestOptions.agent = newSingleUseAgent();
+  } else if (pinTo) {
     requestOptions.rejectUnauthorized = false;
     requestOptions.checkServerIdentity = () => undefined;
     requestOptions.agent = newSingleUseAgent();
@@ -82,7 +100,9 @@ export interface PinnedRequestOptions {
   method: string;
   headers: Record<string, string>;
   body?: string;
-  /** When set on an HTTPS URL, pins the leaf cert fingerprint and skips CA validation. */
+  /** When set on an HTTPS URL, pins the peer's personal CA (PEM) — preferred over tlsFingerprint. */
+  caCertPem?: string;
+  /** Legacy leaf-fingerprint pin; used only when caCertPem is absent. */
   tlsFingerprint?: string;
   /** Hard ceiling on connect + handshake + response time. Defaults to DEFAULT_TIMEOUT_MS. */
   timeoutMs?: number;
@@ -109,6 +129,7 @@ export async function pinnedRequest(options: PinnedRequestOptions): Promise<Pinn
       url,
       method: options.method,
       headers: options.headers,
+      caCertPem: options.caCertPem,
       tlsFingerprint: options.tlsFingerprint,
     });
 

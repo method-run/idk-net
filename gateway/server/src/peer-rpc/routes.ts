@@ -73,6 +73,7 @@ export async function registerPeerRpcRoutes(app: FastifyInstance, trustStoreDb: 
       hashDomain: card.hash_domain,
       endpoints: card.endpoints,
       tlsFingerprint: card.tls_fingerprint ?? null,
+      tlsCaCertPem: card.tls_ca ?? null,
       status: 'pending_inbound',
       notes: note ?? null,
     });
@@ -129,6 +130,7 @@ export async function registerPeerRpcRoutes(app: FastifyInstance, trustStoreDb: 
       nickname: card.nickname,
       endpoints: card.endpoints,
       tlsFingerprint: card.tls_fingerprint ?? null,
+      tlsCaCertPem: card.tls_ca ?? null,
     });
 
     return reply.status(200).send({ ok: true });

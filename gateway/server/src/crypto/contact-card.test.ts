@@ -274,3 +274,28 @@ test('validateContactCard rejects endpoints with embedded NUL byte', () => {
   });
   expect(errors.some((e: string) => e.includes('control characters'))).toBe(true);
 });
+
+const DUMMY_CA_PEM = '-----BEGIN CERTIFICATE-----\nMIIBdummydummydummy\n-----END CERTIFICATE-----';
+const TEST_KEY = 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+
+test('createContactCard carries tls_ca when a CA cert is provided (additive — still v3)', () => {
+  const card = createContactCard({ nickname: 'my-node', publicKey: TEST_KEY, tlsFingerprint: VALID_FINGERPRINT, caCertPem: DUMMY_CA_PEM });
+  expect(card.tls_ca).toBe(DUMMY_CA_PEM);
+  expect(card.version).toBe(3); // additive field, not a breaking version bump
+});
+
+test('createContactCard omits tls_ca when no CA cert is provided (back-compat)', () => {
+  const card = createContactCard({ nickname: 'my-node', publicKey: TEST_KEY, tlsFingerprint: VALID_FINGERPRINT });
+  expect(card.tls_ca).toBeUndefined();
+});
+
+test('validateContactCard accepts a card carrying a valid tls_ca', () => {
+  const card = createContactCard({ nickname: 'my-node', publicKey: TEST_KEY, tlsFingerprint: VALID_FINGERPRINT, caCertPem: DUMMY_CA_PEM });
+  expect(validateContactCard(card)).toEqual([]);
+});
+
+test('validateContactCard rejects a malformed tls_ca (not a PEM)', () => {
+  const card = createContactCard({ nickname: 'my-node', publicKey: TEST_KEY, tlsFingerprint: VALID_FINGERPRINT });
+  const bad: ContactCard = { ...card, tls_ca: 'not-a-pem' };
+  expect(validateContactCard(bad).some((e: string) => e.includes('tls_ca'))).toBe(true);
+});

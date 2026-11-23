@@ -28,6 +28,7 @@ function createMockTrustStoreDb(
         hashDomain: '',
         endpoints: [],
         tlsFingerprint: null,
+        tlsCaCertPem: null,
         status: peer.status,
         notes: null,
         addedAt: new Date(),

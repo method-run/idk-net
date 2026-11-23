@@ -12,6 +12,7 @@ export interface TrustStorePeer {
   hashDomain: string;
   endpoints: string[];
   tlsFingerprint: string | null;
+  tlsCaCertPem: string | null;
   status: PeerStatus;
   notes: string | null;
   addedAt: Date;
@@ -20,13 +21,14 @@ export interface TrustStorePeer {
 
 export interface TrustStoreDb {
   listPeers(): Promise<TrustStorePeer[]>;
-  addPeer(data: { nickname: string; publicKey: string; hashDomain: string; endpoints: string[]; tlsFingerprint?: string | null; status?: PeerStatus; notes?: string | null }): Promise<TrustStorePeer>;
+  addPeer(data: { nickname: string; publicKey: string; hashDomain: string; endpoints: string[]; tlsFingerprint?: string | null; tlsCaCertPem?: string | null; status?: PeerStatus; notes?: string | null }): Promise<TrustStorePeer>;
   updatePeer(id: string, data: {
     status?: PeerStatus;
     nickname?: string;
     notes?: string | null;
     endpoints?: string[];
     tlsFingerprint?: string | null;
+    tlsCaCertPem?: string | null;
   }): Promise<TrustStorePeer | null>;
   removePeer(id: string): Promise<boolean>;
   getPeerById(id: string): Promise<TrustStorePeer | null>;

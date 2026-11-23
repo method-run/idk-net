@@ -7,11 +7,17 @@ export interface ContactCard {
   public_key: string;
   hash_domain: string;
   endpoints: string[];
-  // v3 only — SHA-256 fingerprint of the peer's self-signed TLS cert in lowercase hex.
+  // v3 only — SHA-256 fingerprint of the peer's served TLS leaf in lowercase hex (legacy
+  // leaf-pinning; breaks on cert rotation, so tls_ca is preferred when present).
   tls_fingerprint?: string;
+  // Additive (any version): the peer's personal CA certificate (PEM). When present, peers
+  // pin THIS (rotation-proof — the CA is stable ~10y) instead of the leaf fingerprint.
+  // Un-upgraded nodes ignore the field and fall back to tls_fingerprint, so it needs no
+  // version bump — mixed networks still peer, degrading to leaf-pinning.
+  tls_ca?: string;
 }
 
-// Bump when the card schema changes in a breaking way. v3 adds tls_fingerprint.
+// Bump when the card schema changes in a BREAKING way. tls_ca is additive (not breaking).
 const SUPPORTED_VERSIONS = [2, 3];
 
 /**
@@ -44,12 +50,16 @@ export function createContactCard(identity: {
   publicKey: string;
   endpoints?: string[];
   tlsFingerprint?: string;
+  /** The node's personal CA cert (PEM). Emitted as tls_ca so peers pin the CA, not the leaf. */
+  caCertPem?: string;
 }): ContactCard {
   const base = {
     nickname: identity.nickname,
     public_key: identity.publicKey,
     hash_domain: computeHashDomain(identity.publicKey),
     endpoints: identity.endpoints ?? [],
+    // Additive — carry the CA when we have one, regardless of card version.
+    ...(identity.caCertPem ? { tls_ca: identity.caCertPem } : {}),
   };
 
   if (identity.tlsFingerprint) {
@@ -177,6 +187,14 @@ export function validateContactCard(card: unknown): string[] {
       errors.push('Missing tls_fingerprint (required for v3)');
     } else if (!FINGERPRINT_PATTERN.test(c.tls_fingerprint)) {
       errors.push('Invalid tls_fingerprint format: must be 64 lowercase hex chars');
+    }
+  }
+
+  // tls_ca is optional (additive) — but if present it must be a PEM certificate, so a
+  // malformed value is caught here rather than at TLS-pin time.
+  if ('tls_ca' in c && c.tls_ca !== undefined) {
+    if (typeof c.tls_ca !== 'string' || !c.tls_ca.includes('-----BEGIN CERTIFICATE-----')) {
+      errors.push('Invalid tls_ca: must be a PEM certificate');
     }
   }
 

@@ -82,6 +82,7 @@ async function sendUpdateTo(
       headers: { 'Content-Type': 'application/json', ...headers },
       body,
       tlsFingerprint: peer.tlsFingerprint ?? undefined,
+      caCertPem: peer.tlsCaCertPem ?? undefined,
       timeoutMs: PER_PEER_TIMEOUT_MS,
     });
 

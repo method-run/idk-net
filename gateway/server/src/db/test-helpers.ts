@@ -22,6 +22,7 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
         hashDomain: data.hashDomain ?? '',
         endpoints: data.endpoints,
         tlsFingerprint: data.tlsFingerprint ?? null,
+        tlsCaCertPem: data.tlsCaCertPem ?? null,
         status: data.status ?? 'trusted',
         notes: data.notes ?? null,
         addedAt: new Date(),
@@ -40,6 +41,7 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
       if (data.notes !== undefined) peer.notes = data.notes;
       if (data.endpoints !== undefined) peer.endpoints = data.endpoints;
       if (data.tlsFingerprint !== undefined) peer.tlsFingerprint = data.tlsFingerprint;
+      if (data.tlsCaCertPem !== undefined) peer.tlsCaCertPem = data.tlsCaCertPem;
 
       return peer;
     },
