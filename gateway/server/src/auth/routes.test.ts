@@ -43,7 +43,7 @@ test('GET /auth/status returns setup:false when no credentials exist', async () 
   await app.close();
 
   expect(response.statusCode).toBe(200);
-  expect(response.json()).toEqual({ setup: false, loggedIn: false });
+  expect(response.json()).toEqual({ setup: false, loggedIn: false, scope: null });
 });
 
 test('POST /auth/setup creates credentials on first boot', async () => {
@@ -227,5 +227,28 @@ test('GET /auth/status returns loggedIn:true with valid cookie', async () => {
   await app.close();
 
   expect(statusResponse.statusCode).toBe(200);
-  expect(statusResponse.json()).toEqual({ setup: true, loggedIn: true });
+  expect(statusResponse.json()).toEqual({ setup: true, loggedIn: true, scope: 'admin' });
+});
+
+test('GET /auth/status reports scope:device for a trusted-device session', async () => {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  await registerAuthRoutes(app, mockDb, mockIdentityService);
+  await app.ready();
+
+  await app.inject({ method: 'POST', url: '/auth/setup', payload: { password: 'my-password' } });
+
+  // A device sign-in sets a scope:'device' session. The status route reports it,
+  // so the app shows the road screen instead of the full dashboard.
+  const deviceToken = app.jwt.sign({ username: 'owner', scope: 'device', deviceId: 'dev-1' });
+
+  const statusResponse = await app.inject({
+    method: 'GET',
+    url: '/auth/status',
+    cookies: { idk_session: deviceToken },
+  });
+
+  await app.close();
+
+  expect(statusResponse.json()).toEqual({ setup: true, loggedIn: true, scope: 'device' });
 });

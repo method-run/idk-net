@@ -19,7 +19,12 @@ export interface VerifiedPeer {
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    user: { username: string };
+    /**
+     * `scope` tells a password session ('admin', the default when absent) from a
+     * trusted-device session ('device'). The dual-auth middleware accepts both for
+     * service traffic. Routes that only you may use check the scope.
+     */
+    user: { username: string; scope?: 'admin' | 'device'; deviceId?: string };
   }
 }
 

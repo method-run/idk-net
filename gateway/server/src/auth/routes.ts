@@ -40,8 +40,12 @@ export async function registerAuthRoutes(
     const credentials = await db.getCredentials();
     const setup = credentials !== null;
     const loggedIn = setup && authenticateSession(app, request);
+    // The app uses the scope to pick its screen: a password session ('admin')
+    // gets the full dashboard, a trusted-device session ('device') gets the road
+    // screen. A password session sets no scope claim, so it reads as 'admin'.
+    const scope = loggedIn ? (request.user.scope ?? 'admin') : null;
 
-    return { setup, loggedIn };
+    return { setup, loggedIn, scope };
   });
 
   app.post('/auth/setup', async (request, reply) => {

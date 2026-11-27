@@ -242,7 +242,7 @@ test('GET /auth/status is accessible without auth', async () => {
   await app.close();
 
   expect(response.statusCode).toBe(200);
-  expect(response.json()).toEqual({ setup: false, loggedIn: false });
+  expect(response.json()).toEqual({ setup: false, loggedIn: false, scope: null });
 });
 
 test('GET /identity with auth returns identity', async () => {
@@ -299,7 +299,7 @@ test('buildApp accepts https option and serves requests', async () => {
   await app.close();
 
   expect(response.statusCode).toBe(200);
-  expect(response.json()).toEqual({ setup: false, loggedIn: false });
+  expect(response.json()).toEqual({ setup: false, loggedIn: false, scope: null });
 });
 
 test('GET /identity/ca-cert returns 404 before a personal CA is generated', async () => {

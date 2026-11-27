@@ -1,0 +1,277 @@
+import { test, expect, beforeAll, afterAll } from 'vitest';
+import { webcrypto } from 'node:crypto';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { buildPeerApp } from '../app.js';
+import { createIdentityService, type IdentityDb } from '../identity/service.js';
+import { createMockTrustStoreDb } from '../db/test-helpers.js';
+import type { TrustedDevice, TrustedDevicesDb } from '../db/trusted-devices-db.js';
+import { deviceSigningString } from '../device-crypto/verify.js';
+import { _test as DEVICE_HEADERS } from './routes.js';
+
+// A trusted device away from home signs in with its P-256 key over device RPC,
+// then uses the device session to reach a service (the guestbook) through the
+// peer door's service proxy: the same proxy friends use, but let in by a device
+// session instead of a peer signature.
+
+const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
+const P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
+const SIGN_ALG = { name: 'ECDSA', hash: 'SHA-256' } as const;
+
+// buildPeerApp stores identityService but never calls it on the login or
+// service-proxy path, so a bare db is enough here.
+const stubIdentityDb = {} as unknown as IdentityDb;
+
+/** A trusted-devices DB holding a single enrolled device. */
+function mockTrustedDevicesDb(device: TrustedDevice): TrustedDevicesDb {
+  return {
+    async list() { return [device]; },
+    async findActiveByPublicKey(publicKeyJwk) {
+      const match = publicKeyJwk === device.publicKeyJwk && device.status === 'active';
+      return match ? device : null;
+    },
+    async enroll() { throw new Error('enroll not used in this test'); },
+    async revoke() { return true; },
+    async remove() { return true; },
+    async recordSeen() {},
+  };
+}
+
+async function generateDeviceCredential() {
+  const keys = await webcrypto.subtle.generateKey(P256, true, ['sign', 'verify']);
+  const jwk = JSON.stringify(await webcrypto.subtle.exportKey('jwk', keys.publicKey));
+  return { privateKey: keys.privateKey, jwk };
+}
+
+/** Sign a device request the way the app does: raw ECDSA P-256, hex-encoded. */
+async function signDeviceRequest(
+  privateKey: CryptoKey,
+  method: string,
+  path: string,
+  ts: number,
+  body: string | null,
+): Promise<string> {
+  const signingString = deviceSigningString(method, path, ts, body);
+  const sig = await webcrypto.subtle.sign(SIGN_ALG, privateKey, Buffer.from(signingString, 'utf-8'));
+  return Buffer.from(new Uint8Array(sig)).toString('hex');
+}
+
+let upstream: FastifyInstance;
+let upstreamUrl: string;
+
+beforeAll(async () => {
+  upstream = Fastify();
+  upstream.get('/', async () => ({ message: 'Hello from Guestbook' }));
+  upstreamUrl = await upstream.listen({ port: 0 });
+});
+
+afterAll(async () => {
+  await upstream.close();
+});
+
+function buildApp(trustedDevicesDb: TrustedDevicesDb): FastifyInstance {
+  return buildPeerApp({
+    identityService: createIdentityService({ db: stubIdentityDb, encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb,
+    ownHashDomain: 'abcd1234',
+    serviceMap: { guestbook: upstreamUrl },
+    jwtSecret: JWT_SECRET,
+  });
+}
+
+function enrolledDevice(jwk: string): TrustedDevice {
+  return {
+    id: 'dev-1',
+    nickname: 'my-phone',
+    publicKeyJwk: jwk,
+    status: 'active',
+    enrolledAt: new Date(),
+    lastSeenAt: null,
+    lastSeenIp: null,
+  };
+}
+
+function signedHeaders(signature: string, jwk: string, ts: number): Record<string, string> {
+  return {
+    [DEVICE_HEADERS.DEVICE_SIGNATURE_HEADER]: signature,
+    [DEVICE_HEADERS.DEVICE_PUBLIC_KEY_HEADER]: jwk,
+    [DEVICE_HEADERS.DEVICE_TIMESTAMP_HEADER]: String(ts),
+  };
+}
+
+test('a device away from home signs in over device RPC and reaches the guestbook through the peer door', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  // 1. Sign in: sign POST /device-rpc/login (no body) with the device key.
+  const ts = Date.now();
+  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/login', ts, null);
+  const login = await app.inject({
+    method: 'POST',
+    url: '/device-rpc/login',
+    headers: signedHeaders(signature, jwk, ts),
+  });
+
+  expect(login.statusCode).toBe(200);
+  expect(login.json()).toMatchObject({ ok: true, device: { nickname: 'my-phone' } });
+
+  const session = login.cookies.find((c) => c.name === 'idk_session');
+  expect(session).toBeTruthy();
+
+  // 2. Use the device session to reach the guestbook through the service proxy.
+  const guestbook = await app.inject({
+    method: 'GET',
+    url: '/guestbook',
+    cookies: { idk_session: session!.value },
+  });
+
+  await app.close();
+
+  expect(guestbook.statusCode).toBe(200);
+  expect(guestbook.json()).toEqual({ message: 'Hello from Guestbook' });
+});
+
+test('GET /device-rpc/services lists the services with their same-door paths', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const ts = Date.now();
+  const signature = await signDeviceRequest(privateKey, 'GET', '/device-rpc/services', ts, null);
+  const res = await app.inject({
+    method: 'GET',
+    url: '/device-rpc/services',
+    headers: signedHeaders(signature, jwk, ts),
+  });
+
+  await app.close();
+
+  expect(res.statusCode).toBe(200);
+  expect(res.json()).toEqual({ services: [{ name: 'guestbook', path: '/guestbook/' }] });
+});
+
+test('an action without a signature is refused', async () => {
+  const { jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const res = await app.inject({ method: 'GET', url: '/device-rpc/services' });
+
+  await app.close();
+
+  expect(res.statusCode).toBe(401);
+});
+
+test('POST /device-rpc/logout clears the device session cookie', async () => {
+  const { jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const res = await app.inject({ method: 'POST', url: '/device-rpc/logout' });
+
+  await app.close();
+
+  expect(res.statusCode).toBe(200);
+  const cleared = res.cookies.find((c) => c.name === 'idk_session');
+  expect(cleared).toBeTruthy();
+  expect(cleared!.value).toBe('');
+  expect(String(res.headers['set-cookie'])).toMatch(/SameSite=None/i);
+});
+
+test('a forged or unenrolled device key cannot sign in', async () => {
+  // The device DB knows one key; a different key must be refused at sign-in.
+  const enrolled = await generateDeviceCredential();
+  const attacker = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(enrolled.jwk)));
+  await app.ready();
+
+  const ts = Date.now();
+  const signature = await signDeviceRequest(attacker.privateKey, 'POST', '/device-rpc/login', ts, null);
+  const login = await app.inject({
+    method: 'POST',
+    url: '/device-rpc/login',
+    headers: signedHeaders(signature, attacker.jwk, ts),
+  });
+
+  await app.close();
+
+  expect(login.statusCode).toBe(401);
+});
+
+test('the guestbook proxy refuses a request with no session', async () => {
+  const { jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const guestbook = await app.inject({ method: 'GET', url: '/guestbook' });
+
+  await app.close();
+
+  // Dual auth falls through to a redirect when there is no peer signature and no session.
+  expect(guestbook.statusCode).toBe(302);
+});
+
+test('device RPC answers a CORS preflight so the app can call it cross-origin', async () => {
+  const { jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const preflight = await app.inject({
+    method: 'OPTIONS',
+    url: '/device-rpc/login',
+    headers: { origin: 'https://pwa.example', 'access-control-request-method': 'POST' },
+  });
+
+  await app.close();
+
+  expect(preflight.statusCode).toBe(204);
+  expect(preflight.headers['access-control-allow-origin']).toBe('https://pwa.example');
+  expect(preflight.headers['access-control-allow-credentials']).toBe('true');
+  expect(String(preflight.headers['access-control-allow-headers'])).toContain('x-device-signature');
+  expect(String(preflight.headers['access-control-allow-methods'])).toContain('POST');
+});
+
+test('device sign-in echoes the Origin, allows credentials, and sets a cross-site cookie', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const ts = Date.now();
+  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/login', ts, null);
+  const login = await app.inject({
+    method: 'POST',
+    url: '/device-rpc/login',
+    headers: { origin: 'https://pwa.example', ...signedHeaders(signature, jwk, ts) },
+  });
+
+  await app.close();
+
+  expect(login.statusCode).toBe(200);
+  expect(login.headers['access-control-allow-origin']).toBe('https://pwa.example');
+  expect(login.headers['access-control-allow-credentials']).toBe('true');
+  // The device session cookie must be able to ride cross-site requests.
+  const setCookie = String(login.headers['set-cookie']);
+  expect(setCookie).toMatch(/SameSite=None/i);
+  expect(setCookie).toMatch(/Secure/i);
+});
+
+test('PUT /device-rpc/public-ip refuses a non-http address', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const body = JSON.stringify({ nodeUrl: 'ftp://example.com' });
+  const ts = Date.now();
+  const signature = await signDeviceRequest(privateKey, 'PUT', '/device-rpc/public-ip', ts, body);
+  const res = await app.inject({
+    method: 'PUT',
+    url: '/device-rpc/public-ip',
+    headers: { ...signedHeaders(signature, jwk, ts), 'content-type': 'application/json' },
+    payload: body,
+  });
+
+  await app.close();
+
+  expect(res.statusCode).toBe(400);
+});

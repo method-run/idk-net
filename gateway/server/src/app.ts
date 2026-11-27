@@ -14,7 +14,9 @@ import {
   registerTrustStoreAdminRoutes,
 } from './trust-store/routes.js';
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
+import { registerDeviceRpcRoutes } from './device-rpc/routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
+import type { TrustedDevicesDb } from './db/trusted-devices-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
 
@@ -34,10 +36,13 @@ export interface TlsOptions {
 export interface PeerAppOptions {
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
+  trustedDevicesDb: TrustedDevicesDb;
   ownHashDomain: string;
   serviceMap: Record<string, string>;
   allowedInternalCidrs?: string[];
   https?: TlsOptions;
+  /** Signs the device session cookie. The same secret as the admin door. */
+  jwtSecret: string;
 }
 
 /**
@@ -107,9 +112,9 @@ function registerServiceProxies(
 
 /**
  * Build the peer-facing Fastify app: handles inbound peer traffic (peer-rpc,
- * service requests with peer signatures) and outbound Host: *.idknet proxying
- * for local Docker services. Plus the internal trust-store lookups that
- * sibling Docker services use.
+ * service requests with peer signatures), device RPC from your trusted devices,
+ * and outbound Host: *.idknet proxying for local Docker services. Plus the
+ * internal trust-store lookups that sibling Docker services use.
  *
  * Used by the entry point for the HTTP and HTTPS peer listeners. Does NOT
  * register the admin surface — that's buildAdminApp.
@@ -122,6 +127,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
     : Fastify();
 
   app.register(cookie);
+  app.register(jwt, { secret: options.jwtSecret });
 
   app.register(registerOutboundProxy, {
     trustStoreDb: options.trustStoreDb,
@@ -141,6 +147,18 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
 
   app.register(async function peerRpcPlugin(app) {
     await registerPeerRpcRoutes(app, options.trustStoreDb);
+  });
+
+  // Device RPC: the road actions, each signed by a trusted device's key. A device
+  // is enrolled once on the admin door, and its key then works from anywhere
+  // through these routes.
+  app.register(async function deviceRpcPlugin(app) {
+    await registerDeviceRpcRoutes(app, {
+      trustedDevicesDb: options.trustedDevicesDb,
+      identityService: options.identityService,
+      trustStoreDb: options.trustStoreDb,
+      serviceMap: options.serviceMap,
+    });
   });
 
   registerServiceProxies(app, options.serviceMap, options.trustStoreDb);
