@@ -16,7 +16,7 @@ import { runMigrations } from './db/migrate.js';
 import { computeHashDomain } from './crypto/hash-domain.js';
 import { primaryEndpoint } from './crypto/contact-card.js';
 import { startConnectivityLoop } from './identity/connectivity-loop.js';
-import { loadOrCreateSecrets, isDevEnvironment } from './secrets.js';
+import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
 import { startRenewalLoop } from './tls/renewal.js';
 import type { Server as HttpsServer } from 'node:https';
 
@@ -47,6 +47,9 @@ const { jwt: JWT_SECRET, encryption: ENCRYPTION_SECRET } = loadOrCreateSecrets(p
   isDev: IS_DEV,
   secretsFile: SECRETS_FILE,
 });
+// Outside dev, refuse to start with a default database password. A container on the
+// same network could otherwise open the database and write your friends list directly.
+assertDbPasswordNotDefault(DATABASE_URL, IS_DEV);
 const NODE_URL = process.env.NODE_URL || `https://localhost:${HTTPS_PORT}`;
 // Docker Compose network CIDR for internal endpoint access.
 const INTERNAL_CIDRS = (process.env.INTERNAL_CIDRS || '10.10.0.0/24').split(',');

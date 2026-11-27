@@ -1,5 +1,27 @@
 import { test, expect } from 'vitest';
-import { resolveSecret, isDevEnvironment, loadOrCreateSecrets, type SecretStore, _test } from './secrets.js';
+import { resolveSecret, isDevEnvironment, loadOrCreateSecrets, assertDbPasswordNotDefault, type SecretStore, _test } from './secrets.js';
+
+test('assertDbPasswordNotDefault: dev tolerates the idk default', () => {
+  expect(() => assertDbPasswordNotDefault('postgres://idk:idk@db/idk_gateway', true)).not.toThrow();
+});
+
+test('assertDbPasswordNotDefault: prod refuses the idk default', () => {
+  expect(() => assertDbPasswordNotDefault('postgres://idk:idk@db/idk_gateway', false)).toThrow(/insecure default/);
+});
+
+test('assertDbPasswordNotDefault: prod refuses other well-known defaults + an empty password', () => {
+  expect(() => assertDbPasswordNotDefault('postgres://idk:postgres@db/x', false)).toThrow();
+  expect(() => assertDbPasswordNotDefault('postgres://idk:password@db/x', false)).toThrow();
+  expect(() => assertDbPasswordNotDefault('postgres://idk@db/x', false)).toThrow(); // no password
+});
+
+test('assertDbPasswordNotDefault: prod accepts a strong password', () => {
+  expect(() => assertDbPasswordNotDefault('postgres://idk:a1b2c3d4e5f6a1b2c3d4e5f6@db/x', false)).not.toThrow();
+});
+
+test('assertDbPasswordNotDefault: an unparseable URL does not throw (the DB client surfaces it)', () => {
+  expect(() => assertDbPasswordNotDefault('not a url', false)).not.toThrow();
+});
 
 const strong = 'a'.repeat(_test.MIN_SECRET_LENGTH);
 

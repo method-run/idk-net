@@ -93,6 +93,36 @@ export function resolveSecret(
   return trimmed;
 }
 
+/** Default database passwords the node refuses to run with outside dev. */
+const KNOWN_DB_DEFAULTS = new Set(['idk', 'postgres', 'password', '']);
+
+/**
+ * Refuse to start with a default database password outside dev.
+ * A container on the same Docker network could otherwise open the database with
+ * `idk:idk` and write the friends list directly. Called at boot for DATABASE_URL.
+ *
+ * @complexity O(1)
+ */
+export function assertDbPasswordNotDefault(databaseUrl: string, isDev: boolean): void {
+  if (isDev) return;
+
+  let password: string;
+
+  try {
+    password = new URL(databaseUrl).password;
+  } catch {
+    return; // Not a URL. The database client reports the real connection error.
+  }
+
+  if (KNOWN_DB_DEFAULTS.has(password)) {
+    throw new Error(
+      'DATABASE_URL uses an insecure default database password. A container on the same ' +
+        'network could open the database and write the friends list directly. Set a strong ' +
+        'password (IDK_GATEWAY_DB_PASSWORD, for example `openssl rand -hex 32`) and change it in the database.',
+    );
+  }
+}
+
 /**
  * Whether the process is running in a development/test context, where the strict
  * secret requirement is relaxed. Driven by IDK_DEV=1 or NODE_ENV.
