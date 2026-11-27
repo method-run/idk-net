@@ -11,9 +11,19 @@ tags: [system/vision]
 
 This project doesn't have a brand name yet, so idk-net is a placeholder.
 
-The high-level goal is to create a private and personal social internet, by helping random people easily run their own social media, file sharing, music hosting, distritbuted backup computers.
+The high-level goal is to create a private and personal social internet, by helping random people easily run their own social media, file sharing, music hosting, and distributed backup computers.
 
-We hope to achieve this by creating software and providing selling it optionally pre-installed on low cost hardware that's as plug and play as possible.
+We hope to achieve this by creating software and, optionally, selling it pre-installed on low-cost hardware that's as plug and play as possible.
+
+## What it is, in one breath
+
+The pitch is still being worked. These are the current framings. They overlap on purpose: the first says what it is, the second says how the sharing works, and the third says why it is safe.
+
+- A side internet where "the cloud" is your and your friends' computers. You opt in to sharing the hosting of the services and apps you want to use.
+- A global cooperative of the web services you use, shared among people you actually know, with no big-tech owner and no middlemen.
+- A robust, private layer of the internet where you decide who can interact with you.
+
+The thing none of the alternatives say: people host for each other, not only for themselves, and the circle is people you know.
 
 ## The hoped-for user experience
 
@@ -35,10 +45,10 @@ We hope to achieve this by creating software and providing selling it optionally
 
 ## A little about the mechanism
 
-I haven't worked out all the kinks, but a few pillars of the plan are these:
+A few pillars of the plan:
 
-- Something like Gnu DNS (GNS) for federated domain management and discovery, with the caveat that domain access should be restricted to only known users.
-- Various existing federated open source projects that are alternatives to existing big tech social online services, like Mastodon, Peertube, Syncthing, Bluesky.
+- A name that nobody assigns. Each node makes its own key pair, and a fingerprint of the public key is its `.idknet` name. Friends swap contact cards to find each other, and names resolve only on the nodes that know them. [How it works](./docs/how-it-works.md "how-it-works") tells the story in plain language.
+- Existing federated open-source projects as the apps, such as Mastodon, PeerTube, Pixelfed, and Syncthing, hosted on the node and talking only along friendships.
 - No dependency on centralized systems.
 
 ## Principles
