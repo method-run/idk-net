@@ -14,7 +14,7 @@ tags: [system/security, concern/security]
 # Security
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 37% (3/8)
+◐ 50% (4/8)
 <!-- idk-plans:progress:end -->
 
 Every request to your node must prove who sent it. There are three kinds of caller. You, the owner, log in with a password. A friend's node signs each request with its key. Your own services reach friends through the gateway, which signs for them. Anyone else can see only a few public pages, such as your contact card.
@@ -110,7 +110,7 @@ These fields are not in the database yet.
 - If only `JWT_SECRET` is set and nothing is persisted, the encryption secret falls back to it. This keeps old deployments working, because their data is already encrypted with that value.
 - A secrets file that does not parse stops the boot. Making new secrets would make the encrypted data unreadable.
 - In dev (`IDK_DEV=1` or `NODE_ENV` development or test), fixed insecure values are used and nothing is persisted.
-- The node does not check the database password. Compose falls back to `idk` when `IDK_GATEWAY_DB_PASSWORD` is unset, so set it in `.env`. Otherwise a container on the same network could write the trust store directly.
+- Outside dev, the node refuses to start when the database password is a known default (`idk`, `postgres`, `password`, or empty). Compose falls back to `idk` when `IDK_GATEWAY_DB_PASSWORD` is unset, so set it in `.env`.
 
 </details>
 
@@ -134,5 +134,5 @@ These fields are not in the database yet.
   - [x] Reject known default secrets ([secrets.ts](../../gateway/server/src/secrets.ts) `KNOWN_DEFAULTS`)
   - [ ] Reject low-entropy secrets (all the same character, sequential patterns)
 - [ ] Let the owner allow or deny each service for each peer (`access_policy`, `service_exceptions`)
-- [ ] Refuse a default database password (`idk`, `postgres`, `password`, or empty) outside dev
+- [x] Refuse a default database password (`idk`, `postgres`, `password`, or empty) outside dev ([secrets.ts](../../gateway/server/src/secrets.ts))
 - [ ] Put the gateway database on its own Docker network, so that services can not reach it (see [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon"))
