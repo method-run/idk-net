@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 35% (122/339) · 29 deferred · 30 dropped
+◐ 36% (123/339) · 29 deferred · 30 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,7 +28,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 38% (116/305) · 17 deferred · 29 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 38% (117/305) · 17 deferred · 29 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 12% (3/25) · 12 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ○ 0% (0/1)
@@ -109,7 +109,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Notifications](./gateway/server/src/notification/README.md "notifications") ● 100% (1/1)
   - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
 
-**Workstreams** ◐ 34% (44/126) · 14 deferred · 7 dropped
+**Workstreams** ◐ 35% (45/126) · 14 deferred · 7 dropped
 
 - [Admin on its own door](./docs/work/admin-door.md "work-admin-door") ● 100% (3/3)
   - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
@@ -121,8 +121,8 @@ The same pages, arranged by what you can do and by cross-cutting concern.
 - [Take it on the road](./docs/work/on-the-road.md "work-on-the-road") ◐ 47% (26/55) · 6 dropped
   - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 38% (17/44) · 4 dropped
   - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 81% (9/11) · 2 dropped
-- [Hosting apps](./docs/work/hosting-apps.md "work-hosting-apps") ◐ 37% (3/8) · 1 deferred
-  - [Service registry](./gateway/server/src/services/README.md "service-registry") ◐ 37% (3/8) · 1 deferred
+- [Hosting apps](./docs/work/hosting-apps.md "work-hosting-apps") ◐ 50% (4/8) · 1 deferred
+  - [Service registry](./gateway/server/src/services/README.md "service-registry") ◐ 50% (4/8) · 1 deferred
 - [Reach your own apps by name](./docs/work/owner-access.md "work-owner-access") ◐ 4% (1/25)
   - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 4% (1/25)
 - [Federated apps](./docs/work/federated-apps.md "work-federated-apps") ○ 0% (0/20) · 12 deferred

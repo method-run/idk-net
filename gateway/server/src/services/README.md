@@ -15,7 +15,7 @@ tags: [system/gateway/service-registry, work/work-hosting-apps/service-registry]
 # Service registry
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 37% (3/8) · 1 deferred
+◐ 50% (4/8) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 The service registry is the list of [Services](../../../../services/README.md "services") that your node offers, such as the [Guestbook](../../../../services/guestbook/README.md "guestbook"). Each entry has a name, the address of the service inside your network, and rules for who may reach it. The guestbook is the first entry, added on the first boot. You add, turn off, and remove services on the dashboard Services page.
@@ -42,7 +42,7 @@ At boot, [index.ts](../index.ts) adds the guestbook row if it is missing (`GUEST
 
 **Admin routes** (`services/routes.ts`, admin session): `GET /services`, `POST /services`, `PUT /services/:name` (tier, upstream, exposure, egress, enabled), and `DELETE /services/:name`.
 
-**Dedicated-port door.** `buildServiceDoorApp` in `app.ts` maps a whole listener to one service at the root path, with websockets. It accepts only an owner session (admin or device), never a peer. It removes the `idk_session` cookie before it forwards. The entry point does not start this listener yet. The `/<name>/` prefix proxy does not remove `idk_session`, so on the feature branch only the door is safe for a third-party app.
+**Dedicated-port door.** `buildServiceDoorApp` in [app.ts](../app.ts) maps a whole listener to one service at the root path, with websockets. It accepts only your session, from the admin door or from a trusted device, never a friend's node. It removes the `idk_session` cookie before it forwards. The entry point does not start this listener yet. The `/<name>/` prefix proxy does not remove `idk_session`, so only the door is safe for a third-party app.
 
 **Trust tiers.**
 
@@ -70,6 +70,10 @@ A third mode, host subdomains under Duck DNS, is a design idea only. The host-on
 
 **Known risk: the cookie jar handoff.** On a real phone, the installed app and the browser tab that opens a service can have separate cookie jars (iOS standalone apps do). Then the device session cookie does not reach the tab. The planned fallback is a one-time ticket link: a device-signed request returns a single-use token, and the door exchanges it for a session in that browser.
 
+**A port of its own, not a path prefix.** Apps such as Mastodon put their pages, API, and sign-in at `/` and cannot live under `/<name>/`. A subdomain would give the app its own origin too, but your devices cannot look up `.idknet` names yet, and `.idknet` host routing is for friends' nodes. A port on the node's own address needs no new DNS name and no wildcard certificate, and it works with a raw IP.
+
+**The door is yours only.** It needs a session from the admin door or a trusted device, never a friend's node and never the public. A native app that cannot carry that session would need a per-service public mode guarded only by the app's own login. That is a loud opt-in for one service, never a default.
+
 **The node is not a general proxy.** For a service that someone else hosts, the node does nothing. The app never proxies general web traffic, and the personal CA never signs a name that the node does not own.
 
 **Decentralization audit.**
@@ -91,11 +95,11 @@ A third mode, host subdomains under Duck DNS, is a design idea only. The host-on
 - [x] Keep services in a table, and build the routing map from it
   - [x] Add the `services` table, with name, tier, upstream, exposure, egress, and enabled
   - [x] Seed the guestbook row at boot, and build the service map from the enabled rows
-- [ ] Build the dedicated-port service door, bound to no listener yet
+- [x] Build the dedicated-port service door, bound to no listener yet
 - [/] Add, change, and remove services from the dashboard
   - [ ] `/services` routes for an admin session, with a safe name, a reserved-name guard, and an http(s) upstream
   - [x] Read the device-facing service list from the table
   - [ ] A Services page that lists, adds, turns off, and removes services
 - [ ] Accept an `upstream_url` only when it is loopback or RFC1918 (on the feature branch `services/routes.ts` checks only the scheme)
 - [>] Start each enabled `dedicated-port` service door on its own listener
-- [ ] Remove the `idk_session` cookie before the `/<name>/` path proxy sends a request to a `byo` service (on the feature branch only the service door removes it)
+- [ ] Remove the `idk_session` cookie before the `/<name>/` path proxy sends a request to a `byo` service (only the service door removes it)
