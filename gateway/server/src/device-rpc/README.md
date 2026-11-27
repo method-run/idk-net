@@ -17,10 +17,8 @@ tags: [system/gateway/trusted-devices, feature/setup/mobile-pwa/trusted-devices,
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/12) · 1 dropped
+◐ 18% (2/11) · 2 dropped
 <!-- idk-plans:progress:end -->
-
-**Planned.** This part is not on this branch yet. It is built and tested on the `feature/mastodon` branch, and the design below describes it as built there.
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
 
@@ -60,7 +58,7 @@ It sends `x-device-signature` (hex, IEEE-P1363), `x-device-public-key` (JWK), an
 
 Each route after login needs a freshly signed request. The [Proxy](../proxy/README.md "proxy") accepts the device session cookie for service traffic, the same as an admin session.
 
-**Legacy LAN attestation.** On the feature branch, `lan-attestation/verify.ts` checks an HMAC-signed `{ip, ts, sig}` from the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar"). Only the older `POST /identity/devices` route still uses it. The enrollment code replaced it, and the route is due for removal (see Tasks).
+**Legacy LAN attestation.** An earlier design had the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") vouch that the phone was on the home network, as the proof for enrollment. The enrollment code replaced it, so that route does not land.
 
 </details>
 
@@ -79,10 +77,10 @@ Each route after login needs a freshly signed request. The [Proxy](../proxy/READ
 
 ## Tasks
 
-- [ ] Mark `trusted_devices.origin_kind` as audit-only, not used for auth (`db/schema.ts`)
-- [ ] Check a device's signature, and keep the list of enrolled devices
-  - [ ] Verify a P-256 signature over the method, path, time, and body, and refuse old timestamps
-  - [ ] Keep enrolled devices in a table, with a nickname, the public key, and a status
+- [-] Mark `trusted_devices.origin_kind` as audit-only, not used for auth (the column does not land; the key alone identifies a device)
+- [x] Check a device's signature, and keep the list of enrolled devices
+  - [x] Verify a P-256 signature over the method, path, time, and body, and refuse old timestamps
+  - [x] Keep enrolled devices in a table, with a nickname, the public key, and a status
 - [ ] Let a device log in, with a session that can do less than yours
   - [ ] `POST /device-rpc/login` sets a device-scoped session cookie
   - [ ] `GET /auth/status` says whether a session is `admin` or `device`
