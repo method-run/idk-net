@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { generateSelfSignedCert } from '../crypto/tls-cert.js';
+
+// RSA key generation in acme.crypto.createPrivateKey + the self-signed test
+// cert factory adds ~2-3s per test. Default 5s timeout flakes under load.
+vi.setConfig({ testTimeout: 30_000 });
 import {
   obtainCertificate,
   createDuckdnsDns01Solver,

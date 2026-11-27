@@ -36,6 +36,14 @@ export interface IdentityDb {
     customCaCertPem: string | null;
     customCaKeyEncrypted: string | null;
     customCaKeyIv: string | null;
+    letsencryptCertPem: string | null;
+    letsencryptKeyEncrypted: string | null;
+    letsencryptKeyIv: string | null;
+    letsencryptAccountKeyEncrypted: string | null;
+    letsencryptAccountKeyIv: string | null;
+    letsencryptNotAfter: Date | null;
+    letsencryptLastAttemptAt: Date | null;
+    letsencryptLastError: string | null;
   } | null>;
   createIdentity(data: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
@@ -50,6 +58,17 @@ export interface IdentityDb {
   setWebhookConfig(data: { urlEncrypted: string; urlIv: string }): Promise<void>;
   clearWebhookConfig(): Promise<void>;
   recordWebhookFire(data: { firedAt: Date; address?: string; kind?: string; error: string | null }): Promise<void>;
+  setLetsEncryptCert(data: {
+    certPem: string;
+    keyEncrypted: string;
+    keyIv: string;
+    accountKeyEncrypted: string;
+    accountKeyIv: string;
+    notAfter: Date;
+    attemptedAt: Date;
+  }): Promise<void>;
+  clearLetsEncryptCert(): Promise<void>;
+  recordLetsEncryptError(data: { attemptedAt: Date; error: string }): Promise<void>;
 }
 
 export interface PublicIdentity {
@@ -119,6 +138,29 @@ export interface IdentityService {
   clearWebhookConfig(): Promise<void>;
   recordWebhookFire(data: { address?: string; kind?: string; error: string | null; firedAt?: Date }): Promise<void>;
   testWebhook(): Promise<{ ok: boolean; error?: string }>;
+  /** Decrypt and return the stored Let's Encrypt cert, or null. */
+  getLetsEncryptCert(): Promise<{
+    certPem: string;
+    keyPem: string;
+    accountKeyPem: string;
+    notAfter: Date;
+  } | null>;
+  /** Admin-facing status (no secrets) — when did we last try, what was the error. */
+  getLetsEncryptStatus(): Promise<{
+    hasCert: boolean;
+    notAfter: Date | null;
+    lastAttemptAt: Date | null;
+    lastError: string | null;
+  }>;
+  /** Encrypt and persist a freshly-obtained Let's Encrypt cert. */
+  saveLetsEncryptCert(data: {
+    certPem: string;
+    keyPem: string;
+    accountKeyPem: string;
+    notAfter: Date;
+  }): Promise<void>;
+  clearLetsEncryptCert(): Promise<void>;
+  recordLetsEncryptError(error: string): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
   signRequest(method: string, path: string, body: string | null): Promise<SignedHeaders>;
@@ -519,6 +561,69 @@ export function createIdentityService(options: {
       });
 
       return { ok: result.ok, error: result.error };
+    },
+
+    async getLetsEncryptCert() {
+      const row = await db.getIdentity();
+
+      if (!row || !row.letsencryptCertPem || !row.letsencryptKeyEncrypted || !row.letsencryptKeyIv
+          || !row.letsencryptAccountKeyEncrypted || !row.letsencryptAccountKeyIv || !row.letsencryptNotAfter) {
+        return null;
+      }
+
+      const keyBytes = decryptPrivateKey(
+        { encrypted: row.letsencryptKeyEncrypted, iv: row.letsencryptKeyIv },
+        encryptionSecret,
+      );
+      const accountKeyBytes = decryptPrivateKey(
+        { encrypted: row.letsencryptAccountKeyEncrypted, iv: row.letsencryptAccountKeyIv },
+        encryptionSecret,
+      );
+
+      return {
+        certPem: row.letsencryptCertPem,
+        keyPem: Buffer.from(keyBytes).toString('utf-8'),
+        accountKeyPem: Buffer.from(accountKeyBytes).toString('utf-8'),
+        notAfter: row.letsencryptNotAfter,
+      };
+    },
+
+    async getLetsEncryptStatus() {
+      const row = await db.getIdentity();
+
+      if (!row) {
+        return { hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null };
+      }
+
+      return {
+        hasCert: row.letsencryptCertPem !== null,
+        notAfter: row.letsencryptNotAfter,
+        lastAttemptAt: row.letsencryptLastAttemptAt,
+        lastError: row.letsencryptLastError,
+      };
+    },
+
+    async saveLetsEncryptCert(data) {
+      const key = encryptPrivateKey(Buffer.from(data.keyPem, 'utf-8'), encryptionSecret);
+      const accountKey = encryptPrivateKey(Buffer.from(data.accountKeyPem, 'utf-8'), encryptionSecret);
+
+      await db.setLetsEncryptCert({
+        certPem: data.certPem,
+        keyEncrypted: key.encrypted,
+        keyIv: key.iv,
+        accountKeyEncrypted: accountKey.encrypted,
+        accountKeyIv: accountKey.iv,
+        notAfter: data.notAfter,
+        attemptedAt: new Date(),
+      });
+    },
+
+    async clearLetsEncryptCert() {
+      await db.clearLetsEncryptCert();
+    },
+
+    async recordLetsEncryptError(error) {
+      await db.recordLetsEncryptError({ attemptedAt: new Date(), error });
     },
 
     async signRequest(method: string, path: string, body: string | null) {

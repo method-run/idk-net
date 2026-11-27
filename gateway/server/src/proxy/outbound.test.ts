@@ -48,6 +48,11 @@ beforeEach(() => {
     async clearWebhookConfig() {},
     async recordWebhookFire() {},
     async testWebhook() { return { ok: true }; },
+    async getLetsEncryptCert() { return null; },
+    async getLetsEncryptStatus() { return { hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null }; },
+    async saveLetsEncryptCert() {},
+    async clearLetsEncryptCert() {},
+    async recordLetsEncryptError() {},
     async updateNickname() {},
     async updateNodeUrl() {},
     async signRequest() {

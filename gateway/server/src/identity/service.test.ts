@@ -36,6 +36,14 @@ interface StoredIdentity {
   customCaCertPem: string | null;
   customCaKeyEncrypted: string | null;
   customCaKeyIv: string | null;
+  letsencryptCertPem: string | null;
+  letsencryptKeyEncrypted: string | null;
+  letsencryptKeyIv: string | null;
+  letsencryptAccountKeyEncrypted: string | null;
+  letsencryptAccountKeyIv: string | null;
+  letsencryptNotAfter: Date | null;
+  letsencryptLastAttemptAt: Date | null;
+  letsencryptLastError: string | null;
 }
 
 function createMockDb(): IdentityDb & { _stored: any } {
@@ -70,6 +78,14 @@ function createMockDb(): IdentityDb & { _stored: any } {
         customCaCertPem: null,
         customCaKeyEncrypted: null,
         customCaKeyIv: null,
+        letsencryptCertPem: null,
+        letsencryptKeyEncrypted: null,
+        letsencryptKeyIv: null,
+        letsencryptAccountKeyEncrypted: null,
+        letsencryptAccountKeyIv: null,
+        letsencryptNotAfter: null,
+        letsencryptLastAttemptAt: null,
+        letsencryptLastError: null,
       };
     },
     async updateNickname(nickname: string) {
@@ -156,6 +172,9 @@ function createMockDb(): IdentityDb & { _stored: any } {
         stored.webhookLastKind = data.kind;
       }
     },
+    async setLetsEncryptCert() {},
+    async clearLetsEncryptCert() {},
+    async recordLetsEncryptError() {},
   };
 }
 

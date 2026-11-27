@@ -64,6 +64,18 @@ export const nodeIdentity = pgTable('node_identity', {
   customCaCertPem: text('custom_ca_cert_pem'),
   customCaKeyEncrypted: text('custom_ca_key_encrypted'),
   customCaKeyIv: text('custom_ca_key_iv'),
+  // Let's Encrypt cert for the admin listener (admin opt-in via Duck DNS).
+  // Cert + private key + ACME account key encrypted at rest with the same
+  // AEAD as other admin secrets. Account key persists so we don't create a
+  // new ACME account each renewal (Let's Encrypt rate-limits new accounts).
+  letsencryptCertPem: text('letsencrypt_cert_pem'),
+  letsencryptKeyEncrypted: text('letsencrypt_key_encrypted'),
+  letsencryptKeyIv: text('letsencrypt_key_iv'),
+  letsencryptAccountKeyEncrypted: text('letsencrypt_account_key_encrypted'),
+  letsencryptAccountKeyIv: text('letsencrypt_account_key_iv'),
+  letsencryptNotAfter: timestamp('letsencrypt_not_after', { withTimezone: true }),
+  letsencryptLastAttemptAt: timestamp('letsencrypt_last_attempt_at', { withTimezone: true }),
+  letsencryptLastError: text('letsencrypt_last_error'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

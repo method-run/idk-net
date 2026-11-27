@@ -46,6 +46,14 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         customCaCertPem: rows[0].customCaCertPem,
         customCaKeyEncrypted: rows[0].customCaKeyEncrypted,
         customCaKeyIv: rows[0].customCaKeyIv,
+        letsencryptCertPem: rows[0].letsencryptCertPem,
+        letsencryptKeyEncrypted: rows[0].letsencryptKeyEncrypted,
+        letsencryptKeyIv: rows[0].letsencryptKeyIv,
+        letsencryptAccountKeyEncrypted: rows[0].letsencryptAccountKeyEncrypted,
+        letsencryptAccountKeyIv: rows[0].letsencryptAccountKeyIv,
+        letsencryptNotAfter: rows[0].letsencryptNotAfter,
+        letsencryptLastAttemptAt: rows[0].letsencryptLastAttemptAt,
+        letsencryptLastError: rows[0].letsencryptLastError,
       };
     },
 
@@ -204,6 +212,51 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       await db.update(nodeIdentity).set(updateValues).where(
         and(eq(nodeIdentity.id, rows[0].id), isNotNull(nodeIdentity.webhookUrlEncrypted)),
       );
+    },
+
+    async setLetsEncryptCert(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length === 0) return;
+
+      await db.update(nodeIdentity).set({
+        letsencryptCertPem: data.certPem,
+        letsencryptKeyEncrypted: data.keyEncrypted,
+        letsencryptKeyIv: data.keyIv,
+        letsencryptAccountKeyEncrypted: data.accountKeyEncrypted,
+        letsencryptAccountKeyIv: data.accountKeyIv,
+        letsencryptNotAfter: data.notAfter,
+        letsencryptLastAttemptAt: data.attemptedAt,
+        letsencryptLastError: null,
+      }).where(eq(nodeIdentity.id, rows[0].id));
+    },
+
+    async clearLetsEncryptCert() {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length === 0) return;
+
+      await db.update(nodeIdentity).set({
+        letsencryptCertPem: null,
+        letsencryptKeyEncrypted: null,
+        letsencryptKeyIv: null,
+        letsencryptAccountKeyEncrypted: null,
+        letsencryptAccountKeyIv: null,
+        letsencryptNotAfter: null,
+        letsencryptLastAttemptAt: null,
+        letsencryptLastError: null,
+      }).where(eq(nodeIdentity.id, rows[0].id));
+    },
+
+    async recordLetsEncryptError(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length === 0) return;
+
+      await db.update(nodeIdentity).set({
+        letsencryptLastAttemptAt: data.attemptedAt,
+        letsencryptLastError: data.error,
+      }).where(eq(nodeIdentity.id, rows[0].id));
     },
   };
 }

@@ -88,6 +88,9 @@ function createMockIdentityDb(): IdentityDb {
     async setWebhookConfig() {},
     async clearWebhookConfig() {},
     async recordWebhookFire() {},
+    async setLetsEncryptCert() {},
+    async clearLetsEncryptCert() {},
+    async recordLetsEncryptError() {},
   };
 }
 

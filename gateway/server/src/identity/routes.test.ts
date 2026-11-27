@@ -39,6 +39,14 @@ function createMockDb(): IdentityDb {
   customCaCertPem: string | null;
   customCaKeyEncrypted: string | null;
   customCaKeyIv: string | null;
+  letsencryptCertPem: string | null;
+  letsencryptKeyEncrypted: string | null;
+  letsencryptKeyIv: string | null;
+  letsencryptAccountKeyEncrypted: string | null;
+  letsencryptAccountKeyIv: string | null;
+  letsencryptNotAfter: Date | null;
+  letsencryptLastAttemptAt: Date | null;
+  letsencryptLastError: string | null;
   } | null = null;
   return {
     async getIdentity() { return stored; },
@@ -67,6 +75,14 @@ function createMockDb(): IdentityDb {
         customCaCertPem: null,
         customCaKeyEncrypted: null,
         customCaKeyIv: null,
+        letsencryptCertPem: null,
+        letsencryptKeyEncrypted: null,
+        letsencryptKeyIv: null,
+        letsencryptAccountKeyEncrypted: null,
+        letsencryptAccountKeyIv: null,
+        letsencryptNotAfter: null,
+        letsencryptLastAttemptAt: null,
+        letsencryptLastError: null,
       };
     },
     async setCustomCa(data) {
@@ -155,6 +171,9 @@ function createMockDb(): IdentityDb {
         stored.webhookLastKind = data.kind;
       }
     },
+    async setLetsEncryptCert() {},
+    async clearLetsEncryptCert() {},
+    async recordLetsEncryptError() {},
   };
 }
 

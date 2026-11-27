@@ -14,6 +14,8 @@ import { computeHashDomain } from './crypto/hash-domain.js';
 import { primaryEndpoint } from './crypto/contact-card.js';
 import { startConnectivityLoop } from './identity/connectivity-loop.js';
 import { loadOrCreateSecrets, isDevEnvironment } from './secrets.js';
+import { startRenewalLoop } from './tls/renewal.js';
+import type { Server as HttpsServer } from 'node:https';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -23,6 +25,10 @@ const HTTPS_PORT = parseInt(process.env.GATEWAY_HTTPS_PORT || '8443', 10);
 // the admin doesn't forward to the public internet (LAN-only by deploy config,
 // not by IP-based gating). Default 8444; admin reaches it via the LAN.
 const ADMIN_HTTPS_PORT = parseInt(process.env.GATEWAY_ADMIN_HTTPS_PORT || '8444', 10);
+// Your contact email for the Let's Encrypt account. Leave it unset and the
+// admin door keeps the certificate from your personal CA. Your devices trust
+// that after a one-time install, so everything still works.
+const LETSENCRYPT_EMAIL = process.env.IDK_LETSENCRYPT_EMAIL || '';
 // Disable HTTPS by setting to literal 'false'. Default behavior: HTTPS enabled if a TLS cert is present.
 const HTTPS_ENABLED = process.env.GATEWAY_HTTPS_ENABLED !== 'false';
 const STATIC_DIR = process.env.STATIC_DIR || join(__dirname, '../../client/dist');
@@ -140,9 +146,19 @@ async function main() {
     notificationService,
   };
 
+  // Pick the certificate the admin door boots with. A stored Let's Encrypt
+  // certificate that has not run out wins, so a browser that never installed
+  // your CA trusts the door. Otherwise the door serves the same CA-signed
+  // certificate as the peer door, and the renewal loop below gets a Let's
+  // Encrypt one on its first tick when Duck DNS is set up.
+  const storedLe = HTTPS_ENABLED ? await identityService.getLetsEncryptCert() : null;
+  const adminTls = storedLe && storedLe.notAfter > new Date()
+    ? { cert: storedLe.certPem, key: storedLe.keyPem }
+    : tls ? { cert: tls.certPem, key: tls.keyPem } : null;
+
   const httpPeerApp = buildPeerApp(peerOptions);
   const httpsPeerApp = tls ? buildPeerApp({ ...peerOptions, https: { cert: tls.certPem, key: tls.keyPem } }) : null;
-  const httpsAdminApp = tls ? buildAdminApp({ ...adminOptions, https: { cert: tls.certPem, key: tls.keyPem } }) : null;
+  const httpsAdminApp = adminTls ? buildAdminApp({ ...adminOptions, https: adminTls }) : null;
 
   // Close the DB once when the first listener (httpPeerApp) shuts down — all
   // listeners share the same connection pool.
@@ -172,6 +188,8 @@ async function main() {
     });
   }
 
+  let adminHttpsServer: HttpsServer | null = null;
+
   if (httpsAdminApp) {
     httpsAdminApp.listen({ port: ADMIN_HTTPS_PORT, host: HOST }, (err, address) => {
 
@@ -181,11 +199,29 @@ async function main() {
       }
 
       console.log(`Admin HTTPS listening at ${address} (LAN-only — do not forward this port on your router)`);
+      // Grab the underlying https.Server so the renewal loop can rotate the
+      // cert in place when LE issues a new one.
+      adminHttpsServer = httpsAdminApp.server as unknown as HttpsServer;
     });
+  }
+
+  // Start the Let's Encrypt renewal loop. No-op if IDK_LETSENCRYPT_EMAIL is
+  // unset (admin opt-out). The loop itself is a no-op when Duck DNS isn't
+  // configured, so the boot cost is one DB read + early return.
+  const renewalLoop = LETSENCRYPT_EMAIL ? startRenewalLoop({
+    identityService,
+    letsencryptEmail: LETSENCRYPT_EMAIL,
+    getAdminHttpsServer: () => adminHttpsServer,
+    log: bootLogger as any,
+  }) : null;
+
+  if (!LETSENCRYPT_EMAIL) {
+    console.log("Let's Encrypt skipped — set IDK_LETSENCRYPT_EMAIL to enable auto-renewal (Duck DNS required).");
   }
 
   process.on('SIGTERM', async () => {
     connectivityLoop.stop();
+    renewalLoop?.stop();
     await httpPeerApp.close();
 
     if (httpsPeerApp) await httpsPeerApp.close();
