@@ -11,7 +11,7 @@ tags: [system/gateway]
 # Gateway
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 39% (120/305) · 17 deferred · 29 dropped
+◐ 38% (120/310) · 17 deferred · 29 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to or from your node goes through the gateway. It holds your identity and the list of people you trust. It checks each request from a friend's node, and it signs each request that your node sends. You manage it in the admin dashboard.
@@ -38,7 +38,7 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 - [Network helpers](./server/src/net/README.md "net"): Helps friends reach your node from a home internet connection. It finds your public address, keeps a Duck DNS name current, and makes safe outbound requests. ◐ 59% (28/47) · 3 deferred · 10 dropped
 - [Notifications](./server/src/notification/README.md "notifications"): Sends you an email when your node changes its public address. Then you know the new address and can check that the change was expected. ● 100% (1/1)
 - [Owner authentication](./server/src/auth/README.md "owner-auth"): Lets you, the owner, log in to your node with a password. It also lets services accept either your login or a trusted peer's signature. ◐ 39% (16/41) · 10 deferred · 6 dropped
-- [Peer RPC](./server/src/peer-rpc/README.md "peer-rpc"): Receives messages that other nodes send to your node: invitations, acceptances, and new contact cards. Each message must carry a valid signature. ◐ 35% (14/40) · 7 dropped
+- [Peer RPC](./server/src/peer-rpc/README.md "peer-rpc"): Receives messages that other nodes send to your node: invitations, acceptances, and new contact cards. Each message must carry a valid signature. ◐ 31% (14/45) · 7 dropped
 - [Proxy](./server/src/proxy/README.md "proxy"): Carries requests between your services and your friends' services. It signs requests that go out and checks requests that come in. ◐ 3% (1/28)
 - [Service registry](./server/src/services/README.md "service-registry"): Keeps the list of services that your node offers. The gateway uses the list to send each request to the right service and to show your services in the app. ◐ 75% (6/8) · 1 deferred
 - [TLS certificates](./server/src/tls/README.md "tls"): Encrypts the traffic between your node, your friends' nodes, and your devices. The plan is for your node to run its own small certificate authority, so it needs no outside service. ◐ 83% (10/12) · 1 deferred
@@ -57,7 +57,7 @@ The gateway is one Node.js process with three listeners:
 | 8443 | HTTPS, peer listener | Friends' nodes. This is the port to forward. |
 | 8444 | HTTPS, admin listener | You, on the home network only. Do not forward it. See [Admin door](../docs/features/admin-door.md "admin-door"). |
 
-`buildPeerApp` and `buildAdminApp` in [app.ts](server/src/app.ts) build the two apps from shared parts, and [index.ts](server/src/index.ts) starts each on its listeners. The service map is built at boot from the enabled rows of the [Service registry](./server/src/services/README.md "service-registry"). [internal-guard.ts](server/src/internal-guard.ts) keeps `/internal` endpoints for services on the Docker network. [secrets.ts](server/src/secrets.ts) loads or makes the session and encryption secrets at boot.
+`buildPeerApp` and `buildAdminApp` in [app.ts](server/src/app.ts) build the two apps from shared parts, and [index.ts](server/src/index.ts) starts each on its listeners. The service map comes from the environment (`GUESTBOOK_URL`); a [Service registry](./server/src/services/README.md "service-registry") is planned. [internal-guard.ts](server/src/internal-guard.ts) keeps `/internal` endpoints for services on the Docker network. [secrets.ts](server/src/secrets.ts) loads or makes the session and encryption secrets at boot.
 
 The gateway's database is PostgreSQL through Drizzle. The schema and data access are in [server/src/db](server/src/db/). Migrations run at boot.
 

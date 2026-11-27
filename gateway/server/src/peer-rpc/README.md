@@ -17,7 +17,7 @@ tags: [system/gateway/peer-rpc, feature/connect/add-a-friend/peer-rpc]
 # Peer RPC
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 35% (14/40) · 7 dropped
+◐ 31% (14/45) · 7 dropped
 <!-- idk-plans:progress:end -->
 
 Nodes talk to each other directly. When a friend adds your contact card, their node sends your node an invitation. When you accept, your node tells theirs. When a friend's address changes, their node sends you their new contact card. Peer RPC is the part of your node that receives these messages.
@@ -36,7 +36,7 @@ Zoom in: [Address updates and gossip](../../../../docs/features/gossip.md "gossi
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Address updates and gossip](../../../../docs/features/gossip.md "gossip"): Your node tells your friends when its address changes, so they can still reach you. Later, friends will also ask each other for your new address. ◐ 35% (14/40) · 7 dropped
+- [Address updates and gossip](../../../../docs/features/gossip.md "gossip"): Your node tells your friends when its address changes, so they can still reach you. Later, friends will also ask each other for your new address. ◐ 31% (14/45) · 7 dropped
 <!-- idk-plans:children:end -->
 
 <details>

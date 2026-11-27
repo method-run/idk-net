@@ -19,7 +19,7 @@ tags: [system/gateway/peer-rpc/gossip, feature/connect/gossip, concern/reachabil
 # Address updates and gossip
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 35% (14/40) · 7 dropped
+◐ 31% (14/45) · 7 dropped
 <!-- idk-plans:progress:end -->
 
 Home internet addresses change. When your node's address changes, your friends must learn the new address, or they can not reach your services.
@@ -46,6 +46,8 @@ The receiver ([peer-rpc/routes.ts](../../gateway/server/src/peer-rpc/routes.ts))
 4. Accepts only peers with status `trusted` or `invited` (403 otherwise).
 5. Rejects a card whose `hash_domain` differs from the stored value (400).
 6. Updates nickname, endpoints, TLS fingerprint, and CA certificate. The public key and hash domain never change.
+
+**What is planned: finding a friend of a friend.** The same question, asked for a name you never had, is how you find the person behind a link in a friend's post. Each person sets how far they can be found, and the setting travels in their own contact card: friends only, ask through a friend, or open to friends of friends. A friend answers a question about them only as that setting allows: nothing, "I can introduce you", or the card. With "ask through a friend", your friend passes your card and a note to that person, who sees who asks and who vouches, and decides. Their card stays private until they say yes. A new node starts at "ask through a friend", so a dead end can always be asked about, and every request still needs a yes. Later, the owner of the node in the middle can decline to share one of their peers, and the setting can take a distance greater than two. The picture is on [How it works](../how-it-works.md).
 
 **What is planned: gossip queries.** The epic design adds a store of the latest signed update from each peer that allows sharing, and an authenticated query endpoint. When a node can not reach a peer, it asks up to three other trusted peers for that peer's latest update, verifies the signature against the public key it already has, and keeps it only if it is newer.
 
@@ -152,7 +154,13 @@ Gossip shows who knows whom. The design accepts this because only trusted peers 
   - [ ] Check the signature against the known public key
   - [ ] Reject old updates
   - [ ] Save the new endpoints on success
-- [ ] Let the owner control sharing
+- [ ] Let each person set how far they can be found
+  - [ ] Add a setting to the contact card: friends only, ask through a friend, or open to friends of friends
+  - [ ] Start a new node at "ask through a friend"
+  - [ ] Show the three choices on the Settings page, in plain words
+  - [ ] Answer a friend's question about a peer only as that peer's setting allows: nothing, "I can introduce you", or the card
+  - [ ] Pass a friend request and a note through a friend when the setting is "ask through a friend"
+- [ ] Later: let the owner decline to share one peer through their node
   - [ ] Show a sharing toggle in peer settings
   - [ ] Explain what sharing controls
   - [ ] Turn sharing on by default

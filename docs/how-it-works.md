@@ -20,9 +20,9 @@ After that, your computers talk to each other **directly**. Every message your c
 
 That is the whole idea. Everything else is the machinery that makes it survive real home internet connections: routers that hide you, addresses that change, and phones that do not trust homemade certificates.
 
-## Two pictures
+## Three pictures
 
-These two drawings are for explaining idk-net to someone who will never read the code. The first shows who can reach what. The second shows why a person would want one.
+These three drawings are for explaining idk-net to someone who will never read the code. The first shows who can reach what. The second shows why a person would want one. The third shows where a friend's post comes from, and what happens when it links to someone who is not your friend.
 
 ### Who can reach what
 
@@ -85,6 +85,36 @@ flowchart TB
 Nothing sits in the middle. There is no company that holds the accounts, sees the traffic, or can close the service. My social app follows my friend's social app because our two nodes are friends, and the nodes carry every message. Grandma and my friend are not friends, so their nodes cannot see each other at all, and nothing I do changes that.
 
 Social apps on two nodes following each other is [Federated apps (Mastodon-style social)](./features/mastodon.md "mastodon"). Backups spread across friends' houses are not part of the plan. The plan is one encrypted file that you keep yourself; see [Backup and restore](./features/backup-restore.md "backup-restore").
+
+### Where a friend's post comes from
+
+Your phone talks to one node, your own. Everything you read from friends arrives through it.
+
+```mermaid
+flowchart LR
+  phone[Your phone]
+  subgraph me[Your node]
+    mapp[Your social app]
+  end
+  subgraph bob[Bob's node]
+    bapp[Bob's social app]
+  end
+  subgraph carol[Carol's node]
+    cpic[Carol's picture]
+  end
+  phone -- "1. the only node your phone proves itself to" --> me
+  me <-- "friends: cards swapped, every message signed" --> bob
+  bob <-- "friends" --> carol
+  me x-- "not friends" --x carol
+  bapp -- "2. Bob's post and its picture are copied in" --> mapp
+  phone -- "3. a link in the post goes to your node first" --> me
+  me -- "4. your node asks as itself: refused, not friends" --x carol
+```
+
+1. **Your phone proves itself to your node, and to nothing else.** It holds one key, and only your node knows it. A friend's node never meets your phone. It meets your node, which signs on your behalf.
+2. **Social apps copy posts in.** When Bob's app sends a post to yours, your app stores the text and downloads the picture, node to node, under the two nodes' friendship. You read them from your own node. This is how most federated apps work: text is always copied, and pictures are copied for a while or fetched through your own server on demand. The storage cost is the app's retention setting, not idk-net's.
+3. **A link goes to your node first.** Every `.idknet` name points at your own node, at home and on the road. Your node finds the friend who owns the name, signs the request, and fetches the page for you. Video and large pictures that an app does not copy take the same path.
+4. **A node that is not your friend refuses your node.** Carol is Bob's friend, not yours, so her node turns your node away. Today that is a bare error. The plan is a clear "not your friend" message that names the node and, when Carol allows it, lets you ask her through Bob. How far a person can be found is a setting on their own card; see [Address updates and gossip](./features/gossip.md "gossip").
 
 ## The big rocks
 
