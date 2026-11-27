@@ -17,7 +17,7 @@ tags: [system/gateway/admin-dashboard, feature/setup/mobile-pwa/admin-dashboard]
 # Admin dashboard
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 38% (22/57) · 4 dropped
+◐ 40% (23/57) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 The admin dashboard is the web app for your node. Open it at `/admin/` on your home network. On first start it asks you for a node name and a password. After that, you sign in with the password.
@@ -26,7 +26,7 @@ In the dashboard you can:
 
 - See your public address and connection status, and share your contact card.
 - Add friends, accept or block them, and retry failed invites.
-- Open your services. Today the list is fixed: the guestbook.
+- Open your services, and add, turn off, or remove one.
 - Change your node name, public address, recovery alerts, and password.
 - Enroll a phone as a trusted device, and revoke it.
 
@@ -58,7 +58,7 @@ The `src/lib/` folder holds the pieces a trusted phone needs: the device key, si
 |---|---|---|
 | `/` | [Home.tsx](src/pages/Home.tsx) | Public address, last check, Duck DNS state, "Check now", pending inbound requests, contact card (QR, copy JSON, show JSON) |
 | `/peers` | [Peers.tsx](src/pages/Peers.tsx) | Pending, trusted, invited, and blocked peers. Add a peer by pasting a contact card, with an optional note. |
-| `/services` | [Services.tsx](src/pages/Services.tsx) | A fixed link to the guestbook. The planned [Service registry](../server/src/services/README.md "service-registry") will make this list dynamic. |
+| `/services` | [Services.tsx](src/pages/Services.tsx) | The services from the [Service registry](../server/src/services/README.md "service-registry"): open, add, turn on or off, and remove. A change takes effect at the next restart. |
 | `/settings` | [Settings.tsx](src/pages/Settings.tsx) | Name, this device's gateway URL ([ThisDevice.tsx](src/pages/ThisDevice.tsx)), trusted devices ([TrustedDevices.tsx](src/pages/TrustedDevices.tsx)), host (Duck DNS, detect IP), recovery (webhook, email), password |
 | `/enroll` | [EnrollDevice.tsx](src/pages/EnrollDevice.tsx) | A new phone enters the enrollment code and a name, and becomes a trusted device |
 | `/login`, `/setup` | [Login.tsx](src/pages/Login.tsx), [Setup.tsx](src/pages/Setup.tsx) | Password sign-in, and first-boot name and password ([Owner authentication](../server/src/auth/README.md "owner-auth")) |
@@ -75,8 +75,8 @@ The `src/lib/` folder holds the pieces a trusted phone needs: the device key, si
   - [x] Show pending inbound peer requests ([Home.tsx](src/pages/Home.tsx))
   - [ ] Show trusted peers and sent invites
   - [ ] Show enabled services
-- [ ] Manage services on the Services page
-  - [ ] Add, open, enable, disable, and remove a service
+- [/] Manage services on the Services page
+  - [x] Add, open, enable, disable, and remove a service ([Services.tsx](src/pages/Services.tsx))
   - [ ] Edit a service's upstream URL and path
 - [/] Manage peers on the Peers page
   - [x] Paste a contact card with an optional note, block, remove, and retry ([Peers.tsx](src/pages/Peers.tsx))

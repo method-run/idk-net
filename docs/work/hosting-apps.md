@@ -10,7 +10,7 @@ tags: [system/work/work-hosting-apps, work/work-hosting-apps]
 ---
 # Hosting apps
 
-This stream puts services in a table with a name, an address inside your network, and rules for who may reach it. The dashboard gets a Services page. A door for apps that need a whole port of their own is built but not opened yet. The node also refuses to start in production with a default database password, which closes a hole that a hosted app could use.
+This stream puts services in a table with a name, an address inside your network, and rules for who may reach it. The dashboard has a Services page. A door for apps that need a whole port of their own is built but not opened yet. The node also refuses to start in production with a default database password, which closes a hole that a hosted app could use.
 
 **Waits for:** [Take it on the road](./on-the-road.md "work-on-the-road"), for one small piece: the list of services that a phone can open reads the table. **Unblocks:** [Reach your own apps by name](./owner-access.md "work-owner-access") and [Federated apps](./federated-apps.md "work-federated-apps").
 
