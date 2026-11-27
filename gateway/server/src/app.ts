@@ -19,6 +19,7 @@ import { registerDevicesRoutes } from './identity/devices-routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
 import type { TrustedDevicesDb } from './db/trusted-devices-db.js';
 import type { EnrollCodesDb } from './db/enroll-codes-db.js';
+import type { ServicesDb } from './db/services-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
 
@@ -39,7 +40,10 @@ export interface PeerAppOptions {
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
   trustedDevicesDb: TrustedDevicesDb;
+  /** The services table, for the road screen's service list. */
+  servicesDb: ServicesDb;
   ownHashDomain: string;
+  /** Service name to upstream URL, built from the enabled services at boot. */
   serviceMap: Record<string, string>;
   allowedInternalCidrs?: string[];
   https?: TlsOptions;
@@ -161,7 +165,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
       trustedDevicesDb: options.trustedDevicesDb,
       identityService: options.identityService,
       trustStoreDb: options.trustStoreDb,
-      serviceMap: options.serviceMap,
+      servicesDb: options.servicesDb,
     });
   });
 

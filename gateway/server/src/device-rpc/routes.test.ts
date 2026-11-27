@@ -3,7 +3,7 @@ import { webcrypto } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildPeerApp } from '../app.js';
 import { createIdentityService, type IdentityDb } from '../identity/service.js';
-import { createMockTrustStoreDb } from '../db/test-helpers.js';
+import { createMockTrustStoreDb, createMockServicesDb } from '../db/test-helpers.js';
 import type { TrustedDevice, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { deviceSigningString } from '../device-crypto/verify.js';
 import { _test as DEVICE_HEADERS } from './routes.js';
@@ -74,6 +74,10 @@ function buildApp(trustedDevicesDb: TrustedDevicesDb): FastifyInstance {
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb,
     ownHashDomain: 'abcd1234',
+    servicesDb: createMockServicesDb([
+      { id: 'svc-1', name: 'guestbook', tier: 'first-party', upstreamUrl, exposure: 'path', egress: 'none', enabled: true, createdAt: new Date() },
+      { id: 'svc-2', name: 'draft', tier: 'byo', upstreamUrl: 'http://draft:1', exposure: 'path', egress: 'none', enabled: false, createdAt: new Date() },
+    ]),
     serviceMap: { guestbook: upstreamUrl },
     jwtSecret: JWT_SECRET,
   });

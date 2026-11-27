@@ -8,6 +8,7 @@ import { createNotificationDb } from './db/notification-db.js';
 import { createTrustStoreDb } from './db/trust-store-db.js';
 import { createTrustedDevicesDb } from './db/trusted-devices-db.js';
 import { createEnrollCodesDb } from './db/enroll-codes-db.js';
+import { createServicesDb } from './db/services-db.js';
 import { createIdentityService } from './identity/service.js';
 import { fetchSidecarLanIp } from './net/sidecar-lan-ip.js';
 import { createNotificationService } from './notification/service.js';
@@ -131,11 +132,23 @@ async function main() {
 
   const connectivityLoop = startConnectivityLoop(identityService, trustStoreDb, bootLogger as any, notificationService);
 
-  const serviceMap = { guestbook: process.env.GUESTBOOK_URL || 'http://localhost:3001' };
+  // The services table is the list of services your node offers. The guestbook row is
+  // seeded once, on the first boot. The routes are built from the enabled rows here, so a
+  // change in the table takes effect at the next restart.
+  const servicesDb = createServicesDb(db);
+  await servicesDb.ensureSeed({
+    name: 'guestbook',
+    tier: 'first-party',
+    upstreamUrl: process.env.GUESTBOOK_URL || 'http://localhost:3001',
+    exposure: 'path',
+    egress: 'none',
+  });
+  const serviceMap = Object.fromEntries((await servicesDb.listEnabled()).map((s) => [s.name, s.upstreamUrl]));
   const peerOptions = {
     identityService,
     trustStoreDb,
     trustedDevicesDb,
+    servicesDb,
     ownHashDomain,
     serviceMap,
     allowedInternalCidrs: INTERNAL_CIDRS,

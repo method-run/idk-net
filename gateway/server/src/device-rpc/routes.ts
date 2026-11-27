@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import type { ServicesDb } from '../db/services-db.js';
 import { verifyDeviceSignature, isFreshTimestamp } from '../device-crypto/verify.js';
 import { validateContactCard, type ContactCard } from '../crypto/contact-card.js';
 import { SESSION_COOKIE } from '../constants.js';
@@ -42,8 +43,8 @@ interface DeviceRpcOptions {
   trustedDevicesDb: TrustedDevicesDb;
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
-  /** Service name to upstream URL. The road screen lists these names. */
-  serviceMap: Record<string, string>;
+  /** The services table. The road screen lists the enabled rows. */
+  servicesDb: ServicesDb;
 }
 
 /**
@@ -58,7 +59,7 @@ export async function registerDeviceRpcRoutes(
   app: FastifyInstance,
   options: DeviceRpcOptions,
 ): Promise<void> {
-  const { trustedDevicesDb, identityService, trustStoreDb, serviceMap } = options;
+  const { trustedDevicesDb, identityService, trustStoreDb, servicesDb } = options;
 
   // CORS: the app calls device RPC cross-origin, from its install address to the
   // node's public address. CORS only unblocks the browser. The signed request is
@@ -141,12 +142,15 @@ export async function registerDeviceRpcRoutes(
     await trustedDevicesDb.recordSeen(verified.device.id, request.ip);
   });
 
-  // Action: list the services, so the road screen can show an "Open" button for
-  // each. A service is reachable at /<name>/ on this same door, where the device
-  // cookie signs the request in.
+  // Action: list the enabled services, so the road screen can show an "Open"
+  // button for each. A path service is reachable at /<name>/ on this same door,
+  // where the device cookie signs the request in. A dedicated-port service has
+  // no path here, so the screen shows its name only.
   app.get('/device-rpc/services', async () => {
+    const enabled = await servicesDb.listEnabled();
+
     return {
-      services: Object.keys(serviceMap).map((name) => ({ name, path: `/${name}/` })),
+      services: enabled.map((s) => ({ name: s.name, path: s.exposure === 'path' ? `/${s.name}/` : null })),
     };
   });
 

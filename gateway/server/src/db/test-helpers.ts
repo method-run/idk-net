@@ -1,6 +1,7 @@
 import type { TrustStoreDb, TrustStorePeer } from './trust-store-db.js';
 import type { TrustedDevice, TrustedDevicesDb } from './trusted-devices-db.js';
 import type { EnrollCodesDb } from './enroll-codes-db.js';
+import type { Service, ServicesDb } from './services-db.js';
 
 /**
  * Create an in-memory TrustStoreDb for testing.
@@ -143,6 +144,66 @@ export function createMockEnrollCodesDb(): EnrollCodesDb & { _codes: MockEnrollC
 
       code.usedAt = now;
       return true;
+    },
+  };
+}
+
+/**
+ * Create an in-memory ServicesDb for testing, with optional seed rows.
+ * Used by the device RPC, services route, and app tests.
+ *
+ * @complexity O(n) for list/find operations
+ */
+export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _services: Service[] } {
+  const rows: Service[] = [...seed];
+  return {
+    _services: rows,
+    async list() {
+      return [...rows];
+    },
+    async listEnabled() {
+      return rows.filter((s) => s.enabled);
+    },
+    async getByName(name) {
+      return rows.find((s) => s.name === name) ?? null;
+    },
+    async create(data) {
+      const service: Service = {
+        id: crypto.randomUUID(),
+        name: data.name,
+        tier: data.tier,
+        upstreamUrl: data.upstreamUrl,
+        exposure: data.exposure ?? 'path',
+        egress: data.egress ?? 'none',
+        enabled: true,
+        createdAt: new Date(),
+      };
+      rows.push(service);
+      return service;
+    },
+    async update(name, data) {
+      const service = rows.find((s) => s.name === name);
+
+      if (!service) return null;
+
+      if (data.tier !== undefined) service.tier = data.tier;
+      if (data.upstreamUrl !== undefined) service.upstreamUrl = data.upstreamUrl;
+      if (data.exposure !== undefined) service.exposure = data.exposure;
+      if (data.egress !== undefined) service.egress = data.egress;
+      if (data.enabled !== undefined) service.enabled = data.enabled;
+
+      return service;
+    },
+    async remove(name) {
+      const idx = rows.findIndex((s) => s.name === name);
+
+      if (idx === -1) return false;
+
+      rows.splice(idx, 1);
+      return true;
+    },
+    async ensureSeed(data) {
+      if (!rows.some((s) => s.name === data.name)) await this.create(data);
     },
   };
 }

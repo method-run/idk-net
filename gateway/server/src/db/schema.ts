@@ -115,6 +115,29 @@ export const enrollCodes = pgTable('enroll_codes', {
 });
 
 /**
+ * The services your node offers, such as the guestbook. Each row has a name, the
+ * address of the service inside your network, and rules for who may reach it.
+ * The gateway reads the enabled rows at boot to build its routes, and the
+ * dashboard and the road screen list them.
+ *
+ * @complexity O(1) per query (unique name)
+ */
+export const services = pgTable('services', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  // Becomes the path prefix /<name>/ on both doors.
+  name: varchar('name', { length: 64 }).notNull().unique(),
+  // first-party: code in this repository. byo: an app you run yourself. managed: installed by the node (not built).
+  tier: varchar('tier', { length: 16 }).notNull().default('first-party'),
+  upstreamUrl: text('upstream_url').notNull(),
+  // path: reachable at /<name>/. dedicated-port: a whole port of its own.
+  exposure: varchar('exposure', { length: 16 }).notNull().default('path'),
+  // none, peers, or internet. Recorded only; nothing enforces it yet.
+  egress: varchar('egress', { length: 16 }).notNull().default('none'),
+  enabled: boolean('enabled').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * Stores peers that the node owner has added to the trust store.
  * Each peer is identified by their Ed25519 public key.
  * Used by the trust store routes for peer CRUD and by auth middleware for access checks (Slice 5).
