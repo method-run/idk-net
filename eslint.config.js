@@ -53,4 +53,12 @@ export default tseslint.config(
     },
     rules: { 'no-console': 'off' },
   },
+  {
+    // The PWA service worker runs in a ServiceWorkerGlobalScope (self, caches,
+    // clients, skipWaiting), not a window or Node.
+    files: ['**/public/sw.js'],
+    languageOptions: {
+      globals: { ...globals.serviceworker, ...globals.browser },
+    },
+  },
 );

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTitle } from '../hooks/useTitle.ts';
 import { useAppContext } from '../context.tsx';
+import { ThisDevice } from './ThisDevice.tsx';
 
 interface Identity {
   nickname: string;
@@ -338,6 +339,8 @@ export function Settings() {
         <input id="nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} />
         <button onClick={handleSaveNickname}>Save name</button>
       </section>
+
+      <ThisDevice defaultUrl={identity.contactCard.endpoints[0] ?? identity.nodeUrl ?? window.location.origin} />
 
       <section>
         <h3>Host</h3>
