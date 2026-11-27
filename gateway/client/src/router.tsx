@@ -6,6 +6,7 @@ import { Peers } from './pages/Peers.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { Login } from './pages/Login.tsx';
 import { Setup } from './pages/Setup.tsx';
+import { EnrollDevice } from './pages/EnrollDevice.tsx';
 
 const rootRoute = createRootRoute({ component: App });
 
@@ -15,6 +16,7 @@ const peersRoute = createRoute({ getParentRoute: () => rootRoute, path: '/peers'
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: Settings });
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login', component: Login });
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: Setup });
+const enrollRoute = createRoute({ getParentRoute: () => rootRoute, path: '/enroll', component: EnrollDevice });
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
@@ -23,6 +25,7 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
   loginRoute,
   setupRoute,
+  enrollRoute,
 ]);
 
 export const router = createRouter({ routeTree, basepath: '/admin' });

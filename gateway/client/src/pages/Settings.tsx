@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTitle } from '../hooks/useTitle.ts';
 import { useAppContext } from '../context.tsx';
 import { ThisDevice } from './ThisDevice.tsx';
+import { TrustedDevices } from './TrustedDevices.tsx';
 
 interface Identity {
   nickname: string;
@@ -341,6 +342,7 @@ export function Settings() {
       </section>
 
       <ThisDevice defaultUrl={identity.contactCard.endpoints[0] ?? identity.nodeUrl ?? window.location.origin} />
+      <TrustedDevices />
 
       <section>
         <h3>Host</h3>

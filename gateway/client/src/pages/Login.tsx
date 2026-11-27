@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useAppContext } from '../context.tsx';
 import { useTitle } from '../hooks/useTitle.ts';
 
@@ -47,6 +47,7 @@ export function Login() {
         {error && <p role="alert">{error}</p>}
         <button type="submit">Log In</button>
       </form>
+      <p>New phone or tablet? <Link to="/enroll">Enroll this device</Link> with a code from your node.</p>
     </>
   );
 }

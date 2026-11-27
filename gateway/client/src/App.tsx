@@ -4,7 +4,7 @@ import { useAppContext } from './context.tsx';
 import { DeviceView } from './pages/DeviceView.tsx';
 
 // Pages a logged-out visitor is allowed to land on directly.
-const PUBLIC_PATHS = new Set(['/', '/login', '/setup']);
+const PUBLIC_PATHS = new Set(['/', '/login', '/setup', '/enroll']);
 
 export function App() {
   const { auth, authError, identity, checkAuth, deviceKey } = useAppContext();
