@@ -15,8 +15,10 @@ import {
 } from './trust-store/routes.js';
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
 import { registerDeviceRpcRoutes } from './device-rpc/routes.js';
+import { registerDevicesRoutes } from './identity/devices-routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
 import type { TrustedDevicesDb } from './db/trusted-devices-db.js';
+import type { EnrollCodesDb } from './db/enroll-codes-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
 
@@ -56,6 +58,8 @@ export interface AdminAppOptions {
   authDb: AuthDb;
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
+  trustedDevicesDb: TrustedDevicesDb;
+  enrollCodesDb: EnrollCodesDb;
   serviceMap: Record<string, string>;
   https?: TlsOptions;
   connectivityLoop?: ConnectivityLoop;
@@ -219,6 +223,16 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
 
   app.register(async function trustStoreAdminPlugin(app) {
     await registerTrustStoreAdminRoutes(app, options.trustStoreDb, options.identityService);
+  });
+
+  // Device enrollment and management. You make a one-time code here with your
+  // password session, and the new phone redeems it. Device RPC itself lives on
+  // the peer door, so an enrolled phone works from anywhere.
+  app.register(async function devicesAdminPlugin(app) {
+    await registerDevicesRoutes(app, {
+      trustedDevicesDb: options.trustedDevicesDb,
+      enrollCodesDb: options.enrollCodesDb,
+    });
   });
 
   // Service proxies are dual-served: the peer app handles peer-signed requests,

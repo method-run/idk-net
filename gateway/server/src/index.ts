@@ -7,6 +7,7 @@ import { createIdentityDb } from './db/identity-db.js';
 import { createNotificationDb } from './db/notification-db.js';
 import { createTrustStoreDb } from './db/trust-store-db.js';
 import { createTrustedDevicesDb } from './db/trusted-devices-db.js';
+import { createEnrollCodesDb } from './db/enroll-codes-db.js';
 import { createIdentityService } from './identity/service.js';
 import { fetchSidecarLanIp } from './net/sidecar-lan-ip.js';
 import { createNotificationService } from './notification/service.js';
@@ -61,6 +62,7 @@ async function main() {
   const notificationDb = createNotificationDb(db);
   const trustStoreDb = createTrustStoreDb(db);
   const trustedDevicesDb = createTrustedDevicesDb(db);
+  const enrollCodesDb = createEnrollCodesDb(db);
   // SANs for the served CA-leaf: operator-configured extras (comma-separated) plus, when a
   // sidecar is configured, the host LAN IP it reports — the Docker gateway can't see the
   // LAN itself. This is what makes the home LAN a browser-trusted secure context for
@@ -145,6 +147,8 @@ async function main() {
     authDb,
     identityService,
     trustStoreDb,
+    trustedDevicesDb,
+    enrollCodesDb,
     serviceMap,
     connectivityLoop,
     notificationService,

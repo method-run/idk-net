@@ -1,4 +1,6 @@
 import type { TrustStoreDb, TrustStorePeer } from './trust-store-db.js';
+import type { TrustedDevice, TrustedDevicesDb } from './trusted-devices-db.js';
+import type { EnrollCodesDb } from './enroll-codes-db.js';
 
 /**
  * Create an in-memory TrustStoreDb for testing.
@@ -61,6 +63,86 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
     },
     async getPeerByHashDomain(hashDomain) {
       return peers.find((p) => p.hashDomain === hashDomain) ?? null;
+    },
+  };
+}
+
+/**
+ * Create an in-memory TrustedDevicesDb for testing.
+ * Used by the device routes and app integration tests.
+ *
+ * @complexity O(n) for list/find operations
+ */
+export function createMockTrustedDevicesDb(): TrustedDevicesDb & { _devices: TrustedDevice[] } {
+  const devices: TrustedDevice[] = [];
+  return {
+    _devices: devices,
+    async list() { return [...devices]; },
+    async findActiveByPublicKey(publicKeyJwk) {
+      return devices.find((d) => d.publicKeyJwk === publicKeyJwk && d.status === 'active') ?? null;
+    },
+    async enroll(data) {
+      const device: TrustedDevice = {
+        id: crypto.randomUUID(),
+        nickname: data.nickname,
+        publicKeyJwk: data.publicKeyJwk,
+        status: 'active',
+        enrolledAt: new Date(),
+        lastSeenAt: null,
+        lastSeenIp: null,
+      };
+      devices.push(device);
+      return device;
+    },
+    async revoke(id) {
+      const device = devices.find((d) => d.id === id);
+
+      if (!device) return false;
+
+      device.status = 'revoked';
+      return true;
+    },
+    async remove(id) {
+      const idx = devices.findIndex((d) => d.id === id);
+
+      if (idx === -1) return false;
+
+      devices.splice(idx, 1);
+      return true;
+    },
+    async recordSeen(id, ip) {
+      const device = devices.find((d) => d.id === id);
+
+      if (device) {
+        device.lastSeenAt = new Date();
+        device.lastSeenIp = ip;
+      }
+    },
+  };
+}
+
+type MockEnrollCode = { codeHash: string; expiresAt: Date; usedAt: Date | null };
+
+/**
+ * Create an in-memory EnrollCodesDb for testing.
+ * Used by the device routes and app integration tests.
+ *
+ * @complexity O(n) for consume
+ */
+export function createMockEnrollCodesDb(): EnrollCodesDb & { _codes: MockEnrollCode[] } {
+  const codes: MockEnrollCode[] = [];
+  return {
+    _codes: codes,
+    async create(data) {
+      codes.push({ codeHash: data.codeHash, expiresAt: data.expiresAt, usedAt: null });
+    },
+    async consume(codeHash, now) {
+      const code = codes.find((c) => c.codeHash === codeHash && c.usedAt === null && c.expiresAt > now);
+
+      if (!code) return false;
+
+      code.usedAt = now;
+      return true;
     },
   };
 }

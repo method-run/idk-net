@@ -100,6 +100,21 @@ export const trustedDevices = pgTable('trusted_devices', {
 });
 
 /**
+ * One-time enrollment codes. You make a code from the dashboard, and a new phone
+ * redeems it with its key within ten minutes. Only the SHA-256 hash of the code is
+ * stored, so a copy of the database cannot redeem a live code.
+ *
+ * @complexity O(1) per query (lookup by code_hash)
+ */
+export const enrollCodes = pgTable('enroll_codes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  codeHash: text('code_hash').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * Stores peers that the node owner has added to the trust store.
  * Each peer is identified by their Ed25519 public key.
  * Used by the trust store routes for peer CRUD and by auth middleware for access checks (Slice 5).
