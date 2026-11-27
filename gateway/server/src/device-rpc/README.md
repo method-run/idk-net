@@ -17,7 +17,7 @@ tags: [system/gateway/trusted-devices, feature/setup/mobile-pwa/trusted-devices,
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 18% (2/11) · 2 dropped
+◐ 54% (6/11) · 2 dropped
 <!-- idk-plans:progress:end -->
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
@@ -52,11 +52,12 @@ It sends `x-device-signature` (hex, IEEE-P1363), `x-device-public-key` (JWK), an
 | Route | Action |
 |---|---|
 | `POST /device-rpc/login` | Sets a 7-day `idk_session` cookie with `scope: 'device'` (`SameSite=None; Secure`), and records last seen. |
-| `GET /device-rpc/services` | Lists enabled services from the [Service registry](../services/README.md "service-registry"). |
+| `GET /device-rpc/services` | Lists the services, with the path to open each one on this door. |
 | `POST /device-rpc/peer-invite` | Invites a friend from a contact card (see [Trust store](../trust-store/README.md "trust-store")). |
 | `PUT /device-rpc/public-ip` | Updates the node's public address after an IP change. |
+| `POST /device-rpc/logout` | Clears the device session cookie. |
 
-Each route after login needs a freshly signed request. The [Proxy](../proxy/README.md "proxy") accepts the device session cookie for service traffic, the same as an admin session.
+Each action route needs a freshly signed request. Sign-out does not, because an unsigned sign-out can only end a session. The [Proxy](../proxy/README.md "proxy") accepts the device session cookie for service traffic, the same as an admin session.
 
 **Legacy LAN attestation.** An earlier design had the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") vouch that the phone was on the home network, as the proof for enrollment. The enrollment code replaced it, so that route does not land.
 
@@ -81,11 +82,11 @@ Each route after login needs a freshly signed request. The [Proxy](../proxy/READ
 - [x] Check a device's signature, and keep the list of enrolled devices
   - [x] Verify a P-256 signature over the method, path, time, and body, and refuse old timestamps
   - [x] Keep enrolled devices in a table, with a nickname, the public key, and a status
-- [ ] Let a device log in, with a session that can do less than yours
-  - [ ] `POST /device-rpc/login` sets a device-scoped session cookie
-  - [ ] `GET /auth/status` says whether a session is `admin` or `device`
-  - [ ] Answer the four device actions: list services, invite a friend, update the node address, and log out
-  - [ ] Let the app call the node across origins, so an installed app can talk to a changed address
+- [x] Let a device log in, with a session that can do less than yours
+  - [x] `POST /device-rpc/login` sets a device-scoped session cookie
+  - [x] `GET /auth/status` says whether a session is `admin` or `device`
+  - [x] Answer the four device actions: list services, invite a friend, update the node address, and log out
+  - [x] Let the app call the node across origins, so an installed app can talk to a changed address
 - [ ] Issue one-time enrollment codes from the dashboard
   - [ ] Make a code on the admin door, keep only its hash, and let it run out after ten minutes
   - [ ] Redeem a code with a new device key, once
