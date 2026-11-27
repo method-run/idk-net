@@ -15,21 +15,17 @@ tags: [system/gateway/service-registry, work/work-hosting-apps/service-registry]
 # Service registry
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/8) · 1 deferred
+◐ 37% (3/8) · 1 deferred
 <!-- idk-plans:progress:end -->
 
-**Planned.** This part is not on this branch yet. It is built and tested on the `feature/mastodon` branch, and the design below describes it as built there.
-
-**Today on this branch.** There is no registry. [index.ts](../index.ts) builds a fixed service map with one entry, `guestbook`, from the `GUESTBOOK_URL` setting (default `http://localhost:3001`). [app.ts](../app.ts) registers one `/<name>/` prefix proxy for each entry, and the [Proxy](../proxy/README.md "proxy") uses the same map for inbound `<name>.<own-hash>.idknet` routing. To offer another service, you change the code.
-
-The service registry is the list of [Services](../../../../services/README.md "services") that your node offers, such as the [Guestbook](../../../../services/guestbook/README.md "guestbook"). Each entry has a name, the address of the service inside your network, and rules for who may reach it. You will add, turn off, and remove services on the dashboard Services page.
+The service registry is the list of [Services](../../../../services/README.md "services") that your node offers, such as the [Guestbook](../../../../services/guestbook/README.md "guestbook"). Each entry has a name, the address of the service inside your network, and rules for who may reach it. The guestbook is the first entry, added on the first boot. You add, turn off, and remove services on the dashboard Services page.
 
 The gateway reads the list when it starts. A change takes effect after the next restart of the gateway. The dashboard tells you this.
 
 A service that you add yourself does not get the trust that the guestbook gets. The gateway checks who you are at the door, and the service never sees your node's session.
 
 <details>
-<summary>How it will work</summary>
+<summary>How it works</summary>
 
 **The table** (`db/services-db.ts`, `services` in `db/schema.ts`, migration 0016):
 
@@ -42,7 +38,7 @@ A service that you add yourself does not get the trust that the guestbook gets. 
 | `egress` | `none` (default), `peers`, `internet`. Recorded only; nothing enforces it yet. |
 | `enabled` | Boolean |
 
-At boot, `index.ts` seeds the guestbook row if it is missing (`GUESTBOOK_URL`, `first-party`, `path`). It then builds the service map (name → upstream URL) from the enabled rows. The [Proxy](../proxy/README.md "proxy") uses the map for the `/<name>/` prefix routes on both listeners and for inbound peer routing (`<name>.<own-hash>.idknet`). `GET /device-rpc/services` reads the same rows for the [Trusted devices](../device-rpc/README.md "trusted-devices") app.
+At boot, [index.ts](../index.ts) adds the guestbook row if it is missing (`GUESTBOOK_URL`, `first-party`, `path`). It then builds the service map (name → upstream URL) from the enabled rows. The [Proxy](../proxy/README.md "proxy") uses the map for the `/<name>/` prefix routes on both listeners and for inbound peer routing (`<name>.<own-hash>.idknet`). `GET /device-rpc/services` reads the same rows for the [Trusted devices](../device-rpc/README.md "trusted-devices") app.
 
 **Admin routes** (`services/routes.ts`, admin session): `GET /services`, `POST /services`, `PUT /services/:name` (tier, upstream, exposure, egress, enabled), and `DELETE /services/:name`.
 
@@ -92,13 +88,13 @@ A third mode, host subdomains under Duck DNS, is a design idea only. The host-on
 
 ## Tasks
 
-- [ ] Keep services in a table, and build the routing map from it
-  - [ ] Add the `services` table, with name, tier, upstream, exposure, egress, and enabled
-  - [ ] Seed the guestbook row at boot, and build the service map from the enabled rows
+- [x] Keep services in a table, and build the routing map from it
+  - [x] Add the `services` table, with name, tier, upstream, exposure, egress, and enabled
+  - [x] Seed the guestbook row at boot, and build the service map from the enabled rows
 - [ ] Build the dedicated-port service door, bound to no listener yet
-- [ ] Add, change, and remove services from the dashboard
+- [/] Add, change, and remove services from the dashboard
   - [ ] `/services` routes for an admin session, with a safe name, a reserved-name guard, and an http(s) upstream
-  - [ ] Read the device-facing service list from the table
+  - [x] Read the device-facing service list from the table
   - [ ] A Services page that lists, adds, turns off, and removes services
 - [ ] Accept an `upstream_url` only when it is loopback or RFC1918 (on the feature branch `services/routes.ts` checks only the scheme)
 - [>] Start each enabled `dedicated-port` service door on its own listener

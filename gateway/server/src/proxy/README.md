@@ -57,7 +57,7 @@ The outbound proxy uses `http.request`, not `fetch`, because Node's `fetch` (und
 
 ### Inbound
 
-1. Host must be `<service>.<own hash>.idknet`, and `service` must be in the service map (else 502). The map is fixed at boot from the environment (`GUESTBOOK_URL` in [index.ts](../index.ts)); a [Service registry](../services/README.md "service-registry") is planned.
+1. Host must be `<service>.<own hash>.idknet`, and `service` must be in the service map (else 502). The map is built at boot from the enabled rows of the [Service registry](../services/README.md "service-registry") in [index.ts](../index.ts).
 2. Read the body (1 MB limit).
 3. Require `X-IDK-Signature` and `X-IDK-PublicKey` (else 401) and verify them ([Crypto](../crypto/README.md "crypto")).
 4. Look up the key in the [trust-store]: unknown or not `trusted` gives 403.

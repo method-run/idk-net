@@ -21,7 +21,7 @@ tags: [system/services/mastodon, feature/apps/mastodon, work/work-federated-apps
 ○ 0% (0/20) · 12 deferred
 <!-- idk-plans:progress:end -->
 
-This page is the plan for hosting social apps that use ActivityPub on your node. Today the node hosts one service, the guestbook, from a hard-coded list. GoToSocial is the reference app, but the design works for any app (Mastodon, PeerTube, Lemmy, or your own server). Each app keeps its permanent identity at your node's `<hash>.idknet` name.
+This page is the plan for hosting social apps that use ActivityPub on your node. Today the node hosts one service, the guestbook. GoToSocial is the reference app, but the design works for any app (Mastodon, PeerTube, Lemmy, or your own server). Each app keeps its permanent identity at your node's `<hash>.idknet` name.
 
 The goal is a private fediverse. Your app can follow, boost, and reply with the apps of your idk-net peers, and with no one else. The network enforces this, not only a setting: the app has no route to any server that is not a trusted peer. When you block a peer, federation with that peer stops in both directions.
 
@@ -43,7 +43,7 @@ The two hardest, most privileged parts (the federation relay and the Docker-sock
 
 ### The shared foundation (M0)
 
-Today [index.ts](../../gateway/server/src/index.ts) passes a hard-coded `serviceMap` (`guestbook` only, from `GUESTBOOK_URL`) into [app.ts](../../gateway/server/src/app.ts), and [Services.tsx](../../gateway/client/src/pages/Services.tsx) shows a fixed link to the guestbook. M0 replaces that map with the planned [service registry](../../gateway/server/src/services/README.md "service-registry"): a `services` table, admin `/services` CRUD, a device-facing service list that reads the registry, and a Services page that lists services dynamically. M0 also adds the dedicated-port door builder `buildServiceDoorApp` next to `buildApp` (built but bound to no listener) and a boot guard that refuses a default DB password in production. Verify M0 against real Postgres before M3. Its tasks are on [Service registry](../../gateway/server/src/services/README.md "service-registry"), in the [Hosting apps](../work/hosting-apps.md "work-hosting-apps") stream.
+The [service registry](../../gateway/server/src/services/README.md "service-registry") is the shared foundation: a `services` table that [index.ts](../../gateway/server/src/index.ts) builds its routes from at boot, admin `/services` routes, a device-facing service list that reads the table, a Services page that lists services from it, the dedicated-port door builder `buildServiceDoorApp` (built but bound to no listener), and a boot guard that refuses a default DB password in production. Verify it against real Postgres before M3. Its tasks are on [Service registry](../../gateway/server/src/services/README.md "service-registry"), in the [Hosting apps](../work/hosting-apps.md "work-hosting-apps") stream.
 
 ### Runtime choice
 

@@ -48,7 +48,7 @@ Zoom in: [Guestbook](./guestbook/README.md "guestbook") · [UPnP sidecar](./upnp
 <details>
 <summary>How a service plugs into the gateway</summary>
 
-1. **Register it.** The gateway builds a fixed service map at boot in `gateway/server/src/index.ts`. It has one entry, `guestbook`, with the upstream URL from the `GUESTBOOK_URL` env var. Compose sets `http://guestbook:3001`. A database-backed [Service registry](../gateway/server/src/services/README.md "service-registry") with trust tiers is planned.
+1. **Register it.** The gateway keeps its services in the [Service registry](../gateway/server/src/services/README.md "service-registry") table and builds its routes from the enabled rows at boot. The guestbook row is added on the first boot, with the upstream URL from the `GUESTBOOK_URL` env var. Compose sets `http://guestbook:3001`.
 2. **Browser traffic.** A request to `/<name>/…` on either listener goes to the upstream with the prefix removed (`/guestbook/entries` → `http://guestbook:3001/entries`). The gateway accepts an owner session cookie or a peer signature. It removes any `x-peer-*` headers from the caller, then adds verified ones. See [Proxy](../gateway/server/src/proxy/README.md "proxy").
 3. **Peer traffic.** A friend's gateway sends a signed request with `Host: <name>.<your-hash>.idknet`. Your gateway checks the signature and the [Trust store](../gateway/server/src/trust-store/README.md "trust-store"), adds `x-peer-publickey` and `x-peer-nickname`, and forwards it.
 4. **Calling a friend's service.** A service calls `http://<name>.<peer-hash>.idknet:8080`. [DNS](../dns/README.md "dns") resolves every `.idknet` name to the gateway, which signs the request and sends it to the friend over pinned HTTPS.
