@@ -17,7 +17,7 @@ tags: [system/gateway/trusted-devices, feature/setup/mobile-pwa/trusted-devices,
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 54% (6/11) · 2 dropped
+◐ 81% (9/11) · 2 dropped
 <!-- idk-plans:progress:end -->
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
@@ -27,7 +27,7 @@ You enroll a device at home. In the dashboard, you make a one-time enrollment co
 If you lose a device, revoke it in the dashboard. The node then rejects its key.
 
 <details>
-<summary>How it will work</summary>
+<summary>How it works</summary>
 
 **The key.** The installed app ([Mobile app (PWA)](../../../../docs/features/mobile-pwa.md "mobile-pwa")) makes a P-256 key pair with WebCrypto (client `lib/device-key.ts`). The private key is re-imported as non-extractable and kept in IndexedDB. A script in the page can use the key to sign, but it cannot copy the key out.
 
@@ -87,10 +87,10 @@ Each action route needs a freshly signed request. Sign-out does not, because an 
   - [x] `GET /auth/status` says whether a session is `admin` or `device`
   - [x] Answer the four device actions: list services, invite a friend, update the node address, and log out
   - [x] Let the app call the node across origins, so an installed app can talk to a changed address
-- [ ] Issue one-time enrollment codes from the dashboard
-  - [ ] Make a code on the admin door, keep only its hash, and let it run out after ten minutes
-  - [ ] Redeem a code with a new device key, once
-  - [ ] List, revoke, and delete devices from an admin session only
+- [x] Issue one-time enrollment codes from the dashboard
+  - [x] Make a code on the admin door, keep only its hash, and let it run out after ten minutes
+  - [x] Redeem a code with a new device key, once
+  - [x] List, revoke, and delete devices from an admin session only
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost
 - [ ] Retire the restricted on-the-road view once the tunnel lands, so a trusted device away from home opens the same admin panel and login page as at home (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))
