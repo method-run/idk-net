@@ -17,7 +17,7 @@ tags: [system/gateway/admin-dashboard, feature/setup/mobile-pwa/admin-dashboard]
 # Admin dashboard
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 36% (21/57) · 4 dropped
+◐ 38% (22/57) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 The admin dashboard is the web app for your node. Open it at `/admin/` on your home network. On first start it asks you for a node name and a password. After that, you sign in with the password.
@@ -28,8 +28,9 @@ In the dashboard you can:
 - Add friends, accept or block them, and retry failed invites.
 - Open your services. Today the list is fixed: the guestbook.
 - Change your node name, public address, recovery alerts, and password.
+- Enroll a phone as a trusted device, and revoke it.
 
-You can install the dashboard on your phone as an app ([Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa")). Planned: enroll and revoke your [trusted devices](../server/src/device-rpc/README.md "trusted-devices") from Settings. On a trusted device away from home, the app shows a smaller screen with only the safe remote actions ([DeviceView.tsx](src/pages/DeviceView.tsx)).
+You can install the dashboard on your phone as an app ([Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa")). You enroll and revoke your [trusted devices](../server/src/device-rpc/README.md "trusted-devices") from Settings ([TrustedDevices.tsx](src/pages/TrustedDevices.tsx)), and a new phone enrolls at `/enroll` ([EnrollDevice.tsx](src/pages/EnrollDevice.tsx)). On a trusted device away from home, the app shows a smaller screen with only the safe remote actions ([DeviceView.tsx](src/pages/DeviceView.tsx)).
 
 ```mermaid
 flowchart LR
@@ -43,7 +44,7 @@ Zoom in: [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") · [
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone opens your services, invites friends, and updates your node's address. ◐ 36% (16/44) · 4 dropped
+- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone opens your services, invites friends, and updates your node's address. ◐ 38% (17/44) · 4 dropped
 <!-- idk-plans:children:end -->
 
 <details>
@@ -58,7 +59,8 @@ The `src/lib/` folder holds the pieces a trusted phone needs: the device key, si
 | `/` | [Home.tsx](src/pages/Home.tsx) | Public address, last check, Duck DNS state, "Check now", pending inbound requests, contact card (QR, copy JSON, show JSON) |
 | `/peers` | [Peers.tsx](src/pages/Peers.tsx) | Pending, trusted, invited, and blocked peers. Add a peer by pasting a contact card, with an optional note. |
 | `/services` | [Services.tsx](src/pages/Services.tsx) | A fixed link to the guestbook. The planned [Service registry](../server/src/services/README.md "service-registry") will make this list dynamic. |
-| `/settings` | [Settings.tsx](src/pages/Settings.tsx) | Name, this device's gateway URL ([ThisDevice.tsx](src/pages/ThisDevice.tsx)), host (Duck DNS, detect IP), recovery (webhook, email), password |
+| `/settings` | [Settings.tsx](src/pages/Settings.tsx) | Name, this device's gateway URL ([ThisDevice.tsx](src/pages/ThisDevice.tsx)), trusted devices ([TrustedDevices.tsx](src/pages/TrustedDevices.tsx)), host (Duck DNS, detect IP), recovery (webhook, email), password |
+| `/enroll` | [EnrollDevice.tsx](src/pages/EnrollDevice.tsx) | A new phone enters the enrollment code and a name, and becomes a trusted device |
 | `/login`, `/setup` | [Login.tsx](src/pages/Login.tsx), [Setup.tsx](src/pages/Setup.tsx) | Password sign-in, and first-boot name and password ([Owner authentication](../server/src/auth/README.md "owner-auth")) |
 
 [App.tsx](src/App.tsx) picks the view from `/auth/status`. Before setup, every visitor goes to `/setup`. Without a session, only `/`, `/login`, and `/setup` are open; other paths redirect to `/login`. When the node can not be reached, the app shows an error with a Retry button. There is no service worker and no device key yet; see [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") for the planned installed-app shell and road screen.

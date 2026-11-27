@@ -16,7 +16,7 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 36% (16/44) · 4 dropped
+◐ 38% (17/44) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your contact card as a QR code and lets you paste a friend's card, but you can not install it as an app.
@@ -52,7 +52,7 @@ How to install:
 
 **Road mode.** On start, the app reads `/auth/status`, which includes the session scope, and looks for a device key. With a device key and no admin session, it shows the road screen (`DeviceView`) instead of the login page. The road screen signs in with `POST /device-rpc/login`, which sets a device-scope cookie for opening services, says whether the node can be reached, and offers four actions: open your services, which the node lists, invite a friend by pasting their contact card, update the node address, and change this device's gateway URL. Enrollment and the device key are described in [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
 
-**Contact cards and QR.** The Home page shows your contact card as a QR code and has a copy button ([Home.tsx](../../gateway/client/src/pages/Home.tsx)). You add a friend by pasting their contact card JSON on the Peers page. Planned: the same paste in road mode, and an enrollment panel that shows a QR code which opens the enroll page with the code filled in.
+**Contact cards and QR.** The Home page shows your contact card as a QR code and has a copy button ([Home.tsx](../../gateway/client/src/pages/Home.tsx)). You add a friend by pasting their contact card JSON on the Peers page, and on the road screen. In Settings, the Trusted devices section shows an enrollment code as text and as a QR code that opens the enroll page with the code filled in.
 
 **Certificates.** A phone must trust the node's TLS certificate before it can install the app. The node creates a personal CA and serves its public certificate at `GET /identity/ca-cert`. You install that CA one time on each device, and the node serves leaf certificates signed by it. See [TLS certificates](../../gateway/server/src/tls/README.md "tls"). Per-platform CA install steps are still to write.
 
@@ -91,7 +91,7 @@ Planned offline scope (epic): cache only static files and your own contact card.
   - [x] Show a clear status when the app can not reach the node
 - [/] Use your node on the road from a trusted phone
   - [x] Keep a device key in the app that no script can copy out, and sign device requests with it
-  - [ ] Enroll the phone as a trusted device
+  - [x] Enroll the phone as a trusted device
   - [x] Show the restricted road screen when the app has a device key and no admin session
   - [x] Open services, invite a friend, and update the node address from the road screen
   - [ ] Confirm the whole flow on a real phone on a cellular network
