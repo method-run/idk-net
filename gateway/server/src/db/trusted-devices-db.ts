@@ -1,0 +1,95 @@
+import { eq, and } from 'drizzle-orm';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import { trustedDevices } from './schema.js';
+import type * as schema from './schema.js';
+
+export type DeviceStatus = 'active' | 'revoked';
+
+export interface TrustedDevice {
+  id: string;
+  nickname: string;
+  publicKeyJwk: string;
+  status: DeviceStatus;
+  enrolledAt: Date;
+  lastSeenAt: Date | null;
+  lastSeenIp: string | null;
+}
+
+export interface TrustedDevicesDb {
+  list(): Promise<TrustedDevice[]>;
+  /**
+   * Find the active device that holds this public key, or null. Device RPC calls
+   * this on every signed request. The key alone identifies the device, because one
+   * enrollment works from anywhere.
+   */
+  findActiveByPublicKey(publicKeyJwk: string): Promise<TrustedDevice | null>;
+  enroll(data: { nickname: string; publicKeyJwk: string }): Promise<TrustedDevice>;
+  revoke(id: string): Promise<boolean>;
+  remove(id: string): Promise<boolean>;
+  recordSeen(id: string, ip: string): Promise<void>;
+}
+
+function toDevice(r: typeof trustedDevices.$inferSelect): TrustedDevice {
+  return {
+    id: r.id,
+    nickname: r.nickname,
+    publicKeyJwk: r.publicKeyJwk,
+    status: r.status as DeviceStatus,
+    enrolledAt: r.enrolledAt,
+    lastSeenAt: r.lastSeenAt,
+    lastSeenIp: r.lastSeenIp,
+  };
+}
+
+/**
+ * Create a Drizzle-backed TrustedDevicesDb.
+ * Used by the entry point to give the device routes their table.
+ *
+ * @complexity O(1) per query (unique index on public_key_jwk)
+ */
+export function createTrustedDevicesDb(db: PostgresJsDatabase<typeof schema>): TrustedDevicesDb {
+  return {
+    async list() {
+      const rows = await db.select().from(trustedDevices);
+      return rows.map(toDevice);
+    },
+
+    async findActiveByPublicKey(publicKeyJwk) {
+      const rows = await db.select().from(trustedDevices)
+        .where(and(
+          eq(trustedDevices.publicKeyJwk, publicKeyJwk),
+          eq(trustedDevices.status, 'active'),
+        ))
+        .limit(1);
+
+      return rows.length === 0 ? null : toDevice(rows[0]);
+    },
+
+    async enroll(data) {
+      const [row] = await db.insert(trustedDevices).values({
+        nickname: data.nickname,
+        publicKeyJwk: data.publicKeyJwk,
+        status: 'active',
+      }).returning();
+
+      return toDevice(row);
+    },
+
+    async revoke(id) {
+      const rows = await db.update(trustedDevices).set({ status: 'revoked' }).where(eq(trustedDevices.id, id)).returning();
+      return rows.length > 0;
+    },
+
+    async remove(id) {
+      const rows = await db.delete(trustedDevices).where(eq(trustedDevices.id, id)).returning();
+      return rows.length > 0;
+    },
+
+    async recordSeen(id, ip) {
+      await db.update(trustedDevices).set({
+        lastSeenAt: new Date(),
+        lastSeenIp: ip,
+      }).where(eq(trustedDevices.id, id));
+    },
+  };
+}

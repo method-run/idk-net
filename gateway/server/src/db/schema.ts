@@ -80,6 +80,26 @@ export const nodeIdentity = pgTable('node_identity', {
 });
 
 /**
+ * Stores the devices you enrolled: a phone or laptop that keeps its own P-256 key.
+ * A device is enrolled once, on the admin door. Its key then signs requests from
+ * anywhere, so the node looks a device up by its public key alone.
+ * A revoked row stays, so the list shows what was enrolled and when.
+ *
+ * @complexity O(1) per query (unique index on public_key_jwk)
+ */
+export const trustedDevices = pgTable('trusted_devices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  nickname: varchar('nickname', { length: 64 }).notNull(),
+  // The public key as JWK JSON: what the browser exports, and what Node's
+  // createPublicKey reads back, with no format conversion.
+  publicKeyJwk: text('public_key_jwk').notNull().unique(),
+  status: varchar('status', { length: 16 }).notNull().default('active'),
+  enrolledAt: timestamp('enrolled_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+  lastSeenIp: text('last_seen_ip'),
+});
+
+/**
  * Stores peers that the node owner has added to the trust store.
  * Each peer is identified by their Ed25519 public key.
  * Used by the trust store routes for peer CRUD and by auth middleware for access checks (Slice 5).
