@@ -1,10 +1,11 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import proxy from '@fastify/http-proxy';
 import fastifyStatic from '@fastify/static';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerAuthRoutes, type AuthDb } from './auth/routes.js';
-import { createDualAuthMiddleware } from './auth/middleware.js';
+import { createDualAuthMiddleware, authenticateSession } from './auth/middleware.js';
+import { SESSION_COOKIE } from './constants.js';
 import { registerIdentityRoutes } from './identity/routes.js';
 import type { IdentityService } from './identity/service.js';
 import type { ConnectivityLoop } from './identity/connectivity-loop.js';
@@ -170,6 +171,67 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
   });
 
   registerServiceProxies(app, options.serviceMap, options.trustStoreDb);
+
+  return app;
+}
+
+export interface ServiceDoorOptions {
+  /** The service's address inside your network. */
+  upstream: string;
+  /** Verifies the session cookie. The same secret as the admin door. */
+  jwtSecret: string;
+  https?: TlsOptions;
+}
+
+/**
+ * Remove the node's session cookie from a request, so the service behind the door
+ * never sees it. Other cookies pass through, because they belong to the service.
+ *
+ * @complexity O(n) where n is the number of cookies
+ */
+function stripIdkSession(request: FastifyRequest): void {
+  const header = request.headers.cookie;
+
+  if (!header) return;
+
+  const kept = header.split(';').map((c) => c.trim()).filter((c) => c && !c.startsWith(`${SESSION_COOKIE}=`));
+
+  if (kept.length > 0) request.headers.cookie = kept.join('; ');
+  else delete request.headers.cookie;
+}
+
+/**
+ * Build a door for one service on a port of its own. The whole listener maps to the
+ * service at the root path, so an app with absolute URLs at `/` works, which the
+ * `/<name>/` prefix proxy cannot give it. Only you may enter: a session from the
+ * admin door or from a trusted device, never a friend's node and never the public.
+ * The session cookie is removed before the request is forwarded, and websockets
+ * pass through for live updates.
+ *
+ * The entry point does not start this door yet. When it does, it must bind it to a
+ * listener that the public internet cannot reach, because the door has no other check.
+ *
+ * @complexity O(1)
+ */
+export function buildServiceDoorApp(options: ServiceDoorOptions): FastifyInstance {
+  const app: FastifyInstance = options.https
+    ? Fastify({ https: { cert: options.https.cert, key: options.https.key } })
+    : Fastify();
+
+  app.register(cookie);
+  app.register(jwt, { secret: options.jwtSecret });
+
+  app.register(proxy, {
+    upstream: options.upstream,
+    websocket: true,
+    preHandler: async (request, reply) => {
+      if (!authenticateSession(app, request)) {
+        return reply.status(401).send({ error: 'Authentication required' });
+      }
+
+      stripIdkSession(request);
+    },
+  });
 
   return app;
 }
