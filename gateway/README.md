@@ -11,7 +11,7 @@ tags: [system/gateway]
 # Gateway
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 29% (89/306) · 17 deferred · 28 dropped
+◐ 29% (91/306) · 17 deferred · 28 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to or from your node goes through the gateway. It holds your identity and the list of people you trust. It checks each request from a friend's node, and it signs each request that your node sends. You manage it in the admin dashboard.
@@ -41,7 +41,7 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 - [Peer RPC](./server/src/peer-rpc/README.md "peer-rpc"): Receives messages that other nodes send to your node: invitations, acceptances, and new contact cards. Each message must carry a valid signature. ◐ 35% (14/40) · 7 dropped
 - [Proxy](./server/src/proxy/README.md "proxy"): Carries requests between your services and your friends' services. It signs requests that go out and checks requests that come in. ◐ 3% (1/28)
 - [Service registry](./server/src/services/README.md "service-registry"): Keeps the list of services that your node offers. The gateway uses the list to send each request to the right service and to show your services in the app. ○ 0% (0/8) · 1 deferred
-- [TLS certificates](./server/src/tls/README.md "tls"): Encrypts the traffic between your node, your friends' nodes, and your devices. The plan is for your node to run its own small certificate authority, so it needs no outside service. ◐ 66% (8/12) · 1 deferred
+- [TLS certificates](./server/src/tls/README.md "tls"): Encrypts the traffic between your node, your friends' nodes, and your devices. The plan is for your node to run its own small certificate authority, so it needs no outside service. ◐ 83% (10/12) · 1 deferred
 - [Trust store](./server/src/trust-store/README.md "trust-store"): Keeps the list of peers that you know, with their public keys and their status. Only trusted peers can use your services. ◐ 88% (8/9)
 - [Trusted devices](./server/src/device-rpc/README.md "trusted-devices"): Lets your phone manage your node and open your services when you are away from home. You enroll the phone one time at home, and it then signs each request. ○ 0% (0/12) · 1 dropped
 <!-- idk-plans:children:end -->

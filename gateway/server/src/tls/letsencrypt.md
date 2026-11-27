@@ -10,13 +10,14 @@ kind: module
 code:
   - gateway/server/src/tls/letsencrypt.ts
   - gateway/server/src/net/duckdns-txt.ts
+  - gateway/server/src/tls/renewal.ts
 aliases: ["Let's Encrypt"]
 tags: [system/gateway/tls/letsencrypt, concern/security/transport/letsencrypt, work/work-public-certificate/letsencrypt]
 ---
 # Let's Encrypt
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 40% (2/5)
+◐ 80% (4/5)
 <!-- idk-plans:progress:end -->
 
 If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Your browser trusts Let's Encrypt already, so the admin door opens with no warning and no install step. The node proves that it owns the name by writing a DNS record through Duck DNS, because most home routers do not let the usual proof over port 80 in.
@@ -28,7 +29,7 @@ This is optional. Set an email address to turn it on. The node renews the certif
 - [x] Prove a Duck DNS name to Let's Encrypt with a DNS record
   - [x] Set and clear the `_acme-challenge` record through Duck DNS ([duckdns-txt.ts](../net/duckdns-txt.ts))
   - [x] Drive the ACME order with a pluggable client, so tests need no network ([letsencrypt.ts](letsencrypt.ts))
-- [ ] Get the certificate, keep it, serve it on the admin door, and renew it before it ends
-  - [ ] Keep the certificate, its key, and the account key encrypted at rest
-  - [ ] Check at boot and once a day, renew under 30 days, and swap the certificate in place
-  - [ ] Show the last error on the dashboard
+- [/] Get the certificate, keep it, serve it on the admin door, and renew it before it ends
+  - [x] Keep the certificate, its key, and the account key encrypted at rest ([service.ts](../identity/service.ts))
+  - [x] Check at boot and once a day, renew under 30 days, and swap the certificate in place ([renewal.ts](renewal.ts))
+  - [ ] Show the last error on the dashboard (the node records it; nothing shows it yet)

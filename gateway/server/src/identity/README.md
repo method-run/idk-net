@@ -73,7 +73,7 @@ It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, c
 | `PUT /identity/node-url` | Save the public endpoint (http or https only), then broadcast the card. |
 | `/identity/duckdns`, `/identity/connectivity`, `/identity/webhook`, `/identity/notifications` | Reachability settings. See [Network helpers](../net/README.md "net") and [Notifications](../notification/README.md "notifications"). |
 
-**Other files in this folder.** The connectivity loop ([connectivity-loop.ts](connectivity-loop.ts)), the effective address ([effective-address.ts](effective-address.ts)) and the webhook tick ([webhook-tick.ts](webhook-tick.ts)) belong to [Network connectivity](../../../../docs/features/network-connectivity.md "network-connectivity"). Device enrollment routes are planned in this folder; see [Trusted devices](../device-rpc/README.md "trusted-devices"). The identity service also stores the encrypted Duck DNS token and webhook URL, with the same at-rest encryption.
+**Other files in this folder.** The connectivity loop ([connectivity-loop.ts](connectivity-loop.ts)), the effective address ([effective-address.ts](effective-address.ts)) and the webhook tick ([webhook-tick.ts](webhook-tick.ts)) belong to [Network connectivity](../../../../docs/features/network-connectivity.md "network-connectivity"). Device enrollment routes are planned in this folder; see [Trusted devices](../device-rpc/README.md "trusted-devices"). The identity service also stores the encrypted Duck DNS token, the webhook URL, and the [Let's Encrypt](../tls/letsencrypt.md "letsencrypt") keys, with the same at-rest encryption.
 
 </details>
 
