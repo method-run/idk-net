@@ -17,7 +17,7 @@ tags: [system/gateway/admin-dashboard, feature/setup/mobile-pwa/admin-dashboard]
 # Admin dashboard
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 21% (12/57) · 4 dropped
+◐ 31% (18/57) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 The admin dashboard is the web app for your node. Open it at `/admin/` on your home network. On first start it asks you for a node name and a password. After that, you sign in with the password.
@@ -29,7 +29,7 @@ In the dashboard you can:
 - Open your services. Today the list is fixed: the guestbook.
 - Change your node name, public address, recovery alerts, and password.
 
-Planned: install the dashboard on your phone as an app ([Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa")), and enroll and revoke your [trusted devices](../server/src/device-rpc/README.md "trusted-devices") from Settings. On a trusted device away from home, the app will show a smaller screen with only the safe remote actions.
+You can install the dashboard on your phone as an app ([Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa")). Planned: enroll and revoke your [trusted devices](../server/src/device-rpc/README.md "trusted-devices") from Settings. On a trusted device away from home, the app will show a smaller screen with only the safe remote actions.
 
 ```mermaid
 flowchart LR
@@ -43,7 +43,7 @@ Zoom in: [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") · [
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Planned: install the admin dashboard on your phone as an app. On the road, a trusted phone will open your services, invite friends, and update your node's address. ◐ 15% (7/44) · 4 dropped
+- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone will open your services, invite friends, and update your node's address. ◐ 29% (13/44) · 4 dropped
 <!-- idk-plans:children:end -->
 
 <details>
@@ -58,7 +58,7 @@ The `src/lib/` folder holds the pieces a trusted phone needs: the device key, si
 | `/` | [Home.tsx](src/pages/Home.tsx) | Public address, last check, Duck DNS state, "Check now", pending inbound requests, contact card (QR, copy JSON, show JSON) |
 | `/peers` | [Peers.tsx](src/pages/Peers.tsx) | Pending, trusted, invited, and blocked peers. Add a peer by pasting a contact card, with an optional note. |
 | `/services` | [Services.tsx](src/pages/Services.tsx) | A fixed link to the guestbook. The planned [Service registry](../server/src/services/README.md "service-registry") will make this list dynamic. |
-| `/settings` | [Settings.tsx](src/pages/Settings.tsx) | Name, host (Duck DNS, detect IP), recovery (webhook, email), password |
+| `/settings` | [Settings.tsx](src/pages/Settings.tsx) | Name, this device's gateway URL ([ThisDevice.tsx](src/pages/ThisDevice.tsx)), host (Duck DNS, detect IP), recovery (webhook, email), password |
 | `/login`, `/setup` | [Login.tsx](src/pages/Login.tsx), [Setup.tsx](src/pages/Setup.tsx) | Password sign-in, and first-boot name and password ([Owner authentication](../server/src/auth/README.md "owner-auth")) |
 
 [App.tsx](src/App.tsx) picks the view from `/auth/status`. Before setup, every visitor goes to `/setup`. Without a session, only `/`, `/login`, and `/setup` are open; other paths redirect to `/login`. When the node can not be reached, the app shows an error with a Retry button. There is no service worker and no device key yet; see [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") for the planned installed-app shell and road screen.
