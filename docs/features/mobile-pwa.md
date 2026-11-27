@@ -3,7 +3,7 @@ id: mobile-pwa
 title: Mobile app (PWA)
 summary: >-
   Install the admin dashboard on your phone as an app. On the road, a trusted phone
-  will open your services, invite friends, and update your node's address.
+  opens your services, invites friends, and updates your node's address.
 parent: admin-dashboard
 parents:
   feature: setup
@@ -16,7 +16,7 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 29% (13/44) · 4 dropped
+◐ 36% (16/44) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your contact card as a QR code and lets you paste a friend's card, but you can not install it as an app.
@@ -50,7 +50,7 @@ How to install:
 
 **Two addresses.** You install the app from a stable address, usually a LAN admin address. It keeps two things in IndexedDB at that origin: the device key and the gateway URL. The gateway URL starts as the node's public address. The "This device" section in Settings changes it, for example after an email or webhook says the home IP changed. Device calls go cross-origin to that URL. The node answers with CORS headers, and the signed request is the proof.
 
-**Road mode (planned).** On start, the app reads `/auth/status` (which will include the session scope) and looks for a device key. With a device key and no admin session, it shows a `DeviceView` screen instead of the login page. DeviceView signs in with `POST /device-rpc/login` (this sets a device-scope cookie for opening services), shows whether the node is reachable, and offers four actions: open your services, invite a friend by pasting their contact card, update the node address, and change this device's gateway URL. Enrollment and the device key are described in [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
+**Road mode.** On start, the app reads `/auth/status`, which includes the session scope, and looks for a device key. With a device key and no admin session, it shows the road screen (`DeviceView`) instead of the login page. The road screen signs in with `POST /device-rpc/login`, which sets a device-scope cookie for opening services, says whether the node can be reached, and offers four actions: open your services, which the node lists, invite a friend by pasting their contact card, update the node address, and change this device's gateway URL. Enrollment and the device key are described in [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
 
 **Contact cards and QR.** The Home page shows your contact card as a QR code and has a copy button ([Home.tsx](../../gateway/client/src/pages/Home.tsx)). You add a friend by pasting their contact card JSON on the Peers page. Planned: the same paste in road mode, and an enrollment panel that shows a QR code which opens the enroll page with the code filled in.
 
@@ -86,14 +86,14 @@ Planned offline scope (epic): cache only static files and your own contact card.
   - [x] The installed app shows the idk-net name and icon
   - [x] The app opens full-screen, without browser bars
   - [x] A splash screen shows when the app starts
-- [/] Open the app when the node can not be reached
+- [x] Open the app when the node can not be reached
   - [x] Cache the app shell and build files, never API responses
-  - [ ] Show a clear status when the app can not reach the node
+  - [x] Show a clear status when the app can not reach the node
 - [/] Use your node on the road from a trusted phone
   - [x] Keep a device key in the app that no script can copy out, and sign device requests with it
   - [ ] Enroll the phone as a trusted device
-  - [ ] Show the restricted road screen when the app has a device key and no admin session
-  - [ ] Open services, invite a friend, and update the node address from the road screen
+  - [x] Show the restricted road screen when the app has a device key and no admin session
+  - [x] Open services, invite a friend, and update the node address from the road screen
   - [ ] Confirm the whole flow on a real phone on a cellular network
 - [ ] Keep your contact card available offline
   - [ ] Store the contact card after the first fetch
