@@ -162,6 +162,7 @@ async function main() {
     trustStoreDb,
     trustedDevicesDb,
     enrollCodesDb,
+    servicesDb,
     serviceMap,
     connectivityLoop,
     notificationService,

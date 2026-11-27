@@ -17,6 +17,7 @@ import {
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
 import { registerDeviceRpcRoutes } from './device-rpc/routes.js';
 import { registerDevicesRoutes } from './identity/devices-routes.js';
+import { registerServicesAdminRoutes } from './services/routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
 import type { TrustedDevicesDb } from './db/trusted-devices-db.js';
 import type { EnrollCodesDb } from './db/enroll-codes-db.js';
@@ -65,6 +66,8 @@ export interface AdminAppOptions {
   trustStoreDb: TrustStoreDb;
   trustedDevicesDb: TrustedDevicesDb;
   enrollCodesDb: EnrollCodesDb;
+  /** The services table, which the Services page edits. */
+  servicesDb: ServicesDb;
   serviceMap: Record<string, string>;
   https?: TlsOptions;
   connectivityLoop?: ConnectivityLoop;
@@ -299,6 +302,13 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
       trustedDevicesDb: options.trustedDevicesDb,
       enrollCodesDb: options.enrollCodesDb,
     });
+  });
+
+  // The services table: list, add, change, and remove, with a password session.
+  // The routes below are built from the table at boot, so a change here takes
+  // effect at the next restart.
+  app.register(async function servicesAdminPlugin(app) {
+    await registerServicesAdminRoutes(app, options.servicesDb);
   });
 
   // Service proxies are dual-served: the peer app handles peer-signed requests,

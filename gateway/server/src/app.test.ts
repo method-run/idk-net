@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildAdminApp } from './app.js';
 import { createIdentityService, type IdentityDb } from './identity/service.js';
-import { createMockTrustStoreDb, createMockTrustedDevicesDb, createMockEnrollCodesDb } from './db/test-helpers.js';
+import { createMockTrustStoreDb, createMockTrustedDevicesDb, createMockEnrollCodesDb, createMockServicesDb } from './db/test-helpers.js';
 import { generateSelfSignedCert } from './crypto/tls-cert.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
@@ -115,6 +115,7 @@ test('GET /guestbook without auth returns 302 to /', async () => {
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -138,6 +139,7 @@ test('GET /guestbook with valid session proxies to guestbook service', async () 
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -169,6 +171,7 @@ test('GET /admin/ serves static index.html without auth', async () => {
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -196,6 +199,7 @@ test('GET /admin/settings serves index.html (SPA fallback)', async () => {
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -220,6 +224,7 @@ test('GET / redirects to /admin/', async () => {
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -243,6 +248,7 @@ test('GET /auth/status is accessible without auth', async () => {
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -270,6 +276,7 @@ test('GET /identity with auth returns identity', async () => {
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -301,6 +308,7 @@ test('buildApp accepts https option and serves requests', async () => {
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
     https: { cert: certPem, key: keyPem },
   });
@@ -327,6 +335,7 @@ test('GET /identity/ca-cert returns 404 before a personal CA is generated', asyn
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -348,6 +357,7 @@ test('GET /identity/ca-cert serves the CA cert as a download (open, no auth) onc
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
 
@@ -368,6 +378,7 @@ test('GET /peers with auth returns empty list', async () => {
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
     enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
     serviceMap: { guestbook: upstreamUrl },
   });
 
