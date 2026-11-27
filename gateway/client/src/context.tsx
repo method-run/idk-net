@@ -1,13 +1,18 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
+import { getDeviceKey } from './lib/device-key.ts';
 
 interface AuthStatus {
   setup: boolean;
   loggedIn: boolean;
+  /** 'admin' for a password session, 'device' for a trusted-device session, null when logged out. */
+  scope?: 'admin' | 'device' | null;
 }
 
 interface Identity {
   nickname: string;
   publicKey: string;
+  /** The node's public address: where device requests go by default. */
+  endpoint: string | null;
 }
 
 interface AppContextType {
@@ -15,6 +20,8 @@ interface AppContextType {
   identity: Identity | null;
   /** True when the node couldn't be reached (e.g. still booting on first plug-in). */
   authError: boolean;
+  /** This install's device key, if enrolled. A key with no password session means the road screen. */
+  deviceKey: CryptoKeyPair | null;
   checkAuth: () => Promise<AuthStatus>;
   refreshIdentity: () => Promise<void>;
 }
@@ -23,6 +30,7 @@ const AppContext = createContext<AppContextType>({
   auth: null,
   identity: null,
   authError: false,
+  deviceKey: null,
   checkAuth: async () => ({ setup: false, loggedIn: false }),
   refreshIdentity: async () => {},
 });
@@ -35,6 +43,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [authError, setAuthError] = useState(false);
+  const [deviceKey, setDeviceKey] = useState<CryptoKeyPair | null>(null);
 
   const refreshIdentity = useCallback(async () => {
     try {
@@ -64,11 +73,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     setAuth(status);
 
+    // No password session at this address? Then look for a device key. With one,
+    // the app is on the road: it shows the road screen and talks to the configured
+    // gateway URL instead of a login page.
+    if (!status.loggedIn) {
+      try {
+        setDeviceKey(await getDeviceKey());
+      } catch {
+        setDeviceKey(null);
+      }
+    } else {
+      setDeviceKey(null);
+    }
+
     try {
       const fetched = await fetchIdentity();
 
-      // Logged-out visitors get the nickname (public) but not the public key.
-      setIdentity(status.loggedIn ? fetched : { nickname: fetched.nickname, publicKey: '' });
+      // A logged-out visitor gets the nickname and the public address, both public, but not the key.
+      setIdentity(status.loggedIn ? fetched : { nickname: fetched.nickname, publicKey: '', endpoint: fetched.endpoint });
     } catch {
       // Identity fetch is best-effort.
       setIdentity(null);
@@ -82,7 +104,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [checkAuth]);
 
   return (
-    <AppContext.Provider value={{ auth, identity, authError, checkAuth, refreshIdentity }}>
+    <AppContext.Provider value={{ auth, identity, authError, deviceKey, checkAuth, refreshIdentity }}>
       {children}
     </AppContext.Provider>
   );
@@ -90,5 +112,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 async function fetchIdentity(): Promise<Identity> {
   const res = await fetch('/identity');
-  return res.json();
+  const data = await res.json();
+
+  return {
+    nickname: data.nickname,
+    publicKey: data.publicKey ?? '',
+    endpoint: data.contactCard?.endpoints?.[0] ?? data.nodeUrl ?? null,
+  };
 }

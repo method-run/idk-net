@@ -1,12 +1,13 @@
 import { Outlet, Link, useNavigate, useLocation } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useAppContext } from './context.tsx';
+import { DeviceView } from './pages/DeviceView.tsx';
 
 // Pages a logged-out visitor is allowed to land on directly.
 const PUBLIC_PATHS = new Set(['/', '/login', '/setup']);
 
 export function App() {
-  const { auth, authError, identity, checkAuth } = useAppContext();
+  const { auth, authError, identity, checkAuth, deviceKey } = useAppContext();
   const navigate = useNavigate();
   const location = useLocation();
   const [retrying, setRetrying] = useState(false);
@@ -20,10 +21,12 @@ export function App() {
       return;
     }
 
-    if (!auth.loggedIn && !PUBLIC_PATHS.has(location.pathname)) {
+    // A trusted device, one that holds a key, is not sent to the password login.
+    // It gets the road screen instead, rendered below.
+    if (!auth.loggedIn && !deviceKey && !PUBLIC_PATHS.has(location.pathname)) {
       navigate({ to: '/login' });
     }
-  }, [auth, navigate, location.pathname]);
+  }, [auth, deviceKey, navigate, location.pathname]);
 
   if (authError && !auth) {
     async function retry() {
@@ -48,6 +51,18 @@ export function App() {
 
   if (!auth) {
     return <main><p>Loading…</p></main>;
+  }
+
+  // On the road: this install holds a device key and has no password session.
+  // Show the road screen instead of the dashboard or a password prompt.
+  if (!auth.loggedIn && deviceKey) {
+    return (
+      <DeviceView
+        keyPair={deviceKey}
+        nodeNickname={identity?.nickname ?? 'Your node'}
+        defaultGatewayUrl={identity?.endpoint ?? window.location.origin}
+      />
+    );
   }
 
   async function handleLogout() {

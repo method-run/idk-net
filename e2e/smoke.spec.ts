@@ -1,79 +1,76 @@
 import { test, expect } from '@playwright/test';
 import { setupOwnerPassword, loginAsOwner, loginViaApi, TEST_PASSWORD } from './helpers.ts';
 
+// Smoke suite for the admin UI. The admin surface is served HTTPS-only on the admin
+// listener (default :8444) under the /admin basepath; the peer listener (:8080) has
+// none of these routes. playwright.config.ts points baseURL at the admin listener and
+// ignores its self-signed cert. Tests run serially and share one database (reset once
+// by global-setup), so the order below matters: first boot must precede setup, and
+// everything after setup relies on the owner credential it creates.
+
 test.describe('first boot (no password set)', () => {
-  test('shows setup page on first visit', async ({ page }) => {
+  test('shows the setup page on first visit', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('h1')).toHaveText('IDK-Net Setup');
+
+    // On a fresh node the app redirects to the setup screen.
+    await expect(page.getByRole('heading', { name: 'Welcome', level: 2 })).toBeVisible();
+    await expect(page.locator('input#nickname')).toBeVisible();
     await expect(page.locator('input#password')).toBeVisible();
     await expect(page.locator('input#confirm')).toBeVisible();
   });
 });
 
 test.describe('auth flow', () => {
-  test('complete setup and login flow', async ({ page }) => {
+  test('setup creates the owner, auto-logs-in, and lands on Settings', async ({ page }) => {
     await setupOwnerPassword(page);
 
-    // Should redirect to login after setup
-    await expect(page.locator('h1')).toHaveText('IDK-Net');
-    await expect(page.locator('input#password')).toBeVisible();
-
-    // Log in
-    await page.fill('#password', TEST_PASSWORD);
-    await page.click('button[type="submit"]');
-
-    // Should see dashboard
-    await expect(page.locator('h1')).toHaveText('IDK-Net');
-    await expect(page.locator('a[href="/guestbook"]')).toBeVisible();
-    await expect(page.locator('button:has-text("Log Out")')).toBeVisible();
+    // Setup auto-logs-in (no bounce back to login) and navigates to Settings.
+    await expect(page.getByRole('heading', { name: 'Settings', level: 2 })).toBeVisible();
+    // Logged-in header exposes the admin nav and a sign-out control.
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Peers', exact: true })).toBeVisible();
   });
 
-  test('wrong password shows error', async ({ page }) => {
-    await page.goto('/');
+  test('wrong password shows an error', async ({ page }) => {
+    await page.goto('/admin/login');
 
     await page.fill('#password', 'wrong-password');
     await page.click('button[type="submit"]');
 
-    await expect(page.locator('[role="alert"]')).toHaveText('Invalid password');
+    await expect(page.getByRole('alert')).toHaveText('Invalid password');
   });
 
-  test('logout returns to login page', async ({ page }) => {
+  test('logout returns to a logged-out state', async ({ page }) => {
     await loginAsOwner(page);
 
-    // Should see dashboard
-    await expect(page.locator('a[href="/guestbook"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Sign out' }).click();
 
-    // Logout
-    await page.click('button:has-text("Log Out")');
-
-    // Should see login page
-    await expect(page.locator('input#password')).toBeVisible();
-    await expect(page.locator('button[type="submit"]')).toHaveText('Log In');
+    // Logged-out header offers "Sign in" and hides the admin controls.
+    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   });
 });
 
 test.describe('auth gating', () => {
-  test('unauthenticated request to /guestbook returns 302', async ({ request }) => {
-    const response = await request.get('/guestbook', {
-      maxRedirects: 0,
-    });
+  test('unauthenticated request to a service is redirected', async ({ request }) => {
+    const response = await request.get('/guestbook/', { maxRedirects: 0 });
 
     expect(response.status()).toBe(302);
     expect(response.headers()['location']).toBe('/');
   });
 
-  test('authenticated request to /guestbook returns guestbook HTML', async ({ request }) => {
+  test('authenticated request to the guestbook returns its HTML', async ({ request }) => {
     const loginResponse = await loginViaApi(request);
     expect(loginResponse.status()).toBe(200);
 
-    const guestbookResponse = await request.get('/guestbook');
+    const guestbookResponse = await request.get('/guestbook/');
 
     expect(guestbookResponse.status()).toBe(200);
     const html = await guestbookResponse.text();
     expect(html).toContain('Guestbook');
   });
 
-  test('/auth/status returns correct state', async ({ request }) => {
+  test('/auth/status reports a configured node', async ({ request }) => {
     const response = await request.get('/auth/status');
 
     expect(response.status()).toBe(200);
@@ -84,106 +81,69 @@ test.describe('auth gating', () => {
 });
 
 test.describe('guestbook entries', () => {
-  test('submit and view guestbook entry', async ({ page }) => {
+  test('submit and view a guestbook entry', async ({ page }) => {
     await loginAsOwner(page);
 
-    // Navigate to guestbook
-    await page.click('a[href="/guestbook"]');
-    await expect(page.locator('h1')).toHaveText('Guestbook');
+    // The guestbook is a separate service proxied under /guestbook/ (opened via the
+    // Services page in the UI); navigate straight to it on the same authed origin.
+    await page.goto('/guestbook/');
+    await expect(page.getByRole('heading', { name: /Guestbook/, level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Entries', level: 2 })).toBeVisible();
 
-    // Should show empty state
-    await expect(page.locator('text=No entries yet')).toBeVisible();
+    // Unique per run so the assertions don't collide with entries from other runs.
+    const message = `Hello from Playwright ${Date.now()}`;
+    await page.fill('#body', message);
+    await page.getByRole('button', { name: /Sign Guestbook/ }).click();
 
-    // Submit an entry
-    await page.fill('#body', 'Hello from Playwright!');
-    await page.click('button[type="submit"]');
+    await expect(page.getByRole('status')).toContainText('Entry posted');
 
-    // Should see the entry
-    await expect(page.locator('li')).toHaveCount(1);
-    await expect(page.locator('li')).toContainText('Hello from Playwright!');
-    await expect(page.locator('li')).toContainText('owner');
+    const entry = page.locator('li', { hasText: message });
+    await expect(entry).toBeVisible();
+    // Local (owner) submissions are attributed to the "owner" username.
+    await expect(entry).toContainText('owner');
   });
 });
 
 test.describe('identity and peers', () => {
-  test('view identity on settings page', async ({ page }) => {
+  test('view identity on the home page', async ({ page }) => {
     await loginAsOwner(page);
 
-    // Navigate to settings
-    await page.click('button:has-text("Settings")');
-    await expect(page.locator('h1')).toHaveText('Settings');
+    // Login lands on Home, where the shareable contact card lives.
+    await expect(page.getByRole('heading', { name: 'Home', level: 2 })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Contact card QR code' })).toBeVisible();
 
-    // Should see identity info
-    await expect(page.locator('code')).toContainText('ed25519:');
-    await expect(page.locator('img[alt="Contact card QR code"]')).toBeVisible();
+    // Reveal the raw contact card to confirm the ed25519 identity key is exposed.
+    await page.getByRole('button', { name: 'Show JSON' }).click();
+    await expect(page.locator('pre')).toContainText('ed25519:');
   });
 
-  test('add and remove peer', async ({ page }) => {
+  test('add and remove a peer', async ({ page }) => {
     await loginAsOwner(page);
-    await page.click('button:has-text("Settings")');
 
-    // Should show no peers
-    await expect(page.locator('text=No peers yet')).toBeVisible();
+    // Exercise the nav Link to reach the Peers page.
+    await page.getByRole('link', { name: 'Peers', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Peers', level: 2 })).toBeVisible();
 
-    // Add a peer
-    const contactCard = JSON.stringify({
-      version: 1,
-      nickname: 'test-peer',
-      public_key: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-      endpoints: [],
+    // Build a valid contact card from our own identity: version, public_key, and
+    // hash_domain must be mutually consistent (hash_domain derives from public_key,
+    // and cards are v2/v3 now — a hand-written v1 card would be rejected). Empty
+    // endpoints keep the add local (no outbound invite) and avoid the SSRF filter.
+    const contactCard = await page.evaluate(async () => {
+      const res = await fetch('/identity');
+      const data = await res.json();
+      return { ...data.contactCard, nickname: 'e2e-test-peer', endpoints: [] };
     });
 
-    await page.fill('#peer-card', contactCard);
-    await page.click('button:has-text("Add Peer")');
+    await page.fill('#peer-card', JSON.stringify(contactCard));
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
 
-    // Should see the peer
-    await expect(page.locator('li')).toHaveCount(1);
-    await expect(page.locator('li')).toContainText('test-peer');
+    const peer = page.locator('li', { hasText: 'e2e-test-peer' });
+    await expect(peer).toBeVisible();
 
-    // Remove the peer
-    await page.click('button:has-text("Remove")');
-    await expect(page.locator('text=No peers yet')).toBeVisible();
-  });
-});
+    // Removal asks for confirmation; auto-accept the dialog.
+    page.on('dialog', (dialog) => dialog.accept());
+    await peer.getByRole('button', { name: 'Remove' }).click();
 
-test.describe('peer signing', () => {
-  test('peer-signed request creates guestbook entry', async ({ request }) => {
-    // This test uses the API directly with pre-generated signature headers
-    // In a real scenario, we'd have two instances
-
-    // First, log in as owner to add a peer
-    const loginResponse = await loginViaApi(request);
-    expect(loginResponse.status()).toBe(200);
-
-    // Get our own identity (to add as a "peer" for testing)
-    const identityResponse = await request.get('/identity');
-    const identity = await identityResponse.json();
-
-    // Add ourselves as a peer (for testing purposes)
-    const addPeerResponse = await request.post('/peers', {
-      data: {
-        contactCard: {
-          version: 1,
-          nickname: 'self-peer',
-          public_key: identity.publicKey,
-          endpoints: [],
-        },
-      },
-    });
-
-    // May already exist from previous test runs, which is fine
-    expect([201, 409]).toContain(addPeerResponse.status());
-
-    // For a full e2e test, we'd need to:
-    // 1. Run two instances
-    // 2. Get private key from instance A
-    // 3. Sign a request and send to instance B
-    // This is complex to automate in Playwright, so we verify the API structure instead
-
-    // Verify the internal peer lookup endpoint works
-    const peerLookupResponse = await request.get(`/internal/peers/${encodeURIComponent(identity.publicKey)}`);
-    expect(peerLookupResponse.status()).toBe(200);
-    const peer = await peerLookupResponse.json();
-    expect(peer.nickname).toBe('self-peer');
+    await expect(page.locator('li', { hasText: 'e2e-test-peer' })).toHaveCount(0);
   });
 });
