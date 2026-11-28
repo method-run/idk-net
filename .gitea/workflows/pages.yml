@@ -5,12 +5,11 @@
 # 1. Create a Codeberg access token with "repository: read and write" scope.
 # 2. Add it to this repo as an Actions secret named PAGES_TOKEN.
 # The workflow force-pushes the built site to the `pages` branch, which
-# Codeberg Pages serves. Forgejo Actions must be enabled (see ci.yml).
+# Codeberg Pages serves. Start it by hand from the Actions tab after the docs
+# change; nothing runs it on its own. Forgejo Actions must be enabled (see ci.yml).
 name: Docs site
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:

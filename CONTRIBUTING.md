@@ -42,7 +42,7 @@ npm --prefix gateway/client run build
 npm --prefix services/guestbook/client run build
 ```
 
-CI (`.gitea/workflows/ci.yml`) runs install → lint → typecheck → test → build on push.
+CI (`.gitea/workflows/ci.yml`) runs install → lint → typecheck → test → build, but only when you start it by hand from the repo's Actions tab. Nothing runs it on a push or a PR. Run `npm run ci` on your machine before you push; it is the same list of steps.
 
 ## Running a node
 
@@ -113,4 +113,4 @@ The architecture docs are Markdown pages next to the code, in the idk-plans form
 - Link to other pages by id: `[trust store][trust-store]`. Do not write link targets; `npm run docs:fix` writes them, with the progress and child-page sections.
 - `npm run docs:check` runs in CI. `npm run docs:tree` shows the map with progress.
 - Optional hooks: `git config core.hooksPath .githooks` runs `fix` before each commit and `check` before each push.
-- `npm run docs:site` builds the website into `_site/`; CI publishes it to Codeberg Pages on each push to `main`. Its look comes from `theme/idk-net.inputs.json`, an [idk-themetron](https://www.npmjs.com/package/@method-run/idk-themetron) inputs file named in `idk-plans.config.json` as `site.theme`. To change the look, open the file in the [themetron playground](https://method-run.github.io/idk-themetron/), download the inputs again, and replace it. The same file can theme idk-net's own pages later.
+- `npm run docs:site` builds the website into `_site/`; the Docs site workflow publishes it to Codeberg Pages when you start it by hand from the Actions tab. Its look comes from `theme/idk-net.inputs.json`, an [idk-themetron](https://www.npmjs.com/package/@method-run/idk-themetron) inputs file named in `idk-plans.config.json` as `site.theme`. To change the look, open the file in the [themetron playground](https://method-run.github.io/idk-themetron/), download the inputs again, and replace it. The same file can theme idk-net's own pages later.

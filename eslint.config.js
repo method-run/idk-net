@@ -13,6 +13,9 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/coverage/**',
       '.worktrees/**',
+      // Local-only folders: the Obsidian vault settings and the built docs site.
+      '.obsidian/**',
+      '_site/**',
       'e2e/**',
       'scripts/**',
       'dns/**',

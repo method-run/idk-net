@@ -1,5 +1,7 @@
-# CI for Codeberg (Forgejo/Gitea Actions). Runs on every PR update and on pushes to main.
-# A PR branch runs once, as pull_request; without the branch filter every push ran it twice.
+# CI for Codeberg (Forgejo/Gitea Actions). Runs only when you start it by hand from
+# the Actions tab. It never runs on its own: every push and PR is checked on the
+# developer's machine with `npm run ci` (see CONTRIBUTING.md). This keeps the load
+# on Codeberg's shared runners near zero.
 # The two client packages are NOT npm workspaces, so they're installed and
 # built explicitly alongside the root (which covers the two server workspaces).
 # NOTE: Forgejo Actions must be enabled for this repo in its settings for this
@@ -7,9 +9,7 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -43,8 +43,7 @@ jobs:
         run: npm test
 
       - name: Test (gateway client)
-        # The client gets its test script with the phone-app work. Until then, skip.
-        run: npm --prefix gateway/client run test --if-present
+        run: npm --prefix gateway/client run test
 
       - name: Build (server workspaces)
         run: npm run build
