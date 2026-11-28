@@ -17,12 +17,12 @@ tags: [system/gateway/tls/letsencrypt, concern/security/transport/letsencrypt, w
 # Let's Encrypt
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 80% (4/5)
+◐ 83% (5/6)
 <!-- idk-plans:progress:end -->
 
 If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Your browser trusts Let's Encrypt already, so the admin door opens with no warning and no install step. The node proves that it owns the name by writing a DNS record through Duck DNS, because most home routers do not let the usual proof over port 80 in.
 
-This is optional. Set an email address to turn it on. The node renews the certificate by itself and swaps it in without a restart. A node without Duck DNS uses the personal certificate authority instead; see [TLS certificates](./README.md "tls").
+This is optional. Set an email address to turn it on. The node renews the certificate by itself and swaps it in without a restart. The node records when it last tried and what went wrong, so the dashboard can show you why the door still warns. A node without Duck DNS uses the personal certificate authority instead; see [TLS certificates](./README.md "tls").
 
 ## Tasks
 
@@ -32,4 +32,6 @@ This is optional. Set an email address to turn it on. The node renews the certif
 - [/] Get the certificate, keep it, serve it on the admin door, and renew it before it ends
   - [x] Keep the certificate, its key, and the account key encrypted at rest ([service.ts](../identity/service.ts))
   - [x] Check at boot and once a day, renew under 30 days, and swap the certificate in place ([renewal.ts](renewal.ts))
-  - [ ] Show the last error on the dashboard (the node records it; nothing shows it yet)
+  - [/] Show the last error on the dashboard
+    - [x] The node reports its Let's Encrypt status to the dashboard ([routes.ts](../identity/routes.ts) `GET /identity/letsencrypt`)
+    - [ ] The Settings page shows the status and the last error
