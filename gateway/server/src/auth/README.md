@@ -86,4 +86,5 @@ These need no session: `GET /auth/status`, `POST /auth/setup`, `POST /auth/login
 
 - [ ] Set the `Secure` flag on the session cookie and redirect HTTP to HTTPS
 - [x] Limit the rate of login attempts: after ten wrong passwords from one address, the door says how long to wait ([login-limiter.ts](login-limiter.ts))
+  - [x] Tell the owner how long to wait after too many attempts ([Login.tsx](../../../client/src/pages/Login.tsx))
 - [ ] Require the current password to change the password ([routes.ts](routes.ts) `PUT /auth/password` checks only the session)
