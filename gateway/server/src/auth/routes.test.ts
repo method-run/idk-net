@@ -1,8 +1,9 @@
 import { test, expect } from 'vitest';
-import Fastify from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerAuthRoutes } from './routes.js';
+import { createLoginLimiter, MAX_LOGIN_FAILURES, LOGIN_WINDOW_MS } from './login-limiter.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -251,4 +252,94 @@ test('GET /auth/status reports scope:device for a trusted-device session', async
   await app.close();
 
   expect(statusResponse.json()).toEqual({ setup: true, loggedIn: true, scope: 'device' });
+});
+
+async function buildLimitedApp(clock: { now: () => number }) {
+  const app = buildTestApp();
+  const mockDb = createMockDb();
+  const loginLimiter = createLoginLimiter({ now: clock.now });
+  await registerAuthRoutes(app, mockDb, mockIdentityService, { loginLimiter });
+  await app.ready();
+  await app.inject({ method: 'POST', url: '/auth/setup', payload: { password: 'my-password' } });
+  return app;
+}
+
+function fakeClock() {
+  let t = 1_000_000;
+  return { now: () => t, advance(ms: number) { t += ms; } };
+}
+
+async function failLogin(app: FastifyInstance, times: number) {
+  for (let i = 0; i < times; i++) {
+    const response = await app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'wrong' } });
+    expect(response.statusCode).toBe(401);
+  }
+}
+
+test('POST /auth/login refuses with 429 after too many wrong passwords', async () => {
+  const clock = fakeClock();
+  const app = await buildLimitedApp(clock);
+  await failLogin(app, MAX_LOGIN_FAILURES);
+
+  // The right password does not help while the address is locked.
+  const response = await app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'my-password' } });
+  await app.close();
+
+  expect(response.statusCode).toBe(429);
+  expect(response.headers['retry-after']).toBe(String(LOGIN_WINDOW_MS / 1000));
+  expect(response.json()).toEqual({ error: 'Too many attempts. Try again in 15 minutes.' });
+});
+
+test('POST /auth/login says how many minutes remain', async () => {
+  const clock = fakeClock();
+  const app = await buildLimitedApp(clock);
+  await failLogin(app, MAX_LOGIN_FAILURES);
+  clock.advance(14 * 60_000 + 1);
+
+  const response = await app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'wrong' } });
+  await app.close();
+
+  expect(response.statusCode).toBe(429);
+  expect(response.json()).toEqual({ error: 'Too many attempts. Try again in 1 minute.' });
+});
+
+test('POST /auth/login works again when the window ends', async () => {
+  const clock = fakeClock();
+  const app = await buildLimitedApp(clock);
+  await failLogin(app, MAX_LOGIN_FAILURES);
+  clock.advance(LOGIN_WINDOW_MS);
+
+  const response = await app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'my-password' } });
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+});
+
+test('a login that works clears the count of wrong passwords', async () => {
+  const clock = fakeClock();
+  const app = await buildLimitedApp(clock);
+  await failLogin(app, MAX_LOGIN_FAILURES - 1);
+
+  const ok = await app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'my-password' } });
+  expect(ok.statusCode).toBe(200);
+
+  await failLogin(app, MAX_LOGIN_FAILURES - 1);
+  const stillAllowed = await app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'wrong' } });
+  await app.close();
+
+  expect(stillAllowed.statusCode).toBe(401);
+});
+
+test('POST /auth/login counts attempts before setup too', async () => {
+  const app = buildTestApp();
+  const loginLimiter = createLoginLimiter({ maxFailures: 1 });
+  await registerAuthRoutes(app, createMockDb(), mockIdentityService, { loginLimiter });
+  await app.ready();
+
+  const first = await app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'any' } });
+  const second = await app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'any' } });
+  await app.close();
+
+  expect(first.statusCode).toBe(401);
+  expect(second.statusCode).toBe(429);
 });

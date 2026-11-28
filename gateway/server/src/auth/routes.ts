@@ -3,9 +3,15 @@ import { hashPassword, verifyPassword } from './password.js';
 import { authenticateSession } from './middleware.js';
 import { SESSION_COOKIE } from '../constants.js';
 import type { IdentityService } from '../identity/service.js';
+import { createLoginLimiter, type LoginLimiter } from './login-limiter.js';
 
 // Session duration: 7 days in seconds.
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+
+export interface AuthRouteOptions {
+  /** Tests inject a limiter with their own clock. */
+  loginLimiter?: LoginLimiter;
+}
 
 export interface AuthDb {
   getCredentials(): Promise<{ username: string; passwordHash: string } | null>;
@@ -24,7 +30,9 @@ export async function registerAuthRoutes(
   app: FastifyInstance,
   db: AuthDb,
   identityService: IdentityService,
+  options: AuthRouteOptions = {},
 ): Promise<void> {
+  const loginLimiter = options.loginLimiter ?? createLoginLimiter();
 
   function setSessionCookie(reply: FastifyReply, username: string) {
     const token = app.jwt.sign({ username }, { expiresIn: '7d' });
@@ -76,9 +84,23 @@ export async function registerAuthRoutes(
   });
 
   app.post('/auth/login', async (request, reply) => {
+    // Too many wrong passwords from this address: say how long to wait, and do
+    // not check the password at all, so a guesser learns nothing from timing.
+    const retryAfterMs = loginLimiter.retryAfterMs(request.ip);
+
+    if (retryAfterMs > 0) {
+      const minutes = Math.ceil(retryAfterMs / 60_000);
+      reply.header('Retry-After', String(Math.ceil(retryAfterMs / 1000)));
+
+      return reply.status(429).send({
+        error: `Too many attempts. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+      });
+    }
+
     const credentials = await db.getCredentials();
 
     if (!credentials) {
+      loginLimiter.recordFailure(request.ip);
       return reply.status(401).send({ error: 'Not set up' });
     }
 
@@ -86,9 +108,11 @@ export async function registerAuthRoutes(
     const valid = await verifyPassword(password, credentials.passwordHash);
 
     if (!valid) {
+      loginLimiter.recordFailure(request.ip);
       return reply.status(401).send({ error: 'Invalid password' });
     }
 
+    loginLimiter.clear(request.ip);
     setSessionCookie(reply, credentials.username);
 
     return { ok: true };
