@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 36% (127/344) · 29 deferred · 30 dropped
+◐ 37% (128/344) · 29 deferred · 30 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,7 +28,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 38% (120/310) · 17 deferred · 29 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 39% (121/310) · 17 deferred · 29 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 12% (3/25) · 12 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ○ 0% (0/1)
@@ -58,12 +58,12 @@ Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL wit
 The same pages, arranged by what you can do and by cross-cutting concern.
 
 <!-- idk-plans:trees:start (generated) -->
-**Features** ◐ 34% (101/294) · 25 deferred · 29 dropped
+**Features** ◐ 34% (102/294) · 25 deferred · 29 dropped
 
 - Apps ◐ 4% (1/21) · 12 deferred
   - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 12 deferred
   - [Guestbook](./services/guestbook/README.md "guestbook") ● 100% (1/1)
-- Connect ◐ 40% (52/127) · 3 deferred · 17 dropped
+- Connect ◐ 41% (53/127) · 3 deferred · 17 dropped
   - [Add a friend](./docs/features/add-a-friend.md "add-a-friend") ◐ 88% (8/9)
     - [Peer RPC](./gateway/server/src/peer-rpc/README.md "peer-rpc")
     - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (1/1)
@@ -71,7 +71,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Network connectivity](./docs/features/network-connectivity.md "network-connectivity") ◐ 60% (29/48) · 3 deferred · 10 dropped
     - [Network helpers](./gateway/server/src/net/README.md "net") ○ 0% (0/2) · 1 deferred
     - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
-  - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 4% (1/25)
+  - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
 - Safety ○ 0% (0/40)
   - [Backup and restore](./docs/features/backup-restore.md "backup-restore") ○ 0% (0/40)
 - Setup ◐ 45% (48/106) · 10 deferred · 12 dropped
@@ -80,13 +80,13 @@ The same pages, arranged by what you can do and by cross-cutting concern.
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 46% (6/13)
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 81% (9/11) · 2 dropped
 
-**Concerns** ◐ 34% (74/212) · 6 deferred · 20 dropped
+**Concerns** ◐ 35% (75/212) · 6 deferred · 20 dropped
 
-- [Security](./docs/concerns/security.md "security") ◐ 39% (29/74) · 3 deferred · 2 dropped
+- [Security](./docs/concerns/security.md "security") ◐ 40% (30/74) · 3 deferred · 2 dropped
   - Input safety
-  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 30% (13/42) · 2 dropped
+  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 33% (14/42) · 2 dropped
     - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
-    - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 4% (1/25)
+    - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 81% (9/11) · 2 dropped
   - Peer auth ◐ 16% (2/12) · 2 deferred
     - [Crypto](./gateway/server/src/crypto/README.md "crypto") · no tasks · 2 deferred
@@ -109,7 +109,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Notifications](./gateway/server/src/notification/README.md "notifications") ● 100% (1/1)
   - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
 
-**Workstreams** ◐ 37% (47/126) · 14 deferred · 7 dropped
+**Workstreams** ◐ 38% (48/126) · 14 deferred · 7 dropped
 
 - [Admin on its own door](./docs/work/admin-door.md "work-admin-door") ● 100% (3/3)
   - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
@@ -123,8 +123,8 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 81% (9/11) · 2 dropped
 - [Hosting apps](./docs/work/hosting-apps.md "work-hosting-apps") ◐ 75% (6/8) · 1 deferred
   - [Service registry](./gateway/server/src/services/README.md "service-registry") ◐ 75% (6/8) · 1 deferred
-- [Reach your own apps by name](./docs/work/owner-access.md "work-owner-access") ◐ 4% (1/25)
-  - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 4% (1/25)
+- [Reach your own apps by name](./docs/work/owner-access.md "work-owner-access") ◐ 8% (2/25)
+  - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
 - [Federated apps](./docs/work/federated-apps.md "work-federated-apps") ○ 0% (0/20) · 12 deferred
   - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 12 deferred
 <!-- idk-plans:trees:end -->

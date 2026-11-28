@@ -19,7 +19,7 @@ tags: [system/gateway/proxy/owner-access, feature/connect/owner-access, concern/
 # Owner access
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 4% (1/25)
+◐ 8% (2/25)
 <!-- idk-plans:progress:end -->
 
 You host apps on your node, such as a social server. You want to open them from your laptop and your phone at their real name, `<hash>.idknet`, at home and when you travel. This page is the plan for that.
@@ -93,7 +93,7 @@ For an app with its own login, idk-net only resolves and routes. Authless servic
 ### Routing on the node
 
 - Host parsing (on main): `parseIdknetHost` in [proxy/idknet-host.ts](../../gateway/server/src/proxy/idknet-host.ts) accepts a bare `<hash>.idknet` and `<svc>.<hash>.idknet` (port stripped; more labels rejected).
-- The owner routing decision (planned): a `resolveOwnerServiceTarget` function in the same file maps `<svc>.<ownhash>.idknet` to the registered upstream. It rejects another node's hash (never impersonate a peer), the bare apex (reserved for the federation identity), unknown services, and malformed or non-`.idknet` hosts.
+- The owner routing decision: `resolveOwnerServiceTarget` in the same file maps `<svc>.<ownhash>.idknet` to the registered upstream. It rejects another node's hash (never impersonate a peer), the bare apex (reserved for the federation identity), unknown services, and malformed or non-`.idknet` hosts. No listener acts on it yet.
 - The listener that uses it carries no idk-net auth, so its whole safety rests on binding it to a device-reachable but **non-public** interface (LAN or WireGuard). That binding can only be checked on a real host, so it waits for the home-resolution work.
 - Today's inbound host-routing in [Proxy](../../gateway/server/src/proxy/README.md "proxy") is peer-signature-gated and looks services up in the map built from the [service registry](../../gateway/server/src/services/README.md "service-registry") at boot. The owner path needs a different gate (the app's login, the tunnel, or a session for authless services).
 - Tags on tasks: **[H]** needs a Docker host; **[P]** needs a phone. Estimates in the source plan were human-days without AI.
@@ -119,7 +119,7 @@ For an app with its own login, idk-net only resolves and routes. Authless servic
 
 - [/] Route an owner's `<svc>.<hash>.idknet` request to the local service (M1.2)
   - [x] Parse the bare apex and `<svc>.<hash>.idknet` in the shared host parser ([idknet-host.ts](../../gateway/server/src/proxy/idknet-host.ts))
-  - [ ] Decide the owner routing target with `resolveOwnerServiceTarget`, rejecting other hashes, the apex, unknown services, and malformed hosts
+  - [x] Decide the owner routing target with `resolveOwnerServiceTarget`, rejecting other hashes, the apex, unknown services, and malformed hosts
   - [ ] Bind the routing to a device-reachable, non-public listener (LAN or WireGuard) in `index.ts` **[H]**
   - [ ] Route self-authing services straight through with no idk-net gate; keep the door and session only for authless services **[H]**
   - [ ] Add an integration test that injects requests with the `.idknet` Host header
