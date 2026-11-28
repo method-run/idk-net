@@ -21,6 +21,11 @@ const DUCKDNS_HOSTNAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 // token works (the next refresh tick will tell us that).
 const DUCKDNS_TOKEN_PATTERN = /^[a-f0-9-]{8,64}$/i;
 
+export interface IdentityRouteOptions {
+  /** True when the node has a Let's Encrypt email, so the renewal loop runs. */
+  letsEncryptEnabled?: boolean;
+}
+
 /**
  * Register identity API routes on the Fastify instance.
  * Provides GET /identity and PUT /identity/nickname with JWT verification.
@@ -34,6 +39,7 @@ export async function registerIdentityRoutes(
   trustStoreDb: TrustStoreDb,
   connectivityLoop?: ConnectivityLoop,
   notificationService?: NotificationService,
+  options: IdentityRouteOptions = {},
 ): Promise<void> {
   // Fire-and-log: broadcast doesn't block the admin's HTTP response, but its
   // result lands in the gateway logs for diagnosis.
@@ -119,6 +125,15 @@ export async function registerIdentityRoutes(
     // Status only — never expose the token over HTTP. Saved config existence
     // is inferable from `hostname` being non-null.
     return identityService.getDuckdnsStatus();
+  });
+
+  app.get('/identity/letsencrypt', async () => {
+    // Status only: whether Let's Encrypt is on, whether a certificate is stored,
+    // when it runs out, and what went wrong on the last attempt. The dashboard
+    // shows this so the owner can see why the admin door still warns.
+    const status = await identityService.getLetsEncryptStatus();
+
+    return { enabled: options.letsEncryptEnabled === true, ...status };
   });
 
   app.put('/identity/duckdns', async (request, reply) => {

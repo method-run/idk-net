@@ -173,7 +173,12 @@ function createMockDb(): IdentityDb {
     },
     async setLetsEncryptCert() {},
     async clearLetsEncryptCert() {},
-    async recordLetsEncryptError() {},
+    async recordLetsEncryptError(data) {
+      if (stored) {
+        stored.letsencryptLastAttemptAt = data.attemptedAt;
+        stored.letsencryptLastError = data.error;
+      }
+    },
   };
 }
 
@@ -203,7 +208,7 @@ function createMockNotificationDb(): NotificationDb {
   };
 }
 
-async function buildTestApp(opts?: { withNotifications?: boolean; sendMail?: (() => Promise<void>) | undefined }) {
+async function buildTestApp(opts?: { withNotifications?: boolean; sendMail?: (() => Promise<void>) | undefined; letsEncryptEnabled?: boolean }) {
   const app = Fastify();
   await app.register(cookie);
   await app.register(jwt, { secret: JWT_SECRET });
@@ -215,7 +220,9 @@ async function buildTestApp(opts?: { withNotifications?: boolean; sendMail?: (()
       })
     : undefined;
   await app.register(async (app) => {
-    await registerIdentityRoutes(app, identityService, createMockTrustStoreDb(), undefined, notificationService);
+    await registerIdentityRoutes(app, identityService, createMockTrustStoreDb(), undefined, notificationService, {
+      letsEncryptEnabled: opts?.letsEncryptEnabled,
+    });
   });
   await app.ready();
   return app;
@@ -813,4 +820,48 @@ test('Notification endpoints require auth', async () => {
   const testResponse = await app.inject({ method: 'POST', url: '/identity/notifications/test' });
   expect(testResponse.statusCode).toBe(401);
   await app.close();
+});
+
+test('GET /identity/letsencrypt requires auth', async () => {
+  const app = await buildTestApp();
+  const response = await app.inject({ method: 'GET', url: '/identity/letsencrypt' });
+  await app.close();
+  expect(response.statusCode).toBe(401);
+});
+
+test("GET /identity/letsencrypt says Let's Encrypt is off when the node has no email", async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const response = await app.inject({
+    method: 'GET',
+    url: '/identity/letsencrypt',
+    cookies: { idk_session: token },
+  });
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({
+    enabled: false,
+    hasCert: false,
+    notAfter: null,
+    lastAttemptAt: null,
+    lastError: null,
+  });
+});
+
+test("GET /identity/letsencrypt reports the last error when Let's Encrypt is on", async () => {
+  await identityService.recordLetsEncryptError('Duck DNS refused the TXT record');
+  const app = await buildTestApp({ letsEncryptEnabled: true });
+  const token = app.jwt.sign({ username: 'owner' });
+  const response = await app.inject({
+    method: 'GET',
+    url: '/identity/letsencrypt',
+    cookies: { idk_session: token },
+  });
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  const body = response.json();
+  expect(body.enabled).toBe(true);
+  expect(body.hasCert).toBe(false);
+  expect(body.lastError).toBe('Duck DNS refused the TXT record');
+  expect(typeof body.lastAttemptAt).toBe('string');
 });

@@ -72,6 +72,8 @@ export interface AdminAppOptions {
   https?: TlsOptions;
   connectivityLoop?: ConnectivityLoop;
   notificationService?: NotificationService;
+  /** True when the node has a Let's Encrypt email; the Settings page reports it. */
+  letsEncryptEnabled?: boolean;
 }
 
 /**
@@ -287,6 +289,7 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
       options.trustStoreDb,
       options.connectivityLoop,
       options.notificationService,
+      { letsEncryptEnabled: options.letsEncryptEnabled },
     );
   });
 

@@ -169,6 +169,7 @@ async function main() {
     serviceMap,
     connectivityLoop,
     notificationService,
+    letsEncryptEnabled: LETSENCRYPT_EMAIL !== '',
   };
 
   // Pick the certificate the admin door boots with. A stored Let's Encrypt
