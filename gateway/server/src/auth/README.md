@@ -17,7 +17,7 @@ tags: [system/gateway/owner-auth, concern/security/owner-auth]
 # Owner authentication
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 39% (16/41) · 10 deferred · 6 dropped
+◐ 41% (17/41) · 10 deferred · 6 dropped
 <!-- idk-plans:progress:end -->
 
 You manage your node from the admin dashboard. The node has one owner account. You set its password the first time you open the dashboard. After you log in, your browser keeps a session cookie for 7 days.
@@ -85,5 +85,5 @@ These need no session: `GET /auth/status`, `POST /auth/setup`, `POST /auth/login
 ## Tasks
 
 - [ ] Set the `Secure` flag on the session cookie and redirect HTTP to HTTPS
-- [ ] Limit the rate of login attempts
+- [x] Limit the rate of login attempts: after ten wrong passwords from one address, the door says how long to wait ([login-limiter.ts](login-limiter.ts))
 - [ ] Require the current password to change the password ([routes.ts](routes.ts) `PUT /auth/password` checks only the session)

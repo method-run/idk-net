@@ -11,7 +11,7 @@ tags: [system/gateway]
 # Gateway
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 39% (123/311) · 17 deferred · 29 dropped
+◐ 39% (124/311) · 17 deferred · 29 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to or from your node goes through the gateway. It holds your identity and the list of people you trust. It checks each request from a friend's node, and it signs each request that your node sends. You manage it in the admin dashboard.
@@ -37,7 +37,7 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 - [Identity](./server/src/identity/README.md "identity"): Gives your node its own key pair and its name on the network. It also builds the contact card that you share with friends. ◐ 2% (1/48)
 - [Network helpers](./server/src/net/README.md "net"): Helps friends reach your node from a home internet connection. It finds your public address, keeps a Duck DNS name current, and makes safe outbound requests. ◐ 59% (28/47) · 3 deferred · 10 dropped
 - [Notifications](./server/src/notification/README.md "notifications"): Sends you an email when your node changes its public address. Then you know the new address and can check that the change was expected. ● 100% (1/1)
-- [Owner authentication](./server/src/auth/README.md "owner-auth"): Lets you, the owner, log in to your node with a password. It also lets services accept either your login or a trusted peer's signature. ◐ 39% (16/41) · 10 deferred · 6 dropped
+- [Owner authentication](./server/src/auth/README.md "owner-auth"): Lets you, the owner, log in to your node with a password. It also lets services accept either your login or a trusted peer's signature. ◐ 41% (17/41) · 10 deferred · 6 dropped
 - [Peer RPC](./server/src/peer-rpc/README.md "peer-rpc"): Receives messages that other nodes send to your node: invitations, acceptances, and new contact cards. Each message must carry a valid signature. ◐ 31% (14/45) · 7 dropped
 - [Proxy](./server/src/proxy/README.md "proxy"): Carries requests between your services and your friends' services. It signs requests that go out and checks requests that come in. ◐ 7% (2/28)
 - [Service registry](./server/src/services/README.md "service-registry"): Keeps the list of services that your node offers. The gateway uses the list to send each request to the right service and to show your services in the app. ◐ 75% (6/8) · 1 deferred
