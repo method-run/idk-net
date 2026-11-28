@@ -35,3 +35,34 @@ export function parseIdknetHost(host: string): ParsedIdknetHost | null {
 
   return null;
 }
+
+/**
+ * Decide where an owner's `<service>.<own hash>.idknet` request goes: the local
+ * upstream for that service, or null. This is the decision only. The listener
+ * that acts on it carries no idk-net login, so it must sit on a door that only
+ * your own devices can reach (home network or tunnel), never the public door.
+ * It returns null for another node's hash (never answer as a friend), the bare
+ * apex (that name is the node's own identity), an unknown service, and any host
+ * that is not a well-formed `.idknet` name.
+ *
+ * @complexity O(1)
+ */
+export function resolveOwnerServiceTarget(
+  host: string | undefined,
+  ownHashDomain: string,
+  serviceMap: Record<string, string>,
+): { service: string; upstream: string } | null {
+  if (!host) return null;
+
+  const parsed = parseIdknetHost(host);
+
+  if (!parsed || !parsed.service) return null;
+
+  if (parsed.hashDomain !== ownHashDomain) return null;
+
+  const upstream = serviceMap[parsed.service];
+
+  if (!upstream) return null;
+
+  return { service: parsed.service, upstream };
+}
