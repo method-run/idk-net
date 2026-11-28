@@ -18,6 +18,14 @@ interface DuckdnsStatus {
   lastError: string | null;
 }
 
+interface LetsEncryptStatus {
+  enabled: boolean;
+  hasCert: boolean;
+  notAfter: string | null;
+  lastAttemptAt: string | null;
+  lastError: string | null;
+}
+
 interface NotificationConfig {
   smtpHost: string;
   smtpPort: number;
@@ -91,6 +99,7 @@ export function Settings() {
   const [staticIp, setStaticIp] = useState('');
   const [port, setPort] = useState('8443');
   const [detecting, setDetecting] = useState(false);
+  const [letsEncrypt, setLetsEncrypt] = useState<LetsEncryptStatus | null>(null);
 
   // Recovery — webhook
   const [webhook, setWebhook] = useState<WebhookState | null>(null);
@@ -127,6 +136,9 @@ export function Settings() {
         setDuckdnsHostname(s.hostname);
         setMode('duckdns');
       }
+    });
+    fetch('/identity/letsencrypt').then((r) => r.json()).then((s: LetsEncryptStatus) => {
+      setLetsEncrypt(s);
     });
     fetch('/identity/webhook').then((r) => r.json()).then((s: WebhookState) => {
       setWebhook(s);
@@ -427,6 +439,32 @@ export function Settings() {
         </p>
 
         <button onClick={handleSaveHost}>Save host</button>
+      </section>
+
+      <section>
+        <h3>Let's Encrypt</h3>
+        {letsEncrypt && !letsEncrypt.enabled && (
+          <p>
+            Off. Your browser trusts Let's Encrypt already, so the admin door opens with no warning
+            once it is on. To turn it on, give your node a Duck DNS name above and set{' '}
+            <code>IDK_LETSENCRYPT_EMAIL</code> on the node.
+          </p>
+        )}
+        {letsEncrypt?.enabled && (
+          <>
+            <p>
+              {letsEncrypt.hasCert && letsEncrypt.notAfter
+                ? `Certificate valid until ${new Date(letsEncrypt.notAfter).toLocaleDateString()}.`
+                : 'No certificate yet.'}
+            </p>
+            {letsEncrypt.lastAttemptAt && (
+              <p><small>Last attempt: {new Date(letsEncrypt.lastAttemptAt).toLocaleString()}</small></p>
+            )}
+            {letsEncrypt.lastError && (
+              <p role="alert">The last attempt failed: {letsEncrypt.lastError}</p>
+            )}
+          </>
+        )}
       </section>
 
       <section>
