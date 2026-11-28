@@ -22,7 +22,10 @@ export function Login() {
     });
 
     if (!response.ok) {
-      setError('Invalid password');
+      // The node says why: a wrong password, or how long to wait after too
+      // many tries. Fall back to the plain message when it says nothing.
+      const body = await response.json().catch(() => null) as { error?: string } | null;
+      setError(body?.error || 'Invalid password');
       return;
     }
 
