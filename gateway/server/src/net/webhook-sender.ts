@@ -56,7 +56,7 @@ const WEBHOOK_TIMEOUT_MS = 10_000;
 // User-Agent lets receivers identify the source and tune their rate limits.
 // Version bumps require a manual update here; the cost of slightly stale text
 // is lower than the cost of importing package.json at runtime.
-const USER_AGENT = 'idk-net/0.0.1 (+https://codeberg.org/method-run/idk-net)';
+const USER_AGENT = 'idk-net/0.0.1 (+https://github.com/method-run/idk-net)';
 
 /**
  * POST a webhook payload to the admin-configured URL.

@@ -1,0 +1,54 @@
+# CI on GitHub Actions. Runs once per landing on main, when the merge queue
+# tests a queued pull request, and when you start it by hand from the Actions
+# tab. It does not run on pushes or on pull requests: every push is checked on
+# the developer's machine with `npm run ci` (see CONTRIBUTING.md), so the hosted
+# runners do the least work that still guards main.
+# The two client packages are NOT npm workspaces, so they're installed and
+# built explicitly alongside the root (which covers the two server workspaces).
+name: CI
+
+on:
+  merge_group:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install (root + server workspaces)
+        run: npm ci
+
+      - name: Install (gateway client)
+        run: npm --prefix gateway/client ci
+
+      - name: Install (guestbook client)
+        run: npm --prefix services/guestbook/client ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Docs map (idk-plans)
+        run: npm run docs:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Test (gateway client)
+        run: npm --prefix gateway/client run test
+
+      - name: Build (server workspaces)
+        run: npm run build
+
+      - name: Build (clients)
+        run: |
+          npm --prefix gateway/client run build
+          npm --prefix services/guestbook/client run build
