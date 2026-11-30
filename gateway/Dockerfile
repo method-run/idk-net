@@ -1,25 +1,37 @@
+# Builds the gateway image from the repo root (see docker-compose.yml).
+# Installs come from the lockfiles, so the image gets the same versions the
+# tests ran against. The server is an npm workspace: its versions live in the
+# root package-lock.json, so each server stage copies the root package files and
+# every workspace's package.json, then installs only the gateway's dependencies.
+
 FROM node:22-alpine AS client-build
 WORKDIR /app
-COPY gateway/client/package.json gateway/client/package-lock.json* gateway/client/
-RUN cd gateway/client && npm install
+COPY gateway/client/package.json gateway/client/package-lock.json gateway/client/
+RUN cd gateway/client && npm ci
 COPY gateway/client/ gateway/client/
 RUN cd gateway/client && npm run build
 
 FROM node:22-alpine AS server-build
 WORKDIR /app
-COPY gateway/server/package.json gateway/server/package-lock.json* gateway/server/
-RUN cd gateway/server && npm install
+COPY package.json package-lock.json ./
+COPY gateway/server/package.json gateway/server/
+COPY services/guestbook/server/package.json services/guestbook/server/
+COPY services/lan-sidecar/package.json services/lan-sidecar/
+RUN npm ci --workspace=@idk-net/gateway
 COPY gateway/server/ gateway/server/
-RUN cd gateway/server && npm run build
+RUN npm run build --workspace=@idk-net/gateway
 
 FROM node:22-alpine
 WORKDIR /app
-COPY --from=server-build /app/gateway/server/dist ./server/dist
-COPY --from=server-build /app/gateway/server/drizzle ./server/drizzle
-COPY --from=server-build /app/gateway/server/package.json ./server/
-RUN cd server && npm install --omit=dev
+COPY package.json package-lock.json ./
+COPY gateway/server/package.json gateway/server/
+COPY services/guestbook/server/package.json services/guestbook/server/
+COPY services/lan-sidecar/package.json services/lan-sidecar/
+RUN npm ci --workspace=@idk-net/gateway --omit=dev
+COPY --from=server-build /app/gateway/server/dist ./gateway/server/dist
+COPY --from=server-build /app/gateway/server/drizzle ./gateway/server/drizzle
 COPY --from=client-build /app/gateway/client/dist ./client/dist
 ENV NODE_ENV=production
 ENV STATIC_DIR=/app/client/dist
 EXPOSE 8080
-CMD ["node", "server/dist/index.js"]
+CMD ["node", "gateway/server/dist/index.js"]
