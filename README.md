@@ -132,7 +132,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
 ## Quick Start (Local)
 
 ```bash
-git clone https://codeberg.org/method-run/idk-net.git
+git clone https://github.com/method-run/idk-net.git
 cd idk-net
 cp .env.example .env
 
