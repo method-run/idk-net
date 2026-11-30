@@ -1,3 +1,28 @@
 #!/bin/sh
-# Block the push if the docs map has errors.
+# Check the work before it leaves your machine: the docs map, lint, typecheck,
+# and the server and client tests. The hosted CI runs only when the merge queue
+# lands a pull request, so this hook is the check that runs on every push.
+# Turn it on once with `git config core.hooksPath .githooks`.
+# Skip it for one push with `git push --no-verify`.
+set -e
+
+# git passes one line per ref being pushed: <local ref> <local sha> <remote ref> <remote sha>.
+# A push of only the docs site branch carries a built site, not source, so skip it.
+only_pages=1
+
+while read -r local_ref _ _ _; do
+  case "$local_ref" in
+    refs/heads/pages) ;;
+    *) only_pages=0 ;;
+  esac
+done
+
+if [ "$only_pages" = 1 ]; then
+  exit 0
+fi
+
 npx --no-install idk-plans check --quiet
+npm run lint
+npm run typecheck
+npm test
+npm --prefix gateway/client run test
