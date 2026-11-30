@@ -28,6 +28,20 @@ export function App() {
     }
   }, [auth, deviceKey, navigate, location.pathname]);
 
+  // On the road: this install holds a device key and has no password session.
+  // Show the road screen instead of the dashboard or a password prompt. This comes
+  // before the error screen: away from home, the install address is out of reach,
+  // but the road screen talks to the gateway URL and can still work.
+  if (deviceKey && !auth?.loggedIn) {
+    return (
+      <DeviceView
+        keyPair={deviceKey}
+        nodeNickname={identity?.nickname ?? 'Your node'}
+        defaultGatewayUrl={identity?.endpoint ?? window.location.origin}
+      />
+    );
+  }
+
   if (authError && !auth) {
     async function retry() {
       setRetrying(true);
@@ -51,18 +65,6 @@ export function App() {
 
   if (!auth) {
     return <main><p>Loading…</p></main>;
-  }
-
-  // On the road: this install holds a device key and has no password session.
-  // Show the road screen instead of the dashboard or a password prompt.
-  if (!auth.loggedIn && deviceKey) {
-    return (
-      <DeviceView
-        keyPair={deviceKey}
-        nodeNickname={identity?.nickname ?? 'Your node'}
-        defaultGatewayUrl={identity?.endpoint ?? window.location.origin}
-      />
-    );
   }
 
   async function handleLogout() {

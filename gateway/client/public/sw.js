@@ -3,8 +3,32 @@
 // talks to the configured gateway URL for data. API responses are never cached,
 // because sign-in state and device requests must always be live.
 
-const SHELL_CACHE = 'idknet-shell-v1';
+// Bump the version when the app's startup changes, so phones drop the old saved copy.
+const SHELL_CACHE = 'idknet-shell-v2';
 const SHELL_URL = '/admin/index.html';
+
+// Away from home, the install address can hang for minutes before the phone gives
+// up. After this long, the app opens from the saved copy instead.
+const NAVIGATION_TIMEOUT_MS = 3000;
+
+// Fetch from the network, but fail after NAVIGATION_TIMEOUT_MS. The late request is
+// not cancelled: it ends on its own, and the app has already opened from the cache.
+function fetchWithTimeout(request) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('navigation timed out')), NAVIGATION_TIMEOUT_MS);
+
+    fetch(request).then(
+      (response) => {
+        clearTimeout(timer);
+        resolve(response);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.add(SHELL_URL)));
@@ -29,10 +53,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   // App navigations: network first for a fresh shell when online, and the cached
-  // shell when offline, so the app still opens.
+  // shell when offline or when the network is too slow, so the app still opens.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetchWithTimeout(request)
         .then((response) => {
           const copy = response.clone();
           caches.open(SHELL_CACHE).then((cache) => cache.put(SHELL_URL, copy));

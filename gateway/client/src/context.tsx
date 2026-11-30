@@ -1,6 +1,11 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
 import { getDeviceKey } from './lib/device-key.ts';
 
+// Away from home, the install address can hang for minutes before the phone gives
+// up. Five seconds is enough for a slow node on the home network, and short enough
+// that the road screen appears quickly when the node is out of reach.
+const NODE_TIMEOUT_MS = 5_000;
+
 interface AuthStatus {
   setup: boolean;
   loggedIn: boolean;
@@ -57,17 +62,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let status: AuthStatus;
 
     try {
-      const res = await fetch('/auth/status');
+      const res = await fetchFromNode('/auth/status');
 
       if (!res.ok) throw new Error(`auth/status returned ${res.status}`);
 
       status = await res.json();
       setAuthError(false);
     } catch {
-      // The node may still be booting (the first-plug-in moment) or briefly
-      // unreachable. Flag it so the UI can offer a retry instead of leaving the
-      // whole app stuck on "Loading…" forever.
+      // The node may still be booting (the first-plug-in moment), or the phone is
+      // away from home and the install address is out of reach. Flag it so the UI
+      // can offer a retry. A phone with a device key still gets the road screen,
+      // because the road screen talks to the gateway URL, not the install address.
       setAuthError(true);
+      setDeviceKey(await findDeviceKey());
       return { setup: false, loggedIn: false };
     }
 
@@ -76,15 +83,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // No password session at this address? Then look for a device key. With one,
     // the app is on the road: it shows the road screen and talks to the configured
     // gateway URL instead of a login page.
-    if (!status.loggedIn) {
-      try {
-        setDeviceKey(await getDeviceKey());
-      } catch {
-        setDeviceKey(null);
-      }
-    } else {
-      setDeviceKey(null);
-    }
+    setDeviceKey(status.loggedIn ? null : await findDeviceKey());
 
     try {
       const fetched = await fetchIdentity();
@@ -110,8 +109,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Fetch a path on the install address, and give up after NODE_TIMEOUT_MS.
+ * Without the limit, the app waits minutes on "Loading…" when the node is out of reach.
+ *
+ * @complexity O(1) network round trip
+ */
+async function fetchFromNode(path: string): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NODE_TIMEOUT_MS);
+
+  try {
+    return await fetch(path, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * This install's device key, or null when it has none or storage fails.
+ * @complexity O(1) (one IndexedDB read)
+ */
+async function findDeviceKey(): Promise<CryptoKeyPair | null> {
+  try {
+    return await getDeviceKey();
+  } catch {
+    return null;
+  }
+}
+
 async function fetchIdentity(): Promise<Identity> {
-  const res = await fetch('/identity');
+  const res = await fetchFromNode('/identity');
   const data = await res.json();
 
   return {
