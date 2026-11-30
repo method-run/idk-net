@@ -24,7 +24,7 @@ The node is two Node.js processes (a gateway and a guestbook service) and two Po
 ## 1. Clone
 
 ```bash
-git clone https://codeberg.org/method-run/idk-net.git
+git clone https://github.com/method-run/idk-net.git
 cd idk-net
 ```
 

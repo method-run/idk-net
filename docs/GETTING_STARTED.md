@@ -29,7 +29,7 @@ You do **not** need a domain name, an account with anyone, or a certificate auth
 ## 2. Get the node running
 
 ```bash
-git clone https://codeberg.org/method-run/idk-net.git
+git clone https://github.com/method-run/idk-net.git
 cd idk-net
 cp .env.example .env
 

@@ -30,7 +30,7 @@ Both people do these steps independently on their own machine.
 ### 1. Clone and configure
 
 ```bash
-git clone https://codeberg.org/method-run/idk-net.git
+git clone https://github.com/method-run/idk-net.git
 cd idk-net
 cp .env.example .env
 ```
