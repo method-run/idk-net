@@ -148,9 +148,26 @@ Rate limit: one post per author per 2 seconds. The wall holds 10,000 entries and
 
 ---
 
-## 7. Take your node on the road (planned)
+## 7. Use your server from outside your home network
 
-Using your node from your phone when you are away from home is designed but not built. The plan is a **trusted device**: your phone gets its own key pair and limited powers, so your owner password never travels with it. See [Trusted devices](../gateway/server/src/device-rpc/README.md "trusted-devices") for the device model and [Mobile app (PWA)](./features/mobile-pwa.md "mobile-pwa") for the installable app. [TLS certificates](../gateway/server/src/tls/README.md "tls") explains how your devices will learn to trust the node. Today, the admin dashboard with your owner password is the only way to manage your node.
+Enroll a trusted device (your phone, a laptop) one time while on your home network. After that, it can sign requests from elsewhere with its own key.
+
+1. On your portable device, open `https://<your node's LAN address>:8444/identity/ca-cert` and install the downloaded certificate as a trusted root. The portable device will then trust your node without warnings. The LAN address must be in the node's certificate; see [TLS certificates](../gateway/server/src/tls/README.md "tls") for the LAN sidecar and the `IDK_CERT_EXTRA_SANS` setting.
+2. On your computer, open Settings → **Trusted devices** and make an enrollment code. It is good for ten minutes, one time.
+3. On the phone, scan the QR code, give the phone a name, and enroll.
+4. On the phone, add the dashboard to the home screen. It installs as an app.
+
+Away from home, the app shows a reduce-functionality idk-net app. 
+
+In the "to-go" app, you can:
+- open your services,
+- invite a friend, or
+- update your home server if its public IP address changes. 
+
+You can't:
+- change admin settings from the road. 
+
+Revoke a portable device's trusted status at any time under Trusted devices. See [Trusted devices](../gateway/server/src/device-rpc/README.md "trusted-devices") for the device model and [Mobile app (PWA)](./features/mobile-pwa.md "mobile-pwa") for the app.
 
 ---
 
