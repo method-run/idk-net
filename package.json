@@ -19,7 +19,8 @@
     "docs:check": "idk-plans check",
     "docs:fix": "idk-plans fix",
     "docs:tree": "idk-plans tree",
-    "docs:site": "idk-plans site --out _site"
+    "docs:site": "idk-plans site --out _site",
+    "docs:publish": "sh scripts/publish-docs-site.sh"
   },
   "engines": {
     "node": ">=22.0.0"
