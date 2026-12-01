@@ -28,7 +28,7 @@ In the dashboard you can:
 - Add friends, accept or block them, and retry failed invites.
 - Open your services, and add, turn off, or remove one.
 - Change your node name, public address, recovery alerts, and password.
-- Enroll a phone as a trusted device, and revoke it.
+- Enroll a phone as a trusted device, from the phone or from Settings on the phone itself, and revoke it.
 
 You can install the dashboard on your phone as an app ([Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa")). You enroll and revoke your [trusted devices](../server/src/device-rpc/README.md "trusted-devices") from Settings ([TrustedDevices.tsx](src/pages/TrustedDevices.tsx)), and a new phone enrolls at `/enroll` ([EnrollDevice.tsx](src/pages/EnrollDevice.tsx)). On a trusted device away from home, the app shows a smaller screen with only the safe remote actions ([DeviceView.tsx](src/pages/DeviceView.tsx)).
 
