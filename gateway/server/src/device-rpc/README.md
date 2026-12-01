@@ -17,14 +17,14 @@ tags: [system/gateway/trusted-devices, feature/setup/mobile-pwa/trusted-devices,
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 81% (9/11) · 2 dropped
+◐ 78% (11/14) · 2 dropped
 <!-- idk-plans:progress:end -->
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
 
-You enroll a device at home. In the dashboard, you make a one-time enrollment code. The new device uses the code within ten minutes. When you are away, the device can open your services, invite a friend, and update your node's public address.
+You enroll a device at home. In the dashboard, you make a one-time enrollment code. The new device uses the code within ten minutes. To enroll the device you are holding, sign in with your password and tap "Trust this device" next to the code. When you are away, the device can open your services and invite a friend.
 
-If you lose a device, revoke it in the dashboard. The node then rejects its key.
+If you lose a device, revoke it in the dashboard. Revoking removes the device, and the node then rejects its key. To use the device again, enroll it again. A refused phone's road screen offers to do that.
 
 <details>
 <summary>How it works</summary>
@@ -90,6 +90,9 @@ Each action route needs a freshly signed request. Sign-out does not, because an 
   - [x] Make a code on the admin door, keep only its hash, and let it run out after ten minutes
   - [x] Redeem a code with a new device key, once
   - [x] List, revoke, and delete devices from an admin session only
+  - [x] Enroll the device you are using from Settings, with "Trust this device" next to the code ([TrustedDevices.tsx](../../../client/src/pages/TrustedDevices.tsx))
+  - [x] Revoke by removing the device, and offer "Enroll this phone again" on a refused phone's road screen ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
+- [ ] End a removed device's session at once: the service proxy accepts a device session cookie until it runs out, without checking that the device is still enrolled
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost
 - [ ] Retire the restricted on-the-road view once the tunnel lands, so a trusted device away from home opens the same admin panel and login page as at home (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))
