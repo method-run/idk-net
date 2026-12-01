@@ -17,7 +17,7 @@ tags: [system/gateway/admin-dashboard, feature/setup/mobile-pwa/admin-dashboard]
 # Admin dashboard
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 41% (24/58) · 4 dropped
+◐ 40% (25/62) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 The admin dashboard is the web app for your node. Open it at `/admin/` on your home network. On first start it asks you for a node name and a password. After that, you sign in with the password.
@@ -44,7 +44,7 @@ Zoom in: [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") · [
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone opens your services, invites friends, and updates your node's address. ◐ 40% (18/45) · 4 dropped
+- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone opens your services, invites friends, and updates your node's address. ◐ 38% (19/49) · 4 dropped
 <!-- idk-plans:children:end -->
 
 <details>

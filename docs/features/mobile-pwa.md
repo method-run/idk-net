@@ -16,7 +16,7 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 40% (18/45) · 4 dropped
+◐ 38% (19/49) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your contact card as a QR code and lets you paste a friend's card, but you can not install it as an app.
@@ -50,7 +50,7 @@ How to install:
 
 **Two addresses.** You install the app from a stable address, usually a LAN admin address. It keeps two things in IndexedDB at that origin: the device key and the gateway URL. The gateway URL starts as the node's public address. The "This device" section in Settings changes it, for example after an email or webhook says the home IP changed. Device calls go cross-origin to that URL. The node answers with CORS headers, and the signed request is the proof.
 
-**Road mode.** On start, the app reads `/auth/status`, which includes the session scope, and looks for a device key. With a device key and no admin session, it shows the road screen (`DeviceView`) instead of the login page. Away from home, the install address can not be reached, so the app gives up on `/auth/status` after 5 seconds and still looks for the key. The road screen does not need the install address, because it talks to the gateway URL. The road screen signs in with `POST /device-rpc/login`, which sets a device-scope cookie for opening services, says whether the node can be reached, and offers four actions: open your services, which the node lists, invite a friend by pasting their contact card, update the node address, and change this device's gateway URL. Enrollment and the device key are described in [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
+**Road mode.** On start, the app reads `/auth/status`, which includes the session scope, and looks for a device key. With a device key and no admin session, it shows the road screen (`DeviceView`) instead of the login page. Away from home, the install address can not be reached, so the app gives up on `/auth/status` after 5 seconds and still looks for the key. The road screen does not need the install address, because it talks to the gateway URL. The road screen signs in with `POST /device-rpc/login`, which sets a device-scope cookie for opening services, says whether the node can be reached, and gives the node's name for the heading. The screen offers four actions: open your services, which the node lists, invite a friend by pasting their contact card, update the node address, and change this device's gateway URL. Enrollment and the device key are described in [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
 
 **Contact cards and QR.** The Home page shows your contact card as a QR code and has a copy button ([Home.tsx](../../gateway/client/src/pages/Home.tsx)). You add a friend by pasting their contact card JSON on the Peers page, and on the road screen. In Settings, the Trusted devices section shows an enrollment code as text and as a QR code that opens the enroll page with the code filled in.
 
@@ -94,8 +94,13 @@ Planned offline scope (epic): cache only static files and your own contact card.
   - [x] Enroll the phone as a trusted device
   - [x] Show the restricted road screen when the app has a device key and no admin session
   - [x] Open services, invite a friend, and update the node address from the road screen
+  - [x] Show the node's name on the road screen, from the sign-in reply ([DeviceView.tsx](../../gateway/client/src/pages/DeviceView.tsx))
   - [x] Show the road screen within seconds when the install address can not be reached ([App.tsx](../../gateway/client/src/App.tsx), [sw.js](../../gateway/client/public/sw.js))
   - [ ] Confirm the whole flow on a real phone on a cellular network
+- [ ] Keep one home address on the phone, and keep it current
+  - [ ] Replace the road screen's two address sections with one "Home address" field that changes only this phone
+  - [ ] Remove "Update your node's address" from the road screen, because the node updates its own address and tells your friends
+  - [ ] Put the node's public address in the sign-in reply, and save it on the phone when it differs
 - [ ] Keep your contact card available offline
   - [ ] Store the contact card after the first fetch
   - [ ] Update the stored card when the endpoints change

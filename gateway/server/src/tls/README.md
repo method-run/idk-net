@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 92% (12/13) · 1 deferred
+◐ 80% (12/15) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -82,5 +82,8 @@ Set `GATEWAY_HTTPS_ENABLED=false` to run with HTTP only. Use this only for local
   - [x] Put the host's LAN address in the leaf, from the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") ([sidecar-lan-ip.ts](../net/sidecar-lan-ip.ts))
 - [x] Pin each peer's personal CA from the contact card, with a fallback to the leaf fingerprint ([pinned-fetch.ts](../net/pinned-fetch.ts))
 - [x] Put the node's own `<hash>.idknet` and `*.<hash>.idknet` names in the leaf ([service.ts](../identity/service.ts))
-- [ ] Keep leaves short (weeks, not 397 days) and re-sign the leaf when the IP changes, not only at boot
+- [ ] Re-sign the leaf while the node runs, not only at boot, so a phone keeps trusting it after an IP change
+  - [ ] Check on a schedule whether the leaf misses an address or runs out soon, and sign a new one
+  - [ ] Swap the new leaf into the running doors without a restart, as the Let's Encrypt renewal does
+  - [ ] Keep leaves short (weeks, not 397 days) once the scheduled re-sign works
 - [>] Pin the resolved address against DNS rebinding on the peer connection path
