@@ -51,10 +51,9 @@ It sends `x-device-signature` (hex, IEEE-P1363), `x-device-public-key` (JWK), an
 
 | Route | Action |
 |---|---|
-| `POST /device-rpc/login` | Sets a 7-day `idk_session` cookie with `scope: 'device'` (`SameSite=None; Secure`), and records last seen. The reply carries the node's name for the road screen heading. |
+| `POST /device-rpc/login` | Sets a 7-day `idk_session` cookie with `scope: 'device'` (`SameSite=None; Secure`), and records last seen. The reply carries the node's name and public address, for the road screen. |
 | `GET /device-rpc/services` | Lists the services, with the path to open each one on this door. |
 | `POST /device-rpc/peer-invite` | Invites a friend from a contact card (see [Trust store](../trust-store/README.md "trust-store")). |
-| `PUT /device-rpc/public-ip` | Updates the node's public address after an IP change. |
 | `POST /device-rpc/logout` | Clears the device session cookie. |
 
 Each action route needs a freshly signed request. Sign-out does not, because an unsigned sign-out can only end a session. The [Proxy](../proxy/README.md "proxy") accepts the device session cookie for service traffic, the same as an admin session.
@@ -68,7 +67,7 @@ Each action route needs a freshly signed request. Sign-out does not, because an 
 
 **WebCrypto P-256, not WebAuthn.** WebAuthn binds a credential to one origin (rpID), and the app talks to a gateway URL that can change. WebAuthn is also more than the home-admin threat model needs. Non-extractable Ed25519 in WebCrypto is still uneven across browsers, so devices use P-256, while peers use Ed25519.
 
-**A stable app origin and a configurable gateway URL.** The app loads from the origin where you installed it. It sends device RPC to the gateway URL that it keeps in IndexedDB (client `lib/gateway-url.ts`). When your public IP changes, you update the URL, and you do not need to enroll again.
+**A stable app origin and a configurable gateway URL.** The app loads from the origin where you installed it. It sends device RPC to the gateway URL that it keeps in IndexedDB (client `lib/gateway-url.ts`). The phone keeps it current from each sign-in reply. When your public IP changes while you are away, you paste the new address, and you do not need to enroll again.
 
 **An admin-issued code, not LAN attestation.** The admin's own action on the LAN-only admin listener is the proof. This removes the sidecar `/attest` round trip and its mixed-content problem in the app.
 
@@ -85,7 +84,7 @@ Each action route needs a freshly signed request. Sign-out does not, because an 
 - [x] Let a device log in, with a session that can do less than yours
   - [x] `POST /device-rpc/login` sets a device-scoped session cookie
   - [x] `GET /auth/status` says whether a session is `admin` or `device`
-  - [x] Answer the four device actions: list services, invite a friend, update the node address, and log out
+  - [x] Answer the device actions: list services, invite a friend, and log out
   - [x] Let the app call the node across origins, so an installed app can talk to a changed address
 - [x] Issue one-time enrollment codes from the dashboard
   - [x] Make a code on the admin door, keep only its hash, and let it run out after ten minutes
