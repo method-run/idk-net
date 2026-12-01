@@ -39,6 +39,16 @@ test('on start, signs in with the device key and shows connected', async () => {
   expect(screen.getByRole('heading', { name: 'my-node' })).toBeInTheDocument();
 });
 
+test('shows the node name from the sign-in reply, because the install address may be out of reach', async () => {
+  vi.mocked(deviceFetch).mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({ ok: true, node: { nickname: 'home-node' } }),
+  } as unknown as Response);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="Your node" defaultGatewayUrl={GATEWAY} />);
+  expect(await screen.findByRole('heading', { name: 'home-node' })).toBeInTheDocument();
+});
+
 test('shows an offline hint when the node is unreachable', async () => {
   vi.mocked(deviceFetch).mockRejectedValueOnce(new Error('network'));
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);

@@ -21,6 +21,9 @@ export function DeviceView({
 }) {
   const [connection, setConnection] = useState<Connection>('connecting');
   const [gatewayUrl, setGatewayUrl] = useState(defaultGatewayUrl);
+  // The name from the sign-in reply. Away from home it is the only source, because
+  // the install address, where nodeNickname comes from, is out of reach.
+  const [signedInNickname, setSignedInNickname] = useState<string | null>(null);
 
   // Always act against the gateway URL as configured now, because you may have just
   // changed it after an IP change. Fall back to the node's public address.
@@ -40,7 +43,15 @@ export function DeviceView({
 
       try {
         const res = await deviceFetch(url, keyPair, 'POST', '/device-rpc/login', null);
-        if (!cancelled) setConnection(res.ok ? 'online' : 'offline');
+
+        if (cancelled) return;
+
+        setConnection(res.ok ? 'online' : 'offline');
+
+        if (res.ok) {
+          const body = await res.json().catch(() => null);
+          setSignedInNickname(body?.node?.nickname ?? null);
+        }
       } catch {
         if (!cancelled) setConnection('offline');
       }
@@ -52,7 +63,7 @@ export function DeviceView({
   return (
     <>
       <header>
-        <h1>{nodeNickname}</h1>
+        <h1>{signedInNickname ?? nodeNickname}</h1>
         <p role="status">
           {connection === 'connecting' && 'Connecting to your node…'}
           {connection === 'online' && 'Trusted device — connected.'}
