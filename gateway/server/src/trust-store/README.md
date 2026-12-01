@@ -19,7 +19,7 @@ tags: [system/gateway/trust-store, feature/connect/add-a-friend/trust-store, con
 # Trust store
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 88% (8/9)
+◐ 90% (9/10)
 <!-- idk-plans:progress:end -->
 
 The trust store is your node's list of peers. Each entry has the peer's public key, nickname, address and status. When a request comes from another node, the gateway checks the trust store. If the peer is not trusted, the gateway refuses the request.
@@ -73,7 +73,7 @@ Any peer can be removed (`DELETE`). After removal, you must exchange contact car
 | Route | Effect |
 |---|---|
 | `GET /peers` | List all peers. |
-| `POST /peers` `{contactCard, note?}` | Validate the card ([Crypto](../crypto/README.md "crypto")), reject a known public key (409), send a signed invite, store the peer with the result status. |
+| `POST /peers` `{contactCard, note?}` | Validate the card ([Crypto](../crypto/README.md "crypto")), reject a known public key (409), send a signed invite, store the peer with the result status. The road screen's invite runs the same steps ([invite.ts](invite.ts)). |
 | `PUT /peers/:id` | Change the local nickname or notes. |
 | `POST /peers/:id/accept` | `pending_inbound` → `trusted`, then send a signed accept to the peer (best effort). |
 | `POST /peers/:id/retry` | Resend the invite for `invite_failed` or `invited`. 502 if it fails again. |
@@ -98,3 +98,4 @@ Outgoing invites and accepts are signed with the node's key ([Identity](../ident
 ## Tasks
 
 - [x] Require an owner session for all trust-store changes over HTTP ([routes.ts](routes.ts), `requireSessionJson` on `/peers/*`)
+- [x] Send the invite to the friend's node from the road screen too, with the same code as the Peers page ([invite.ts](invite.ts))

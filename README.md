@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 38% (137/352) · 29 deferred · 30 dropped
+◐ 39% (138/353) · 29 deferred · 30 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,7 +28,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 40% (129/318) · 17 deferred · 29 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 40% (130/319) · 17 deferred · 29 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 12% (3/25) · 12 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ○ 0% (0/1)
@@ -58,15 +58,15 @@ Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL wit
 The same pages, arranged by what you can do and by cross-cutting concern.
 
 <!-- idk-plans:trees:start (generated) -->
-**Features** ◐ 35% (107/299) · 25 deferred · 29 dropped
+**Features** ◐ 36% (108/300) · 25 deferred · 29 dropped
 
 - Apps ◐ 4% (1/21) · 12 deferred
   - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 12 deferred
   - [Guestbook](./services/guestbook/README.md "guestbook") ● 100% (1/1)
-- Connect ◐ 41% (53/127) · 3 deferred · 17 dropped
-  - [Add a friend](./docs/features/add-a-friend.md "add-a-friend") ◐ 88% (8/9)
+- Connect ◐ 42% (54/128) · 3 deferred · 17 dropped
+  - [Add a friend](./docs/features/add-a-friend.md "add-a-friend") ◐ 90% (9/10)
     - [Peer RPC](./gateway/server/src/peer-rpc/README.md "peer-rpc")
-    - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (1/1)
+    - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (2/2)
   - [Address updates and gossip](./docs/features/gossip.md "gossip") ◐ 31% (14/45) · 7 dropped
   - [Network connectivity](./docs/features/network-connectivity.md "network-connectivity") ◐ 60% (29/48) · 3 deferred · 10 dropped
     - [Network helpers](./gateway/server/src/net/README.md "net") ○ 0% (0/2) · 1 deferred
@@ -80,19 +80,19 @@ The same pages, arranged by what you can do and by cross-cutting concern.
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 46% (6/13)
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 81% (9/11) · 2 dropped
 
-**Concerns** ◐ 36% (79/215) · 6 deferred · 20 dropped
+**Concerns** ◐ 37% (80/216) · 6 deferred · 20 dropped
 
-- [Security](./docs/concerns/security.md "security") ◐ 44% (34/77) · 3 deferred · 2 dropped
+- [Security](./docs/concerns/security.md "security") ◐ 44% (35/78) · 3 deferred · 2 dropped
   - Input safety
   - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 35% (15/42) · 2 dropped
     - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
     - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 81% (9/11) · 2 dropped
-  - Peer auth ◐ 16% (2/12) · 2 deferred
+  - Peer auth ◐ 23% (3/13) · 2 deferred
     - [Crypto](./gateway/server/src/crypto/README.md "crypto") · no tasks · 2 deferred
     - [Identity](./gateway/server/src/identity/README.md "identity") ◐ 12% (1/8)
     - [Proxy](./gateway/server/src/proxy/README.md "proxy") ○ 0% (0/3)
-    - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (1/1)
+    - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (2/2)
   - Secrets
   - Transport ◐ 80% (12/15) · 1 deferred
     - [Let's Encrypt](./gateway/server/src/tls/letsencrypt.md "letsencrypt") ● 100% (6/6)
