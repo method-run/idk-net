@@ -108,6 +108,7 @@ export async function registerDeviceRpcRoutes(
     return {
       ok: true,
       device: { id: verified.device.id, nickname: verified.device.nickname },
+      node: { nickname: await readNodeNickname(identityService) },
     };
   });
 
@@ -284,4 +285,19 @@ function bodyToCanonicalString(request: FastifyRequest): string | null {
 }
 
 /** The header names, shared with the tests. */
+/**
+ * The node's name, for the road screen heading. Away from home the app can not reach
+ * the install address, so the sign-in reply is where it learns the name. A failed
+ * read gives null, because the name must never block a sign-in.
+ *
+ * @complexity O(1) (one identity read)
+ */
+async function readNodeNickname(identityService: IdentityService): Promise<string | null> {
+  try {
+    return (await identityService.getIdentity())?.nickname ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export const _test = { DEVICE_SIGNATURE_HEADER, DEVICE_PUBLIC_KEY_HEADER, DEVICE_TIMESTAMP_HEADER };

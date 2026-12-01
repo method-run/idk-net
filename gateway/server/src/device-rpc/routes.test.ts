@@ -17,9 +17,17 @@ const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 const P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
 const SIGN_ALG = { name: 'ECDSA', hash: 'SHA-256' } as const;
 
-// buildPeerApp stores identityService but never calls it on the login or
-// service-proxy path, so a bare db is enough here.
-const stubIdentityDb = {} as unknown as IdentityDb;
+// The login reply carries the node's name, so the stub db answers getIdentity
+// with only the fields that name needs. Nothing else on these paths reads it.
+const stubIdentityDb = {
+  async getIdentity() {
+    return {
+      nickname: 'home-node',
+      publicKey: `ed25519:${Buffer.alloc(32, 1).toString('base64')}`,
+      nodeUrl: 'https://node.example:8443',
+    };
+  },
+} as unknown as IdentityDb;
 
 /** A trusted-devices DB holding a single enrolled device. */
 function mockTrustedDevicesDb(device: TrustedDevice): TrustedDevicesDb {
@@ -118,7 +126,7 @@ test('a device away from home signs in over device RPC and reaches the guestbook
   });
 
   expect(login.statusCode).toBe(200);
-  expect(login.json()).toMatchObject({ ok: true, device: { nickname: 'my-phone' } });
+  expect(login.json()).toMatchObject({ ok: true, device: { nickname: 'my-phone' }, node: { nickname: 'home-node' } });
 
   const session = login.cookies.find((c) => c.name === 'idk_session');
   expect(session).toBeTruthy();
