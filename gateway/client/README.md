@@ -50,7 +50,7 @@ Zoom in: [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") · [
 <details>
 <summary>How it works</summary>
 
-React 19 with TanStack Router, built by Vite with base `/admin/` ([vite.config.ts](vite.config.ts), [router.tsx](src/router.tsx)). The gateway serves the built files from `STATIC_DIR` at `/admin/` on the admin listener, with an SPA fallback ([app.ts](../server/src/app.ts)). The client has its own `package-lock.json` and is not an npm workspace. Its tests run with `npm --prefix gateway/client test`.
+React 19 with TanStack Router, built by Vite with base `/admin/` ([vite.config.ts](vite.config.ts), [router.tsx](src/router.tsx)). The gateway serves the built files from `STATIC_DIR` at `/admin/` on the admin listener, with an SPA fallback ([app.ts](../server/src/app.ts)). `/` and `/admin` redirect to `/admin/`. The client has its own `package-lock.json` and is not an npm workspace. Its tests run with `npm --prefix gateway/client test`.
 
 The `src/lib/` folder holds the pieces a trusted phone needs: the device key, signed device requests, and the gateway URL this install talks to ([Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa")).
 
