@@ -126,7 +126,7 @@ test('a device away from home signs in over device RPC and reaches the guestbook
   });
 
   expect(login.statusCode).toBe(200);
-  expect(login.json()).toMatchObject({ ok: true, device: { nickname: 'my-phone' }, node: { nickname: 'home-node' } });
+  expect(login.json()).toMatchObject({ ok: true, device: { nickname: 'my-phone' }, node: { nickname: 'home-node', publicAddress: 'https://node.example:8443' } });
 
   const session = login.cookies.find((c) => c.name === 'idk_session');
   expect(session).toBeTruthy();
@@ -268,12 +268,12 @@ test('device sign-in echoes the Origin, allows credentials, and sets a cross-sit
   expect(setCookie).toMatch(/Secure/i);
 });
 
-test('PUT /device-rpc/public-ip refuses a non-http address', async () => {
+test('a device can not change the node\'s public address, because the node keeps its own address', async () => {
   const { privateKey, jwk } = await generateDeviceCredential();
   const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
   await app.ready();
 
-  const body = JSON.stringify({ nodeUrl: 'ftp://example.com' });
+  const body = JSON.stringify({ nodeUrl: 'https://attacker.example:8443' });
   const ts = Date.now();
   const signature = await signDeviceRequest(privateKey, 'PUT', '/device-rpc/public-ip', ts, body);
   const res = await app.inject({
@@ -285,5 +285,5 @@ test('PUT /device-rpc/public-ip refuses a non-http address', async () => {
 
   await app.close();
 
-  expect(res.statusCode).toBe(400);
+  expect(res.statusCode).toBe(404);
 });

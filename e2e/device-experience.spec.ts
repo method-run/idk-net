@@ -73,5 +73,6 @@ test('a seeded trusted device enters road mode and completes device-RPC login', 
     'https://localhost:18443/guestbook/',
   );
   await expect(page.getByRole('heading', { name: 'Make a friend' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Update your node\'s address' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home address' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Update your node/ })).toHaveCount(0);
 });
