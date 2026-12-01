@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en" class="theme-default tm-looks">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works · idk-net architecture</title>
+<script>try {
+  const look = JSON.parse(localStorage.getItem('idk-look') || '{}');
+  const html = document.documentElement;
+  for (const k of ['tmMode', 'tmContrast', 'sidebar']) if (look[k]) html.dataset[k] = look[k];
+  if (look.sidebarWidth > 0) html.style.setProperty('--sidebar', look.sidebarWidth + 'px');
+} catch { /* storage may be blocked */ }</script>
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="stylesheet" href="../assets/looks.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar" data-tm-mode="dark">
+  <button type="button" class="menu tm-look-quiet" aria-label="Show navigation" aria-expanded="false"><span class="icon" aria-hidden="true">menu</span></button>
+  <a class="site-title" href="../">idk-net architecture</a>
+  <nav class="top-links"><a href="../tasks.html">Tasks</a><a href="../glossary.html">Glossary</a></nav>
+  <div class="search"><input type="search" class="tm-look-field" placeholder="Search pages" aria-label="Search pages"><ul class="results" hidden></ul></div>
+</header>
+<div class="shell">
+<nav class="sidebar" aria-label="Site map" data-tm-mode="dark">
+  <div class="sidebar-scroll" id="sidebar-content">
+  <div class="tabs segmented" role="tablist"><button type="button" role="tab" data-tree="system" aria-selected="true" title="System">System</button><button type="button" role="tab" data-tree="feature" aria-selected="false" title="Features">Features</button><button type="button" role="tab" data-tree="concern" aria-selected="false" title="Concerns">Concerns</button><button type="button" role="tab" data-tree="work" aria-selected="false" title="Workstreams">Workstreams</button></div>
+  <div class="tree-panel" data-tree="system"><ul class="tree"><li><details open><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../">idk-net <span class="dot partial theme-warning" title="◐ 40% (144/356) · 29 deferred · 30 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../vision/">Vision</a></div></li><li><div class="row current"><span class="twisty" aria-hidden="true"></span><a href="./" aria-current="page">How it works</a></div></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../gateway/">Gateway <span class="dot partial theme-warning" title="◐ 42% (136/322) · 17 deferred · 29 dropped"></span></a></summary><ul><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../admin-dashboard/">Admin dashboard <span class="dot partial theme-warning" title="◐ 51% (32/62) · 4 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../mobile-pwa/">Mobile app (PWA) <span class="dot partial theme-warning" title="◐ 53% (26/49) · 4 dropped"></span></a></div></li></ul></details></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../admin-door/">Admin door <span class="dot done theme-success" title="● 100% (3/3)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../crypto/">Crypto</a></div></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../identity/">Identity <span class="dot partial theme-warning" title="◐ 2% (1/48)"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../backup-restore/">Backup and restore <span class="dot todo" title="○ 0% (0/40)"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../net/">Network helpers <span class="dot partial theme-warning" title="◐ 59% (28/47) · 3 deferred · 10 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../network-connectivity/">Network connectivity <span class="dot partial theme-warning" title="◐ 62% (28/45) · 2 deferred · 10 dropped"></span></a></div></li></ul></details></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../notifications/">Notifications <span class="dot done theme-success" title="● 100% (1/1)"></span></a></div></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../owner-auth/">Owner authentication <span class="dot partial theme-warning" title="◐ 41% (17/41) · 10 deferred · 6 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../first-boot-setup/">First-boot setup <span class="dot partial theme-warning" title="◐ 42% (16/38) · 10 deferred · 6 dropped"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../peer-rpc/">Peer RPC <span class="dot partial theme-warning" title="◐ 31% (14/45) · 7 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../gossip/">Address updates and gossip <span class="dot partial theme-warning" title="◐ 31% (14/45) · 7 dropped"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../proxy/">Proxy <span class="dot partial theme-warning" title="◐ 7% (2/28)"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../owner-access/">Owner access <span class="dot partial theme-warning" title="◐ 8% (2/25)"></span></a></div></li></ul></details></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../service-registry/">Service registry <span class="dot partial theme-warning" title="◐ 75% (6/8) · 1 deferred"></span></a></div></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../tls/">TLS certificates <span class="dot partial theme-warning" title="◐ 80% (12/15) · 1 deferred"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../letsencrypt/">Let's Encrypt <span class="dot done theme-success" title="● 100% (6/6)"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../trust-store/">Trust store <span class="dot partial theme-warning" title="◐ 90% (9/10)"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../add-a-friend/">Add a friend <span class="dot partial theme-warning" title="◐ 87% (7/8)"></span></a></div></li></ul></details></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../trusted-devices/">Trusted devices <span class="dot partial theme-warning" title="◐ 78% (11/14) · 2 dropped"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../work/">Workstreams</a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../work-admin-door/">Admin on its own door</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../work-personal-ca/">Personal certificate authority</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../work-public-certificate/">Public certificate</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../work-on-the-road/">Take it on the road</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../work-hosting-apps/">Hosting apps</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../work-owner-access/">Reach your own apps by name</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../work-federated-apps/">Federated apps</a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../services/">Services <span class="dot partial theme-warning" title="◐ 12% (3/25) · 12 deferred · 1 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../mastodon/">Federated apps (Mastodon-style social) <span class="dot todo" title="○ 0% (0/20) · 12 deferred"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../guestbook/">Guestbook <span class="dot done theme-success" title="● 100% (1/1)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../lan-sidecar/">LAN sidecar <span class="dot partial theme-warning" title="◐ 33% (1/3) · 1 dropped"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../upnp-sidecar/">UPnP sidecar <span class="dot done theme-success" title="● 100% (1/1)"></span></a></div></li></ul></details></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../dns/">DNS <span class="dot todo" title="○ 0% (0/1)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../security/">Security <span class="dot partial theme-warning" title="◐ 62% (5/8)"></span></a></div></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../guides/">Guides</a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../getting-started/">Getting started</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../cross-network-setup/">Cross-network setup</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../non-docker-setup/">Non-Docker setup</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../tunnel-options/">Tunnel options</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../migrating-to-https/">Upgrade to HTTPS peering</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../contributing/">Contributing</a></div></li></ul></details></li></ul></details></li></ul></div><div class="tree-panel" data-tree="feature" hidden><ul class="tree"><li><details open><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../feature/">Features <span class="dot partial theme-warning" title="◐ 37% (114/303) · 25 deferred · 29 dropped"></span></a></summary><ul><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../apps/">Apps <span class="dot partial theme-warning" title="◐ 4% (1/21) · 12 deferred"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../mastodon/">Federated apps (Mastodon-style social) <span class="dot todo" title="○ 0% (0/20) · 12 deferred"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../guestbook/">Guestbook <span class="dot done theme-success" title="● 100% (1/1)"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../connect/">Connect <span class="dot partial theme-warning" title="◐ 42% (54/128) · 3 deferred · 17 dropped"></span></a></summary><ul><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../add-a-friend/">Add a friend <span class="dot partial theme-warning" title="◐ 90% (9/10)"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../peer-rpc/">Peer RPC</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../trust-store/">Trust store <span class="dot done theme-success" title="● 100% (2/2)"></span></a></div></li></ul></details></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../gossip/">Address updates and gossip <span class="dot partial theme-warning" title="◐ 31% (14/45) · 7 dropped"></span></a></div></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../network-connectivity/">Network connectivity <span class="dot partial theme-warning" title="◐ 60% (29/48) · 3 deferred · 10 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../net/">Network helpers <span class="dot todo" title="○ 0% (0/2) · 1 deferred"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../upnp-sidecar/">UPnP sidecar <span class="dot done theme-success" title="● 100% (1/1)"></span></a></div></li></ul></details></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../owner-access/">Owner access <span class="dot partial theme-warning" title="◐ 8% (2/25)"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../safety/">Safety <span class="dot todo" title="○ 0% (0/40)"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../backup-restore/">Backup and restore <span class="dot todo" title="○ 0% (0/40)"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../setup/">Setup <span class="dot partial theme-warning" title="◐ 51% (59/114) · 10 deferred · 12 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../first-boot-setup/">First-boot setup <span class="dot partial theme-warning" title="◐ 42% (16/38) · 10 deferred · 6 dropped"></span></a></div></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../mobile-pwa/">Mobile app (PWA) <span class="dot partial theme-warning" title="◐ 56% (43/76) · 6 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../admin-dashboard/">Admin dashboard <span class="dot partial theme-warning" title="◐ 46% (6/13)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../trusted-devices/">Trusted devices <span class="dot partial theme-warning" title="◐ 78% (11/14) · 2 dropped"></span></a></div></li></ul></details></li></ul></details></li></ul></details></li></ul></div><div class="tree-panel" data-tree="concern" hidden><ul class="tree"><li><details open><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../concern/">Concerns <span class="dot partial theme-warning" title="◐ 37% (82/219) · 6 deferred · 20 dropped"></span></a></summary><ul><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../security/">Security <span class="dot partial theme-warning" title="◐ 45% (37/81) · 3 deferred · 2 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../input-safety/">Input safety</a></div></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../owner-auth/">Owner authentication <span class="dot partial theme-warning" title="◐ 37% (17/45) · 2 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../admin-door/">Admin door <span class="dot done theme-success" title="● 100% (3/3)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../owner-access/">Owner access <span class="dot partial theme-warning" title="◐ 8% (2/25)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../trusted-devices/">Trusted devices <span class="dot partial theme-warning" title="◐ 78% (11/14) · 2 dropped"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../peer-auth/">Peer auth <span class="dot partial theme-warning" title="◐ 23% (3/13) · 2 deferred"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../crypto/">Crypto</a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../identity/">Identity <span class="dot partial theme-warning" title="◐ 12% (1/8)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../proxy/">Proxy <span class="dot todo" title="○ 0% (0/3)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../trust-store/">Trust store <span class="dot done theme-success" title="● 100% (2/2)"></span></a></div></li></ul></details></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../secrets/">Secrets</a></div></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../transport/">Transport <span class="dot partial theme-warning" title="◐ 80% (12/15) · 1 deferred"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../letsencrypt/">Let's Encrypt <span class="dot done theme-success" title="● 100% (6/6)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../tls/">TLS certificates <span class="dot partial theme-warning" title="◐ 66% (6/9) · 1 deferred"></span></a></div></li></ul></details></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../data-safety/">Data safety <span class="dot todo" title="○ 0% (0/40)"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../backup-restore/">Backup and restore <span class="dot todo" title="○ 0% (0/40)"></span></a></div></li></ul></details></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../privacy/">Privacy</a></div></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../reachability/">Reachability <span class="dot partial theme-warning" title="◐ 45% (45/98) · 3 deferred · 18 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../dns/">DNS <span class="dot todo" title="○ 0% (0/1)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../gossip/">Address updates and gossip <span class="dot partial theme-warning" title="◐ 31% (14/45) · 7 dropped"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../lan-sidecar/">LAN sidecar <span class="dot partial theme-warning" title="◐ 33% (1/3) · 1 dropped"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../network-connectivity/">Network connectivity <span class="dot partial theme-warning" title="◐ 62% (28/45) · 2 deferred · 10 dropped"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../net/">Network helpers <span class="dot todo" title="○ 0% (0/2) · 1 deferred"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../notifications/">Notifications <span class="dot done theme-success" title="● 100% (1/1)"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../upnp-sidecar/">UPnP sidecar <span class="dot done theme-success" title="● 100% (1/1)"></span></a></div></li></ul></details></li></ul></details></li></ul></div><div class="tree-panel" data-tree="work" hidden><ul class="tree"><li><details open><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../work/">Workstreams <span class="dot partial theme-warning" title="◐ 44% (61/137) · 14 deferred · 7 dropped"></span></a></summary><ul><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../work-admin-door/">Admin on its own door <span class="dot done theme-success" title="● 100% (3/3)"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../admin-door/">Admin door <span class="dot done theme-success" title="● 100% (3/3)"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../work-personal-ca/">Personal certificate authority <span class="dot partial theme-warning" title="◐ 58% (7/12) · 1 deferred · 1 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../lan-sidecar/">LAN sidecar <span class="dot partial theme-warning" title="◐ 33% (1/3) · 1 dropped"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../tls/">TLS certificates <span class="dot partial theme-warning" title="◐ 66% (6/9) · 1 deferred"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../work-public-certificate/">Public certificate <span class="dot done theme-success" title="● 100% (6/6)"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../letsencrypt/">Let's Encrypt <span class="dot done theme-success" title="● 100% (6/6)"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../work-on-the-road/">Take it on the road <span class="dot partial theme-warning" title="◐ 58% (37/63) · 6 dropped"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../mobile-pwa/">Mobile app (PWA) <span class="dot partial theme-warning" title="◐ 53% (26/49) · 4 dropped"></span></a></div></li><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../trusted-devices/">Trusted devices <span class="dot partial theme-warning" title="◐ 78% (11/14) · 2 dropped"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../work-hosting-apps/">Hosting apps <span class="dot partial theme-warning" title="◐ 75% (6/8) · 1 deferred"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../service-registry/">Service registry <span class="dot partial theme-warning" title="◐ 75% (6/8) · 1 deferred"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../work-owner-access/">Reach your own apps by name <span class="dot partial theme-warning" title="◐ 8% (2/25)"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../owner-access/">Owner access <span class="dot partial theme-warning" title="◐ 8% (2/25)"></span></a></div></li></ul></details></li><li><details><summary class="row"><span class="twisty branch" aria-hidden="true"><span class="icon" aria-hidden="true">chevron_right</span></span><a href="../work-federated-apps/">Federated apps <span class="dot todo" title="○ 0% (0/20) · 12 deferred"></span></a></summary><ul><li><div class="row"><span class="twisty" aria-hidden="true"></span><a href="../mastodon/">Federated apps (Mastodon-style social) <span class="dot todo" title="○ 0% (0/20) · 12 deferred"></span></a></div></li></ul></details></li></ul></details></li></ul></div>
+  </div>
+  <div class="sidebar-foot">
+    <button type="button" class="ghost gear tm-look-ghost" popovertarget="settings" aria-label="Settings" title="Settings"><span class="icon" aria-hidden="true">settings</span></button>
+    <div class="settings tm-look-surface tm-enter-pop" id="settings" popover><span>Mode</span><div class="switch segmented" role="group" aria-label="Mode" data-look="tmMode"><button type="button" data-value="">Auto</button><button type="button" data-value="light">Light</button><button type="button" data-value="dark">Dark</button></div><span>Contrast</span><div class="switch segmented" role="group" aria-label="Contrast" data-look="tmContrast"><button type="button" data-value="">Auto</button><button type="button" data-value="base">Base</button><button type="button" data-value="more">More</button></div></div>
+    <button type="button" class="ghost collapse tm-look-ghost" aria-controls="sidebar-content" aria-expanded="true" aria-label="Collapse the sidebar" title="Collapse the sidebar"><span class="icon" aria-hidden="true">chevron_left</span></button>
+  </div>
+  <div class="resize" role="separator" aria-orientation="vertical" aria-label="Sidebar width" aria-controls="sidebar-content" tabindex="0"></div>
+</nav>
+<main id="main">
+<nav class="crumbs" aria-label="System path"><a href="../">idk-net</a></nav><h1>How it works</h1><p class="meta">reference</p><p class="lead">The story of how the pieces fit together, for a person who will run a node, not change the code.</p><article class="body"><p>You own a small computer that sits at home, plugged into your router. It is yours. Not rented, not shared, not somebody&#39;s cloud.</p>
+<p>That computer has a <strong>name that nobody assigned to it</strong>. When it first started, it made a pair of mathematical keys. One key is secret and never leaves the machine. The other key is public, and a short fingerprint of it becomes the computer&#39;s name, something like <code>a3f9c012.idknet</code>. Nobody registered that name, nobody can take it away, and nobody else can pretend to have it, because proving you own the name means proving you hold the secret key.</p>
+<p>To become friends with someone, you swap <strong>contact cards</strong>. A card is a small block of text with your name, your public key, and your address on the internet. You can hand it over as a QR code in a pub. That swap is the entire friend request. There is no server that knows both of you, because there is no server.</p>
+<p>After that, your computers talk to each other <strong>directly</strong>. Every message your computer sends is signed with its secret key. The friend&#39;s computer checks the signature against its list of accepted friends before it lets the message anywhere near an app. Someone who is not on the list cannot fake the signature. More important, they cannot even find your computer to try, because <code>.idknet</code> names do not exist in the public internet&#39;s address book.</p>
+<p>That is the whole idea. Everything else is the machinery that makes it survive real home internet connections: routers that hide you, addresses that change, and phones that do not trust homemade certificates.</p>
+<h2>Three pictures</h2>
+<p>These three drawings are for explaining idk-net to someone who will never read the code. The first shows who can reach what. The second shows why a person would want one. The third shows where a friend&#39;s post comes from, and what happens when it links to someone who is not your friend.</p>
+<h3>Who can reach what</h3>
+<p>Every request, from anyone, arrives at the same front door: the gateway. The door decides what the caller may reach by <em>how they proved who they are</em>, not by where they are.</p>
+<pre class="mermaid" data-links="{}">flowchart LR
+  laptop[Your laptop, on your home wifi]
+  phone[Your phone, anywhere]
+  friend[A friend's node]
+  stranger[Anyone else on the internet]
+  subgraph node[Your node, at home]
+    door[The gateway: the one front door]
+    list[(Your friends list)]
+    admin[Admin panel]
+    apps[Your apps: guestbook, social, photos]
+  end
+  laptop -- &quot;home-only door, then your password&quot; --&gt; door
+  phone -- &quot;a private tunnel only your phone holds the key to&quot; --&gt; door
+  friend -- &quot;request signed with the friend's key&quot; --&gt; door
+  stranger -- &quot;cannot find the name, cannot fake a signature&quot; --x door
+  door -- &quot;is this key on the list?&quot; --&gt; list
+  door -- &quot;you, at home&quot; --&gt; admin
+  door -- &quot;you, from any device&quot; --&gt; apps
+  door -- &quot;a friend, only what the app shares&quot; --&gt; apps</pre>
+<p>There are three ways in, and three kinds of caller: you, a friend&#39;s node, and everyone else. At home you prove yourself with your password. Away from home, your phone first opens a private tunnel to your node, with a key only that phone holds, and then you see the same login page. Nobody without the tunnel key can reach your admin panel or your apps from outside. A friend&#39;s node proves itself by signing every request with its key, which the door checks against your friends list. Everyone else gets nothing, because they cannot sign as a friend and cannot even look up your name.</p>
+<p>The pieces in this picture, and how far each one has come, are on <a href="../owner-access/">Owner access</a>.</p>
+<h3>Why you would want one</h3>
+<p>Each house runs its own node. Friendship is between nodes, one pair at a time, and apps only talk along those friendships.</p>
+<pre class="mermaid" data-links="{}">flowchart TB
+  subgraph fh[Friend's house]
+    fnode[Friend's node]
+    fsocial[Friend's social app]
+  end
+  subgraph mh[My house]
+    mnode[My node]
+    msocial[My social app]
+    mphotos[My photo app]
+  end
+  subgraph gh[Grandma's house]
+    gnode[Grandma's node]
+    gphotos[Grandma's photo app]
+  end
+  fsocial --- fnode
+  msocial --- mnode
+  mphotos --- mnode
+  gphotos --- gnode
+  fnode &lt;-- &quot;friends: swapped cards, every message signed&quot; --&gt; mnode
+  mnode &lt;-- &quot;friends: swapped cards, every message signed&quot; --&gt; gnode
+  fnode x-- &quot;not friends: neither can see the other&quot; --x gnode</pre>
+<p>Nothing sits in the middle. There is no company that holds the accounts, sees the traffic, or can close the service. My social app follows my friend&#39;s social app because our two nodes are friends, and the nodes carry every message. Grandma and my friend are not friends, so their nodes cannot see each other at all, and nothing I do changes that.</p>
+<p>Social apps on two nodes following each other is <a href="../mastodon/">Federated apps (Mastodon-style social)</a>. Backups spread across friends&#39; houses are not part of the plan. The plan is one encrypted file that you keep yourself; see <a href="../backup-restore/">Backup and restore</a>.</p>
+<h3>Where a friend&#39;s post comes from</h3>
+<p>Your phone talks to one node, your own. Everything you read from friends arrives through it.</p>
+<pre class="mermaid" data-links="{}">flowchart LR
+  phone[Your phone]
+  subgraph me[Your node]
+    mapp[Your social app]
+  end
+  subgraph bob[Bob's node]
+    bapp[Bob's social app]
+  end
+  subgraph carol[Carol's node]
+    cpic[Carol's picture]
+  end
+  phone -- &quot;1. the only node your phone proves itself to&quot; --&gt; me
+  me &lt;-- &quot;friends: cards swapped, every message signed&quot; --&gt; bob
+  bob &lt;-- &quot;friends&quot; --&gt; carol
+  me x-- &quot;not friends&quot; --x carol
+  bapp -- &quot;2. Bob's post and its picture are copied in&quot; --&gt; mapp
+  phone -- &quot;3. a link in the post goes to your node first&quot; --&gt; me
+  me -- &quot;4. your node asks as itself: refused, not friends&quot; --x carol</pre>
+<ol>
+<li><strong>Your phone proves itself to your node, and to nothing else.</strong> It holds one key, and only your node knows it. A friend&#39;s node never meets your phone. It meets your node, which signs on your behalf.</li>
+<li><strong>Social apps copy posts in.</strong> When Bob&#39;s app sends a post to yours, your app stores the text and downloads the picture, node to node, under the two nodes&#39; friendship. You read them from your own node. This is how most federated apps work: text is always copied, and pictures are copied for a while or fetched through your own server on demand. The storage cost is the app&#39;s retention setting, not idk-net&#39;s.</li>
+<li><strong>A link goes to your node first.</strong> Every <code>.idknet</code> name points at your own node, at home and on the road. Your node finds the friend who owns the name, signs the request, and fetches the page for you. Video and large pictures that an app does not copy take the same path.</li>
+<li><strong>A node that is not your friend refuses your node.</strong> Carol is Bob&#39;s friend, not yours, so her node turns your node away. Today that is a bare error. The plan is a clear &quot;not your friend&quot; message that names the node and, when Carol allows it, lets you ask her through Bob. How far a person can be found is a setting on their own card; see <a href="../gossip/">Address updates and gossip</a>.</li>
+</ol>
+<h2>The big rocks</h2>
+<p>Each row is one idea. The link goes to the page that owns it, with the mechanism and the reasons.</p>
+<table>
+<thead>
+<tr>
+<th>Rock</th>
+<th>One line</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Identity</strong></td>
+<td>An Ed25519 key pair, made at first boot. Your public key <em>is</em> your name. There is no account and no reset.</td>
+<td><a href="../identity/">Identity</a></td>
+</tr>
+<tr>
+<td><strong>Contact cards</strong></td>
+<td>Signed text that you hand out. The entire discovery mechanism.</td>
+<td><a href="../crypto/">Crypto</a></td>
+</tr>
+<tr>
+<td><strong>Trust store</strong></td>
+<td>The list of people you have accepted, and the state of each friendship. The gateway consults it on every request.</td>
+<td><a href="../trust-store/">Trust store</a></td>
+</tr>
+<tr>
+<td><strong>The gateway</strong></td>
+<td>The single front door, with a door for friends&#39; nodes on 8443 and a door for you on 8444, which you never forward.</td>
+<td><a href="../gateway/">Gateway</a></td>
+</tr>
+<tr>
+<td><strong>The two proxies</strong></td>
+<td>Outbound signs your requests and pins the friend&#39;s certificate. Inbound checks the friend&#39;s signature and stamps the request with who sent it.</td>
+<td><a href="../proxy/">Proxy</a></td>
+</tr>
+<tr>
+<td><strong>TLS certificates</strong></td>
+<td>Your node makes its own certificate at first boot, and friends pin its fingerprint from your contact card. A personal certificate authority that your devices trust once is planned.</td>
+<td><a href="../tls/">TLS certificates</a></td>
+</tr>
+<tr>
+<td><strong>Trusted devices</strong></td>
+<td>Planned: your phone gets its own key and limited powers, so your owner password never travels with it.</td>
+<td><a href="../trusted-devices/">Trusted devices</a></td>
+</tr>
+<tr>
+<td><strong>Service registry</strong></td>
+<td>Planned: apps become rows in a table, not routes in the code. Today the gateway has a fixed map with one app, the guestbook.</td>
+<td><a href="../service-registry/">Service registry</a></td>
+</tr>
+<tr>
+<td><strong>Reachability helpers</strong></td>
+<td>Public IP detection, Duck DNS, UPnP, tunnels. Every one is optional, by principle.</td>
+<td><a href="../network-connectivity/">Network connectivity</a></td>
+</tr>
+<tr>
+<td><strong>Owner access</strong></td>
+<td>The current bet: make <code>.idknet</code> resolve on your own devices, at home and on the road, so every hosted app works at its real name.</td>
+<td><a href="../owner-access/">Owner access</a></td>
+</tr>
+</tbody></table>
+<h2>Where the sharp edges are</h2>
+<p><strong>Your identity is not recoverable.</strong> Delete the node&#39;s data and you are a different person to every friend you had. Encrypted backup is designed and not built; see <a href="../backup-restore/">Backup and restore</a>.</p>
+<p><strong>Three ports, three audiences.</strong> Port 8443 is for friends&#39; nodes and is the only one you forward on your router. Port 8444 is the admin dashboard, for you on your home network, and you never forward it. Port 8080 is plain HTTP for the home network and old peers. Mixing these up is the most common confusion; see <a href="../admin-door/">Admin door</a> and <a href="../security/">Security</a>.</p>
+<p><strong>Getting a home server reachable is most of the work.</strong> Routers hide you, home addresses change, and some providers put you behind a shared address that no port forward can cross. The helpers exist for this, and <a href="../cross-network-setup/">Cross-network setup</a> walks two people through it.</p>
+<details>
+<summary>Follow one request</summary><p>Alice&#39;s guestbook wants to show Bob&#39;s entries.</p>
+<ol>
+<li>Alice&#39;s guestbook container asks for <code>http://guestbook.&lt;bob&gt;.idknet/entries</code>. It knows nothing about keys or the internet.</li>
+<li>Inside Alice&#39;s Docker network, <a href="../dns/">DNS</a> answers every <code>.idknet</code> name with Alice&#39;s gateway, so the request lands on her <a href="../proxy/">Proxy</a>.</li>
+<li>The outbound proxy reads Bob&#39;s hash from the host name and looks him up in Alice&#39;s <a href="../trust-store/">Trust store</a>. If Bob is not <code>trusted</code>, it stops here.</li>
+<li>It signs the method, path, and body with Alice&#39;s key (<a href="../crypto/">Crypto</a>) and sends the request to Bob&#39;s address from his contact card, pinning the certificate authority from that same card (<a href="../tls/">TLS certificates</a>).</li>
+<li>Bob&#39;s gateway receives it on port 8443. The inbound proxy checks the timestamp, the replay guard, and the signature, then looks the key up in Bob&#39;s trust store. Unknown or not trusted gets a 403.</li>
+<li>It builds a fresh set of headers that name Alice as the caller, and forwards the request to Bob&#39;s guestbook on his internal network. The guestbook trusts those headers because only the gateway can set them.</li>
+<li>The reply comes back the same way, byte for byte.</li>
+</ol>
+<p>Nothing in that path touched a third party. See <a href="../security/">Security</a> for the three kinds of caller and what each may reach.</p>
+</details><h2>What is being built now</h2>
+<p>The pieces above let friends&#39; nodes use each other&#39;s apps. The next step is letting <em>you</em> use your own hosted apps at their real <code>.idknet</code> name from your laptop and phone, which is <a href="../owner-access/">Owner access</a>. A phone app with its own device key is planned alongside it; see <a href="../mobile-pwa/">Mobile app (PWA)</a>. After that comes hosting a real federated social app and letting two friends&#39; instances follow each other, which is <a href="../mastodon/">Federated apps (Mastodon-style social)</a>. Run <code>npm run docs:tree</code> at the repo root to see progress.</p>
+</article><section><h2>Linked from</h2><ul class="links"><li><a href="../vision/">Vision</a></li><li><a href="../">idk-net</a></li><li><a href="../gossip/">Address updates and gossip</a></li></ul></section><footer class="page-footer">Source: <a href="https://github.com/method-run/idk-net/blob/e3755d72ff88f12c9ad7ed4b276907a1af40f235/docs/how-it-works.md">docs/how-it-works.md</a></footer>
+</main>
+</div>
+<script>window.IDK_ROOT = ".";</script>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/site.js"></script>
+<script type="module">
+  const blocks = document.querySelectorAll('pre.mermaid');
+  if (blocks.length) {
+    const mermaid = (await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs')).default;
+    const mode = document.documentElement.dataset.tmMode;
+    const dark = mode ? mode === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict', fontFamily: getComputedStyle(document.body).fontFamily });
+    await mermaid.run({ nodes: blocks });
+    window.idkLinkDiagrams?.();
+  }
+</script>
+</body>
+</html>

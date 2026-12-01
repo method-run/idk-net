@@ -1,0 +1,629 @@
+/* idk-plans site.
+   With a themetron theme (site.theme), the site reads the theme's --tm-* tokens. Each token has
+   a fallback, which is the site's own look, so the site works without a theme.
+   A theme's colorway is on the element as a class, such as theme-success. A part reads the
+   tokens of its colorway only when it has that class (the [class*=" theme-"] rules below). */
+:root {
+  color-scheme: light dark;
+  --bg: var(--tm-bg-canvas, light-dark(#fbfaf8, #15171a));
+  --bg-raised: var(--tm-bg-surface, light-dark(#ffffff, #1c1f23));
+  --bg-sunken: var(--tm-bg-sunken, light-dark(#f2f0ec, #111316));
+  --bg-field: var(--tm-bg-field, var(--bg-sunken));
+  --text: var(--tm-fg-base, light-dark(#1d1f22, #e6e8eb));
+  --text-muted: var(--tm-fg-base-muted, light-dark(#5b6168, #a3a9b0));
+  --text-faint: var(--tm-fg-base-subtle, light-dark(#8a9097, #737a82));
+  --heading: var(--tm-fg-base-heading-2xl, var(--text));
+  --border: var(--tm-border-base, light-dark(#e2ded7, #2c3036));
+  --border-strong: var(--tm-border-base-strong, var(--text-faint));
+  --border-field: var(--tm-border-base-field, var(--border));
+  --focus: var(--tm-border-focus, var(--accent));
+  --accent: var(--tm-fg-action, light-dark(#2f5fb3, #8db0f0));
+  --accent-soft: var(--tm-tint-action, light-dark(#e6edf9, #1f2a3d));
+  --on-accent-soft: var(--tm-on-tint-action, var(--text));
+  --done: light-dark(#2e8a57, #4fb67c);
+  --doing: light-dark(#c98a12, #e0a53a);
+  --blocked: light-dark(#c2412d, #ec6a55);
+  --todo: var(--tm-border-base-strong, light-dark(#c9cdd2, #3a3f46));
+  --radius: var(--tm-radius-md, 8px);
+  --radius-sm: var(--tm-radius-sm, 4px);
+  --line: max(1px, var(--tm-border-width, 1px));
+  --panel-line: var(--tm-panel-border-width, var(--line));
+  --panel-border: var(--tm-panel-border, var(--border));
+  --shadow: var(--tm-elevation-1, none);
+  --shadow-raised: var(--tm-elevation-3, 0 8px 24px rgb(0 0 0 / 0.12));
+  --sidebar: 300px;
+  --font: var(--tm-font-body, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  --font-heading: var(--tm-font-heading, var(--font));
+  --mono: var(--tm-font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  --bold: var(--tm-font-weight-bold, 650);
+}
+/* The mode switch, and the top bar and sidebar, which are always dark (data-tm-mode="dark" in
+   the page). Every color here holds both modes, so it follows the color scheme where it is used.
+   A theme sets these too. */
+[data-tm-mode="light"] { color-scheme: light; }
+[data-tm-mode="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--tm-font-size-md, 16px);
+  line-height: var(--tm-leading-md, 1.6);
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: var(--tm-focus-width, 2px) solid var(--focus); outline-offset: 2px; }
+code, pre { font-family: var(--mono); font-size: 0.88em; }
+:not(pre) > code { background: var(--bg-sunken); padding: 0.1em 0.35em; border-radius: var(--radius-sm); }
+pre { background: var(--bg-sunken); padding: 12px 14px; border-radius: var(--radius); overflow-x: auto; }
+table { border-collapse: collapse; display: block; overflow-x: auto; margin: 1em 0; }
+th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--bg-sunken); }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 16px; top: 8px; z-index: 10; background: var(--bg-raised); padding: 6px 10px; }
+
+/* An icon from the theme's icon font (Material Symbols). The site adds icons only when the
+   theme has one. */
+.icon {
+  display: inline-block; width: 1em; overflow: hidden; vertical-align: -0.25em; margin-right: 0.3em;
+  font-family: var(--tm-font-icon, "Material Symbols Outlined"); font-size: 1.25em; font-style: normal; font-weight: normal; line-height: 1;
+  font-feature-settings: "liga"; font-variation-settings: "FILL" var(--tm-icon-fill, 1), "wght" var(--tm-icon-weight, 400);
+  letter-spacing: normal; text-transform: none; white-space: nowrap; user-select: none;
+}
+.menu .icon { margin: 0; }
+
+/* Top bar */
+.topbar {
+  position: sticky; top: 0; z-index: 5; color: var(--text);
+  display: flex; align-items: center; gap: 16px;
+  height: 56px; padding: 0 16px;
+  background: var(--bg-raised); border-bottom: var(--panel-line) solid var(--panel-border);
+}
+.site-title { font-family: var(--font-heading); font-weight: var(--bold); color: var(--text); white-space: nowrap; }
+.top-links { display: flex; gap: 14px; font-size: 0.92em; }
+.top-links a { color: var(--text-muted); }
+.menu { display: none; font-size: 20px; line-height: 1; padding: 4px 6px; }
+.search { position: relative; margin-left: auto; width: min(320px, 40vw); }
+.search input { width: 100%; padding: 7px 10px; font: inherit; font-size: 0.92em; }
+:root:not(.tm-looks) .search input {
+  color: var(--text); background: var(--bg-field);
+  border: var(--line) solid var(--border-field); border-radius: var(--tm-radius-control, var(--radius));
+  box-shadow: var(--tm-elevation-field, none);
+}
+.results {
+  position: absolute; right: 0; top: 40px; width: min(420px, 90vw);
+  margin: 0; padding: 6px; list-style: none;
+  background: var(--bg-raised); border: var(--panel-line) solid var(--panel-border); border-radius: var(--radius);
+  box-shadow: var(--shadow-raised); max-height: 70vh; overflow-y: auto;
+}
+.results a { display: block; padding: 6px 8px; border-radius: var(--radius-sm); color: var(--text); }
+.results a:hover, .results a:focus { background: var(--accent-soft); color: var(--on-accent-soft); text-decoration: none; }
+.results a span { display: block; color: var(--text-muted); font-size: 0.85em; }
+.results a:hover span, .results a:focus span { color: inherit; }
+.results .empty { padding: 6px 8px; color: var(--text-muted); }
+
+/* Shell */
+.shell { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); }
+.sidebar {
+  position: sticky; top: 56px; height: calc(100vh - 56px);
+  display: flex; flex-direction: column;
+  border-right: var(--line) solid var(--border); font-size: 0.92em;
+  background: var(--bg); color: var(--text);
+  /* Guide lines and the footer's edge: a softer base border. */
+  --tree-line: color-mix(in oklab, var(--tm-border-base, var(--border)) 55%, transparent);
+}
+/* The tabs and the tree scroll. The settings button stays at the bottom. */
+.sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; position: relative; isolation: isolate; padding: 14px 10px 24px 14px; }
+.sidebar-foot { flex: none; padding: 8px 14px; border-top: 1px solid var(--tree-line); }
+.tabs { margin-bottom: 10px; }
+
+/* The menu button (on narrow screens). With a theme, it is the theme's
+   buttons: a quiet button, and, when selected, the action fill, with its gradient and shine.
+   The shine is the theme's --tm-shine-image, from the gloss grades of the fill (themetron's
+   consumer contract, "Shine"). Without a theme, the fallbacks are the site's flat look. With
+   the theme's looks (html.tm-looks), the button wears tm-look-quiet instead. */
+.menu { cursor: pointer; }
+:root:not(.tm-looks) .menu {
+  --tm-shine-rim: var(--tm-gloss-quiet-rim); --tm-shine-top: var(--tm-gloss-quiet-top);
+  --tm-shine-shadow: var(--tm-gloss-quiet-shadow); --tm-shine-bottom: var(--tm-gloss-quiet-bottom);
+  color: var(--tm-on-fill-quiet, var(--text-muted));
+  background-color: var(--tm-fill-quiet, transparent);
+  background-image: var(--tm-shine-image, none);
+  border: var(--line) solid var(--tm-fill-quiet-active, var(--border));
+  border-radius: var(--tm-radius-control-sm, var(--radius-sm));
+  box-shadow: var(--tm-elevation-1, none);
+  transition: background-color var(--tm-duration-fast, 0s), color var(--tm-duration-fast, 0s), box-shadow var(--tm-duration-base, 0s), transform var(--tm-duration-base, 0s) var(--tm-ease-enter, ease);
+}
+:root:not(.tm-looks) .menu { color: var(--tm-on-fill-quiet, var(--text)); border-color: var(--tm-fill-quiet-active, transparent); }
+:root:not(.tm-looks) .menu:hover {
+  color: var(--tm-on-fill-quiet-hover, var(--text));
+  background-color: var(--tm-fill-quiet-hover, transparent);
+  transform: translateY(calc(-1 * var(--tm-lift, 0px)));
+  box-shadow: var(--tm-elevation-2, none);
+}
+/* The page tree. Each row is a bar as wide as the sidebar: a chevron, then the link. The bar
+   is the row's ::before, placed against .sidebar-scroll (the nearest positioned box), so it is the
+   same width at every depth. Hover shows the base tint, and the current page the action tint,
+   as the rows of the theme's menus do. The guide line of each level sits under its parent's
+   chevron, with a gap before the child chevrons. */
+.tree {
+  --row-h: var(--tm-control-height, 28px);
+  --twisty: 1.25em;
+  --tree-gap: var(--tm-space-sm, 6px);
+  list-style: none; margin: 0; padding: 0 0 0 var(--tree-gap);
+}
+.tree ul {
+  list-style: none;
+  margin: 0 0 0 calc(var(--twisty) / 2);
+  padding: 0 0 0 calc(var(--twisty) / 2 + var(--tree-gap) - 1px);
+  border-left: 1px solid var(--tree-line);
+}
+.tree .row {
+  display: flex; align-items: center; gap: var(--tm-space-xs, 4px);
+  min-height: var(--row-h); padding-right: var(--tree-gap);
+}
+.tree .row::before {
+  content: ""; position: absolute; z-index: -1; left: var(--tree-gap); right: var(--tree-gap); height: var(--row-h);
+  border-radius: var(--tm-radius-control-sm, var(--radius-sm));
+}
+.tree .row:hover::before { background: color-mix(in oklab, var(--tm-tint-base, var(--bg-sunken)) calc(var(--tm-tint-alpha, 1) * 100%), transparent); }
+.tree .row.current::before { background: var(--tint-clear, var(--accent-soft)); }
+.tree .row > a { flex: 1; min-width: 0; color: var(--text); text-decoration: none; }
+.tree .row:hover > a { color: var(--tm-on-tint-base, var(--text)); }
+.tree .row.current > a { color: var(--on-accent-soft); font-weight: var(--bold); }
+.tree summary.row { cursor: pointer; list-style: none; }
+.tree summary.row::-webkit-details-marker { display: none; }
+.tree .twisty {
+  flex: none; display: inline-grid; place-items: center; width: var(--twisty); height: var(--twisty);
+  color: var(--text-faint);
+  transition: rotate var(--tm-duration-base, 0.15s) var(--tm-ease-standard, ease);
+}
+.tree details[open] > summary > .twisty { rotate: 90deg; }
+.tree .twisty .icon { margin: 0; font-size: 1em; }
+/* Without the theme's icons: a chevron drawn with two edges. */
+.tree .twisty.branch:empty::before {
+  content: ""; width: 0.35em; height: 0.35em; margin-left: -0.15em;
+  border: solid currentColor; border-width: 1.5px 1.5px 0 0; rotate: 45deg;
+}
+/* Ghost buttons in the sidebar's footer: the settings gear, which opens the settings popover
+   above it, and the chevron that collapses the sidebar. With looks, they wear tm-look-ghost. */
+.sidebar-foot { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.ghost {
+  display: inline-grid; place-items: center; flex: none;
+  width: var(--tm-control-height, 32px); height: var(--tm-control-height, 32px); padding: 0;
+  font-size: 1.2em; cursor: pointer;
+}
+:root:not(.tm-looks) .ghost { border: 0; border-radius: var(--tm-radius-control, var(--radius-sm)); background: none; color: var(--text-muted); }
+.gear { anchor-name: --settings; }
+.ghost .icon { margin: 0; font-size: 1.1em; }
+.collapse .glyph { font-size: 1.3em; line-height: 1; }
+:root:not(.tm-looks) .ghost:hover, :root .gear:has(+ :popover-open) {
+  background: color-mix(in oklab, var(--tm-tint-base, var(--bg-sunken)) calc(var(--tm-tint-alpha, 1) * 100%), transparent);
+  color: var(--tm-on-tint-base, var(--text));
+}
+/* The settings popover, drawn like the theme's menus: an opaque surface, the panel edge, and
+   the deepest shadow. It sits above the gear: with anchor positioning where the browser has it,
+   and at the bottom of the sidebar where it does not. With looks, it wears tm-look-surface, and
+   pops in with tm-enter-pop. */
+.settings {
+  inset: auto auto calc(var(--tm-control-height, 32px) + 24px) 14px;
+  margin: 0; padding: 12px 14px;
+  display: none; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center;
+  min-width: 260px; color: var(--text-muted); font-size: 0.88em; transform-origin: bottom left;
+}
+:root:not(.tm-looks) .settings {
+  background: var(--bg-raised);
+  border: var(--panel-line) solid var(--panel-border); border-radius: var(--tm-radius-md, var(--radius));
+  box-shadow: var(--shadow-raised);
+}
+.settings:popover-open { display: grid; }
+@supports (position-anchor: --settings) {
+  .settings { position-anchor: --settings; inset: auto; left: anchor(left); bottom: calc(anchor(top) + 8px); }
+}
+/* Segmented controls: the tree picker and the settings choices, as themetron's. The buttons
+   are joined in one box, with a line between them, and the chosen one has the action fill,
+   with its shine. The tree picker fills the sidebar's width; a long tree name shrinks to an
+   ellipsis, with the whole name in its title, so many trees still fit on one line. */
+.segmented {
+  --seg-line: var(--line);
+  display: inline-flex; justify-self: start;
+  border: var(--seg-line) solid var(--tm-border-base-strong, var(--border));
+  border-radius: var(--tm-radius-control, var(--radius-sm));
+  background-color: color-mix(in oklab, var(--tm-bg-field, transparent) calc(var(--tm-field-alpha, 1) * 100%), transparent);
+}
+.segmented button {
+  flex: 1 0 auto; margin: 0; border: 0; border-radius: 0; cursor: pointer;
+  min-height: calc(var(--tm-control-height, 30px) - 2 * var(--seg-line));
+  padding: 0 max(8px, calc(var(--tm-control-padding-x, 10px) - var(--seg-line)));
+  background: none; color: var(--tm-fg-base-muted, var(--text-muted));
+  font: inherit; line-height: var(--tm-leading-tight-sm, 1.2); white-space: nowrap;
+  transition: background-color var(--tm-duration-fast, 0s), color var(--tm-duration-fast, 0s);
+}
+/* Only the outer corners are round, inside the border. */
+.segmented button:first-child { border-start-start-radius: calc(var(--tm-radius-control, var(--radius-sm)) - var(--seg-line)); border-end-start-radius: calc(var(--tm-radius-control, var(--radius-sm)) - var(--seg-line)); }
+.segmented button:last-child { border-start-end-radius: calc(var(--tm-radius-control, var(--radius-sm)) - var(--seg-line)); border-end-end-radius: calc(var(--tm-radius-control, var(--radius-sm)) - var(--seg-line)); }
+.segmented button + button { box-shadow: inset var(--seg-line) 0 var(--tm-border-base, var(--border)); }
+.segmented button:hover { background: color-mix(in oklab, var(--tm-tint-action, var(--bg-sunken)) calc(var(--tm-tint-alpha, 1) * 100%), transparent); color: var(--on-accent-soft); }
+.segmented button:is([aria-pressed="true"], [aria-selected="true"]) {
+  --tm-shine-rim: var(--tm-gloss-action-rim); --tm-shine-top: var(--tm-gloss-action-top);
+  --tm-shine-shadow: var(--tm-gloss-action-shadow); --tm-shine-bottom: var(--tm-gloss-action-bottom);
+  background: var(--tm-shine-image, none), var(--fill-clear, var(--accent-soft));
+  color: var(--tm-on-fill-action, var(--text)); font-weight: var(--bold);
+}
+.segmented button:is([aria-pressed="true"], [aria-selected="true"]) + button, .segmented button + button:is([aria-pressed="true"], [aria-selected="true"]) { box-shadow: none; }
+.tabs.segmented { display: flex; width: 100%; }
+.tabs.segmented button { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.segmented button:focus-visible { position: relative; z-index: 1; }
+
+main { padding: 28px 40px 80px; max-width: 860px; min-width: 0; }
+h1, h2, h3 { font-family: var(--font-heading); font-weight: var(--bold); color: var(--heading); }
+h1 { font-size: var(--tm-font-size-2xl, 2rem); line-height: 1.2; margin: 0.2em 0 0.3em; }
+h2 { font-size: var(--tm-font-size-lg, 1.3rem); margin: 2em 0 0.6em; }
+h3 { font-size: var(--tm-font-size-md, 1.05rem); margin: 1.4em 0 0.4em; }
+.lead { font-size: 1.12rem; color: var(--text-muted); }
+.meta { color: var(--text-faint); font-size: 0.88em; margin: 0; text-transform: capitalize; }
+.crumbs { font-size: 0.88em; color: var(--text-faint); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.count { color: var(--text-faint); font-family: var(--font); font-weight: 400; font-size: 0.85em; }
+
+/* Task states. Each part sets its colors in these properties: the site's own colors for its
+   state, or, with a colorway class, the colorway's action tokens (and its gradient, if any). */
+.done { --fill: var(--done); --ink: var(--done); }
+.doing, .partial { --fill: var(--doing); --ink: var(--doing); }
+.blocked { --fill: var(--blocked); --ink: var(--blocked); }
+.task-mark[data-state="done"] { --fill: var(--done); --ink: var(--done); }
+.task-mark[data-state="doing"] { --fill: var(--doing); --ink: var(--doing); }
+.task-mark[data-state="blocked"] { --fill: var(--blocked); --ink: var(--blocked); }
+:is(.seg, .dot, .task-mark, .tag)[class*=" theme-"] {
+  --tm-shine-rim: var(--tm-gloss-action-rim); --tm-shine-top: var(--tm-gloss-action-top);
+  --tm-shine-shadow: var(--tm-gloss-action-shadow); --tm-shine-bottom: var(--tm-gloss-action-bottom);
+  --fill: var(--tm-fill-action, var(--accent));
+  --fill-image: var(--tm-fill-action-image, none);
+  --on-fill: var(--tm-on-fill-action, #fff);
+  --ink: var(--tm-fg-action, var(--accent));
+}
+
+/* Progress */
+.progress { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+/* A pill at full roundness, as the theme's progress bar: sunken, with shine on each segment. */
+.bar {
+  flex: 0 1 260px; height: 10px; overflow: hidden; display: flex;
+  border-radius: calc(var(--tm-roundness, 0.8) * 5px);
+  background: var(--tm-bg-sunken, var(--todo));
+  box-shadow: var(--tm-elevation-inset, none), inset 0 0 0 var(--tm-border-width, 0px) var(--tm-border-base-strong, transparent);
+}
+.seg { height: 100%; background-color: var(--fill); background-image: var(--tm-shine-image, none), var(--fill-image, none); }
+.progress-text { font-size: 0.85em; color: var(--text-muted); white-space: nowrap; }
+.dot {
+  display: inline-block; width: 8px; height: 8px; vertical-align: middle; margin-left: 2px;
+  border-radius: calc(var(--tm-roundness, 1) * 50%);
+  background-color: var(--fill); background-image: var(--tm-shine-image, none), var(--fill-image, none);
+}
+.dot.todo { background: var(--todo); }
+
+/* Body */
+.body details {
+  border: var(--line) solid var(--border); border-radius: var(--radius); box-shadow: var(--tm-elevation-1, none);
+  padding: 4px 14px; margin: 14px 0; background: var(--bg-raised);
+}
+.body details[open] { padding-bottom: 12px; }
+.body summary { cursor: pointer; font-weight: var(--bold); padding: 6px 0; }
+.body div.callout {
+  border: var(--line) solid var(--border); border-radius: var(--radius);
+  padding: 4px 14px 12px; margin: 14px 0; background: var(--bg-raised);
+}
+.body .callout-title { font-weight: var(--bold); margin: 6px 0; }
+/* A callout in a colorway: the colorway's tint, edge, and label color. The label color is the
+   text color that the theme checks on its tint. */
+.body .callout[class*=" theme-"] {
+  border-color: var(--tm-border-action, var(--accent));
+  border-left-width: max(4px, var(--line));
+  background-color: var(--tm-tint-action, var(--accent-soft));
+  background-image: var(--tm-tint-action-image, none);
+  color: var(--tm-on-tint-action, var(--text));
+}
+.body .callout[class*=" theme-"] a { color: inherit; text-decoration: underline; }
+.body .source { font-family: var(--mono); font-size: 0.9em; }
+pre.mermaid { background: var(--bg-raised); border: var(--line) solid var(--border); border-radius: var(--tm-radius-lg, var(--radius)); box-shadow: var(--tm-elevation-1, none); text-align: center; }
+pre.mermaid g.linked { cursor: pointer; }
+pre.mermaid g.linked:hover rect, pre.mermaid g.linked:hover polygon,
+pre.mermaid g.linked:hover circle, pre.mermaid g.linked:hover path { stroke: var(--accent) !important; stroke-width: 2px !important; }
+
+/* Task marks */
+.body li:has(> .task-mark), .body li:has(> p > .task-mark), .task-list li { list-style: none; position: relative; }
+.body ul:has(> li > .task-mark), .task-list { padding-left: 1.4em; }
+.task-mark {
+  display: inline-block; width: 14px; height: 14px; margin: 0 8px 0 -1.4em; vertical-align: -2px;
+  border: 1.5px solid var(--tm-border-base-strong, var(--text-faint)); position: relative;
+  border-radius: var(--tm-radius-sm, 3px);
+  background-color: var(--tm-bg-field, transparent); box-shadow: var(--tm-elevation-field, none);
+}
+.task-mark[data-state="done"] { background-color: var(--fill); background-image: var(--tm-shine-image, none), var(--fill-image, none); border-color: var(--fill); box-shadow: none; }
+.task-mark[data-state="done"]::after {
+  content: ""; position: absolute; left: 50%; top: 45%; width: 3.5px; height: 7px;
+  translate: -50% -50%; rotate: 45deg;
+  border: solid var(--on-fill, #fff); border-width: 0 1.75px 1.75px 0;
+}
+.task-mark[data-state="doing"] { border-color: var(--fill); background: linear-gradient(90deg, var(--fill) 50%, transparent 50%); }
+.task-mark[data-state="blocked"] { border-color: var(--ink); }
+/* The other marks are drawn with edges, not characters, so they sit in the middle of the box
+   in any font: "!" for blocked, a chevron for deferred, and a dash for dropped. */
+.task-mark[data-state="blocked"]::after {
+  content: ""; position: absolute; left: 50%; top: 2px; width: 2px; height: 5px; translate: -50% 0;
+  border-radius: 1px; background: var(--ink);
+}
+.task-mark[data-state="blocked"]::before {
+  content: ""; position: absolute; left: 50%; bottom: 2px; width: 2px; height: 2px; translate: -50% 0;
+  border-radius: 1px; background: var(--ink);
+}
+.task-mark[data-state="deferred"]::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; translate: -70% -50%; rotate: 45deg;
+  border: solid var(--text-faint); border-width: 1.5px 1.5px 0 0;
+}
+.task-mark[data-state="dropped"]::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 1.5px; translate: -50% -50%;
+  border-radius: 1px; background: var(--text-faint);
+}
+.body li:has(> .task-mark[data-state="dropped"]), .body li:has(> p > .task-mark[data-state="dropped"]) { color: var(--text-faint); text-decoration: line-through; }
+.body li:has(> .task-mark[data-state="deferred"]), .body li:has(> p > .task-mark[data-state="deferred"]) { color: var(--text-faint); }
+.tag { font-size: 0.85em; padding: 0 5px; border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--text-muted); }
+.tag.blocked { background: color-mix(in srgb, var(--ink) 15%, transparent); color: var(--ink); }
+/* A #blocked tag in the danger colorway: the theme's badge, a tint with half the shine and a
+   pill edge. With looks, it wears tm-look-tint. */
+:root:not(.tm-looks) .tag.blocked[class*=" theme-"] {
+  --tm-shine-strength: 0.5;
+  --tm-shine-rim: var(--tm-gloss-tint-action-rim); --tm-shine-top: var(--tm-gloss-tint-action-top);
+  --tm-shine-shadow: var(--tm-gloss-tint-action-shadow); --tm-shine-bottom: var(--tm-gloss-tint-action-bottom);
+  padding: 0 0.5em;
+  border: var(--line) solid var(--tm-border-action, transparent);
+  border-radius: calc(var(--tm-roundness, 0.3) * 0.75em);
+  background-color: var(--tm-tint-action, var(--accent-soft));
+  background-image: var(--tm-shine-image, none), var(--tm-tint-action-image, none);
+  color: var(--tm-on-tint-action, var(--text));
+}
+
+/* Cards */
+.cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+/* With looks, a card wears tm-look-surface, and keeps its lift on hover. */
+.card {
+  padding: 12px 14px;
+  transition: transform var(--tm-duration-base, 0s) var(--tm-ease-enter, ease), box-shadow var(--tm-duration-base, 0s);
+}
+:root:not(.tm-looks) .card {
+  background: var(--tm-bg-panel, var(--bg-raised)); border: var(--panel-line) solid var(--panel-border); border-radius: var(--tm-radius-lg, var(--radius));
+  box-shadow: var(--tm-elevation-2, none);
+}
+.card:hover { transform: translateY(calc(-1 * var(--tm-lift, 0px))); box-shadow: var(--tm-elevation-3, none); }
+.card > a { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.card-title { font-weight: var(--bold); }
+.kind { font-size: 0.75em; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.04em; }
+.card p { margin: 6px 0 0; font-size: 0.9em; color: var(--text-muted); }
+.card .progress { margin: 8px 0 0; }
+.card .bar { flex-basis: 120px; }
+.view { margin-bottom: 18px; }
+.links { padding-left: 1.2em; }
+.glossary dt { font-weight: var(--bold); margin-top: 12px; }
+.glossary dd { margin: 2px 0 0; color: var(--text-muted); }
+.page-footer { margin-top: 48px; padding-top: 12px; border-top: var(--line) solid var(--border); font-size: 0.85em; color: var(--text-faint); overflow-wrap: anywhere; }
+
+/* A theme whose action color is a gradient: link text in the gradient. The style query reads
+   --tm-action-gradient, so other themes, and pages without a theme, keep solid links. */
+@container style(--tm-action-gradient: on) {
+  main a:not(.card > a), .top-links a:hover {
+    background-image: linear-gradient(var(--tm-action-angle, 90deg) in oklch, var(--tm-fg-action-from, var(--accent)), var(--tm-fg-action-to, var(--accent)));
+    background-size: 100% 1lh;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .body .callout[class*=" theme-"] a { -webkit-text-fill-color: currentColor; background: none; }
+}
+
+/* ---- With a theme. The site builder puts theme-default on <html> when site.theme is set.
+   These rules use the theme's clarity, shape, and space, as themetron's components do:
+   - Clarity: a fill shows at --tm-fill-alpha, a tint at --tm-tint-alpha, a field at
+     --tm-field-alpha, and an edge at --tm-edge-alpha, so the page shows through.
+   - Shape: a button is one control tall, with the control radius, so roundness gives pills.
+   - Space: padding and gaps are the theme's space and control tokens. */
+
+/* The theme's action fill and tint, as gradients at the theme's clarity. A theme without a
+   gradient gives both ends the same color. Each element computes these from its own theme
+   class, so a part in theme-success gets the success colors. */
+:where(*) {
+  --fill-clear: linear-gradient(var(--tm-action-angle) in oklch,
+    color-mix(in oklab, var(--tm-fill-action-from) calc(var(--tm-fill-alpha) * 100%), transparent),
+    color-mix(in oklab, var(--tm-fill-action-to) calc(var(--tm-fill-alpha) * 100%), transparent));
+  --fill-clear-hover: linear-gradient(var(--tm-action-angle) in oklch,
+    color-mix(in oklab, var(--tm-fill-action-hover-from) calc(var(--tm-fill-alpha) * 100%), transparent),
+    color-mix(in oklab, var(--tm-fill-action-hover-to) calc(var(--tm-fill-alpha) * 100%), transparent));
+  --tint-clear: linear-gradient(var(--tm-action-angle) in oklch,
+    color-mix(in oklab, var(--tm-tint-action-from) calc(var(--tm-tint-alpha) * 100%), transparent),
+    color-mix(in oklab, var(--tm-tint-action-to) calc(var(--tm-tint-alpha) * 100%), transparent));
+}
+
+:root.theme-default {
+  --radius: var(--tm-radius-md);
+  --panel-edge: color-mix(in oklab, var(--tm-panel-border) calc(var(--tm-edge-alpha) * 100%), transparent);
+}
+
+/* Buttons, drawn as themetron's reference buttons are: a fill at the theme's clarity, and two
+   layers that make the shine. ::before brightens what is behind the button along its top, and
+   ::after darkens its bottom, with the theme's --tm-shine-backdrop-* filters, so a see-through
+   button still shows its highlight and shadow, like glass. A theme with opaque parts paints the
+   layers in the fill's colors instead (--tm-shine-paint). Each state sets only the --b-* values:
+   the fill, its gradient ends, the label, the edge, and the opacity. */
+:root.theme-default:not(.tm-looks) .menu {
+  --b-bg: var(--tm-fill-quiet);
+  --b-from: var(--b-bg);
+  --b-to: var(--b-bg);
+  --b-fg: var(--tm-on-fill-quiet);
+  --b-edge: var(--tm-fill-quiet-active);
+  --b-alpha: var(--tm-tint-alpha);
+  --b-band: max(1px, round(calc(var(--tm-control-height) / 21), 1px));
+  position: relative;
+  isolation: isolate;
+  min-height: var(--tm-control-height);
+  padding: 0 var(--tm-control-padding-x);
+  border: var(--tm-border-width) solid color-mix(in oklab, var(--b-edge) calc(var(--b-alpha) * var(--tm-edge-alpha) * 100%), transparent);
+  border-radius: var(--tm-radius-control);
+  background-color: transparent;
+  background-image: linear-gradient(var(--tm-action-angle) in oklch,
+    color-mix(in oklab, var(--b-from) calc(var(--b-alpha) * 100%), transparent),
+    color-mix(in oklab, var(--b-to) calc(var(--b-alpha) * 100%), transparent));
+  background-origin: border-box;
+  -webkit-backdrop-filter: var(--tm-backdrop-control);
+  backdrop-filter: var(--tm-backdrop-control);
+  color: var(--b-fg);
+  font-size: var(--tm-font-size-sm);
+  line-height: var(--tm-leading-tight-sm);
+}
+:root.theme-default:not(.tm-looks) .menu:hover {
+  --b-bg: var(--tm-fill-quiet-hover);
+  --b-fg: var(--tm-on-fill-quiet-hover);
+  background-color: transparent;
+}
+:root.theme-default:not(.tm-looks) .menu:active {
+  transform: translateY(0) scale(0.97);
+  box-shadow: var(--tm-elevation-inset);
+  transition-duration: var(--tm-duration-fast);
+}
+:root.theme-default:not(.tm-looks) .menu::before,
+:root.theme-default:not(.tm-looks) .menu::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  /* The layers keep 60% of their strength as the fill fades, so a clear button still shines. */
+  opacity: calc(var(--b-alpha) + (1 - var(--b-alpha)) * 0.6);
+  background-image: linear-gradient(var(--tm-action-angle) in oklch,
+    color-mix(in oklab, var(--b-from) calc(var(--tm-shine-paint) * 100%), transparent),
+    color-mix(in oklab, var(--b-to) calc(var(--tm-shine-paint) * 100%), transparent));
+  background-origin: border-box;
+}
+/* The top: a fade from the top edge to the middle, and a band along the top edge, half as wide
+   down the left edge, which follows the corners. */
+:root.theme-default:not(.tm-looks) .menu::before {
+  -webkit-backdrop-filter: var(--tm-shine-backdrop-top);
+  backdrop-filter: var(--tm-shine-backdrop-top);
+  filter: var(--tm-shine-filter-top);
+  padding: var(--b-band) 0 0 calc(var(--b-band) / 2);
+  -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.6), transparent 50%), linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.6), transparent 50%), linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  -webkit-mask-clip: border-box, content-box, border-box;
+  mask-clip: border-box, content-box, border-box;
+  -webkit-mask-origin: border-box, content-box, border-box;
+  mask-origin: border-box, content-box, border-box;
+  -webkit-mask-composite: source-over, xor;
+  mask-composite: add, exclude;
+}
+/* The bottom. Darkening shades a light fill much harder than a mid-tone one, so the shade's
+   strength comes from the fill's own lightness. */
+:root.theme-default:not(.tm-looks) .menu::after {
+  -webkit-backdrop-filter: var(--tm-shine-backdrop-bottom);
+  backdrop-filter: var(--tm-shine-backdrop-bottom);
+  filter: var(--tm-shine-filter-bottom);
+  --b-shade: oklch(from var(--b-bg) 0 0 0 / calc(1 - 1.2 * max(0, l - 0.5)));
+  --b-shade-half: oklch(from var(--b-bg) 0 0 0 / calc((1 - 1.2 * max(0, l - 0.5)) / 2));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 50%, var(--b-shade) 80%, var(--b-shade-half) 100%);
+  mask-image: linear-gradient(to bottom, transparent 50%, var(--b-shade) 80%, var(--b-shade-half) 100%);
+}
+:root.theme-default .menu { width: var(--tm-control-height); min-height: var(--tm-control-height); padding: 0; }
+
+/* #blocked tags: a tint at the theme's clarity. */
+:root.theme-default:not(.tm-looks) .tag.blocked[class*=" theme-"] {
+  background-color: transparent;
+  background-image: var(--tm-shine-image), var(--tint-clear);
+}
+
+/* Fields */
+:root.theme-default .search input {
+  height: var(--tm-control-height);
+  padding: 0 max(var(--tm-control-padding-x), calc(var(--tm-radius-control) - var(--tm-border-width)));
+}
+:root.theme-default:not(.tm-looks) .search input {
+  border-radius: var(--tm-radius-control);
+  background-color: color-mix(in oklab, var(--tm-bg-field) calc(var(--tm-field-alpha) * 100%), transparent);
+}
+:root.theme-default .results { top: calc(var(--tm-control-height) + var(--tm-space-xs)); border-color: var(--panel-edge); }
+
+/* Task marks, segments, and dots: the colorway's fill at the theme's clarity. */
+:root.theme-default :is(.seg, .dot, .task-mark[data-state="done"])[class*=" theme-"] {
+  background-color: transparent;
+  background-image: var(--tm-shine-image), var(--fill-clear);
+  background-origin: border-box;
+}
+:root.theme-default .task-mark[data-state="done"][class*=" theme-"] { border-color: transparent; }
+:root.theme-default .task-mark[data-state="doing"][class*=" theme-"] {
+  background: linear-gradient(90deg, color-mix(in oklab, var(--tm-fill-action) calc(var(--tm-fill-alpha) * 100%), transparent) 50%, transparent 50%);
+}
+:root.theme-default .task-mark { background-color: color-mix(in oklab, var(--tm-bg-field) calc(var(--tm-field-alpha) * 100%), transparent); }
+
+/* Panels: cards, callouts, details, and diagrams. */
+:root.theme-default .card { padding: calc(var(--tm-space-lg) - var(--tm-panel-border-width)); }
+:root.theme-default:not(.tm-looks) .card {
+  border-color: var(--panel-edge);
+  -webkit-backdrop-filter: var(--tm-backdrop);
+  backdrop-filter: var(--tm-backdrop);
+}
+:root.theme-default .cards { gap: var(--tm-space-lg); }
+:root.theme-default .body :is(details, div.callout) {
+  margin: var(--tm-space-lg) 0;
+  padding: var(--tm-space-sm) calc(var(--tm-space-lg) - var(--tm-border-width));
+}
+:root.theme-default .body .callout[class*=" theme-"] {
+  border-color: color-mix(in oklab, var(--tm-border-action) calc(var(--tm-edge-alpha) * 100%), transparent);
+  background-color: transparent;
+  background-image: var(--tint-clear);
+}
+
+/* Space */
+:root.theme-default .topbar { gap: var(--tm-space-lg); padding: 0 var(--tm-space-lg); }
+:root.theme-default .sidebar-scroll { padding: var(--tm-space-lg) var(--tm-space-md) var(--tm-space-xl) var(--tm-space-lg); }
+:root.theme-default .sidebar-foot { padding: var(--tm-space-sm) var(--tm-space-lg); }
+:root.theme-default .settings { padding: var(--tm-space-md) var(--tm-space-lg); gap: var(--tm-space-sm) var(--tm-space-md); }
+:root.theme-default main { padding: var(--tm-space-2xl) var(--tm-space-3xl) var(--tm-space-3xl); }
+
+/* The sidebar's right edge: drag it, or focus it and use the arrow keys, to set the width. */
+.resize {
+  position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; z-index: 3;
+  cursor: col-resize; touch-action: none;
+}
+.resize::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px;
+  background: transparent; transition: background-color var(--tm-duration-fast, 0.15s);
+}
+.resize:hover::after, .resize:focus-visible::after, .resizing .resize::after { background: var(--focus); }
+.resize:focus-visible { outline: none; }
+.resizing, .resizing * { cursor: col-resize !important; user-select: none; }
+
+/* A collapsed sidebar: a rail with the two footer buttons, at the bottom. Wide screens only. */
+@media (min-width: 861px) {
+  :root[data-sidebar="collapsed"] .shell { grid-template-columns: calc(var(--tm-control-height, 32px) + 16px) minmax(0, 1fr); }
+  :root[data-sidebar="collapsed"] :is(.sidebar-scroll, .resize) { display: none; }
+  :root[data-sidebar="collapsed"] .sidebar-foot { margin-top: auto; flex-direction: column-reverse; padding: 8px 0; border-top: 0; }
+  :root[data-sidebar="collapsed"] .collapse > * { rotate: 180deg; }
+}
+
+/* Narrow screens */
+@media (max-width: 860px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .menu { display: block; }
+  .sidebar {
+    display: none; position: fixed; inset: 56px 0 0 0; z-index: 4; height: auto;
+    background: var(--bg-raised); border-right: 0;
+  }
+  .nav-open .sidebar { display: flex; }
+  .collapse, .resize { display: none; }
+  main { padding: 20px 16px 60px; }
+  :root.theme-default main { padding: var(--tm-space-xl) var(--tm-space-lg) var(--tm-space-3xl); }
+  .top-links { display: none; }
+  .search { width: auto; flex: 1; }
+  h1 { font-size: var(--tm-font-size-xl, 1.6rem); }
+}
+
+.tree-overview ul { list-style: none; padding-left: 16px; margin: 2px 0; border-left: 1px solid var(--border); }
+.tree-overview > ul { border-left: 0; padding-left: 0; }
+.tree-overview li { margin: 2px 0; }
+.card .progress { flex-wrap: wrap; row-gap: 4px; }
+.card .progress-text { white-space: normal; }
