@@ -18,6 +18,17 @@ function okResponse(): Response {
 
 vi.mock('../lib/device-key.ts', () => ({ clearDeviceKey: vi.fn(async () => {}) }));
 
+// The camera does not exist in the test DOM. The fake scanner hands back whatever
+// text the test puts in scanText, as if the camera had read it from a QR code.
+let scanText = '';
+vi.mock('./QrScanner.tsx', () => ({
+  QrScanner: ({ onResult }: { onResult: (text: string) => void }) => (
+    <button type="button" onClick={() => onResult(scanText)}>Fake scan</button>
+  ),
+}));
+
+vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async () => 'data:image/png;base64,QR') } }));
+
 import { DeviceView } from './DeviceView.tsx';
 import { clearDeviceKey } from '../lib/device-key.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
@@ -77,7 +88,7 @@ test('invite a friend posts the contact card as a signed device request', async 
 
   const card = '{"version":3,"nickname":"bob","public_key":"ed25519:x","hash_domain":"abcd1234","endpoints":["https://bob:8443"]}';
   // fireEvent (not userEvent.type) — JSON braces confuse userEvent's key syntax.
-  fireEvent.change(screen.getByLabelText('Their contact card'), { target: { value: card } });
+  fireEvent.change(screen.getByLabelText('Or paste their contact card'), { target: { value: card } });
   await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
 
   await waitFor(() =>
@@ -93,7 +104,7 @@ test('rejects an invite with invalid JSON before hitting the network', async () 
   await screen.findByRole('link', { name: 'Open guestbook' }); // the sign-in and services calls on start are done
   vi.mocked(deviceFetch).mockClear();
 
-  fireEvent.change(screen.getByLabelText('Their contact card'), { target: { value: 'not json' } });
+  fireEvent.change(screen.getByLabelText('Or paste their contact card'), { target: { value: 'not json' } });
   await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
 
   expect(await screen.findByText(/invalid JSON/)).toBeInTheDocument();
@@ -177,4 +188,52 @@ test('a refusal for a wrong phone clock shows the offline hint, and keeps the ke
 
   expect(await screen.findByText(/Can.t reach your node/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Enroll this phone again' })).not.toBeInTheDocument();
+});
+
+const BOB = { version: 3, nickname: 'bob', public_key: 'ed25519:x', hash_domain: 'abcd1234', endpoints: ['https://bob:8443'] };
+
+test('scan a friend: the screen shows who the code is for, and sends the invite on your yes', async () => {
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  await screen.findByRole('link', { name: 'Open guestbook' });
+  vi.mocked(deviceFetch).mockClear();
+
+  scanText = JSON.stringify(BOB);
+  await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
+
+  expect(screen.getByText(/at https:\/\/bob:8443/)).toBeInTheDocument();
+  expect(deviceFetch).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
+
+  await waitFor(() =>
+    expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', { contactCard: BOB }),
+  );
+  expect(await screen.findByText('Invite sent.')).toBeInTheDocument();
+});
+
+test('scan a QR code that is not a contact card: says so and sends nothing', async () => {
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  await screen.findByRole('link', { name: 'Open guestbook' });
+  vi.mocked(deviceFetch).mockClear();
+
+  scanText = 'https://example.com/menu';
+  await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
+
+  expect(await screen.findByText('That QR code is not a contact card.')).toBeInTheDocument();
+  expect(deviceFetch).not.toHaveBeenCalled();
+});
+
+test('shows your own contact card as a QR code, from the sign-in reply', async () => {
+  vi.mocked(deviceFetch).mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({ ok: true, node: { nickname: 'home-node', contactCard: { nickname: 'home-node', endpoints: [GATEWAY] } } }),
+  } as unknown as Response);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByRole('heading', { name: 'My contact card' })).toBeInTheDocument();
+  expect(await screen.findByAltText('My contact card QR code')).toHaveAttribute('src', 'data:image/png;base64,QR');
+  expect(screen.getByRole('button', { name: 'Copy my card' })).toBeInTheDocument();
 });
