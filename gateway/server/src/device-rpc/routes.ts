@@ -4,7 +4,7 @@ import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { ServicesDb } from '../db/services-db.js';
 import { verifyDeviceSignature, isFreshTimestamp } from '../device-crypto/verify.js';
-import { primaryEndpoint } from '../crypto/contact-card.js';
+import { primaryEndpoint, type ContactCard } from '../crypto/contact-card.js';
 import { inviteFriend } from '../trust-store/invite.js';
 import { SESSION_COOKIE } from '../constants.js';
 
@@ -239,27 +239,28 @@ function bodyToCanonicalString(request: FastifyRequest): string | null {
   return JSON.stringify(request.body);
 }
 
-/** The header names, shared with the tests. */
 /**
- * The node's name and public address, for the road screen. Away from home the app can
- * not reach the install address, so the sign-in reply is where it learns the name, and
- * the public address keeps the phone's home address current. A failed read gives nulls,
- * because it must never block a sign-in.
+ * The node's name, public address, and contact card, for the road screen. Away from home
+ * the app can not reach the install address, so the sign-in reply is where it learns
+ * them. The public address keeps the phone's home address current, and the card is what
+ * the road screen shows as your QR code. A failed read gives nulls, because it must
+ * never block a sign-in.
  *
  * @complexity O(1) (one identity read)
  */
 async function readNodeSummary(
   identityService: IdentityService,
-): Promise<{ nickname: string | null; publicAddress: string | null }> {
+): Promise<{ nickname: string | null; publicAddress: string | null; contactCard: ContactCard | null }> {
   try {
     const identity = await identityService.getIdentity();
 
     return {
       nickname: identity?.nickname ?? null,
       publicAddress: (identity && primaryEndpoint(identity.contactCard)) ?? null,
+      contactCard: identity?.contactCard ?? null,
     };
   } catch {
-    return { nickname: null, publicAddress: null };
+    return { nickname: null, publicAddress: null, contactCard: null };
   }
 }
 

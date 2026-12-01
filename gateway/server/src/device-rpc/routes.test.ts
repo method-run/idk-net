@@ -139,6 +139,8 @@ test('a device away from home signs in over device RPC and reaches the guestbook
 
   expect(login.statusCode).toBe(200);
   expect(login.json()).toMatchObject({ ok: true, device: { nickname: 'my-phone' }, node: { nickname: 'home-node', publicAddress: 'https://node.example:8443' } });
+  // The node's own contact card, which the road screen shows as your QR code.
+  expect(login.json().node.contactCard).toMatchObject({ nickname: 'home-node', endpoints: ['https://node.example:8443'] });
 
   const session = login.cookies.find((c) => c.name === 'idk_session');
   expect(session).toBeTruthy();
