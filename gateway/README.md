@@ -11,7 +11,7 @@ tags: [system/gateway]
 # Gateway
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 40% (132/322) · 17 deferred · 29 dropped
+◐ 42% (136/322) · 17 deferred · 29 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to or from your node goes through the gateway. It holds your identity and the list of people you trust. It checks each request from a friend's node, and it signs each request that your node sends. You manage it in the admin dashboard.
@@ -31,7 +31,7 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Admin dashboard](./client/README.md "admin-dashboard"): The web app where you manage your node. You add friends, open your services, and change settings here. ◐ 45% (28/62) · 4 dropped
+- [Admin dashboard](./client/README.md "admin-dashboard"): The web app where you manage your node. You add friends, open your services, and change settings here. ◐ 51% (32/62) · 4 dropped
 - [Admin door](../docs/features/admin-door.md "admin-door"): The admin dashboard and the owner login get their own port, 8444, that only your home network can reach. ● 100% (3/3)
 - [Crypto](./server/src/crypto/README.md "crypto"): Holds the cryptographic building blocks of your node. It signs and checks requests, defines the contact card, and encrypts secrets at rest. · no tasks · 2 deferred
 - [Identity](./server/src/identity/README.md "identity"): Gives your node its own key pair and its name on the network. It also builds the contact card that you share with friends. ◐ 2% (1/48)

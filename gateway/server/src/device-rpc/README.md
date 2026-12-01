@@ -51,7 +51,7 @@ It sends `x-device-signature` (hex, IEEE-P1363), `x-device-public-key` (JWK), an
 
 | Route | Action |
 |---|---|
-| `POST /device-rpc/login` | Sets a 7-day `idk_session` cookie with `scope: 'device'` (`SameSite=None; Secure`), and records last seen. The reply carries the node's name and public address, for the road screen. |
+| `POST /device-rpc/login` | Sets a 7-day `idk_session` cookie with `scope: 'device'` (`SameSite=None; Secure`), and records last seen. The reply carries the node's name, public address, and contact card, for the road screen. |
 | `GET /device-rpc/services` | Lists the services, with the path to open each one on this door. |
 | `POST /device-rpc/peer-invite` | Invites a friend from a contact card: the node sends the invite to the friend's node, as the Peers page does (see [Trust store](../trust-store/README.md "trust-store")). |
 | `POST /device-rpc/logout` | Clears the device session cookie. |

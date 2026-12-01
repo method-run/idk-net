@@ -3,7 +3,7 @@ id: mobile-pwa
 title: Mobile app (PWA)
 summary: >-
   Install the admin dashboard on your phone as an app. On the road, a trusted phone
-  opens your services, invites friends, and updates your node's address.
+  opens your services, shows your contact card, and scans a friend's card to invite them.
 parent: admin-dashboard
 parents:
   feature: setup
@@ -16,7 +16,7 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 44% (22/49) · 4 dropped
+◐ 53% (26/49) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your contact card as a QR code and lets you paste a friend's card, but you can not install it as an app.
@@ -50,9 +50,9 @@ How to install:
 
 **Home address.** You install the app from a stable address, usually a LAN admin address. It keeps the device key and the home address in IndexedDB at that origin. The home address starts as the node's public address, and each sign-in keeps it current. When the phone can not connect, paste the new address from the node's email into the "Home address" field. Device calls go cross-origin to the home address. The node answers with CORS headers, and the signed request is the proof.
 
-**Road mode.** On start, the app reads `/auth/status`, which includes the session scope, and looks for a device key. With a device key and no admin session, it shows the road screen (`DeviceView`) instead of the login page. Away from home, the install address can not be reached, so the app gives up on `/auth/status` after 5 seconds and still looks for the key. The road screen does not need the install address, because it talks to the home address. The road screen signs in with `POST /device-rpc/login`, which sets a device-scope cookie for opening services, says whether the node can be reached, and gives the node's name and public address. The screen offers three actions: open your services, which the node lists, invite a friend by pasting their contact card, and change this phone's home address. Enrollment and the device key are described in [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
+**Road mode.** On start, the app reads `/auth/status`, which includes the session scope, and looks for a device key. With a device key and no admin session, it shows the road screen (`DeviceView`) instead of the login page. Away from home, the install address can not be reached, so the app gives up on `/auth/status` after 5 seconds and still looks for the key. The road screen does not need the install address, because it talks to the home address. The road screen signs in with `POST /device-rpc/login`, which sets a device-scope cookie for opening services, says whether the node can be reached, and gives the node's name, public address, and contact card. The screen offers four actions: open your services, which the node lists, invite a friend, show your contact card as a QR code, and change this phone's home address. Enrollment and the device key are described in [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
 
-**Contact cards and QR.** The Home page shows your contact card as a QR code and has a copy button ([Home.tsx](../../gateway/client/src/pages/Home.tsx)). You add a friend by pasting their contact card JSON on the Peers page, and on the road screen. In Settings, the Trusted devices section shows an enrollment code as a link and as a QR code, both opening the enroll page with the code filled in. It also gives the enroll page's address, for typing the code on another device, and a "Trust this device" button for the device you are using.
+**Contact cards and QR.** The Home page shows your contact card as a QR code and has a copy button ([Home.tsx](../../gateway/client/src/pages/Home.tsx)). You add a friend by pasting their contact card JSON on the Peers page. On the road screen, you scan the QR code on your friend's screen, check who it is for, and send the invite. The paste box stays there as a fallback. The road screen also shows your own card as a QR code, so a friend can scan you. In Settings, the Trusted devices section shows an enrollment code as a link and as a QR code, both opening the enroll page with the code filled in. It also gives the enroll page's address, for typing the code on another device, and a "Trust this device" button for the device you are using.
 
 **Certificates.** A phone must trust the node's TLS certificate before it can install the app. The node creates a personal CA and serves its public certificate at `GET /identity/ca-cert`. You install that CA one time on each device, and the node serves leaf certificates signed by it. See [TLS certificates](../../gateway/server/src/tls/README.md "tls"). Per-platform CA install steps are still to write.
 
@@ -105,14 +105,14 @@ Planned offline scope (epic): cache only static files and your own contact card.
   - [ ] Store the contact card after the first fetch
   - [ ] Update the stored card when the endpoints change
   - [ ] Show the stored card and QR code when offline
-- [ ] Scan a friend's QR code with the camera
-  - [ ] A "Scan QR" button opens the camera
+- [/] Scan a friend's QR code with the camera
+  - [x] A "Scan their code" button on the road screen opens the camera ([DeviceView.tsx](../../gateway/client/src/pages/DeviceView.tsx), [QrScanner.tsx](../../gateway/client/src/pages/QrScanner.tsx))
   - [ ] Ask for camera permission with an explanation
-  - [ ] Fill the add-peer form from a valid QR code
-  - [ ] Show an error for an invalid QR code
+  - [x] Show who a scanned card is for, and send the invite on your yes
+  - [x] Show an error for a QR code that is not a contact card
   - [ ] Scanning works on Android Chrome
 - [/] Add a friend without the camera
-  - [ ] Show the fallback when the camera is not available
+  - [x] Show the paste box when the camera is not available or refused
   - [ ] Give clear steps for the manual flow
   - [x] Accept pasted contact card JSON ([Peers.tsx](../../gateway/client/src/pages/Peers.tsx))
   - [ ] Validate pasted cards the same way as scanned cards
@@ -130,7 +130,7 @@ Planned offline scope (epic): cache only static files and your own contact card.
   - [ ] Buttons are easy to tap
   - [ ] Forms work with the phone keyboard
 - [/] Share your contact card from the phone
-  - [x] Show your contact card as a QR code ([Home.tsx](../../gateway/client/src/pages/Home.tsx))
+  - [x] Show your contact card as a QR code ([Home.tsx](../../gateway/client/src/pages/Home.tsx), [DeviceView.tsx](../../gateway/client/src/pages/DeviceView.tsx))
   - [ ] A "Share" button opens the phone's share sheet
   - [ ] Share the card as text
   - [ ] Share the card as a QR image
