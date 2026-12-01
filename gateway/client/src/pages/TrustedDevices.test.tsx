@@ -5,7 +5,11 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async () => 'data:image/png;base64,QR') } }));
 
+// The enroll steps have their own tests through the enroll page. Here they only report success.
+vi.mock('../lib/enroll.ts', () => ({ enrollThisDevice: vi.fn(async () => ({ ok: true })) }));
+
 import { TrustedDevices } from './TrustedDevices.tsx';
+import { enrollThisDevice } from '../lib/enroll.ts';
 
 const fetchMock = vi.fn();
 
@@ -40,13 +44,58 @@ test('issuing a code shows the code and a QR', async () => {
   expect(await screen.findByRole('img', { name: 'Enrollment code QR' })).toBeInTheDocument();
 });
 
-test('revoke calls the revoke endpoint then reloads the list', async () => {
+test('revoke removes the device, because a revoked device can not be trusted again', async () => {
   fetchMock.mockResolvedValueOnce(res([{ id: 'dev1', nickname: 'phone', status: 'active', enrolledAt: '2026-01-01', lastSeenAt: null }])); // load
-  fetchMock.mockResolvedValueOnce(res({ ok: true }));  // revoke
+  fetchMock.mockResolvedValueOnce(res({ ok: true }));  // remove
   fetchMock.mockResolvedValueOnce(res([]));            // reload
   render(<TrustedDevices />);
 
   await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
 
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/identity/devices/dev1/revoke', { method: 'POST' }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/identity/devices/dev1', { method: 'DELETE' }));
+  expect(await screen.findByText('No devices enrolled yet.')).toBeInTheDocument();
+});
+
+test('a device revoked before removal existed gets a Remove button', async () => {
+  fetchMock.mockResolvedValueOnce(res([{ id: 'old', nickname: 'old phone', status: 'revoked', enrolledAt: '2026-01-01', lastSeenAt: null }]));
+  fetchMock.mockResolvedValueOnce(res({ ok: true }));
+  fetchMock.mockResolvedValueOnce(res([]));
+  render(<TrustedDevices />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/identity/devices/old', { method: 'DELETE' }));
+});
+
+async function issueCode() {
+  fetchMock.mockResolvedValueOnce(res([]));
+  fetchMock.mockResolvedValueOnce(res({ code: 'ABC123XYZ', expiresAt: new Date().toISOString() }, true, 201));
+  render(<TrustedDevices />);
+  await screen.findByText('No devices enrolled yet.');
+  await userEvent.click(screen.getByRole('button', { name: 'Issue enrollment code' }));
+}
+
+test('the issued code is a link to the enroll page with the code filled in', async () => {
+  await issueCode();
+  const link = await screen.findByRole('link', { name: 'ABC123XYZ' });
+  expect(link).toHaveAttribute('href', `${window.location.origin}/admin/enroll?code=ABC123XYZ`);
+});
+
+test('the page says where to type the code on another device', async () => {
+  await issueCode();
+  const link = await screen.findByRole('link', { name: `${window.location.origin}/admin/enroll` });
+  expect(link).toHaveAttribute('href', `${window.location.origin}/admin/enroll`);
+});
+
+test('trust this device enrolls the device you are using with the issued code', async () => {
+  await issueCode();
+  fetchMock.mockResolvedValueOnce(res([{ id: 'me', nickname: 'my phone', status: 'active', enrolledAt: '2026-01-01', lastSeenAt: null }])); // reload
+
+  await userEvent.type(await screen.findByLabelText('Name for this device'), 'my phone');
+  await userEvent.click(screen.getByRole('button', { name: 'Trust this device' }));
+
+  await waitFor(() => expect(enrollThisDevice).toHaveBeenCalledWith('ABC123XYZ', 'my phone'));
+  expect(await screen.findByText('This device is now trusted.')).toBeInTheDocument();
+  expect(await screen.findByText('my phone')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'ABC123XYZ' })).not.toBeInTheDocument();
 });

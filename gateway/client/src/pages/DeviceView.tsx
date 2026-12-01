@@ -1,9 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getGatewayUrl, setGatewayUrl as saveGatewayUrl } from '../lib/gateway-url.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
+import { clearDeviceKey } from '../lib/device-key.ts';
 import { ThisDevice } from './ThisDevice.tsx';
 
-type Connection = 'connecting' | 'online' | 'offline';
+// 'refused': the node answered and does not trust this phone any more.
+type Connection = 'connecting' | 'online' | 'offline' | 'refused';
+
+// The node's reason when it does not know this phone's key (device-rpc/routes.ts).
+const NOT_ENROLLED = 'device not enrolled';
 
 /**
  * The road screen. Shown when this install holds a device key and has no password
@@ -48,8 +53,8 @@ export function DeviceView({
 
       if (cancelled) return;
 
-      if (!reply) {
-        setConnection('offline');
+      if (reply === 'refused' || reply === 'offline') {
+        setConnection(reply);
         return;
       }
 
@@ -74,7 +79,11 @@ export function DeviceView({
           {connection === 'connecting' && 'Connecting to your node…'}
           {connection === 'online' && 'Trusted device — connected.'}
           {connection === 'offline' && 'Can’t reach your node. If your home address changed, paste the new one below.'}
+          {connection === 'refused' && 'Your node no longer trusts this phone. At home, enroll it again.'}
         </p>
+        {connection === 'refused' && (
+          <button onClick={() => { void enrollAgain(); }}>Enroll this phone again</button>
+        )}
       </header>
       <main>
         <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
@@ -177,26 +186,41 @@ interface SignInReply {
 }
 
 /**
- * Sign in at one address with the device key. Null when the node does not answer or
- * refuses, so the caller can show the screen as offline.
+ * Sign in at one address with the device key. 'refused' when the node answers that it
+ * does not trust this phone, and 'offline' when it does not answer or fails.
  *
  * @complexity O(1) network round trip
  */
-async function signIn(url: string, keyPair: CryptoKeyPair): Promise<SignInReply | null> {
+async function signIn(url: string, keyPair: CryptoKeyPair): Promise<SignInReply | 'refused' | 'offline'> {
   try {
     const res = await deviceFetch(url, keyPair, 'POST', '/device-rpc/login', null);
 
-    if (!res.ok) return null;
-
     const body = await res.json().catch(() => null);
+
+    // Only "not enrolled" means the node no longer trusts this phone. Other refusals,
+    // such as a wrong clock on the phone, leave the key worth keeping.
+    if (res.status === 401 && body?.error === NOT_ENROLLED) return 'refused';
+
+    if (!res.ok) return 'offline';
 
     return {
       nickname: body?.node?.nickname ?? null,
       publicAddress: body?.node?.publicAddress ?? null,
     };
   } catch {
-    return null;
+    return 'offline';
   }
+}
+
+/**
+ * Forget this phone's old key and open the enroll page. The key is useless once the
+ * node refuses it, and while the app holds a key it shows only the road screen.
+ *
+ * @complexity O(1)
+ */
+async function enrollAgain(): Promise<void> {
+  await clearDeviceKey();
+  window.location.assign('/admin/enroll');
 }
 
 /**
@@ -214,7 +238,9 @@ async function followPublicAddress(
 ): Promise<string | null> {
   if (!publicAddress || sameAddress(current, publicAddress)) return null;
 
-  if (!(await signIn(publicAddress, keyPair))) return null;
+  const reply = await signIn(publicAddress, keyPair);
+
+  if (reply === 'refused' || reply === 'offline') return null;
 
   await saveGatewayUrl(publicAddress);
   return publicAddress;
