@@ -239,6 +239,29 @@ test('GET / redirects to /admin/', async () => {
   expect(response.headers.location).toBe('/admin/');
 });
 
+test('GET /admin, with no trailing slash, redirects to /admin/ and keeps the query', async () => {
+  const app = buildAdminApp({
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb: createMockTrustedDevicesDb(),
+    enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
+    serviceMap: { guestbook: upstreamUrl },
+  });
+
+  const bare = await app.inject({ method: 'GET', url: '/admin' });
+  const withQuery = await app.inject({ method: 'GET', url: '/admin?from=bookmark' });
+
+  await app.close();
+
+  expect(bare.statusCode).toBe(302);
+  expect(bare.headers.location).toBe('/admin/');
+  expect(withQuery.headers.location).toBe('/admin/?from=bookmark');
+});
+
 test('GET /auth/status is accessible without auth', async () => {
   const app = buildAdminApp({
     staticDir: sharedStaticDir,

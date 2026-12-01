@@ -278,6 +278,12 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
     return reply.redirect('/admin/');
   });
 
+  // A typed or bookmarked /admin, with no trailing slash, opens the admin UI too.
+  app.get('/admin', async (request, reply) => {
+    const query = request.url.slice('/admin'.length);
+    return reply.redirect(`/admin/${query}`);
+  });
+
   app.register(async function authPlugin(app) {
     await registerAuthRoutes(app, options.authDb, options.identityService);
   });
