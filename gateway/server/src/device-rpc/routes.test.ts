@@ -1,12 +1,20 @@
-import { test, expect, beforeAll, afterAll } from 'vitest';
+import { test, expect, beforeAll, afterAll, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildPeerApp } from '../app.js';
-import { createIdentityService, type IdentityDb } from '../identity/service.js';
+import { createIdentityService, type IdentityDb, type IdentityService } from '../identity/service.js';
 import { createMockTrustStoreDb, createMockServicesDb } from '../db/test-helpers.js';
 import type { TrustedDevice, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { deviceSigningString } from '../device-crypto/verify.js';
 import { _test as DEVICE_HEADERS } from './routes.js';
+import { computeHashDomain } from '../crypto/hash-domain.js';
+import { pinnedRequest } from '../net/pinned-fetch.js';
+
+// The invite to a friend's node goes out through pinnedRequest. The mock stands in
+// for the friend's node, so a test can say whether it answers.
+vi.mock('../net/pinned-fetch.js', () => ({
+  pinnedRequest: vi.fn(),
+}));
 
 // A trusted device away from home signs in with its P-256 key over device RPC,
 // then uses the device session to reach a service (the guestbook) through the
@@ -78,7 +86,11 @@ afterAll(async () => {
 
 function buildApp(trustedDevicesDb: TrustedDevicesDb): FastifyInstance {
   return buildPeerApp({
-    identityService: createIdentityService({ db: stubIdentityDb, encryptionSecret: JWT_SECRET }),
+    identityService: {
+      ...createIdentityService({ db: stubIdentityDb, encryptionSecret: JWT_SECRET }),
+      // The stub db holds no node key. The friend's node is a mock, so any headers do.
+      signRequest: async () => ({}) as Awaited<ReturnType<IdentityService['signRequest']>>,
+    },
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb,
     ownHashDomain: 'abcd1234',
@@ -286,4 +298,60 @@ test('a device can not change the node\'s public address, because the node keeps
   await app.close();
 
   expect(res.statusCode).toBe(404);
+});
+
+/** A friend's contact card with a real key shape, at an address only the mock answers. */
+function friendCard() {
+  const publicKey = `ed25519:${Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString('base64')}`;
+  return {
+    version: 2,
+    nickname: 'friend',
+    public_key: publicKey,
+    hash_domain: computeHashDomain(publicKey),
+    endpoints: ['https://friend.example:8443'],
+  };
+}
+
+/** Send a signed road invite with the friend's card, as the phone does. */
+async function inviteFromTheRoad(app: FastifyInstance, privateKey: CryptoKey, jwk: string) {
+  const body = JSON.stringify({ contactCard: friendCard() });
+  const ts = Date.now();
+  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/peer-invite', ts, body);
+
+  return app.inject({
+    method: 'POST',
+    url: '/device-rpc/peer-invite',
+    headers: { ...signedHeaders(signature, jwk, ts), 'content-type': 'application/json' },
+    payload: body,
+  });
+}
+
+test('an invite from the road contacts the friend\'s node, as the Peers page does', async () => {
+  vi.mocked(pinnedRequest).mockReset();
+  vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true}' });
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const res = await inviteFromTheRoad(app, privateKey, jwk);
+  await app.close();
+
+  expect(res.statusCode).toBe(201);
+  expect(res.json().status).toBe('invited');
+  expect(pinnedRequest).toHaveBeenCalledTimes(1);
+  expect(String(vi.mocked(pinnedRequest).mock.calls[0][0].url)).toBe('https://friend.example:8443/peer-rpc/invite');
+});
+
+test('an invite from the road that can not reach the friend\'s node is saved as failed, so you can retry', async () => {
+  vi.mocked(pinnedRequest).mockReset();
+  vi.mocked(pinnedRequest).mockRejectedValueOnce(new Error('Connection refused'));
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const res = await inviteFromTheRoad(app, privateKey, jwk);
+  await app.close();
+
+  expect(res.statusCode).toBe(201);
+  expect(res.json().status).toBe('invite_failed');
 });
