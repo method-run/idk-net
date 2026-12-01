@@ -11,13 +11,13 @@ beforeEach(async () => {
 
 test('shows the passed-in public endpoint as the default when nothing is stored', async () => {
   render(<ThisDevice defaultUrl="https://node.example:8443" />);
-  const input = await screen.findByLabelText('Gateway URL');
+  const input = await screen.findByLabelText('Home address');
   expect(input).toHaveValue('https://node.example:8443');
 });
 
 test('editing + saving persists the new gateway URL and confirms', async () => {
   render(<ThisDevice defaultUrl="https://node.example:8443" />);
-  const input = await screen.findByLabelText('Gateway URL');
+  const input = await screen.findByLabelText('Home address');
 
   await userEvent.clear(input);
   await userEvent.type(input, 'https://moved.example:8443');
@@ -30,7 +30,7 @@ test('editing + saving persists the new gateway URL and confirms', async () => {
 test('a previously-saved URL wins over the default (survives the gateway moving)', async () => {
   await idbDelete('config', 'gateway-url');
   const { unmount } = render(<ThisDevice defaultUrl="https://first.example:8443" />);
-  const input = await screen.findByLabelText('Gateway URL');
+  const input = await screen.findByLabelText('Home address');
   await userEvent.clear(input);
   await userEvent.type(input, 'https://saved.example:8443');
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -39,5 +39,5 @@ test('a previously-saved URL wins over the default (survives the gateway moving)
 
   // Re-mount with a DIFFERENT default: the stored value should load, not the default.
   render(<ThisDevice defaultUrl="https://a-different-default.example:8443" />);
-  expect(await screen.findByLabelText('Gateway URL')).toHaveValue('https://saved.example:8443');
+  expect(await screen.findByLabelText('Home address')).toHaveValue('https://saved.example:8443');
 });

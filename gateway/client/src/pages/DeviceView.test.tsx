@@ -18,7 +18,7 @@ function okResponse(): Response {
 
 import { DeviceView } from './DeviceView.tsx';
 import { deviceFetch } from '../lib/device-rpc.ts';
-import { idbDelete } from '../lib/idb.ts';
+import { idbDelete, idbGet } from '../lib/idb.ts';
 
 const GATEWAY = 'https://node.example:8443';
 const dummyKey = {} as CryptoKeyPair;
@@ -97,16 +97,59 @@ test('rejects an invite with invalid JSON before hitting the network', async () 
   expect(deviceFetch).not.toHaveBeenCalled();
 });
 
-test('update address sends the new node URL as a signed device request', async () => {
+test('the road screen has no form to change the node\'s public address, because the node keeps its own address', async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
   await screen.findByRole('status');
+  expect(screen.queryByRole('heading', { name: /Update your node/ })).not.toBeInTheDocument();
+  expect(deviceFetch).not.toHaveBeenCalledWith(GATEWAY, dummyKey, 'PUT', expect.anything(), expect.anything());
+});
 
-  await userEvent.type(screen.getByLabelText('New public address'), 'https://moved.example:8443');
-  await userEvent.click(screen.getByRole('button', { name: 'Update' }));
+const MOVED = 'https://moved.example:8443';
+
+/** A node that answers sign-in at GATEWAY and says its public address is MOVED. */
+function nodeAdvertisingMoved(movedAnswers: boolean) {
+  vi.mocked(deviceFetch).mockImplementation(async (url, _key, method, path) => {
+    if (path === '/device-rpc/login' && url === MOVED && !movedAnswers) throw new Error('network');
+
+    if (path === '/device-rpc/login') {
+      return { ok: true, status: 200, json: async () => ({ ok: true, node: { nickname: 'home-node', publicAddress: MOVED } }) } as unknown as Response;
+    }
+
+    return okResponse();
+  });
+}
+
+test('switches the home address to the node\'s public address from the sign-in reply, once it answers there', async () => {
+  nodeAdvertisingMoved(true);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  const link = await screen.findByRole('link', { name: 'Open guestbook' });
+  await waitFor(() => expect(link).toHaveAttribute('href', `${MOVED}/guestbook/`));
+  expect(await idbGet('config', 'gateway-url')).toBe(MOVED);
+  expect(await screen.findByLabelText('Home address')).toHaveValue(MOVED);
+});
+
+test('keeps the home address that works when the node\'s public address does not answer', async () => {
+  nodeAdvertisingMoved(false);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByText(/Trusted device — connected/)).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: 'Open guestbook' })).toHaveAttribute('href', `${GATEWAY}/guestbook/`);
+  expect(await idbGet('config', 'gateway-url')).toBeUndefined();
+});
+
+test('saving a new home address signs in again at that address', async () => {
+  vi.mocked(deviceFetch).mockRejectedValueOnce(new Error('network'));
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  expect(await screen.findByText(/Can.t reach your node/)).toBeInTheDocument();
+
+  const input = await screen.findByLabelText('Home address');
+  await userEvent.clear(input);
+  await userEvent.type(input, MOVED);
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
   await waitFor(() =>
-    expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'PUT', '/device-rpc/public-ip', {
-      nodeUrl: 'https://moved.example:8443',
-    }),
+    expect(deviceFetch).toHaveBeenCalledWith(MOVED, dummyKey, 'POST', '/device-rpc/login', null),
   );
+  expect(await screen.findByText(/Trusted device — connected/)).toBeInTheDocument();
 });

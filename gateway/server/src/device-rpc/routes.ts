@@ -4,7 +4,7 @@ import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { ServicesDb } from '../db/services-db.js';
 import { verifyDeviceSignature, isFreshTimestamp } from '../device-crypto/verify.js';
-import { validateContactCard, type ContactCard } from '../crypto/contact-card.js';
+import { validateContactCard, primaryEndpoint, type ContactCard } from '../crypto/contact-card.js';
 import { SESSION_COOKIE } from '../constants.js';
 
 const DEVICE_SIGNATURE_HEADER = 'x-device-signature';
@@ -50,8 +50,8 @@ interface DeviceRpcOptions {
 /**
  * Register the /device-rpc/* routes on the peer door. A trusted device signs each
  * request with its key, and the node checks the signature before it does anything.
- * Only the road actions are here: sign in, list services, invite a friend, update
- * the node address, and sign out.
+ * Only the road actions are here: sign in, list services, invite a friend, and
+ * sign out. The node keeps its own public address, so a device can not change it.
  *
  * @complexity O(1) per route registration
  */
@@ -108,7 +108,7 @@ export async function registerDeviceRpcRoutes(
     return {
       ok: true,
       device: { id: verified.device.id, nickname: verified.device.nickname },
-      node: { nickname: await readNodeNickname(identityService) },
+      node: await readNodeSummary(identityService),
     };
   });
 
@@ -187,30 +187,6 @@ export async function registerDeviceRpcRoutes(
 
     return reply.status(201).send(peer);
   });
-
-  // Action: tell the node its new public address, after an email or webhook says
-  // the home IP changed. Body: { nodeUrl: string }.
-  app.put('/device-rpc/public-ip', async (request, reply) => {
-    const { nodeUrl } = (request.body ?? {}) as { nodeUrl?: string };
-
-    if (!nodeUrl?.trim()) {
-      return reply.status(400).send({ error: 'nodeUrl is required' });
-    }
-
-    try {
-      const url = new URL(nodeUrl);
-
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-        return reply.status(400).send({ error: 'nodeUrl must use http or https' });
-      }
-    } catch {
-      return reply.status(400).send({ error: 'Invalid URL' });
-    }
-
-    await identityService.updateNodeUrl(nodeUrl.trim());
-
-    return { ok: true, nodeUrl: nodeUrl.trim() };
-  });
 }
 
 /**
@@ -286,17 +262,25 @@ function bodyToCanonicalString(request: FastifyRequest): string | null {
 
 /** The header names, shared with the tests. */
 /**
- * The node's name, for the road screen heading. Away from home the app can not reach
- * the install address, so the sign-in reply is where it learns the name. A failed
- * read gives null, because the name must never block a sign-in.
+ * The node's name and public address, for the road screen. Away from home the app can
+ * not reach the install address, so the sign-in reply is where it learns the name, and
+ * the public address keeps the phone's home address current. A failed read gives nulls,
+ * because it must never block a sign-in.
  *
  * @complexity O(1) (one identity read)
  */
-async function readNodeNickname(identityService: IdentityService): Promise<string | null> {
+async function readNodeSummary(
+  identityService: IdentityService,
+): Promise<{ nickname: string | null; publicAddress: string | null }> {
   try {
-    return (await identityService.getIdentity())?.nickname ?? null;
+    const identity = await identityService.getIdentity();
+
+    return {
+      nickname: identity?.nickname ?? null,
+      publicAddress: (identity && primaryEndpoint(identity.contactCard)) ?? null,
+    };
   } catch {
-    return null;
+    return { nickname: null, publicAddress: null };
   }
 }
 

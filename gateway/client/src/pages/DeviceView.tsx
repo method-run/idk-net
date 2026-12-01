@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getGatewayUrl } from '../lib/gateway-url.ts';
+import { getGatewayUrl, setGatewayUrl as saveGatewayUrl } from '../lib/gateway-url.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
 import { ThisDevice } from './ThisDevice.tsx';
 
@@ -24,8 +24,10 @@ export function DeviceView({
   // The name from the sign-in reply. Away from home it is the only source, because
   // the install address, where nodeNickname comes from, is out of reach.
   const [signedInNickname, setSignedInNickname] = useState<string | null>(null);
+  // Goes up by one when you save a new home address, so the screen signs in again there.
+  const [signInRound, setSignInRound] = useState(0);
 
-  // Always act against the gateway URL as configured now, because you may have just
+  // Always act against the home address as saved now, because you may have just
   // changed it after an IP change. Fall back to the node's public address.
   const resolveUrl = useCallback(async () => {
     const url = (await getGatewayUrl()) ?? defaultGatewayUrl;
@@ -33,32 +35,36 @@ export function DeviceView({
     return url;
   }, [defaultGatewayUrl]);
 
-  // On start: sign in with the device key, so the session cookie is set for opening
-  // services, and so the screen can say whether the node can be reached.
+  // On start, and after you save a new home address: sign in with the device key, so
+  // the session cookie is set for opening services, and so the screen can say whether
+  // the node can be reached. Then follow the node's public address if it moved.
   useEffect(() => {
     let cancelled = false;
 
     (async () => {
+      setConnection('connecting');
       const url = await resolveUrl();
+      const reply = await signIn(url, keyPair);
 
-      try {
-        const res = await deviceFetch(url, keyPair, 'POST', '/device-rpc/login', null);
+      if (cancelled) return;
 
-        if (cancelled) return;
-
-        setConnection(res.ok ? 'online' : 'offline');
-
-        if (res.ok) {
-          const body = await res.json().catch(() => null);
-          setSignedInNickname(body?.node?.nickname ?? null);
-        }
-      } catch {
-        if (!cancelled) setConnection('offline');
+      if (!reply) {
+        setConnection('offline');
+        return;
       }
+
+      setSignedInNickname(reply.nickname);
+      const moved = await followPublicAddress(url, reply.publicAddress, keyPair);
+
+      if (cancelled) return;
+
+      if (moved) setGatewayUrl(moved);
+
+      setConnection('online');
     })();
 
     return () => { cancelled = true; };
-  }, [keyPair, resolveUrl]);
+  }, [keyPair, resolveUrl, signInRound]);
 
   return (
     <>
@@ -67,14 +73,14 @@ export function DeviceView({
         <p role="status">
           {connection === 'connecting' && 'Connecting to your node…'}
           {connection === 'online' && 'Trusted device — connected.'}
-          {connection === 'offline' && 'Can’t reach your node. If your home address changed, update the gateway URL below.'}
+          {connection === 'offline' && 'Can’t reach your node. If your home address changed, paste the new one below.'}
         </p>
       </header>
       <main>
         <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
         <InviteFriend keyPair={keyPair} resolveUrl={resolveUrl} />
-        <UpdateAddress keyPair={keyPair} resolveUrl={resolveUrl} />
-        <ThisDevice defaultUrl={defaultGatewayUrl} />
+        {/* The key makes the field show the address the screen switched to. */}
+        <ThisDevice key={gatewayUrl} defaultUrl={defaultGatewayUrl} onSaved={() => setSignInRound((n) => n + 1)} />
       </main>
     </>
   );
@@ -165,32 +171,60 @@ function InviteFriend({ keyPair, resolveUrl }: { keyPair: CryptoKeyPair; resolve
   );
 }
 
-/** Action: tell the node its new public address, when you learn it changed. */
-function UpdateAddress({ keyPair, resolveUrl }: { keyPair: CryptoKeyPair; resolveUrl: () => Promise<string> }) {
-  const [nodeUrl, setNodeUrl] = useState('');
-  const [result, setResult] = useState('');
+interface SignInReply {
+  nickname: string | null;
+  publicAddress: string | null;
+}
 
-  async function update(e: React.FormEvent) {
-    e.preventDefault();
-    setResult('');
+/**
+ * Sign in at one address with the device key. Null when the node does not answer or
+ * refuses, so the caller can show the screen as offline.
+ *
+ * @complexity O(1) network round trip
+ */
+async function signIn(url: string, keyPair: CryptoKeyPair): Promise<SignInReply | null> {
+  try {
+    const res = await deviceFetch(url, keyPair, 'POST', '/device-rpc/login', null);
 
-    try {
-      const res = await deviceFetch(await resolveUrl(), keyPair, 'PUT', '/device-rpc/public-ip', { nodeUrl: nodeUrl.trim() });
-      setResult(res.ok ? 'Address updated.' : `Couldn’t update the address (${res.status}).`);
-    } catch {
-      setResult('Couldn’t reach your node.');
-    }
+    if (!res.ok) return null;
+
+    const body = await res.json().catch(() => null);
+
+    return {
+      nickname: body?.node?.nickname ?? null,
+      publicAddress: body?.node?.publicAddress ?? null,
+    };
+  } catch {
+    return null;
   }
+}
 
-  return (
-    <section>
-      <h2>Update your node&apos;s address</h2>
-      <form onSubmit={update}>
-        <label htmlFor="new-node-url">New public address</label>
-        <input id="new-node-url" type="url" value={nodeUrl} onChange={(e) => setNodeUrl(e.target.value)} placeholder="https://your-node:8443" required />
-        <button type="submit" disabled={!nodeUrl.trim()}>Update</button>
-      </form>
-      {result && <p role="alert">{result}</p>}
-    </section>
-  );
+/**
+ * When the node's public address differs from the phone's home address, sign in at the
+ * public address, and save it as the home address only if that works. So a home address
+ * that works is never replaced by one that does not, such as a localhost default, or the
+ * public IP seen from inside the home network. Gives the new address, or null.
+ *
+ * @complexity O(1) network round trip, and only when the addresses differ
+ */
+async function followPublicAddress(
+  current: string,
+  publicAddress: string | null,
+  keyPair: CryptoKeyPair,
+): Promise<string | null> {
+  if (!publicAddress || sameAddress(current, publicAddress)) return null;
+
+  if (!(await signIn(publicAddress, keyPair))) return null;
+
+  await saveGatewayUrl(publicAddress);
+  return publicAddress;
+}
+
+/**
+ * Compare two addresses, ignoring a trailing slash and letter case.
+ * @complexity O(n) in address length
+ */
+function sameAddress(a: string, b: string): boolean {
+  const normalize = (url: string) => url.trim().replace(/\/+$/, '').toLowerCase();
+  return normalize(a) === normalize(b);
 }
