@@ -65,3 +65,9 @@ test('fills in the code from the ?code= query, as a scanned QR code does', () =>
   render(<EnrollDevice />);
   expect(screen.getByLabelText('Enrollment code')).toHaveValue('SCANNED99');
 });
+
+test('with no code in the address, the page asks you to type it', () => {
+  render(<EnrollDevice />);
+  expect(screen.getByLabelText('Enrollment code')).toHaveValue('');
+  expect(screen.getByRole('heading', { name: 'Enroll this device' })).toBeInTheDocument();
+});

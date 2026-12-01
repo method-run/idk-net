@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { createDeviceKey, exportPublicJwk, clearDeviceKey } from '../lib/device-key.ts';
-import { setGatewayUrl } from '../lib/gateway-url.ts';
+import { enrollThisDevice } from '../lib/enroll.ts';
 
 /**
- * The enroll screen for a new phone, at /enroll. The phone enters the code you made,
- * makes its non-extractable key, and posts both to /identity/enroll. On success it
- * points itself at the node's public address and reloads into the road screen. On
- * failure it forgets the key it just made, so no stray key is left behind.
+ * The enroll screen for a new phone, at /enroll. You type the code you made, or a
+ * scanned QR code fills it in, and the phone enrolls itself ([enroll.ts](../lib/enroll.ts)).
+ * On success it reloads into the road screen.
  */
 export function EnrollDevice() {
   const params = new URLSearchParams(window.location.search);
@@ -20,40 +18,16 @@ export function EnrollDevice() {
     setError('');
     setBusy(true);
 
-    const keyPair = await createDeviceKey();
+    const result = await enrollThisDevice(code, nickname);
 
-    try {
-      const publicKeyJwk = await exportPublicJwk(keyPair);
-      const res = await fetch('/identity/enroll', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: code.trim(), nickname: nickname.trim(), publicKeyJwk }),
-      });
-
-      if (!res.ok) {
-        await clearDeviceKey(); // do not keep a key the node never accepted
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(body.error ?? 'Enrollment failed.');
-        setBusy(false);
-        return;
-      }
-
-      // Point this device at the node's public address, then reload into the road screen.
-      try {
-        const identity = (await (await fetch('/identity')).json()) as { contactCard?: { endpoints?: string[] } };
-        const endpoint = identity.contactCard?.endpoints?.[0];
-
-        if (endpoint) await setGatewayUrl(endpoint);
-      } catch {
-        // If this fetch fails, the road screen's default gateway URL covers it.
-      }
-
-      window.location.assign('/admin/');
-    } catch {
-      await clearDeviceKey();
-      setError('Enrollment failed.');
+    if (!result.ok) {
+      setError(result.error);
       setBusy(false);
+      return;
     }
+
+    // Reload into the road screen.
+    window.location.assign('/admin/');
   }
 
   return (

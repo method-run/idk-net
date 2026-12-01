@@ -16,7 +16,10 @@ function okResponse(): Response {
   return { ok: true, status: 200, json: async () => SERVICES } as unknown as Response;
 }
 
+vi.mock('../lib/device-key.ts', () => ({ clearDeviceKey: vi.fn(async () => {}) }));
+
 import { DeviceView } from './DeviceView.tsx';
+import { clearDeviceKey } from '../lib/device-key.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
 import { idbDelete, idbGet } from '../lib/idb.ts';
 
@@ -152,4 +155,26 @@ test('saving a new home address signs in again at that address', async () => {
     expect(deviceFetch).toHaveBeenCalledWith(MOVED, dummyKey, 'POST', '/device-rpc/login', null),
   );
   expect(await screen.findByText(/Trusted device — connected/)).toBeInTheDocument();
+});
+
+test('when the node refuses this phone, the screen says so and offers to enroll again', async () => {
+  const assign = vi.fn();
+  vi.stubGlobal('location', { ...window.location, assign });
+  vi.mocked(deviceFetch).mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: 'device not enrolled' }) } as unknown as Response);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByText(/no longer trusts this phone/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Enroll this phone again' }));
+
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('/admin/enroll'));
+  expect(clearDeviceKey).toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});
+
+test('a refusal for a wrong phone clock shows the offline hint, and keeps the key', async () => {
+  vi.mocked(deviceFetch).mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: 'stale or invalid timestamp' }) } as unknown as Response);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByText(/Can.t reach your node/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Enroll this phone again' })).not.toBeInTheDocument();
 });
