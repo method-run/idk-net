@@ -4,7 +4,8 @@ import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { ServicesDb } from '../db/services-db.js';
 import { verifyDeviceSignature, isFreshTimestamp } from '../device-crypto/verify.js';
-import { validateContactCard, primaryEndpoint, type ContactCard } from '../crypto/contact-card.js';
+import { primaryEndpoint } from '../crypto/contact-card.js';
+import { inviteFriend } from '../trust-store/invite.js';
 import { SESSION_COOKIE } from '../constants.js';
 
 const DEVICE_SIGNATURE_HEADER = 'x-device-signature';
@@ -159,33 +160,11 @@ export async function registerDeviceRpcRoutes(
   // card and an optional note, the same shape as POST /peers on the admin door.
   app.post('/device-rpc/peer-invite', async (request, reply) => {
     const { contactCard, note } = (request.body ?? {}) as { contactCard?: unknown; note?: string };
-    const errors = validateContactCard(contactCard);
 
-    if (errors.length > 0) {
-      return reply.status(400).send({ error: 'Invalid contact card', details: errors });
-    }
+    // The same invite as the Peers page: your node contacts the friend's node.
+    const result = await inviteFriend({ identityService, trustStoreDb, log: request.log }, contactCard, note);
 
-    const card = contactCard as ContactCard;
-    const existing = await trustStoreDb.getPeerByPublicKey(card.public_key);
-
-    if (existing) {
-      return reply.status(409).send({ error: 'Peer with this public key already exists' });
-    }
-
-    // The same minimal addPeer flow as POST /peers. The surface stays narrow on
-    // purpose, because a device session can do less than you can.
-    const peer = await trustStoreDb.addPeer({
-      nickname: card.nickname,
-      publicKey: card.public_key,
-      hashDomain: card.hash_domain,
-      endpoints: card.endpoints,
-      tlsFingerprint: card.tls_fingerprint ?? null,
-      tlsCaCertPem: card.tls_ca ?? null,
-      status: 'invited',
-      notes: note ?? null,
-    });
-
-    return reply.status(201).send(peer);
+    return reply.status(result.statusCode).send(result.body);
   });
 }
 
