@@ -8,6 +8,7 @@ import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import type { ContactCard } from '../crypto/contact-card.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
+import { OWN_CARD_ERROR } from './invite.js';
 
 vi.mock('../net/pinned-fetch.js', () => ({
   pinnedRequest: vi.fn(),
@@ -228,6 +229,29 @@ test('POST /peers rejects duplicate public key', async () => {
 
   await app.close();
   expect(response.statusCode).toBe(409);
+});
+
+test('POST /peers refuses your own node\'s card, and sends nothing', async () => {
+  vi.mocked(pinnedRequest).mockClear();
+  const ownKey = `ed25519:${Buffer.alloc(32, 7).toString('base64')}`;
+  const ownCard = { ...MOCK_CONTACT_CARD, public_key: ownKey, hash_domain: computeHashDomain(ownKey), endpoints: ['https://203.0.113.9:8443'] };
+  const identity = await mockIdentityService.getIdentity();
+  vi.spyOn(mockIdentityService, 'getIdentity').mockResolvedValue({ ...identity!, publicKey: ownKey, contactCard: ownCard });
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peers',
+    cookies: { idk_session: token },
+    payload: { contactCard: ownCard },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+  expect(response.json().error).toBe(OWN_CARD_ERROR);
+  expect(pinnedRequest).not.toHaveBeenCalled();
+  expect(mockDb._peers).toHaveLength(0);
 });
 
 test('PUT /peers/:id updates nickname', async () => {

@@ -5,6 +5,8 @@ import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest } from '../crypto/signing.js';
+import type { IdentityService } from '../identity/service.js';
+import { OWN_CARD_ERROR } from '../trust-store/invite.js';
 
 async function createTestIdentity() {
   const { publicKey, privateKey } = await generateKeyPair();
@@ -446,4 +448,36 @@ test('POST /peer-rpc/contact-card-update returns 400 if hash_domain does not mat
 
   await app.close();
   expect(response.statusCode).toBe(400);
+});
+
+test('POST /peer-rpc/invite refuses an invite signed with this node\'s own key', async () => {
+  const self = await createTestIdentity();
+  const identityService = { async getIdentity() { return { publicKey: self.publicKey }; } } as unknown as IdentityService;
+  const app = Fastify();
+  await app.register(async (app) => {
+    await registerPeerRpcRoutes(app, mockDb, identityService);
+  });
+  await app.ready();
+
+  const contactCard = {
+    version: 2,
+    nickname: 'me',
+    public_key: self.publicKey,
+    hash_domain: self.hashDomain,
+    endpoints: ['https://203.0.113.1:8443'],
+  };
+  const body = JSON.stringify({ contactCard });
+  const headers = await signRequest('POST', '/peer-rpc/invite', body, self.privateKey, self.publicKey);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peer-rpc/invite',
+    headers: { 'content-type': 'application/json', ...headers },
+    payload: body,
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+  expect(response.json().error).toBe(OWN_CARD_ERROR);
+  expect(mockDb._peers).toHaveLength(0);
 });

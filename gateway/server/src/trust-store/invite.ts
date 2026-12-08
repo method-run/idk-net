@@ -9,6 +9,9 @@ import type { IdentityService } from '../identity/service.js';
 
 const INVITE_PATH = '/peer-rpc/invite';
 
+/** The refusal when you try to invite your own node, for example by scanning your own code. */
+export const OWN_CARD_ERROR = 'That is your own node\'s contact card';
+
 type InviteStatus = Extract<PeerStatus, 'invited' | 'trusted' | 'invite_failed'>;
 
 interface SignedPeerRpcOptions {
@@ -149,6 +152,14 @@ export async function inviteFriend(
   }
 
   const card = contactCard as ContactCard;
+  const own = await deps.identityService.getIdentity();
+
+  // Your own node would accept its own invite as a friend asking to connect, and then
+  // the save below would collide with it. Refuse before anything is sent.
+  if (own && own.publicKey === card.public_key) {
+    return { statusCode: 400, body: { error: OWN_CARD_ERROR } };
+  }
+
   const existing = await deps.trustStoreDb.getPeerByPublicKey(card.public_key);
 
   if (existing) {

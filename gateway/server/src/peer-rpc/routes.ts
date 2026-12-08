@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { validateContactCard, type ContactCard } from '../crypto/contact-card.js';
 import { verifySignature } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import type { IdentityService } from '../identity/service.js';
+import { OWN_CARD_ERROR } from '../trust-store/invite.js';
 
 /**
  * Retrieve the raw request body captured by the custom content-type parser.
@@ -21,7 +23,12 @@ function getRawBody(request: FastifyRequest): string {
  *
  * @complexity O(1) per route registration
  */
-export async function registerPeerRpcRoutes(app: FastifyInstance, trustStoreDb: TrustStoreDb): Promise<void> {
+export async function registerPeerRpcRoutes(
+  app: FastifyInstance,
+  trustStoreDb: TrustStoreDb,
+  /** Lets the invite route refuse an invite from this node itself. Omitted in tests that do not need it. */
+  identityService?: IdentityService,
+): Promise<void> {
   // Capture raw body for signature verification — avoids JSON re-serialization mismatches
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
     (req as FastifyRequest & { rawBody: string }).rawBody = body as string;
@@ -54,6 +61,14 @@ export async function registerPeerRpcRoutes(app: FastifyInstance, trustStoreDb: 
 
     if (!result.valid) {
       return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
+    }
+
+    const own = await identityService?.getIdentity();
+
+    // A node never befriends itself. The sender's own checks refuse this first, so
+    // this guards against an older or a modified node.
+    if (own && own.publicKey === card.public_key) {
+      return reply.status(400).send({ error: OWN_CARD_ERROR });
     }
 
     const existing = await trustStoreDb.getPeerByPublicKey(card.public_key);

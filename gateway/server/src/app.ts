@@ -160,7 +160,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
   });
 
   app.register(async function peerRpcPlugin(app) {
-    await registerPeerRpcRoutes(app, options.trustStoreDb);
+    await registerPeerRpcRoutes(app, options.trustStoreDb, options.identityService);
   });
 
   // Device RPC: the road actions, each signed by a trusted device's key. A device
