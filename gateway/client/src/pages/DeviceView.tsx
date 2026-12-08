@@ -92,7 +92,7 @@ export function DeviceView({
       </header>
       <main>
         <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
-        <InviteFriend keyPair={keyPair} resolveUrl={resolveUrl} />
+        <InviteFriend keyPair={keyPair} resolveUrl={resolveUrl} myCard={myCard} />
         {myCard && <MyContactCard card={myCard} />}
         {/* The key makes the field show the address the screen switched to. */}
         <ThisDevice key={gatewayUrl} defaultUrl={defaultGatewayUrl} onSaved={() => setSignInRound((n) => n + 1)} />
@@ -150,8 +150,11 @@ function OpenServices({ gatewayUrl, keyPair, connected }: { gatewayUrl: string; 
 /** The fields of a contact card the road screen reads. The node checks the rest. */
 interface FriendCard {
   nickname?: string;
+  public_key?: string;
   endpoints?: string[];
 }
+
+const OWN_CODE_MESSAGE = 'That’s your own code. Scan your friend’s code instead.';
 
 /**
  * Read a contact card from scanned or pasted text. Null when the text is not a card.
@@ -171,7 +174,12 @@ function parseCard(text: string): FriendCard | null {
  * Action: invite a friend's node. Scan the QR code on their screen and check who it
  * is before you send, or paste their contact card.
  */
-function InviteFriend({ keyPair, resolveUrl }: { keyPair: CryptoKeyPair; resolveUrl: () => Promise<string> }) {
+function InviteFriend({ keyPair, resolveUrl, myCard }: {
+  keyPair: CryptoKeyPair;
+  resolveUrl: () => Promise<string>;
+  /** Your own card, so the screen can catch a scan of your own code. Null until sign-in. */
+  myCard: FriendCard | null;
+}) {
   const [scanning, setScanning] = useState(false);
   const [scanned, setScanned] = useState<FriendCard | null>(null);
   const [card, setCard] = useState('');
@@ -181,12 +189,30 @@ function InviteFriend({ keyPair, resolveUrl }: { keyPair: CryptoKeyPair; resolve
     setResult('');
 
     try {
-      const res = await deviceFetch(await resolveUrl(), keyPair, 'POST', '/device-rpc/peer-invite', { contactCard });
-      setResult(res.ok ? 'Invite sent.' : `Couldn’t send the invite (${res.status}).`);
+      const response = await deviceFetch(await resolveUrl(), keyPair, 'POST', '/device-rpc/peer-invite', { contactCard });
 
-      if (res.ok) {
+      if (response.ok) {
+        setResult('Invite sent.');
         setScanned(null);
         setCard('');
+      } else {
+        let responseJson: unknown;
+
+        try {
+          responseJson = await response.json();
+        } catch {
+          // Non-JSON body is fine, no need to log
+        }
+
+        const jsonErrorIfExists =
+          responseJson &&
+          typeof responseJson === 'object' &&
+          'error' in responseJson &&
+          typeof responseJson.error === 'string'
+            ? responseJson.error
+            : undefined;
+
+        setResult(`Couldn’t send the invite: ${jsonErrorIfExists ?? response.status}.`);
       }
     } catch {
       setResult('Couldn’t reach your node.');
@@ -202,6 +228,11 @@ function InviteFriend({ keyPair, resolveUrl }: { keyPair: CryptoKeyPair; resolve
       return;
     }
 
+    if (isOwnCard(parsed, myCard)) {
+      setResult(OWN_CODE_MESSAGE);
+      return;
+    }
+
     setResult('');
     setScanned(parsed);
   }
@@ -212,6 +243,11 @@ function InviteFriend({ keyPair, resolveUrl }: { keyPair: CryptoKeyPair; resolve
 
     if (!parsed) {
       setResult('That doesn’t look like a valid contact card (invalid JSON).');
+      return;
+    }
+
+    if (isOwnCard(parsed, myCard)) {
+      setResult('That’s your own contact card. Paste your friend’s card instead.');
       return;
     }
 
@@ -245,6 +281,16 @@ function InviteFriend({ keyPair, resolveUrl }: { keyPair: CryptoKeyPair; resolve
       {result && <p role="alert">{result}</p>}
     </section>
   );
+}
+
+/**
+ * True when a card is your own node's card. The node refuses it too, but the screen
+ * catches it first, so you see why at once.
+ *
+ * @complexity O(1)
+ */
+function isOwnCard(card: FriendCard, myCard: FriendCard | null): boolean {
+  return Boolean(myCard?.public_key && card.public_key === myCard.public_key);
 }
 
 /** Your node's contact card as a QR code, for a friend to scan, with a copy button. */

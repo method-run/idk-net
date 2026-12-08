@@ -237,3 +237,42 @@ test('shows your own contact card as a QR code, from the sign-in reply', async (
   expect(await screen.findByAltText('My contact card QR code')).toHaveAttribute('src', 'data:image/png;base64,QR');
   expect(screen.getByRole('button', { name: 'Copy my card' })).toBeInTheDocument();
 });
+
+test('scan your own code: says so, and sends nothing', async () => {
+  const mine = { version: 3, nickname: 'home-node', public_key: 'ed25519:mine', hash_domain: 'aaaa1111', endpoints: [GATEWAY] };
+  vi.mocked(deviceFetch).mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({ ok: true, node: { nickname: 'home-node', contactCard: mine } }),
+  } as unknown as Response);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  await screen.findByRole('heading', { name: 'My contact card' });
+  await screen.findByRole('link', { name: 'Open guestbook' });
+  vi.mocked(deviceFetch).mockClear();
+
+  scanText = JSON.stringify(mine);
+  await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
+
+  expect(await screen.findByText(/That’s your own code/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Send invite' })).toBeInTheDocument(); // the paste form's button, not a confirm
+  expect(screen.queryByText(/^Invite /)).not.toBeInTheDocument();
+  expect(deviceFetch).not.toHaveBeenCalled();
+});
+
+test('a refused invite shows the node\'s reason', async () => {
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  await screen.findByRole('link', { name: 'Open guestbook' });
+  vi.mocked(deviceFetch).mockResolvedValueOnce({
+    ok: false,
+    status: 409,
+    json: async () => ({ error: 'Peer with this public key already exists' }),
+  } as unknown as Response);
+
+  scanText = JSON.stringify(BOB);
+  await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
+
+  expect(await screen.findByText('Couldn’t send the invite: Peer with this public key already exists.')).toBeInTheDocument();
+});
