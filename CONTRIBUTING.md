@@ -96,7 +96,7 @@ Commit the generated SQL under `drizzle/`. Migrations apply on the next server s
 
 ## Code conventions
 
-See [CLAUDE.md](CLAUDE.md) for the house style (doc-comment format, the `_test` export pattern for testable internals, `test-helpers.ts` placement, blank-line rules). `npm run lint` enforces the mechanical parts.
+See [CLAUDE.md](CLAUDE.md) for the house style (doc-comment format, the `_test` export pattern for testable internals, `test-helpers.ts` placement, blank-line rules). `npm run lint` enforces the mechanical parts. [.editorconfig](.editorconfig) sets two-space indents, trims trailing spaces, and adds a final newline when you save. Your editor may need its EditorConfig extension.
 
 ## Cleanup
 
