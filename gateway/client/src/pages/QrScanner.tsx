@@ -11,7 +11,16 @@ const SCAN_INTERVAL_MS = 250;
  *
  * @complexity O(w*h) per scanned frame
  */
-export function QrScanner({ onResult, onCancel }: { onResult: (text: string) => void; onCancel: () => void }) {
+export function QrScanner({
+  onResult,
+  onCancel,
+  fallback = 'paste the card',
+}: {
+  onResult: (text: string) => void;
+  onCancel: () => void;
+  /** What to do without the camera, as in "or <fallback> instead". */
+  fallback?: string;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   // The latest callback, so a parent re-render does not restart the camera.
@@ -31,14 +40,14 @@ export function QrScanner({ onResult, onCancel }: { onResult: (text: string) => 
 
     (async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setError('This browser can’t use the camera here. Paste the card instead.');
+        setError(`This browser can’t use the camera here. ${fallback[0].toUpperCase()}${fallback.slice(1)} instead.`);
         return;
       }
 
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
       } catch {
-        setError('Couldn’t open the camera. Allow camera use for this app, or paste the card instead.');
+        setError(`Couldn’t open the camera. Allow camera use for this app, or ${fallback} instead.`);
         return;
       }
 

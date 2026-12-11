@@ -12,7 +12,16 @@ vi.mock('../lib/device-key.ts', () => ({
 }));
 vi.mock('../lib/gateway-url.ts', () => ({ setGatewayUrl: vi.fn(async () => {}) }));
 
-import { EnrollDevice } from './EnrollDevice.tsx';
+// The camera can't run in tests. The fake scanner hands back scanText, as if the
+// camera had read it from a QR code.
+let scanText = '';
+vi.mock('./QrScanner.tsx', () => ({
+  QrScanner: ({ onResult }: { onResult: (text: string) => void }) => (
+    <button type="button" onClick={() => onResult(scanText)}>Fake scan</button>
+  ),
+}));
+
+import { EnrollDevice, _test } from './EnrollDevice.tsx';
 import { createDeviceKey, clearDeviceKey } from '../lib/device-key.ts';
 
 const fetchMock = vi.fn();
@@ -70,4 +79,33 @@ test('with no code in the address, the page asks you to type it', () => {
   render(<EnrollDevice />);
   expect(screen.getByLabelText('Enrollment code')).toHaveValue('');
   expect(screen.getByRole('heading', { name: 'Enroll this device' })).toBeInTheDocument();
+});
+
+test('scan the enroll QR code: the code fills in', async () => {
+  render(<EnrollDevice />);
+  scanText = 'https://192.168.4.35:8444/admin/enroll?code=36hcbNWSVwLU';
+  await userEvent.click(screen.getByRole('button', { name: 'Scan the code' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
+
+  expect(screen.getByLabelText('Enrollment code')).toHaveValue('36hcbNWSVwLU');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('scan a QR code that is not an enrollment code: says so, and fills nothing', async () => {
+  render(<EnrollDevice />);
+  scanText = '{"nickname":"December-B"}';
+  await userEvent.click(screen.getByRole('button', { name: 'Scan the code' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
+
+  expect(screen.getByRole('alert')).toHaveTextContent('That QR code is not an enrollment code.');
+  expect(screen.getByLabelText('Enrollment code')).toHaveValue('');
+});
+
+test('reads a code from an enroll link or a bare code, and nothing else', () => {
+  const { codeFromScan } = _test;
+  expect(codeFromScan('https://node:8444/admin/enroll?code=ABC123def456')).toBe('ABC123def456');
+  expect(codeFromScan('  ABC123def456\n')).toBe('ABC123def456');
+  expect(codeFromScan('https://node:8444/admin/peers?code=ABC123def456')).toBeNull();
+  expect(codeFromScan('https://node:8444/admin/enroll')).toBeNull();
+  expect(codeFromScan('{"nickname":"x"}')).toBeNull();
 });
