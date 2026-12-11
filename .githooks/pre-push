@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check the work before it leaves your machine: the docs map, lint, typecheck,
+# Check the work before it leaves your machine: the docs map, lint, formatting, typecheck,
 # and the server and client tests. The hosted CI runs only when the merge queue
 # lands a pull request, so this hook is the check that runs on every push.
 # Turn it on once with `git config core.hooksPath .githooks`.
@@ -23,6 +23,7 @@ fi
 
 npx --no-install idk-plans check --quiet
 npm run lint
+npm run format:check
 npm run typecheck
 npm test
 npm --prefix gateway/client run test

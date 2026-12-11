@@ -3,9 +3,10 @@ import tseslint from 'typescript-eslint';
 import globals from 'globals';
 
 // Intentionally minimal: this catches the specific "AI slop" classes that
-// accumulated (stray console logging, unused imports/vars) without imposing a
-// broad reformat. Type-aware rules are deliberately off so the linter needs no
-// per-project TS program and stays fast. Tighten incrementally, not all at once.
+// accumulated (stray console logging, unused imports/vars). Formatting is
+// Prettier's job (.prettierrc.json), and these presets have no formatting rules,
+// so the two do not fight. Type-aware rules are deliberately off so the linter
+// needs no per-project TS program and stays fast. Tighten incrementally.
 export default tseslint.config(
   {
     ignores: [

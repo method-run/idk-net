@@ -1,0 +1,13 @@
+# Prettier formats code and config. Docs are left to idk-plans, which writes
+# generated sections into the Markdown pages.
+*.md
+*.yml
+*.yaml
+
+# Build output, dependencies, and generated files.
+**/dist/
+**/coverage/
+_site/
+test-results/
+**/drizzle/
+package-lock.json
