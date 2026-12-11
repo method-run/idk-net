@@ -10,6 +10,10 @@ const HASH_DOMAIN_PATTERN = /^[0-9a-f]{8}$/;
 // (DNS resolves .idknet to the gateway), which routes to the local service.
 const GATEWAY_PORT = 8080;
 
+// The gateway gives up on a friend's node after 5 s to connect and 30 s to answer.
+// This backstop only stops a stuck gateway call from holding the request open.
+const PEER_CALL_TIMEOUT_MS = 35_000;
+
 /**
  * Database adapter for guestbook entry storage.
  * Abstracts Drizzle ORM queries behind a testable interface.
@@ -159,7 +163,7 @@ export async function registerEntryRoutes(
     const peerUrl = peerGuestbookUrlOverride || `http://guestbook.${hashDomain}.idknet:${GATEWAY_PORT}`;
 
     try {
-      const peerResponse = await fetch(`${peerUrl}/entries`);
+      const peerResponse = await fetch(`${peerUrl}/entries`, { signal: AbortSignal.timeout(PEER_CALL_TIMEOUT_MS) });
       const peerBody = await peerResponse.text();
       reply.status(peerResponse.status);
       reply.header('Content-Type', 'application/json');
@@ -196,6 +200,7 @@ export async function registerEntryRoutes(
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ body }),
+          signal: AbortSignal.timeout(PEER_CALL_TIMEOUT_MS),
         });
 
         const peerBody = await peerResponse.text();
