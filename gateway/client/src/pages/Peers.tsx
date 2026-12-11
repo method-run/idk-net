@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTitle } from '../hooks/useTitle.ts';
+import { QrScanner } from './QrScanner.tsx';
 
 interface Peer {
   id: string;
@@ -17,6 +18,10 @@ export function Peers() {
   const [loading, setLoading] = useState(true);
   const [cardInput, setCardInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState('');
+  // Shown under the add form, where you are looking when you add a peer.
+  const [addError, setAddError] = useState('');
 
   useTitle('Peers');
 
@@ -41,16 +46,41 @@ export function Peers() {
     fetchPeers();
   }, []);
 
+  // Put a scanned card in the form, so you check it and add it the same way as a
+  // pasted card.
+  function handleScan(text: string) {
+    setScanning(false);
+    setAddError('');
+    setScanned('');
+
+    let card: unknown;
+
+    try {
+      card = JSON.parse(text);
+    } catch {
+      card = null;
+    }
+
+    if (!card || typeof card !== 'object' || Array.isArray(card)) {
+      setAddError('That QR code is not a contact card.');
+      return;
+    }
+
+    const nickname = 'nickname' in card && typeof card.nickname === 'string' ? card.nickname : 'your friend';
+    setCardInput(JSON.stringify(card, null, 2));
+    setScanned(`Scanned ${nickname}'s card. Check it, then add the peer.`);
+  }
+
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
+    setAddError('');
 
     let contactCard;
 
     try {
       contactCard = JSON.parse(cardInput);
     } catch {
-      setError('Invalid JSON');
+      setAddError('Invalid JSON');
       return;
     }
 
@@ -66,12 +96,13 @@ export function Peers() {
 
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      setError(data.error || 'Failed to add peer');
+      setAddError(data.error || 'Failed to add peer');
       return;
     }
 
     setCardInput('');
     setNoteInput('');
+    setScanned('');
     await fetchPeers();
   }
 
@@ -173,6 +204,15 @@ export function Peers() {
         )}
 
         <h4>Add peer</h4>
+        {scanning ? (
+          <QrScanner onResult={handleScan} onCancel={() => setScanning(false)} />
+        ) : (
+          <p>
+            <button type="button" onClick={() => setScanning(true)}>Scan their code</button>{' '}
+            Or paste their contact card below.
+          </p>
+        )}
+        {scanned && <p role="status">{scanned}</p>}
         <form onSubmit={handleAdd}>
           <div>
             <label htmlFor="peer-card">Contact card JSON</label>
@@ -193,6 +233,7 @@ export function Peers() {
           </div>
           <button type="submit">Add</button>
         </form>
+        {addError && <p role="alert">{addError}</p>}
       </section>
 
       <section id="invited">
