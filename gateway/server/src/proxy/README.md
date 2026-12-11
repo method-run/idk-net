@@ -50,7 +50,7 @@ flowchart LR
 2. Read the body (non-GET/HEAD), at most 1 MB ([body.ts](body.ts)); larger: 413.
 3. Sign method, URL and body with the node key ([Identity](../identity/README.md "identity"), format on [Crypto](../crypto/README.md "crypto")).
 4. Send to `endpoints[0]` + the same path with `createPinnedHttpRequest` ([Network helpers](../net/README.md "net")). It pins the peer's CA when the card had one, else its TLS leaf fingerprint (see [TLS certificates](../tls/README.md "tls")). If an HTTPS peer has neither, it logs a warning and uses system CA checks.
-5. Wait at most 30 seconds and read at most 10 MB of response.
+5. Give up if the peer does not connect within 5 seconds. A node that is off fails fast. Wait at most 30 seconds in all, and read at most 10 MB of response.
 6. Relay the raw bytes. Drop hop-by-hop headers, `content-length` and `set-cookie` (a peer must not set cookies on your gateway's origin). Keep `content-encoding`, because the bytes are still encoded.
 
 The outbound proxy uses `http.request`, not `fetch`, because Node's `fetch` (undici) drops a custom `Host` header (commit d1775d4).
