@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 40% (144/356) · 29 deferred · 30 dropped
+◐ 40% (145/356) · 29 deferred · 30 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -31,7 +31,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 - [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 42% (136/322) · 17 deferred · 29 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 12% (3/25) · 12 deferred · 1 dropped
-- [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ○ 0% (0/1)
+- [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ● 100% (1/1)
 - [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 62% (5/8)
 - [Guides](./docs/README.md "guides"): Step-by-step instructions for running, connecting, and changing a node.
 <!-- idk-plans:children:end -->
@@ -80,7 +80,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 46% (6/13)
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 78% (11/14) · 2 dropped
 
-**Concerns** ◐ 37% (82/219) · 6 deferred · 20 dropped
+**Concerns** ◐ 37% (83/219) · 6 deferred · 20 dropped
 
 - [Security](./docs/concerns/security.md "security") ◐ 45% (37/81) · 3 deferred · 2 dropped
   - Input safety
@@ -100,8 +100,8 @@ The same pages, arranged by what you can do and by cross-cutting concern.
 - Data safety ○ 0% (0/40)
   - [Backup and restore](./docs/features/backup-restore.md "backup-restore") ○ 0% (0/40)
 - Privacy
-- Reachability ◐ 45% (45/98) · 3 deferred · 18 dropped
-  - [DNS](./dns/README.md "dns") ○ 0% (0/1)
+- Reachability ◐ 46% (46/98) · 3 deferred · 18 dropped
+  - [DNS](./dns/README.md "dns") ● 100% (1/1)
   - [Address updates and gossip](./docs/features/gossip.md "gossip") ◐ 31% (14/45) · 7 dropped
   - [LAN sidecar](./services/lan-sidecar/README.md "lan-sidecar") ◐ 33% (1/3) · 1 dropped
   - [Network connectivity](./docs/features/network-connectivity.md "network-connectivity") ◐ 62% (28/45) · 2 deferred · 10 dropped

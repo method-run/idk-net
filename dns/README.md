@@ -18,7 +18,7 @@ tags: [system/dns, concern/reachability/dns]
 # DNS
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/1)
+● 100% (1/1)
 <!-- idk-plans:progress:end -->
 
 Each node has a name on the network: `<hash>.idknet`, made from its public key. Each service has a name under it, such as `guestbook.<hash>.idknet`. These names work only inside your node's Docker network. They are not public internet names.
@@ -28,10 +28,9 @@ The DNS server sends every `.idknet` name to the [Gateway](../gateway/README.md 
 <details>
 <summary>How it works</summary>
 
-CoreDNS 1.12 runs as the `dns` container at 10.10.0.2 on the `idknet` bridge (10.10.0.0/24). The gateway and the guestbook use it through `dns:` in [docker-compose.yml](../docker-compose.yml).
+CoreDNS 1.12 runs as the `dns` container at 10.10.0.2 on the `idknet` bridge (10.10.0.0/24). The gateway and the guestbook use it through `dns:` in [docker-compose.yml](../docker-compose.yml). To use another private network, set `IDK_SUBNET_BASE` in `.env`, for example `10.10.1`. Compose then builds every fixed address from it, and the gateway's `INTERNAL_CIDRS` with them.
 
-- [Corefile](Corefile): serves the `idknet` zone from a file, and forwards all other names to Docker's resolver (127.0.0.11), then 8.8.8.8 and 8.8.4.4.
-- [idknet.db](idknet.db): the zone. `idknet` and the wildcard `*.idknet` both resolve to 10.10.0.10, the gateway's fixed address. `ns.idknet` is 10.10.0.2.
+[Corefile](Corefile) answers `idknet` and every `*.idknet` name with the gateway's fixed address, 10.10.0.10. Compose passes that address in as `IDK_GATEWAY_IP`. An IPv6 lookup gets "no record". All other names go to Docker's resolver (127.0.0.11), then 8.8.8.8 and 8.8.4.4.
 
 The DNS server has no state and no API. It does not need to know which peers exist. The gateway reads the `Host` header:
 
@@ -55,4 +54,4 @@ A wildcard to one address keeps the DNS server static: one config file, no updat
 
 ## Tasks
 
-- [ ] Let an environment variable override the compose subnet (10.10.0.x) and the fixed addresses in the zone file. Resolving `.idknet` from the home LAN is on the [Owner access](../docs/features/owner-access.md "owner-access") page.
+- [x] Let an environment variable override the compose subnet (10.10.0.x) and the fixed addresses that DNS answers with ([docker-compose.yml](../docker-compose.yml), [Corefile](Corefile)) Resolving `.idknet` from the home LAN is on the [Owner access](../docs/features/owner-access.md "owner-access") page.
