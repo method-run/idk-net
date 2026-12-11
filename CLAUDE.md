@@ -106,7 +106,9 @@ const { checkAccessPolicy } = _test;
 
 ## Blank Lines
 
-- **Always** add blank lines before/after block statements (if, try, for, while, switch)
+Prettier formats the code. It keeps one blank line where you put one, but it removes a blank line at the start or the end of a block. These rules cover the blank lines that are left to you:
+
+- **Always** add blank lines before/after block statements (if, try, for, while, switch), except at the start or the end of a block
 - **Never** add blank lines between single-line variable declarations
 - **OK** to add blank lines around multi-line declarations
 - **OK** to add blank lines before comments

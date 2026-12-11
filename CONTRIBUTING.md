@@ -96,7 +96,12 @@ Commit the generated SQL under `drizzle/`. Migrations apply on the next server s
 
 ## Code conventions
 
-See [CLAUDE.md](CLAUDE.md) for the house style (doc-comment format, the `_test` export pattern for testable internals, `test-helpers.ts` placement, blank-line rules). `npm run lint` enforces the mechanical parts. [.editorconfig](.editorconfig) sets two-space indents, trims trailing spaces, and adds a final newline when you save. Your editor may need its EditorConfig extension.
+See [CLAUDE.md](CLAUDE.md) for the house style (doc-comment format, the `_test` export pattern for testable internals, `test-helpers.ts` placement, blank-line rules). `npm run lint` enforces the mechanical parts.
+
+Prettier formats the code, with the settings in [.prettierrc.json](.prettierrc.json). `npm run format` formats every file, and `npm run format:check` runs in the pre-push hook and in CI. Markdown is left alone, because idk-plans writes parts of the docs pages. Set your editor to format on save:
+
+- VS Code or VSCodium: install the Prettier extension (`esbenp.prettier-vscode`). Then set `"editor.formatOnSave": true` and `"editor.defaultFormatter": "esbenp.prettier-vscode"`.
+- [.editorconfig](.editorconfig) covers the files that Prettier skips: two-space indents, no trailing spaces, and a final newline. Your editor may need its EditorConfig extension.
 
 ## A second node for testing
 
