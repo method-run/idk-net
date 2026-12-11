@@ -2,7 +2,7 @@ import { test, expect, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import http from 'node:http';
 import https from 'node:https';
-import { registerOutboundProxy } from './outbound.js';
+import { registerOutboundProxy, _test } from './outbound.js';
 import type { IdentityService } from '../identity/service.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
@@ -453,4 +453,47 @@ test('outbound proxy falls back to plain HTTP for v2 peers without fingerprint',
 
   expect(response.statusCode).toBe(200);
   expect(captured.url).toBe('/some/path');
+});
+
+test('proxyToPeer gives up quickly on a peer that never connects', async () => {
+  const { proxyToPeer } = _test;
+  const started = Date.now();
+
+  // 10.255.255.1 is not routed: the connect hangs, or the OS refuses it at once.
+  await expect(
+    proxyToPeer({
+      targetUrl: new URL('http://10.255.255.1:9/'),
+      method: 'GET',
+      headers: {},
+      body: null,
+      connectTimeoutMs: 100,
+      onPinFailure: () => {},
+    }),
+  ).rejects.toThrow(/did not connect|EHOSTUNREACH|ENETUNREACH|ECONNREFUSED/);
+
+  expect(Date.now() - started).toBeLessThan(2_000);
+});
+
+test('proxyToPeer waits past the connect limit for a slow peer that did connect', async () => {
+  const { proxyToPeer } = _test;
+  const server = http.createServer((_req, res) => {
+    setTimeout(() => res.end('late'), 300);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+
+  try {
+    const response = await proxyToPeer({
+      targetUrl: new URL(`http://127.0.0.1:${port}/`),
+      method: 'GET',
+      headers: {},
+      body: null,
+      connectTimeoutMs: 100,
+      onPinFailure: () => {},
+    });
+
+    expect(response.body.toString()).toBe('late');
+  } finally {
+    server.close();
+  }
 });

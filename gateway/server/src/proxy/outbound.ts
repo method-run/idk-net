@@ -13,6 +13,10 @@ import { collectBody } from './body.js';
 // module's. But they must exist: without a timeout a silent/slow peer pins the
 // handler open forever, and without a size cap a hostile peer can OOM the gateway.
 const PROXY_TIMEOUT_MS = 30_000;
+// A friend's node that is off or unreachable never answers the connect, and the
+// person watching the page should not wait the full 30 s to learn that. A node that
+// is on connects in well under a second, even across the internet.
+const PROXY_CONNECT_TIMEOUT_MS = 5_000;
 const PROXY_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 // Response headers we must NOT relay verbatim from a peer to the browser under our
@@ -43,6 +47,10 @@ interface OutboundProxyOptions {
 
 interface ProxyToPeerOptions {
   targetUrl: URL;
+  /** Defaults to PROXY_CONNECT_TIMEOUT_MS. */
+  connectTimeoutMs?: number;
+  /** Defaults to PROXY_TIMEOUT_MS. */
+  timeoutMs?: number;
   method: string;
   headers: Record<string, string>;
   body: string | null;
@@ -76,10 +84,32 @@ function proxyToPeer(options: ProxyToPeerOptions): Promise<PeerResponse> {
       onPinFailure: options.onPinFailure,
     });
 
+    const connectTimeoutMs = options.connectTimeoutMs ?? PROXY_CONNECT_TIMEOUT_MS;
+    const timeoutMs = options.timeoutMs ?? PROXY_TIMEOUT_MS;
+
+    // An unreachable peer fails fast; a slow peer that did connect gets the full time.
+    const connectTimeout = setTimeout(() => {
+      req.destroy(new Error(`peer did not connect within ${connectTimeoutMs}ms`));
+    }, connectTimeoutMs);
+
     // A silent peer must not pin this handler open forever.
     const timeout = setTimeout(() => {
-      req.destroy(new Error(`peer request timed out after ${PROXY_TIMEOUT_MS}ms`));
-    }, PROXY_TIMEOUT_MS);
+      req.destroy(new Error(`peer request timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    const clearTimers = () => {
+      clearTimeout(connectTimeout);
+      clearTimeout(timeout);
+    };
+
+    req.on('socket', (socket) => {
+      if (!socket.connecting) {
+        clearTimeout(connectTimeout);
+        return;
+      }
+
+      socket.once('connect', () => clearTimeout(connectTimeout));
+    });
 
     req.on('response', (res) => {
       const chunks: Buffer[] = [];
@@ -97,18 +127,18 @@ function proxyToPeer(options: ProxyToPeerOptions): Promise<PeerResponse> {
       });
 
       res.on('end', () => {
-        clearTimeout(timeout);
+        clearTimers();
         resolve({ statusCode: res.statusCode ?? 502, headers: res.headers, body: Buffer.concat(chunks) });
       });
 
       res.on('error', (err) => {
-        clearTimeout(timeout);
+        clearTimers();
         reject(err);
       });
     });
 
     req.on('error', (err) => {
-      clearTimeout(timeout);
+      clearTimers();
       reject(err);
     });
 
@@ -232,3 +262,6 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
 export const registerOutboundProxy = fp(outboundProxyPlugin, {
   name: 'outbound-proxy',
 });
+
+// Implementation details exposed for unit testing
+export const _test = { proxyToPeer };

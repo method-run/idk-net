@@ -4,6 +4,33 @@ import type { Entry } from '../types.ts';
 
 const API_BASE = import.meta.env.BASE_URL;
 
+// A friend's node on the internet answers in about a second. After this long,
+// say that we are still trying, so the page does not look stuck.
+const SLOW_FRIEND_MS = 2_000;
+
+/**
+ * True after `active` has stayed true for SLOW_FRIEND_MS; false again when it ends.
+ * Lets the page say "Trying to reach…" only when a friend's node is slow.
+ *
+ * @complexity O(1)
+ */
+function useSlow(active: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    if (!active) {
+      setSlow(false);
+      return;
+    }
+
+    const timer = setTimeout(() => setSlow(true), SLOW_FRIEND_MS);
+
+    return () => clearTimeout(timer);
+  }, [active]);
+
+  return slow;
+}
+
 export function PeerGuestbook() {
   const { hashDomain } = useParams({ from: '/peers/$hashDomain' });
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -14,6 +41,10 @@ export function PeerGuestbook() {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const slowLoad = useSlow(loading);
+  const slowSubmit = useSlow(submitting);
+  const name = peerNickname || hashDomain;
+  const unreachable = `Couldn't reach ${name}. Their node may be off, or their address may have changed. Try again later.`;
 
   async function fetchPeerEntries() {
     setLoading(true);
@@ -58,13 +89,12 @@ export function PeerGuestbook() {
   }, [hashDomain]);
 
   useEffect(() => {
-    const name = peerNickname || hashDomain;
     document.title = `${name}'s Guestbook — IDK-Net`;
 
     return () => {
       document.title = 'Guestbook — IDK-Net';
     };
-  }, [peerNickname, hashDomain]);
+  }, [name]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -79,6 +109,11 @@ export function PeerGuestbook() {
         body: JSON.stringify({ body, targetDomain: hashDomain }),
       });
 
+      if (response.status === 502) {
+        setError(unreachable);
+        return;
+      }
+
       if (!response.ok) {
         try {
           const data = await response.json();
@@ -91,9 +126,10 @@ export function PeerGuestbook() {
       }
 
       setBody('');
-      const name = peerNickname || hashDomain;
       setSuccess(`Entry posted to ${name}'s guestbook!`);
       await fetchPeerEntries();
+    } catch {
+      setError(unreachable);
     } finally {
       setSubmitting(false);
     }
@@ -130,14 +166,20 @@ export function PeerGuestbook() {
         <button type="submit" disabled={submitting}>
           {submitting ? 'Submitting...' : 'Sign Guestbook'}
         </button>
+        {slowSubmit && <p role="status">Trying to reach {name}…</p>}
       </form>
 
       <section>
         <h3>Entries</h3>
         {loading ? (
-          <p>Loading entries...</p>
+          <p role="status">{slowLoad ? `Trying to reach ${name}…` : 'Loading entries...'}</p>
         ) : loadError ? (
-          <p role="alert">Error: Failed to load entries. Please try refreshing.</p>
+          <div role="alert">
+            <p>{unreachable}</p>
+            <button type="button" onClick={fetchPeerEntries}>
+              Try again
+            </button>
+          </div>
         ) : entries.length === 0 ? (
           <p>No entries yet. Be the first to sign!</p>
         ) : (
