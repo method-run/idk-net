@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Settings } from './Settings.tsx';
+import { idbDelete, idbGet } from '../lib/idb.ts';
 
 const fetchMock = vi.fn();
 
-beforeEach(() => {
+beforeEach(async () => {
+  await idbDelete('config', 'gateway-url');
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -72,4 +75,45 @@ test('shows the last error when the last attempt failed', async () => {
   render(<Settings />);
   expect(await screen.findByText('No certificate yet.')).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('The last attempt failed: Duck DNS refused the TXT record');
+});
+
+test('has one address field, Host, and no separate home address', async () => {
+  answerPageLoads({ enabled: false, hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null });
+  render(<Settings />);
+  expect(await screen.findByRole('heading', { name: 'Host' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Home address' })).toBeNull();
+});
+
+test("saving the host also updates this device's home address", async () => {
+  const MOVED = 'https://203.0.113.7:8443';
+  let saved = false;
+
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+
+    if (url === '/identity/node-url' && init?.method === 'PUT') {
+      saved = true;
+      return res({ ok: true });
+    }
+
+    if (url === '/identity') {
+      return res(saved ? { ...identity, nodeUrl: MOVED, contactCard: { endpoints: [MOVED] } } : identity);
+    }
+
+    if (url === '/identity/letsencrypt') return res({ enabled: false, hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null });
+    if (url === '/identity/devices') return res([]);
+    if (url === '/identity/webhook') return res({ url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null });
+
+    return res(null);
+  });
+
+  render(<Settings />);
+  const ip = await screen.findByLabelText('Public IP');
+  await userEvent.clear(ip);
+  await userEvent.type(ip, '203.0.113.7');
+  await userEvent.click(screen.getByRole('button', { name: 'Save host' }));
+
+  await vi.waitFor(async () => {
+    expect(await idbGet('config', 'gateway-url')).toBe(MOVED);
+  });
 });

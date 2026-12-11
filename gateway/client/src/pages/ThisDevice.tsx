@@ -2,10 +2,11 @@ import { useState, useEffect } from 'react';
 import { getGatewayUrl, setGatewayUrl } from '../lib/gateway-url.ts';
 
 /**
- * The home address: where this phone finds your node. The road screen keeps it current
- * from each sign-in. When your home IP changes while you are away, you paste the new
- * address here, and the phone keeps working with no new enrollment. Stored in IndexedDB
- * on this phone, not on the node.
+ * The home address: where this device finds your node when it is away from home. The
+ * road screen keeps it current from each sign-in, and saving the host in Settings
+ * updates it at home. When your home IP changes while you are away, you paste the new
+ * address here, and the device keeps working with no new enrollment. Stored in
+ * IndexedDB on this device, not on the node.
  *
  * Defaults to the node's public address, because device RPC lives on the peer door,
  * not on the admin address the app is usually installed from.
@@ -43,9 +44,10 @@ export function ThisDevice({
     <section>
       <h3>Home address</h3>
       <p>
-        Where this phone finds your node. The phone keeps it up to date each time it
-        connects. If your home IP changes while you are away, your node emails you the new
-        address. Paste it here. You don&apos;t need to enroll this phone again.
+        Where this device finds your node. It updates each time the device connects. If
+        your home IP changes while you are away, your node emails you the new address, if
+        you set up email in Settings. Paste it here. You don&apos;t need to enroll this
+        device again.
       </p>
       <form onSubmit={handleSave}>
         <label htmlFor="gateway-url">Home address</label>{' '}
