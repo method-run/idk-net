@@ -20,12 +20,12 @@ tags: [system/gateway/trust-store/add-a-friend, feature/connect/add-a-friend]
 # Add a friend
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 87% (7/8)
+● 100% (7/7)
 <!-- idk-plans:progress:end -->
 
 To connect with a friend, you give each other your contact cards. A contact card says who your node is and where to reach it. You can share it in person as a QR code, or send it as text in any message app. There is no central directory, so this exchange is how your nodes first learn about each other.
 
-When you paste your friend's card, your node sends them an invitation. Your friend sees it as pending and accepts it. Now both nodes trust each other, and each of you can use the other's services. You can block or remove a friend at any time.
+When you scan or paste your friend's card, your node sends them an invitation. Your friend sees it as pending and accepts it. Now both nodes trust each other, and each of you can use the other's services. You can block or remove a friend at any time.
 
 <details>
 <summary>How it works</summary>
@@ -33,7 +33,7 @@ When you paste your friend's card, your node sends them an invitation. Your frie
 ### The journey
 
 1. **Share your card.** The dashboard home page shows your contact card as a QR code, with buttons to copy it or show the JSON ([Home.tsx](../../gateway/client/src/pages/Home.tsx)). The card format is on the [Crypto](../../gateway/server/src/crypto/README.md "crypto") page.
-2. **Your friend adds your card.** On the Peers page they paste your card and an optional note ([Peers.tsx](../../gateway/client/src/pages/Peers.tsx)).
+2. **Your friend adds your card.** On the Peers page they scan your QR code with the camera, or paste your card, and add an optional note ([Peers.tsx](../../gateway/client/src/pages/Peers.tsx)).
 3. **Their node invites yours.** It checks the card, sends a signed invite, and stores you as `invited`.
 4. **You see a pending invite.** The home page shows "N pending". On the Peers page you accept or block.
 5. **You accept.** Your node marks the friend `trusted` and sends a signed accept. Their node marks you `trusted`.
@@ -94,4 +94,3 @@ A friend on another network can reach you only at a public endpoint. You set it 
 - [x] Tell the inviter when you accept, so both sides become trusted ([peer-rpc routes](../../gateway/server/src/peer-rpc/routes.ts) `/peer-rpc/accept`)
 - [x] Retry a failed invite ([trust-store routes](../../gateway/server/src/trust-store/routes.ts) `POST /peers/:id/retry`)
 - [x] Block, unblock and remove a friend ([Peers.tsx](../../gateway/client/src/pages/Peers.tsx))
-- [ ] Add a friend by scanning their QR code in the dashboard

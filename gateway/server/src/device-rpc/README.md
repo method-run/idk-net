@@ -17,12 +17,12 @@ tags: [system/gateway/trusted-devices, feature/setup/mobile-pwa/trusted-devices,
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 78% (11/14) · 2 dropped
+◐ 80% (12/15) · 2 dropped
 <!-- idk-plans:progress:end -->
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
 
-You enroll a device at home. In the dashboard, you make a one-time enrollment code. The new device uses the code within ten minutes. To enroll the device you are holding, sign in with your password and tap "Trust this device" next to the code. When you are away, the device can open your services and invite a friend.
+You enroll a device at home. In the dashboard, you make a one-time enrollment code. The new device uses the code within ten minutes. To enroll the device you are holding, sign in with your password and tap "Trust this device" next to the code. On another device, scan the code's QR code with "Scan the code" on the enroll page, or type the code. When you are away, the device can open your services and invite a friend.
 
 If you lose a device, revoke it in the dashboard. Revoking removes the device, and the node then rejects its key. To use the device again, enroll it again. A refused phone's road screen offers to do that.
 
@@ -92,6 +92,7 @@ Each action route needs a freshly signed request. Sign-out does not, because an 
   - [x] List, revoke, and delete devices from an admin session only
   - [x] Enroll the device you are using from Settings, with "Trust this device" next to the code ([TrustedDevices.tsx](../../../client/src/pages/TrustedDevices.tsx))
   - [x] Revoke by removing the device, and offer "Enroll this phone again" on a refused phone's road screen ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
+  - [x] Scan the enrollment QR code inside the app, so an installed app enrolls itself and not the browser ([EnrollDevice.tsx](../../../client/src/pages/EnrollDevice.tsx))
 - [ ] End a removed device's session at once: the service proxy accepts a device session cookie until it runs out, without checking that the device is still enrolled
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost

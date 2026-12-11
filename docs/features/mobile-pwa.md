@@ -16,7 +16,7 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 54% (27/50) · 4 dropped
+◐ 58% (29/50) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your contact card as a QR code and lets you paste a friend's card, but you can not install it as an app.
@@ -89,14 +89,14 @@ Planned offline scope (epic): cache only static files and your own contact card.
 - [x] Open the app when the node can not be reached
   - [x] Cache the app shell and build files, never API responses
   - [x] Show a clear status when the app can not reach the node
-- [/] Use your node on the road from a trusted phone
+- [x] Use your node on the road from a trusted phone
   - [x] Keep a device key in the app that no script can copy out, and sign device requests with it
   - [x] Enroll the phone as a trusted device
   - [x] Show the restricted road screen when the app has a device key and no admin session
   - [x] Open services and invite a friend from the road screen
   - [x] Show the node's name on the road screen, from the sign-in reply ([DeviceView.tsx](../../gateway/client/src/pages/DeviceView.tsx))
   - [x] Show the road screen within seconds when the install address can not be reached ([App.tsx](../../gateway/client/src/App.tsx), [sw.js](../../gateway/client/public/sw.js))
-  - [ ] Confirm the whole flow on a real phone on a cellular network
+  - [x] Confirm the whole flow on a real phone on a cellular network
 - [x] Keep one home address on the phone, and keep it current
   - [x] Replace the road screen's two address sections with one "Home address" field that changes only this phone ([ThisDevice.tsx](../../gateway/client/src/pages/ThisDevice.tsx))
   - [x] Remove "Update your node's address" from the road screen, because the node updates its own address and tells your friends
@@ -111,7 +111,7 @@ Planned offline scope (epic): cache only static files and your own contact card.
   - [ ] Ask for camera permission with an explanation
   - [x] Show who a scanned card is for, and send the invite on your yes
   - [x] Show an error for a QR code that is not a contact card
-  - [ ] Scanning works on Android Chrome
+  - [x] Scanning works on Android Chrome
 - [/] Add a friend without the camera
   - [x] Show the paste box when the camera is not available or refused
   - [ ] Give clear steps for the manual flow
