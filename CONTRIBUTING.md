@@ -98,6 +98,10 @@ Commit the generated SQL under `drizzle/`. Migrations apply on the next server s
 
 See [CLAUDE.md](CLAUDE.md) for the house style (doc-comment format, the `_test` export pattern for testable internals, `test-helpers.ts` placement, blank-line rules). `npm run lint` enforces the mechanical parts. [.editorconfig](.editorconfig) sets two-space indents, trims trailing spaces, and adds a final newline when you save. Your editor may need its EditorConfig extension.
 
+## A second node for testing
+
+To test friends, invites, and blocking with one machine, run a second node next to yours with `npm run node-b -- up -d --build`. See [Two nodes on one machine](./docs/TWO_NODES_ONE_MACHINE.md "two-nodes-one-machine").
+
 ## Cleanup
 
 ```bash
