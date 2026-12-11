@@ -1,5 +1,13 @@
+# Every .idknet name points at the gateway, which routes by Host header.
+# docker-compose.yml sets IDK_GATEWAY_IP from IDK_SUBNET_BASE.
 idknet {
-    file /etc/coredns/idknet.db
+    template IN A {
+        answer "{{ .Name }} 60 IN A {$IDK_GATEWAY_IP}"
+    }
+    # No IPv6 address: answer "no record", so resolvers don't treat it as an error.
+    template IN AAAA {
+        rcode NOERROR
+    }
     log
 }
 
