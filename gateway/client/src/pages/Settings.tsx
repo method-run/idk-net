@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTitle } from '../hooks/useTitle.ts';
 import { useAppContext } from '../context.tsx';
-import { ThisDevice } from './ThisDevice.tsx';
+import { setGatewayUrl } from '../lib/gateway-url.ts';
 import { TrustedDevices } from './TrustedDevices.tsx';
 
 interface Identity {
@@ -221,6 +221,19 @@ export function Settings() {
 
       if (!res.ok) { setError('Failed to save host'); return; }
     }
+
+    await rememberHomeAddress();
+  }
+
+  // Copy the node's public address into this browser's home address, so a trusted
+  // device that leaves home finds the node at the new address. The copy never flows
+  // back: a device away from home changes only its own copy.
+  async function rememberHomeAddress() {
+    const fresh = await fetch('/identity').then((r) => r.json()) as Identity;
+    setIdentity(fresh);
+    const endpoint = fresh.contactCard.endpoints[0];
+
+    if (endpoint) await setGatewayUrl(endpoint);
   }
 
   async function handleDisconnectDuckdns() {
@@ -353,11 +366,14 @@ export function Settings() {
         <button onClick={handleSaveNickname}>Save name</button>
       </section>
 
-      <ThisDevice defaultUrl={identity.contactCard.endpoints[0] ?? identity.nodeUrl ?? window.location.origin} />
       <TrustedDevices />
 
       <section>
         <h3>Host</h3>
+        <p>
+          Where friends and your trusted devices reach your node. Saving it also updates
+          this device&apos;s home address, for when you take it away from home.
+        </p>
 
         <fieldset>
           <legend>Address</legend>
