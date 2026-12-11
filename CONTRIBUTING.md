@@ -42,7 +42,13 @@ npm --prefix gateway/client run build
 npm --prefix services/guestbook/client run build
 ```
 
-CI (`.gitea/workflows/ci.yml`) runs install → lint → typecheck → test → build, but only when you start it by hand from the repo's Actions tab. Nothing runs it on a push or a PR. Run `npm run ci` on your machine before you push; it is the same list of steps.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on each pull request, again in the merge queue, and on each push to `main`. Its jobs run at the same time:
+
+- Lint, format, and docs.
+- Typecheck and build, for the servers and both clients.
+- Tests on Node 22 and 24, for the servers and the gateway client.
+
+`npm run ci` runs the same steps on your machine.
 
 ## Running a node
 
@@ -121,5 +127,5 @@ The architecture docs are Markdown pages next to the code, in the idk-plans form
 - When you finish work, tick its task on the page that owns it. When you start new work, add tasks there first.
 - Link to other pages by id: `[trust store][trust-store]`. Do not write link targets; `npm run docs:fix` writes them, with the progress and child-page sections.
 - `npm run docs:check` runs in CI. `npm run docs:tree` shows the map with progress.
-- Hooks: `git config core.hooksPath .githooks` turns them on. Before each commit, `fix` updates the generated doc sections. Before each push, the hook runs the docs check, lint, typecheck, and the server and client tests, so a broken push never leaves your machine. `git push --no-verify` skips it once.
+- Hooks: `git config core.hooksPath .githooks` turns them on. Before each commit, `fix` updates the generated doc sections. Before each push, the hook runs the quick checks: the docs check, lint, formatting, and the server tests. CI runs the rest. `git push --no-verify` skips it once.
 - `npm run docs:site` builds the website into `_site/`. `npm run docs:publish` builds it from your checkout and pushes it to the `pages` branch, which GitHub Pages serves; run it from `main` when you want the site updated now. The Docs site workflow does the same on a hosted runner after each landing on `main`. Its look comes from `theme/idk-net.inputs.json`, an [idk-themetron](https://www.npmjs.com/package/@method-run/idk-themetron) inputs file named in `idk-plans.config.json` as `site.theme`. To change the look, open the file in the [themetron playground](https://method-run.github.io/idk-themetron/), download the inputs again, and replace it. The same file can theme idk-net's own pages later.
