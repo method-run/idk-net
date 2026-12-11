@@ -23,6 +23,8 @@ tags: [system/services/guestbook, feature/apps/guestbook]
 
 The guestbook is the first app on idk-net. Open it at `/guestbook/` on your node. You can read the entries, write a new one, and open a trusted friend's guestbook to read and write there too. Each entry shows who wrote it and whether it came from your node or from a friend.
 
+When a friend's node is slow, their guestbook page says "Trying to reach <friend>…" after 2 seconds. When their node is off, the page says so within about 5 seconds, with a "Try again" button.
+
 The guestbook also proves the main idea of idk-net: only people that you trust can use your services. Strangers get no access.
 
 <details>
