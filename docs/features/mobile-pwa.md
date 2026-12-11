@@ -16,7 +16,7 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 53% (26/49) · 4 dropped
+◐ 54% (27/50) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your contact card as a QR code and lets you paste a friend's card, but you can not install it as an app.
@@ -48,7 +48,7 @@ How to install:
 - All API calls (`/identity`, `/auth`, `/device-rpc`, `/guestbook`, and others): never cached. Auth state and device calls must always be live.
 - A new cache name (`idknet-shell-vN`) removes old caches on activate.
 
-**Home address.** You install the app from a stable address, usually a LAN admin address. It keeps the device key and the home address in IndexedDB at that origin. The home address starts as the node's public address, and each sign-in keeps it current. When the phone can not connect, paste the new address from the node's email into the "Home address" field. Device calls go cross-origin to the home address. The node answers with CORS headers, and the signed request is the proof.
+**Home address.** You install the app from a stable address, usually a LAN admin address. It keeps the device key and the home address in IndexedDB at that origin. The home address starts as the node's public address, and each sign-in keeps it current. At home, saving the host in Settings also writes this device's home address, because the road screen never signs in while you have an admin session. Changes go one way, from the node to the device: a device away from home changes only its own copy. When the device can not connect, paste the new address from the node's email into the road screen's "Home address" field. Keep the install address stable with a DHCP reservation for the node: a new local IP is a new origin, with no device key. Device calls go cross-origin to the home address. The node answers with CORS headers, and the signed request is the proof.
 
 **Road mode.** On start, the app reads `/auth/status`, which includes the session scope, and looks for a device key. With a device key and no admin session, it shows the road screen (`DeviceView`) instead of the login page. Away from home, the install address can not be reached, so the app gives up on `/auth/status` after 5 seconds and still looks for the key. The road screen does not need the install address, because it talks to the home address. The road screen signs in with `POST /device-rpc/login`, which sets a device-scope cookie for opening services, says whether the node can be reached, and gives the node's name, public address, and contact card. The screen offers four actions: open your services, which the node lists, invite a friend, show your contact card as a QR code, and change this phone's home address. Enrollment and the device key are described in [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
 
@@ -101,6 +101,7 @@ Planned offline scope (epic): cache only static files and your own contact card.
   - [x] Replace the road screen's two address sections with one "Home address" field that changes only this phone ([ThisDevice.tsx](../../gateway/client/src/pages/ThisDevice.tsx))
   - [x] Remove "Update your node's address" from the road screen, because the node updates its own address and tells your friends
   - [x] Put the node's public address in the sign-in reply, and switch the phone to it once it answers there ([DeviceView.tsx](../../gateway/client/src/pages/DeviceView.tsx))
+  - [x] Keep one address field in Settings: saving the host also updates this device's home address, and the separate "Home address" section goes ([Settings.tsx](../../gateway/client/src/pages/Settings.tsx))
 - [ ] Keep your contact card available offline
   - [ ] Store the contact card after the first fetch
   - [ ] Update the stored card when the endpoints change

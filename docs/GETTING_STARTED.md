@@ -175,7 +175,7 @@ Revoke a portable device's trusted status at any time under Trusted devices. See
 
 Sections 2–6 need nothing from your router. Peering with someone on a *different* network does.
 
-**The baseline:** forward TCP **8443** on your router to your node, then set Settings → **Public Endpoint** to `https://<your-public-IP>:8443`. Changing it re-broadcasts your updated contact card to every trusted peer automatically, so they don't go stale.
+**The baseline:** reserve your node's local IP on your router (DHCP reservation), forward TCP **8443** to that IP, then set Settings → **Public Endpoint** to `https://<your-public-IP>:8443`. Changing it re-broadcasts your updated contact card to every trusted peer automatically, so they don't go stale.
 
 Everything past that point is **optional and opt-in** — the node works fully without any of it:
 
@@ -236,6 +236,14 @@ You'll come back to a fresh node with a new hash domain, and you'll need to re-p
 **"My invite failed."** Their node isn't reachable at the endpoint in their card. Have them confirm port 8443 is forwarded and their Public Endpoint is right. From your node, `curl -k https://<their-endpoint>/info` should answer.
 
 **"A peer says my endpoint is stale."** Update Public Endpoint in Settings — that alone re-broadcasts your card to every trusted peer.
+
+**"My server's local IP changed."** This happens when the router gives the server a new local IP, usually because it has no DHCP reservation. Reserve the new IP on the router, then:
+
+1. Point the router's port forward (8443) to the new IP.
+2. Restart the node with `docker compose up -d`, so its certificate covers the new IP. If you set `IDK_CERT_EXTRA_SANS` in `.env`, change it first. If you run the LAN sidecar, restart it too.
+3. On each laptop and phone, open the dashboard at `https://<new local IP>:8444/admin/` and sign in. An app you installed from the old IP still works away from home, as the road screen. To use the new address away from home, enroll this device again from it, with "Trust this device".
+
+At home, an app from the old IP reaches the node through your public address. That works only if your router sends traffic for your own public address back into your network ("NAT loopback"). To check, run `curl -k https://<your public IP>:8443/` at home. You get a JSON "Route GET:/ not found" reply.
 
 **"Port 8080 or 8443 is already taken."** Change `IDK_PORT` / `IDK_HTTPS_PORT` / `IDK_ADMIN_HTTPS_PORT` in `.env` and recreate. Keep your router's forwarding rule in sync.
 
