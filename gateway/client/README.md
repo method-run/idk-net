@@ -17,7 +17,7 @@ tags: [system/gateway/admin-dashboard, feature/setup/mobile-pwa/admin-dashboard]
 # Admin dashboard
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 52% (33/63) · 4 dropped
+◐ 57% (36/63) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 The admin dashboard is the web app for your node. Open it at `/admin/` on your home network. On first start it asks you for a node name and a password. After that, you sign in with the password.
@@ -44,7 +44,7 @@ Zoom in: [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") · [
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone opens your services, shows your contact card, and scans a friend's card to invite them. ◐ 54% (27/50) · 4 dropped
+- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone opens your services, shows your contact card, and scans a friend's card to invite them. ◐ 58% (29/50) · 4 dropped
 <!-- idk-plans:children:end -->
 
 <details>
@@ -80,7 +80,7 @@ The `src/lib/` folder holds the pieces a trusted phone needs: the device key, si
   - [ ] Edit a service's upstream URL and path
 - [/] Manage peers on the Peers page
   - [x] Paste a contact card with an optional note, block, remove, and retry ([Peers.tsx](src/pages/Peers.tsx))
-  - [ ] Add a peer by scanning a contact card QR code with the camera
+  - [x] Add a friend by scanning their QR code with the camera, with the road screen's scanner ([Peers.tsx](src/pages/Peers.tsx), [QrScanner.tsx](src/pages/QrScanner.tsx))
   - [ ] Show the note on invited peers
 - [x] Ask for the node name at first boot ([Setup.tsx](src/pages/Setup.tsx))
 - [x] Set the name, host, recovery webhook and email, and password in Settings ([Settings.tsx](src/pages/Settings.tsx))
