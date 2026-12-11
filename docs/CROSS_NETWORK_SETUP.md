@@ -100,6 +100,8 @@ Click **Save Endpoint**.
 
 Your router blocks incoming connections by default. You need to forward port 8443 (the peer-to-peer HTTPS port) to your machine.
 
+First, give your machine a fixed local IP. In the router's admin panel, find **DHCP reservation** (sometimes called "Address reservation" or "Static lease") and reserve the machine's current local IP. Without it, the router can give the machine a new local IP, and the forward then points to the wrong place. See "If your server's local IP changes" in [Getting started](./GETTING_STARTED.md "getting-started").
+
 1. Log into your router's admin panel (usually http://192.168.1.1 or http://192.168.0.1 — check your router's documentation)
 2. Find the **Port Forwarding** section (sometimes called "Virtual Server" or "NAT Forwarding")
 3. Add a rule:
