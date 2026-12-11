@@ -1,62 +1,79 @@
-# CI on GitHub Actions. The checks run once per landing on main, when the merge
-# queue tests a queued pull request, and when you start the workflow by hand
-# from the Actions tab. On a pull request the job reports at once and skips
-# the checks: GitHub lets a pull request into the queue only after its required
-# check has reported, and a skipped job counts as a pass and uses no runner.
-# Every push is checked on the developer's machine with `npm run ci` (see
-# CONTRIBUTING.md), so the hosted runners do the least work that still guards main.
-# The two client packages are NOT npm workspaces, so they're installed and
-# built explicitly alongside the root (which covers the two server workspaces).
+# Check each pull request, each merge queue group, and each push to main. A pull request runs
+# the checks on its own commits. The merge queue runs them again on the pull request rebased
+# onto main, so the result that lands has passed too. The repository is public, so these runs
+# are free on GitHub's standard runners. The pre-push hook runs the quick checks before this.
+# The two client packages are not npm workspaces, so each job that needs them installs them.
 name: CI
 
 on:
   pull_request:
   merge_group:
+  push:
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run for its older commit. Each merge queue group has
+# its own ref, so groups do not stop each other.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  verify:
-    # Skipped on pull_request; see the header.
-    if: github.event_name != 'pull_request'
+  lint:
+    name: Lint, format, and docs
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run docs:check
 
-      - name: Install (root + server workspaces)
-        run: npm ci
+  build:
+    name: Typecheck and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            gateway/client/package-lock.json
+            services/guestbook/client/package-lock.json
+      - run: npm ci
+      - run: npm --prefix gateway/client ci
+      - run: npm --prefix services/guestbook/client ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm --prefix gateway/client run build
+      - run: npm --prefix services/guestbook/client run build
 
-      - name: Install (gateway client)
-        run: npm --prefix gateway/client ci
-
-      - name: Install (guestbook client)
-        run: npm --prefix services/guestbook/client ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Formatting (Prettier)
-        run: npm run format:check
-
-      - name: Docs map (idk-plans)
-        run: npm run docs:check
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Test
-        run: npm test
-
-      - name: Test (gateway client)
-        run: npm --prefix gateway/client run test
-
-      - name: Build (server workspaces)
-        run: npm run build
-
-      - name: Build (clients)
-        run: |
-          npm --prefix gateway/client run build
-          npm --prefix services/guestbook/client run build
+  test:
+    name: Test on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            gateway/client/package-lock.json
+      - run: npm ci
+      - run: npm --prefix gateway/client ci
+      - run: npm test
+      - run: npm --prefix gateway/client run test
