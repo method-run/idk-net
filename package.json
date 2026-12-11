@@ -14,7 +14,9 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm --prefix gateway/server run typecheck && npm --prefix gateway/client run typecheck && npm --prefix services/guestbook/server run typecheck && npm --prefix services/guestbook/client run typecheck",
     "lint": "eslint .",
-    "ci": "npm run lint && npm run docs:check && npm run typecheck && npm test && npm --prefix gateway/client run test && npm run build && npm --prefix gateway/client run build && npm --prefix services/guestbook/client run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "ci": "npm run lint && npm run format:check && npm run docs:check && npm run typecheck && npm test && npm --prefix gateway/client run test && npm run build && npm --prefix gateway/client run build && npm --prefix services/guestbook/client run build",
     "upnp": "node scripts/upnp-keepalive.mjs",
     "node-b": "sh scripts/node-b.sh",
     "docs:check": "idk-plans check",
@@ -35,6 +37,7 @@
     "@playwright/test": "^1.58.1",
     "eslint": "^9.39.4",
     "globals": "^17.7.0",
+    "prettier": "3.10.1",
     "typescript-eslint": "^8.62.1"
   }
 }
