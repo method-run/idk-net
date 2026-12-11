@@ -19,12 +19,7 @@ export interface SignedHeaders {
  *
  * @complexity O(1)
  */
-export function createSignaturePayload(
-  timestamp: number,
-  method: string,
-  path: string,
-  bodyHash: string
-): string {
+export function createSignaturePayload(timestamp: number, method: string, path: string, bodyHash: string): string {
   return `${timestamp}:${method.toUpperCase()}:${path}:${bodyHash}`;
 }
 
@@ -41,7 +36,7 @@ export async function signRequest(
   body: string | null,
   privateKey: Uint8Array,
   publicKey: string,
-  timestamp?: number
+  timestamp?: number,
 ): Promise<SignedHeaders> {
   const ts = timestamp ?? Math.floor(Date.now() / 1000);
   const bodyHash = hashBody(body);

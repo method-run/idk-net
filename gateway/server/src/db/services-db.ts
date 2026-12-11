@@ -75,13 +75,16 @@ export function createServicesDb(db: PostgresJsDatabase<typeof schema>): Service
     },
 
     async create(data) {
-      const [row] = await db.insert(services).values({
-        name: data.name,
-        tier: data.tier,
-        upstreamUrl: data.upstreamUrl,
-        exposure: data.exposure ?? 'path',
-        egress: data.egress ?? 'none',
-      }).returning();
+      const [row] = await db
+        .insert(services)
+        .values({
+          name: data.name,
+          tier: data.tier,
+          upstreamUrl: data.upstreamUrl,
+          exposure: data.exposure ?? 'path',
+          egress: data.egress ?? 'none',
+        })
+        .returning();
 
       return toService(row);
     },

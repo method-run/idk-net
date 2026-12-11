@@ -16,7 +16,9 @@ function startFake(reply: string | ((req: { url?: string }) => string), statusCo
       resolve({
         url: `http://127.0.0.1:${port}/`,
         close: () => server.close(),
-        get hits() { return hits; },
+        get hits() {
+          return hits;
+        },
       } as { url: string; close: () => void; hits: number });
     });
   });

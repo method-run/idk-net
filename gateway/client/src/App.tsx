@@ -13,7 +13,6 @@ export function App() {
   const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
-
     if (!auth) return;
 
     if (!auth.setup) {
@@ -56,7 +55,13 @@ export function App() {
     return (
       <main>
         <p role="alert">Couldn't reach your node. It may still be starting up.</p>
-        <button onClick={() => { void retry(); }} disabled={retrying} aria-busy={retrying}>
+        <button
+          onClick={() => {
+            void retry();
+          }}
+          disabled={retrying}
+          aria-busy={retrying}
+        >
           {retrying ? 'Retrying…' : 'Retry'}
         </button>
       </main>
@@ -64,7 +69,11 @@ export function App() {
   }
 
   if (!auth) {
-    return <main><p>Loading…</p></main>;
+    return (
+      <main>
+        <p>Loading…</p>
+      </main>
+    );
   }
 
   async function handleLogout() {
@@ -79,20 +88,24 @@ export function App() {
         <h1>{identity?.nickname ?? 'Loading…'}</h1>
         <nav>
           <ul>
-            <li><Link to="/">Home</Link></li>
+            <li>
+              <Link to="/">Home</Link>
+            </li>
             {auth.loggedIn && (
               <>
-                <li><Link to="/services">Services</Link></li>
-                <li><Link to="/peers">Peers</Link></li>
-                <li><Link to="/settings">Settings</Link></li>
+                <li>
+                  <Link to="/services">Services</Link>
+                </li>
+                <li>
+                  <Link to="/peers">Peers</Link>
+                </li>
+                <li>
+                  <Link to="/settings">Settings</Link>
+                </li>
               </>
             )}
             <li>
-              {auth.loggedIn ? (
-                <button onClick={handleLogout}>Sign out</button>
-              ) : (
-                <Link to="/login">Sign in</Link>
-              )}
+              {auth.loggedIn ? <button onClick={handleLogout}>Sign out</button> : <Link to="/login">Sign in</Link>}
             </li>
           </ul>
         </nav>

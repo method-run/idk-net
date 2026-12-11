@@ -19,9 +19,7 @@ import crypto from 'node:crypto';
  * @complexity O(n) where n is body length
  */
 export function deviceSigningString(method: string, path: string, ts: number, body: string | null): string {
-  const bodyHash = body
-    ? crypto.createHash('sha256').update(body).digest('hex')
-    : '';
+  const bodyHash = body ? crypto.createHash('sha256').update(body).digest('hex') : '';
 
   return `${method.toUpperCase()}\n${path}\n${ts}\n${bodyHash}`;
 }
@@ -81,5 +79,5 @@ export function verifyDeviceSignature(opts: {
  */
 export function isFreshTimestamp(ts: number, now: number = Date.now(), windowMs = 5 * 60 * 1000): boolean {
   const FUTURE_SKEW_MS = 30_000;
-  return ts <= now + FUTURE_SKEW_MS && (now - ts) < windowMs;
+  return ts <= now + FUTURE_SKEW_MS && now - ts < windowMs;
 }

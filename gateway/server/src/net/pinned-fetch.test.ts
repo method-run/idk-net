@@ -74,7 +74,7 @@ test('pinnedRequest rejects when response body exceeds the cap', async () => {
         url: new URL(`http://127.0.0.1:${port}/`),
         method: 'GET',
         headers: {},
-      })
+      }),
     ).rejects.toThrow(/exceeded/);
   } finally {
     server.close();
@@ -96,7 +96,7 @@ test('pinnedRequest rejects with a timeout error when peer never responds', asyn
         method: 'GET',
         headers: {},
         timeoutMs: 100,
-      })
+      }),
     ).rejects.toThrow(/timeout/);
   } finally {
     server.closeAllConnections?.();
@@ -117,7 +117,7 @@ test('pinnedRequest rejects when peer is unreachable', async () => {
       method: 'GET',
       headers: {},
       timeoutMs: 2000,
-    })
+    }),
   ).rejects.toThrow();
 });
 
@@ -188,7 +188,7 @@ test('pinnedRequest rejects HTTPS server when fingerprint does not match', async
         method: 'GET',
         headers: {},
         tlsFingerprint: wrongFingerprint,
-      })
+      }),
     ).rejects.toThrow(/fingerprint mismatch/);
   } finally {
     server.close();
@@ -197,7 +197,12 @@ test('pinnedRequest rejects HTTPS server when fingerprint does not match', async
 
 test('pinnedRequest (CA-pin) accepts a leaf that chains to the pinned CA', async () => {
   const ca = await generateCa('peer CA');
-  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'peer-node', sans: ['localhost', '127.0.0.1'] });
+  const leaf = await signLeaf({
+    caCertPem: ca.certPem,
+    caKeyPem: ca.keyPem,
+    commonName: 'peer-node',
+    sans: ['localhost', '127.0.0.1'],
+  });
 
   const server = createHttpsServer({ cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
     res.writeHead(200);
@@ -222,7 +227,12 @@ test('pinnedRequest (CA-pin) accepts a leaf that chains to the pinned CA', async
 
 test('pinnedRequest (CA-pin) rejects a leaf that does NOT chain to the pinned CA (MITM blocked)', async () => {
   const realCa = await generateCa('peer CA');
-  const leaf = await signLeaf({ caCertPem: realCa.certPem, caKeyPem: realCa.keyPem, commonName: 'peer-node', sans: ['localhost', '127.0.0.1'] });
+  const leaf = await signLeaf({
+    caCertPem: realCa.certPem,
+    caKeyPem: realCa.keyPem,
+    commonName: 'peer-node',
+    sans: ['localhost', '127.0.0.1'],
+  });
   const attackerCa = await generateCa('attacker CA');
 
   const server = createHttpsServer({ cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
@@ -239,7 +249,7 @@ test('pinnedRequest (CA-pin) rejects a leaf that does NOT chain to the pinned CA
         method: 'GET',
         headers: {},
         caCertPem: attackerCa.certPem, // pin the WRONG CA — the served leaf can't chain to it
-      })
+      }),
     ).rejects.toThrow();
   } finally {
     server.close();
@@ -248,7 +258,12 @@ test('pinnedRequest (CA-pin) rejects a leaf that does NOT chain to the pinned CA
 
 test('pinnedRequest (CA-pin) survives leaf rotation — a stale leaf fingerprint is ignored when a CA is pinned', async () => {
   const ca = await generateCa('peer CA');
-  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'peer-node', sans: ['localhost', '127.0.0.1'] });
+  const leaf = await signLeaf({
+    caCertPem: ca.certPem,
+    caKeyPem: ca.keyPem,
+    commonName: 'peer-node',
+    sans: ['localhost', '127.0.0.1'],
+  });
 
   const server = createHttpsServer({ cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
     res.writeHead(200);

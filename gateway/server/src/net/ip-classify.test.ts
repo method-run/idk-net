@@ -7,7 +7,15 @@ import {
 } from './ip-classify.js';
 
 test('classifies private/reserved IPv4 as unsafe', () => {
-  for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.1', '192.168.1.1', '169.254.169.254', '0.0.0.0']) {
+  for (const ip of [
+    '127.0.0.1',
+    '10.1.2.3',
+    '172.16.0.1',
+    '172.31.255.1',
+    '192.168.1.1',
+    '169.254.169.254',
+    '0.0.0.0',
+  ]) {
     expect(isPrivateOrReservedIp(ip)).toBe(true);
   }
 });

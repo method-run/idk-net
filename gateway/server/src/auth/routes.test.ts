@@ -23,14 +23,14 @@ function createMockDb() {
       stored = { username, passwordHash };
     },
     updatePassword: async (passwordHash: string) => {
-
       if (stored) stored.passwordHash = passwordHash;
     },
-    _reset: () => { stored = null; },
+    _reset: () => {
+      stored = null;
+    },
   };
 }
 
- 
 const mockIdentityService = { updateNickname: async () => {} } as any;
 
 test('GET /auth/status returns setup:false when no credentials exist', async () => {
@@ -266,7 +266,12 @@ async function buildLimitedApp(clock: { now: () => number }) {
 
 function fakeClock() {
   let t = 1_000_000;
-  return { now: () => t, advance(ms: number) { t += ms; } };
+  return {
+    now: () => t,
+    advance(ms: number) {
+      t += ms;
+    },
+  };
 }
 
 async function failLogin(app: FastifyInstance, times: number) {

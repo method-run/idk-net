@@ -18,8 +18,9 @@ function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
 }
 
 test('deviceSigningString matches the server contract (METHOD\\npath\\nts\\nbodyHash)', async () => {
-  expect(await deviceSigningString('post', '/device-rpc/login', 1700000000000, null))
-    .toBe('POST\n/device-rpc/login\n1700000000000\n');
+  expect(await deviceSigningString('post', '/device-rpc/login', 1700000000000, null)).toBe(
+    'POST\n/device-rpc/login\n1700000000000\n',
+  );
   const withBody = await deviceSigningString('PUT', '/x', 1, '{"a":1}');
   expect(withBody.split('\n')[3]).toMatch(/^[0-9a-f]{64}$/); // hex SHA-256 of the body
 });

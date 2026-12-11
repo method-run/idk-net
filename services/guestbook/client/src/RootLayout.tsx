@@ -20,17 +20,13 @@ export function RootLayout() {
 
   useEffect(() => {
     const name = identity?.nickname;
-    document.title = name
-      ? `Guestbook — ${name} — IDK-Net`
-      : 'Guestbook — IDK-Net';
+    document.title = name ? `Guestbook — ${name} — IDK-Net` : 'Guestbook — IDK-Net';
   }, [identity]);
 
   return (
     <div>
       <header>
-        <h1>
-          {identity?.nickname ? `${identity.nickname}'s Guestbook` : 'Guestbook'}
-        </h1>
+        <h1>{identity?.nickname ? `${identity.nickname}'s Guestbook` : 'Guestbook'}</h1>
       </header>
       <Outlet />
     </div>

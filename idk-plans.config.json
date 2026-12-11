@@ -1,16 +1,7 @@
 {
   "$schema": "./node_modules/@method-run/idk-plans/schema/config.schema.json",
-  "include": [
-    "**/*.md"
-  ],
-  "exclude": [
-    "**/CHANGELOG.md",
-    "CLAUDE.md",
-    "test-results/**",
-    "e2e/**",
-    "vendor/**",
-    "HANDOFF.md"
-  ],
+  "include": ["**/*.md"],
+  "exclude": ["**/CHANGELOG.md", "CLAUDE.md", "test-results/**", "e2e/**", "vendor/**", "HANDOFF.md"],
   "root": {
     "file": "README.md",
     "id": "idk-net"
@@ -22,12 +13,7 @@
     },
     "feature": {
       "title": "Features",
-      "groups": [
-        "connect",
-        "setup",
-        "apps",
-        "safety"
-      ]
+      "groups": ["connect", "setup", "apps", "safety"]
     },
     "concern": {
       "title": "Concerns",

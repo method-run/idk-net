@@ -7,12 +7,9 @@ import { signRequest } from '../crypto/signing.js';
 import { generateKeyPairFromSeed, formatPublicKey } from '../crypto/keys.js';
 import type { TrustStoreDb, PeerStatus } from '../db/trust-store-db.js';
 
-
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
-function createMockTrustStoreDb(
-  peers: Map<string, { nickname: string; status: PeerStatus }>
-): TrustStoreDb {
+function createMockTrustStoreDb(peers: Map<string, { nickname: string; status: PeerStatus }>): TrustStoreDb {
   return {
     async getPeerByPublicKey(publicKey: string) {
       const peer = peers.get(publicKey);
@@ -132,7 +129,7 @@ test('request with expired token returns 302 to /', async () => {
   const token = app.jwt.sign({ username: 'owner' }, { expiresIn: '1s' });
 
   // Wait for token to expire
-  await new Promise(resolve => setTimeout(resolve, 1500));
+  await new Promise((resolve) => setTimeout(resolve, 1500));
 
   const response = await app.inject({
     method: 'GET',

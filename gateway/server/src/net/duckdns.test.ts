@@ -105,7 +105,7 @@ test('updateDuckdnsRecord rejects on network error (server unreachable)', async 
       hostname: 'mynode',
       token: 'tok',
       baseUrl: fake.baseUrl,
-    })
+    }),
   ).rejects.toThrow();
 });
 

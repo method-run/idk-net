@@ -17,7 +17,9 @@ vi.mock('../lib/gateway-url.ts', () => ({ setGatewayUrl: vi.fn(async () => {}) }
 let scanText = '';
 vi.mock('./QrScanner.tsx', () => ({
   QrScanner: ({ onResult }: { onResult: (text: string) => void }) => (
-    <button type="button" onClick={() => onResult(scanText)}>Fake scan</button>
+    <button type="button" onClick={() => onResult(scanText)}>
+      Fake scan
+    </button>
   ),
 }));
 
@@ -39,8 +41,11 @@ afterEach(() => {
 });
 
 test('enrolls: makes a key, posts the code and the JWK, then reloads into the road screen', async () => {
-  fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ id: '1' }) } as Response);                                     // /identity/enroll
-  fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ contactCard: { endpoints: ['https://node:8443'] } }) } as Response); // /identity
+  fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ id: '1' }) } as Response); // /identity/enroll
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ contactCard: { endpoints: ['https://node:8443'] } }),
+  } as Response); // /identity
 
   render(<EnrollDevice />);
   await userEvent.type(screen.getByLabelText('Enrollment code'), 'CODE-123');
@@ -48,17 +53,23 @@ test('enrolls: makes a key, posts the code and the JWK, then reloads into the ro
   await userEvent.click(screen.getByRole('button', { name: 'Enroll' }));
 
   await waitFor(() =>
-    expect(fetchMock).toHaveBeenCalledWith('/identity/enroll', expect.objectContaining({
-      method: 'POST',
-      body: expect.stringContaining('CODE-123'),
-    })),
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/identity/enroll',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('CODE-123'),
+      }),
+    ),
   );
   expect(createDeviceKey).toHaveBeenCalled();
   await waitFor(() => expect(window.location.assign).toHaveBeenCalledWith('/admin/'));
 });
 
 test('on a bad code, forgets the just-generated key and shows the error', async () => {
-  fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: 'Invalid or expired enrollment code' }) } as Response);
+  fetchMock.mockResolvedValueOnce({
+    ok: false,
+    json: async () => ({ error: 'Invalid or expired enrollment code' }),
+  } as Response);
 
   render(<EnrollDevice />);
   await userEvent.type(screen.getByLabelText('Enrollment code'), 'BADCODE');

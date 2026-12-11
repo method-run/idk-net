@@ -107,8 +107,16 @@ export function PeerGuestbook() {
 
       <h2>{peerNickname ? `${peerNickname}'s Guestbook` : `Guestbook (${hashDomain})`}</h2>
 
-      {error && <p role="alert" style={{ color: 'red' }}>Error: {error}</p>}
-      {success && <p role="status" style={{ color: 'green' }}>Success: {success}</p>}
+      {error && (
+        <p role="alert" style={{ color: 'red' }}>
+          Error: {error}
+        </p>
+      )}
+      {success && (
+        <p role="status" style={{ color: 'green' }}>
+          Success: {success}
+        </p>
+      )}
 
       <form onSubmit={handleSubmit}>
         <label htmlFor="body">Sign this guestbook</label>
@@ -137,9 +145,7 @@ export function PeerGuestbook() {
             {entries.map((entry) => (
               <li key={entry.id}>
                 <strong>{entry.author}</strong>: {entry.body}
-                <time dateTime={entry.createdAt}>
-                  {new Date(entry.createdAt).toLocaleString()}
-                </time>
+                <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString()}</time>
               </li>
             ))}
           </ul>

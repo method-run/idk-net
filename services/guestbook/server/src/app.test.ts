@@ -10,7 +10,14 @@ const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 let staticDir: string;
 
 function createMockDb(): GuestbookDb {
-  const entries: Array<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }> = [];
+  const entries: Array<{
+    id: string;
+    author: string;
+    body: string;
+    source: string;
+    peerPublicKey: string | null;
+    createdAt: Date;
+  }> = [];
   return {
     async getAllEntries() {
       return [...entries].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());

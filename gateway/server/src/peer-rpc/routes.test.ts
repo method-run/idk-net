@@ -291,11 +291,14 @@ test('POST /peer-rpc/accept returns 400 for non-invited peer', async () => {
 
 // /peer-rpc/contact-card-update
 
-async function makeUpdateCard(sender: { publicKey: string }, overrides: Partial<{
-  nickname: string;
-  endpoints: string[];
-  tls_fingerprint: string;
-}> = {}) {
+async function makeUpdateCard(
+  sender: { publicKey: string },
+  overrides: Partial<{
+    nickname: string;
+    endpoints: string[];
+    tls_fingerprint: string;
+  }> = {},
+) {
   return {
     version: 3 as const,
     nickname: overrides.nickname ?? 'sender-node',
@@ -359,7 +362,13 @@ test('POST /peer-rpc/contact-card-update rejects an invalid signature', async ()
   // Card claims to be from sender, but signature is from attacker.
   const card = await makeUpdateCard(sender);
   const body = JSON.stringify({ contactCard: card });
-  const headers = await signRequest('POST', '/peer-rpc/contact-card-update', body, attacker.privateKey, attacker.publicKey);
+  const headers = await signRequest(
+    'POST',
+    '/peer-rpc/contact-card-update',
+    body,
+    attacker.privateKey,
+    attacker.publicKey,
+  );
 
   const response = await app.inject({
     method: 'POST',
@@ -450,9 +459,13 @@ test('POST /peer-rpc/contact-card-update returns 400 if hash_domain does not mat
   expect(response.statusCode).toBe(400);
 });
 
-test('POST /peer-rpc/invite refuses an invite signed with this node\'s own key', async () => {
+test("POST /peer-rpc/invite refuses an invite signed with this node's own key", async () => {
   const self = await createTestIdentity();
-  const identityService = { async getIdentity() { return { publicKey: self.publicKey }; } } as unknown as IdentityService;
+  const identityService = {
+    async getIdentity() {
+      return { publicKey: self.publicKey };
+    },
+  } as unknown as IdentityService;
   const app = Fastify();
   await app.register(async (app) => {
     await registerPeerRpcRoutes(app, mockDb, identityService);

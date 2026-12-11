@@ -150,10 +150,18 @@ export function Peers() {
 
       <nav>
         <ul>
-          <li><a href="#inbound">Pending inbound ({inbound.length})</a></li>
-          <li><a href="#trusted">Trusted ({trusted.length})</a></li>
-          <li><a href="#invited">Invited ({invited.length})</a></li>
-          <li><a href="#blocked">Blocked ({blocked.length})</a></li>
+          <li>
+            <a href="#inbound">Pending inbound ({inbound.length})</a>
+          </li>
+          <li>
+            <a href="#trusted">Trusted ({trusted.length})</a>
+          </li>
+          <li>
+            <a href="#invited">Invited ({invited.length})</a>
+          </li>
+          <li>
+            <a href="#blocked">Blocked ({blocked.length})</a>
+          </li>
         </ul>
       </nav>
 
@@ -167,13 +175,19 @@ export function Peers() {
           <ul>
             {inbound.map((p) => (
               <li key={p.id}>
-                <strong>{p.nickname}</strong>{' '}
-                <small>{p.publicKey.slice(0, 16)}…</small>
+                <strong>{p.nickname}</strong> <small>{p.publicKey.slice(0, 16)}…</small>
                 {p.notes && <p>{p.notes}</p>}
-                <button onClick={() => action(`/peers/${p.id}/accept`, 'POST', 'Failed to accept')}>
-                  Accept
-                </button>{' '}
-                <button onClick={() => confirmAction(`Block ${p.nickname}? They'll lose access to your services.`, `/peers/${p.id}/block`, 'POST', 'Failed to block')}>
+                <button onClick={() => action(`/peers/${p.id}/accept`, 'POST', 'Failed to accept')}>Accept</button>{' '}
+                <button
+                  onClick={() =>
+                    confirmAction(
+                      `Block ${p.nickname}? They'll lose access to your services.`,
+                      `/peers/${p.id}/block`,
+                      'POST',
+                      'Failed to block',
+                    )
+                  }
+                >
                   Block
                 </button>
               </li>
@@ -190,12 +204,29 @@ export function Peers() {
           <ul>
             {trusted.map((p) => (
               <li key={p.id}>
-                <strong>{p.nickname}</strong>{' '}
-                {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
-                <button onClick={() => confirmAction(`Block ${p.nickname}? They'll lose access to your services.`, `/peers/${p.id}/block`, 'POST', 'Failed to block')}>
+                <strong>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
+                <button
+                  onClick={() =>
+                    confirmAction(
+                      `Block ${p.nickname}? They'll lose access to your services.`,
+                      `/peers/${p.id}/block`,
+                      'POST',
+                      'Failed to block',
+                    )
+                  }
+                >
                   Block
                 </button>{' '}
-                <button onClick={() => confirmAction(`Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`, `/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
+                <button
+                  onClick={() =>
+                    confirmAction(
+                      `Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`,
+                      `/peers/${p.id}`,
+                      'DELETE',
+                      'Failed to remove',
+                    )
+                  }
+                >
                   Remove
                 </button>
               </li>
@@ -208,7 +239,9 @@ export function Peers() {
           <QrScanner onResult={handleScan} onCancel={() => setScanning(false)} />
         ) : (
           <p>
-            <button type="button" onClick={() => setScanning(true)}>Scan their code</button>{' '}
+            <button type="button" onClick={() => setScanning(true)}>
+              Scan their code
+            </button>{' '}
             Or paste their contact card below.
           </p>
         )}
@@ -216,20 +249,11 @@ export function Peers() {
         <form onSubmit={handleAdd}>
           <div>
             <label htmlFor="peer-card">Contact card JSON</label>
-            <textarea
-              id="peer-card"
-              value={cardInput}
-              onChange={(e) => setCardInput(e.target.value)}
-              required
-            />
+            <textarea id="peer-card" value={cardInput} onChange={(e) => setCardInput(e.target.value)} required />
           </div>
           <div>
             <label htmlFor="peer-note">Note (optional)</label>
-            <input
-              id="peer-note"
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-            />
+            <input id="peer-note" value={noteInput} onChange={(e) => setNoteInput(e.target.value)} />
           </div>
           <button type="submit">Add</button>
         </form>
@@ -244,13 +268,19 @@ export function Peers() {
           <ul>
             {invited.map((p) => (
               <li key={p.id}>
-                <strong>{p.nickname}</strong>{' '}
-                {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
+                <strong>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
                 {p.status === 'invite_failed' && <small>(failed)</small>}{' '}
-                <button onClick={() => action(`/peers/${p.id}/retry`, 'POST', 'Failed to retry')}>
-                  Retry
-                </button>{' '}
-                <button onClick={() => confirmAction(`Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`, `/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
+                <button onClick={() => action(`/peers/${p.id}/retry`, 'POST', 'Failed to retry')}>Retry</button>{' '}
+                <button
+                  onClick={() =>
+                    confirmAction(
+                      `Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`,
+                      `/peers/${p.id}`,
+                      'DELETE',
+                      'Failed to remove',
+                    )
+                  }
+                >
                   Remove
                 </button>
               </li>
@@ -268,10 +298,17 @@ export function Peers() {
             {blocked.map((p) => (
               <li key={p.id}>
                 <strong>{p.nickname}</strong>{' '}
-                <button onClick={() => action(`/peers/${p.id}/unblock`, 'POST', 'Failed to unblock')}>
-                  Unblock
-                </button>{' '}
-                <button onClick={() => confirmAction(`Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`, `/peers/${p.id}`, 'DELETE', 'Failed to remove')}>
+                <button onClick={() => action(`/peers/${p.id}/unblock`, 'POST', 'Failed to unblock')}>Unblock</button>{' '}
+                <button
+                  onClick={() =>
+                    confirmAction(
+                      `Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`,
+                      `/peers/${p.id}`,
+                      'DELETE',
+                      'Failed to remove',
+                    )
+                  }
+                >
                   Remove
                 </button>
               </li>

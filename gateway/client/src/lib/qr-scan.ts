@@ -1,8 +1,12 @@
 // Chrome on Android reads QR codes natively. Safari on iPhone does not, so jsQR reads
 // the camera frames there. jsQR loads only when a scan needs it.
 
-interface DetectedBarcode { rawValue: string }
-interface BarcodeDetectorLike { detect(source: CanvasImageSource): Promise<DetectedBarcode[]> }
+interface DetectedBarcode {
+  rawValue: string;
+}
+interface BarcodeDetectorLike {
+  detect(source: CanvasImageSource): Promise<DetectedBarcode[]>;
+}
 type BarcodeDetectorCtor = new (options: { formats: string[] }) => BarcodeDetectorLike;
 
 export type FrameReader = (video: HTMLVideoElement) => Promise<string | null>;

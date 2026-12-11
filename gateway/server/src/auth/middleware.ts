@@ -123,13 +123,7 @@ export function createDualAuthMiddleware(app: FastifyInstance, trustStoreDb: Tru
         }
       }
 
-      const result = await verifySignature(
-        request.method,
-        request.url,
-        rawBody,
-        signatureHeader,
-        publicKeyHeader
-      );
+      const result = await verifySignature(request.method, request.url, rawBody, signatureHeader, publicKeyHeader);
 
       if (!result.valid) {
         return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });

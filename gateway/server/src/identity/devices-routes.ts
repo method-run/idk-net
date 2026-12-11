@@ -25,10 +25,7 @@ interface DevicesRoutesOptions {
  *
  * @complexity O(1) per route registration
  */
-export async function registerDevicesRoutes(
-  app: FastifyInstance,
-  options: DevicesRoutesOptions,
-): Promise<void> {
+export async function registerDevicesRoutes(app: FastifyInstance, options: DevicesRoutesOptions): Promise<void> {
   const { trustedDevicesDb, enrollCodesDb } = options;
 
   /**
@@ -71,7 +68,6 @@ export async function registerDevicesRoutes(
   // Make a one-time enrollment code. The code itself is returned once, for you to
   // show the new phone as text or a QR code. Only its hash is stored.
   app.post('/identity/enroll-codes', async (request, reply) => {
-
     if (!(await requireAdmin(request, reply))) return reply;
 
     const code = randomBytes(ENROLL_CODE_BYTES).toString('base64url');
@@ -116,7 +112,6 @@ export async function registerDevicesRoutes(
   });
 
   app.get('/identity/devices', async (request, reply) => {
-
     if (!(await requireAdmin(request, reply))) return reply;
 
     const all = await trustedDevicesDb.list();
@@ -132,7 +127,6 @@ export async function registerDevicesRoutes(
   });
 
   app.post('/identity/devices/:id/revoke', async (request, reply) => {
-
     if (!(await requireAdmin(request, reply))) return reply;
 
     const { id } = request.params as { id: string };
@@ -144,7 +138,6 @@ export async function registerDevicesRoutes(
   });
 
   app.delete('/identity/devices/:id', async (request, reply) => {
-
     if (!(await requireAdmin(request, reply))) return reply;
 
     const { id } = request.params as { id: string };

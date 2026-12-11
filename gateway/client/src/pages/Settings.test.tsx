@@ -36,7 +36,8 @@ function answerPageLoads(letsEncrypt: unknown) {
     if (url === '/identity') return res(identity);
     if (url === '/identity/letsencrypt') return res(letsEncrypt);
     if (url === '/identity/devices') return res([]);
-    if (url === '/identity/webhook') return res({ url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null });
+    if (url === '/identity/webhook')
+      return res({ url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null });
 
     return res(null);
   });
@@ -100,9 +101,11 @@ test("saving the host also updates this device's home address", async () => {
       return res(saved ? { ...identity, nodeUrl: MOVED, contactCard: { endpoints: [MOVED] } } : identity);
     }
 
-    if (url === '/identity/letsencrypt') return res({ enabled: false, hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null });
+    if (url === '/identity/letsencrypt')
+      return res({ enabled: false, hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null });
     if (url === '/identity/devices') return res([]);
-    if (url === '/identity/webhook') return res({ url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null });
+    if (url === '/identity/webhook')
+      return res({ url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null });
 
     return res(null);
   });

@@ -13,7 +13,7 @@ const HASH_ALGORITHM = 'sha256';
  */
 export function hashBody(
   /** Falls back to empty string if null. */
-  body: string | null
+  body: string | null,
 ): string {
   const content = body ?? '';
   return createHash(HASH_ALGORITHM).update(content, 'utf8').digest('hex');

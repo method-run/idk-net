@@ -41,16 +41,26 @@ function makeIdentityService(): IdentityService {
         },
       };
     },
-    async getTlsCert() { return null; },
+    async getTlsCert() {
+      return null;
+    },
     async ensureCustomCa() {},
     async ensureServingCert() {},
-    async getCustomCaCert() { return null; },
-    async getDuckdnsConfig() { return null; },
-    async getDuckdnsStatus() { return null; },
+    async getCustomCaCert() {
+      return null;
+    },
+    async getDuckdnsConfig() {
+      return null;
+    },
+    async getDuckdnsStatus() {
+      return null;
+    },
     async setDuckdnsConfig() {},
     async clearDuckdnsConfig() {},
     async recordDuckdnsCheck() {},
-    async getConnectivityState() { return null; },
+    async getConnectivityState() {
+      return null;
+    },
     async recordConnectivityCheck() {},
     async getWebhookState() {
       return { url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null };
@@ -58,9 +68,15 @@ function makeIdentityService(): IdentityService {
     async setWebhookUrl() {},
     async clearWebhookConfig() {},
     async recordWebhookFire() {},
-    async testWebhook() { return { ok: true }; },
-    async getLetsEncryptCert() { return null; },
-    async getLetsEncryptStatus() { return { hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null }; },
+    async testWebhook() {
+      return { ok: true };
+    },
+    async getLetsEncryptCert() {
+      return null;
+    },
+    async getLetsEncryptStatus() {
+      return { hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null };
+    },
     async saveLetsEncryptCert() {},
     async clearLetsEncryptCert() {},
     async recordLetsEncryptError() {},
@@ -186,7 +202,9 @@ test('broadcastContactCard counts a peer with no endpoint as failed', async () =
 test('broadcastContactCard returns zero counts when no identity exists', async () => {
   const service: IdentityService = {
     ...makeIdentityService(),
-    async getIdentity() { return null; },
+    async getIdentity() {
+      return null;
+    },
   };
 
   await mockTrust.addPeer({

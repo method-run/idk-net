@@ -89,7 +89,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const fetched = await fetchIdentity();
 
       // A logged-out visitor gets the nickname and the public address, both public, but not the key.
-      setIdentity(status.loggedIn ? fetched : { nickname: fetched.nickname, publicKey: '', endpoint: fetched.endpoint });
+      setIdentity(
+        status.loggedIn ? fetched : { nickname: fetched.nickname, publicKey: '', endpoint: fetched.endpoint },
+      );
     } catch {
       // Identity fetch is best-effort.
       setIdentity(null);

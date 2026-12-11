@@ -27,10 +27,10 @@ const SEARCH_TARGETS = [
 function mSearchPacket(st) {
   return Buffer.from(
     `M-SEARCH * HTTP/1.1\r\n` +
-    `HOST: ${SSDP_ADDR}:${SSDP_PORT}\r\n` +
-    `MAN: "ssdp:discover"\r\n` +
-    `MX: 2\r\n` +
-    `ST: ${st}\r\n\r\n`
+      `HOST: ${SSDP_ADDR}:${SSDP_PORT}\r\n` +
+      `MAN: "ssdp:discover"\r\n` +
+      `MX: 2\r\n` +
+      `ST: ${st}\r\n\r\n`,
   );
 }
 
@@ -101,7 +101,9 @@ async function main() {
   const realResponsesPreview = responses.filter((r) => !r.raw.startsWith('M-SEARCH'));
 
   if (realResponsesPreview.length === 0) {
-    console.log(`Received ${responses.length} packet(s) but all were our own M-SEARCH echoes — NO actual device responded.`);
+    console.log(
+      `Received ${responses.length} packet(s) but all were our own M-SEARCH echoes — NO actual device responded.`,
+    );
     console.log('');
     console.log('Possible causes:');
     console.log('  1. Router does not support UPnP (or has it disabled)');

@@ -52,8 +52,7 @@ export default async function globalSetup() {
     'docker compose exec -T gateway-db psql -U idk -d idk_gateway -c "TRUNCATE owner_credentials, trusted_peers"',
     { stdio: 'pipe' },
   );
-  execSync(
-    'docker compose exec -T guestbook-db psql -U idk -d idk_guestbook -c "TRUNCATE guestbook_entries"',
-    { stdio: 'pipe' },
-  );
+  execSync('docker compose exec -T guestbook-db psql -U idk -d idk_guestbook -c "TRUNCATE guestbook_entries"', {
+    stdio: 'pipe',
+  });
 }

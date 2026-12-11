@@ -64,10 +64,7 @@ export function computeEffectiveAddress(inputs: EffectiveAddressInputs): Effecti
  *
  * @complexity O(1)
  */
-export function isAddressChange(
-  previous: StoredEffectiveAddress | null,
-  current: EffectiveAddress | null,
-): boolean {
+export function isAddressChange(previous: StoredEffectiveAddress | null, current: EffectiveAddress | null): boolean {
   if (!previous && !current) return false;
   if (!previous || !current) return true;
 

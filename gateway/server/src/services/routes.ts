@@ -1,10 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type {
-  ServicesDb,
-  ServiceTier,
-  ServiceExposure,
-  ServiceEgress,
-} from '../db/services-db.js';
+import type { ServicesDb, ServiceTier, ServiceExposure, ServiceEgress } from '../db/services-db.js';
 import { requireSessionJson } from '../auth/middleware.js';
 
 const TIERS: readonly ServiceTier[] = ['first-party', 'byo', 'managed'];
@@ -16,7 +11,16 @@ const EGRESSES: readonly ServiceEgress[] = ['none', 'peers', 'internet'];
 // with the top-level prefixes that buildPeerApp and buildAdminApp register.
 const NAME_PATTERN = /^[a-z][a-z0-9-]{0,30}$/;
 const RESERVED_NAMES = new Set([
-  'admin', 'auth', 'identity', 'peers', 'internal', 'peer-rpc', 'device-rpc', 'services', 'enroll', 'info',
+  'admin',
+  'auth',
+  'identity',
+  'peers',
+  'internal',
+  'peer-rpc',
+  'device-rpc',
+  'services',
+  'enroll',
+  'info',
 ]);
 
 interface Validated {
@@ -43,7 +47,10 @@ function validateNew(body: unknown): { ok: true; value: Validated } | { ok: fals
   const name = typeof b.name === 'string' ? b.name.trim() : '';
 
   if (!NAME_PATTERN.test(name)) {
-    return { ok: false, error: 'name must be lowercase letters, digits and hyphens, starting with a letter (max 31 chars)' };
+    return {
+      ok: false,
+      error: 'name must be lowercase letters, digits and hyphens, starting with a letter (max 31 chars)',
+    };
   }
 
   if (RESERVED_NAMES.has(name)) {
@@ -81,10 +88,7 @@ function validateNew(body: unknown): { ok: true; value: Validated } | { ok: fals
  *
  * @complexity O(1) per route registration
  */
-export async function registerServicesAdminRoutes(
-  app: FastifyInstance,
-  servicesDb: ServicesDb,
-): Promise<void> {
+export async function registerServicesAdminRoutes(app: FastifyInstance, servicesDb: ServicesDb): Promise<void> {
   await app.register(async function protectedServiceRoutes(app) {
     app.addHook('onRequest', requireSessionJson(app));
 
@@ -112,7 +116,8 @@ export async function registerServicesAdminRoutes(
     app.put('/services/:name', async (request, reply) => {
       const { name } = request.params as { name: string };
       const b = (request.body ?? {}) as Record<string, unknown>;
-      const updates: { upstreamUrl?: string; exposure?: ServiceExposure; egress?: ServiceEgress; enabled?: boolean } = {};
+      const updates: { upstreamUrl?: string; exposure?: ServiceExposure; egress?: ServiceEgress; enabled?: boolean } =
+        {};
 
       if (b.upstreamUrl !== undefined) {
         if (typeof b.upstreamUrl !== 'string' || !isValidUpstream(b.upstreamUrl)) {

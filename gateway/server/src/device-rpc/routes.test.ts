@@ -40,14 +40,22 @@ const stubIdentityDb = {
 /** A trusted-devices DB holding a single enrolled device. */
 function mockTrustedDevicesDb(device: TrustedDevice): TrustedDevicesDb {
   return {
-    async list() { return [device]; },
+    async list() {
+      return [device];
+    },
     async findActiveByPublicKey(publicKeyJwk) {
       const match = publicKeyJwk === device.publicKeyJwk && device.status === 'active';
       return match ? device : null;
     },
-    async enroll() { throw new Error('enroll not used in this test'); },
-    async revoke() { return true; },
-    async remove() { return true; },
+    async enroll() {
+      throw new Error('enroll not used in this test');
+    },
+    async revoke() {
+      return true;
+    },
+    async remove() {
+      return true;
+    },
     async recordSeen() {},
   };
 }
@@ -95,8 +103,26 @@ function buildApp(trustedDevicesDb: TrustedDevicesDb): FastifyInstance {
     trustedDevicesDb,
     ownHashDomain: 'abcd1234',
     servicesDb: createMockServicesDb([
-      { id: 'svc-1', name: 'guestbook', tier: 'first-party', upstreamUrl, exposure: 'path', egress: 'none', enabled: true, createdAt: new Date() },
-      { id: 'svc-2', name: 'draft', tier: 'byo', upstreamUrl: 'http://draft:1', exposure: 'path', egress: 'none', enabled: false, createdAt: new Date() },
+      {
+        id: 'svc-1',
+        name: 'guestbook',
+        tier: 'first-party',
+        upstreamUrl,
+        exposure: 'path',
+        egress: 'none',
+        enabled: true,
+        createdAt: new Date(),
+      },
+      {
+        id: 'svc-2',
+        name: 'draft',
+        tier: 'byo',
+        upstreamUrl: 'http://draft:1',
+        exposure: 'path',
+        egress: 'none',
+        enabled: false,
+        createdAt: new Date(),
+      },
     ]),
     serviceMap: { guestbook: upstreamUrl },
     jwtSecret: JWT_SECRET,
@@ -138,9 +164,16 @@ test('a device away from home signs in over device RPC and reaches the guestbook
   });
 
   expect(login.statusCode).toBe(200);
-  expect(login.json()).toMatchObject({ ok: true, device: { nickname: 'my-phone' }, node: { nickname: 'home-node', publicAddress: 'https://node.example:8443' } });
+  expect(login.json()).toMatchObject({
+    ok: true,
+    device: { nickname: 'my-phone' },
+    node: { nickname: 'home-node', publicAddress: 'https://node.example:8443' },
+  });
   // The node's own contact card, which the road screen shows as your QR code.
-  expect(login.json().node.contactCard).toMatchObject({ nickname: 'home-node', endpoints: ['https://node.example:8443'] });
+  expect(login.json().node.contactCard).toMatchObject({
+    nickname: 'home-node',
+    endpoints: ['https://node.example:8443'],
+  });
 
   const session = login.cookies.find((c) => c.name === 'idk_session');
   expect(session).toBeTruthy();
@@ -282,7 +315,7 @@ test('device sign-in echoes the Origin, allows credentials, and sets a cross-sit
   expect(setCookie).toMatch(/Secure/i);
 });
 
-test('a device can not change the node\'s public address, because the node keeps its own address', async () => {
+test("a device can not change the node's public address, because the node keeps its own address", async () => {
   const { privateKey, jwk } = await generateDeviceCredential();
   const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
   await app.ready();
@@ -328,7 +361,7 @@ async function inviteFromTheRoad(app: FastifyInstance, privateKey: CryptoKey, jw
   });
 }
 
-test('an invite from the road contacts the friend\'s node, as the Peers page does', async () => {
+test("an invite from the road contacts the friend's node, as the Peers page does", async () => {
   vi.mocked(pinnedRequest).mockReset();
   vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true}' });
   const { privateKey, jwk } = await generateDeviceCredential();
@@ -344,7 +377,7 @@ test('an invite from the road contacts the friend\'s node, as the Peers page doe
   expect(String(vi.mocked(pinnedRequest).mock.calls[0][0].url)).toBe('https://friend.example:8443/peer-rpc/invite');
 });
 
-test('an invite from the road that can not reach the friend\'s node is saved as failed, so you can retry', async () => {
+test("an invite from the road that can not reach the friend's node is saved as failed, so you can retry", async () => {
   vi.mocked(pinnedRequest).mockReset();
   vi.mocked(pinnedRequest).mockRejectedValueOnce(new Error('Connection refused'));
   const { privateKey, jwk } = await generateDeviceCredential();

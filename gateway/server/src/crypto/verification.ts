@@ -33,7 +33,7 @@ export interface TimestampValidation {
  */
 export function validateTimestamp(
   timestamp: number,
-  windowSeconds: number = DEFAULT_TIME_WINDOW_SECONDS
+  windowSeconds: number = DEFAULT_TIME_WINDOW_SECONDS,
 ): TimestampValidation {
   if (!Number.isFinite(timestamp) || timestamp < 0) {
     return { valid: false, reason: 'invalid_format' };

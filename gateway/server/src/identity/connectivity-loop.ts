@@ -56,7 +56,10 @@ async function refreshOnce(
   try {
     const ipResult = await detectPublicIp();
     detectedIp = ipResult.ip;
-    log.debug({ ip: detectedIp, source: ipResult.source, confirmed: ipResult.confirmed }, 'connectivity: detected public IP');
+    log.debug(
+      { ip: detectedIp, source: ipResult.source, confirmed: ipResult.confirmed },
+      'connectivity: detected public IP',
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     log.warn({ err: message }, 'connectivity: public-IP detection failed');
@@ -69,14 +72,7 @@ async function refreshOnce(
   const duckdnsResult = await maybeUpdateDuckdns(identityService, log, duckdnsConfig);
 
   // Step 3: auto-update stored nodeUrl + broadcast (IP-literal endpoint case).
-  await maybeAutoUpdateAndBroadcast(
-    identityService,
-    trustStoreDb,
-    log,
-    notificationService,
-    duckdnsConfig,
-    detectedIp,
-  );
+  await maybeAutoUpdateAndBroadcast(identityService, trustStoreDb, log, notificationService, duckdnsConfig, detectedIp);
 
   // Step 4: fire admin webhook on effective-address change. Dispatched without
   // awaiting so a slow webhook can't block admin Settings UI actions that

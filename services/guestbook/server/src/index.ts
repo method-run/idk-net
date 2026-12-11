@@ -35,7 +35,6 @@ async function main() {
   });
 
   app.listen({ port: GUESTBOOK_PORT, host: HOST }, (err, address) => {
-
     if (err) {
       app.log.error(err);
       process.exit(1);

@@ -78,7 +78,9 @@ export function createMockTrustedDevicesDb(): TrustedDevicesDb & { _devices: Tru
   const devices: TrustedDevice[] = [];
   return {
     _devices: devices,
-    async list() { return [...devices]; },
+    async list() {
+      return [...devices];
+    },
     async findActiveByPublicKey(publicKeyJwk) {
       return devices.find((d) => d.publicKeyJwk === publicKeyJwk && d.status === 'active') ?? null;
     },

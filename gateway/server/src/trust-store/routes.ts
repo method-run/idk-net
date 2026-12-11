@@ -8,7 +8,6 @@ import { isInternalCaller } from '../internal-guard.js';
 
 const ACCEPT_PATH = '/peer-rpc/accept';
 
-
 /**
  * Register the internal trust-store routes (Docker-network-only lookups).
  * Used by buildPeerApp on the peer listener. Lives separately from the admin
@@ -24,7 +23,6 @@ export async function registerTrustStoreInternalRoutes(
 ): Promise<void> {
   await app.register(async function internalRoutes(app) {
     app.addHook('onRequest', async (request, reply) => {
-
       if (!isInternalCaller(request.ip, allowedInternalCidrs)) {
         return reply.status(403).send({ error: 'Forbidden — internal endpoint' });
       }
@@ -70,8 +68,8 @@ export async function registerTrustStoreInternalRoutes(
     app.get('/internal/peers', async () => {
       const allPeers = await trustStoreDb.listPeers();
       return allPeers
-        .filter(p => p.status === 'trusted')
-        .map(p => ({ nickname: p.nickname, hashDomain: p.hashDomain, status: p.status }));
+        .filter((p) => p.status === 'trusted')
+        .map((p) => ({ nickname: p.nickname, hashDomain: p.hashDomain, status: p.status }));
     });
   });
 }
@@ -176,7 +174,14 @@ export async function registerTrustStoreAdminRoutes(
         return reply.status(400).send({ error: 'Peer has no endpoints' });
       }
 
-      const newStatus = await sendInvite(identityService, endpoint, request.log, peer.notes ?? undefined, peer.tlsFingerprint ?? undefined, peer.tlsCaCertPem ?? undefined);
+      const newStatus = await sendInvite(
+        identityService,
+        endpoint,
+        request.log,
+        peer.notes ?? undefined,
+        peer.tlsFingerprint ?? undefined,
+        peer.tlsCaCertPem ?? undefined,
+      );
 
       if (newStatus === 'invite_failed') {
         return reply.status(502).send({ error: 'Invite delivery failed' });

@@ -6,27 +6,17 @@
 
 import { isIPv4 } from 'node:net';
 
-export const DEFAULT_LAN_CIDRS = [
-  '127.0.0.0/8',
-  '10.0.0.0/8',
-  '172.16.0.0/12',
-  '192.168.0.0/16',
-];
+export const DEFAULT_LAN_CIDRS = ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'];
 
 // Private ranges a *host's own* LAN address falls in — loopback excluded, since we want
 // the address a phone on the LAN would actually dial (e.g. 192.168.1.50), not 127.0.0.1.
-export const LAN_IP_CIDRS = [
-  '10.0.0.0/8',
-  '172.16.0.0/12',
-  '192.168.0.0/16',
-];
+export const LAN_IP_CIDRS = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'];
 
 /**
  * Normalize an incoming source IP. Strips IPv4-mapped IPv6 prefix; converts
  * IPv6 loopback to IPv4 loopback so a single CIDR rule covers both.
  */
 export function normalizeIp(ip) {
-
   if (ip === '::1') return '127.0.0.1';
 
   if (ip.startsWith('::ffff:')) return ip.slice(7);
@@ -39,7 +29,6 @@ export function normalizeIp(ip) {
  * Returns false for malformed inputs — never throws.
  */
 export function ipInCidr(ip, cidr) {
-
   if (!isIPv4(ip)) return false;
 
   const [network, prefixStr] = cidr.split('/');
@@ -65,7 +54,6 @@ export function isLanCaller(ip, lanCidrs) {
   const normalized = normalizeIp(ip);
 
   for (const cidr of lanCidrs) {
-
     if (ipInCidr(normalized, cidr)) return { ok: true, ip: normalized };
   }
 
@@ -85,7 +73,6 @@ export function detectLanIp(interfaces, lanCidrs = LAN_IP_CIDRS) {
   const candidates = [];
 
   for (const addrs of Object.values(interfaces ?? {})) {
-
     for (const addr of addrs ?? []) {
       // os.networkInterfaces() reports family as 4 (Node 18+) or 'IPv4' (older).
       const isV4 = addr.family === 4 || addr.family === 'IPv4';

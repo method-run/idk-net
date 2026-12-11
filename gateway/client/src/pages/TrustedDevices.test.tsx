@@ -27,13 +27,15 @@ function res(body: unknown, ok = true, status = 200) {
 }
 
 test('lists enrolled devices', async () => {
-  fetchMock.mockResolvedValueOnce(res([{ id: '1', nickname: 'my phone', status: 'active', enrolledAt: '2026-01-01', lastSeenAt: null }]));
+  fetchMock.mockResolvedValueOnce(
+    res([{ id: '1', nickname: 'my phone', status: 'active', enrolledAt: '2026-01-01', lastSeenAt: null }]),
+  );
   render(<TrustedDevices />);
   expect(await screen.findByText('my phone')).toBeInTheDocument();
 });
 
 test('issuing a code shows the code and a QR', async () => {
-  fetchMock.mockResolvedValueOnce(res([]));                                                     // load
+  fetchMock.mockResolvedValueOnce(res([])); // load
   fetchMock.mockResolvedValueOnce(res({ code: 'ABC123XYZ', expiresAt: new Date().toISOString() }, true, 201)); // issue
   render(<TrustedDevices />);
   await screen.findByText('No devices enrolled yet.');
@@ -45,9 +47,11 @@ test('issuing a code shows the code and a QR', async () => {
 });
 
 test('revoke removes the device, because a revoked device can not be trusted again', async () => {
-  fetchMock.mockResolvedValueOnce(res([{ id: 'dev1', nickname: 'phone', status: 'active', enrolledAt: '2026-01-01', lastSeenAt: null }])); // load
-  fetchMock.mockResolvedValueOnce(res({ ok: true }));  // remove
-  fetchMock.mockResolvedValueOnce(res([]));            // reload
+  fetchMock.mockResolvedValueOnce(
+    res([{ id: 'dev1', nickname: 'phone', status: 'active', enrolledAt: '2026-01-01', lastSeenAt: null }]),
+  ); // load
+  fetchMock.mockResolvedValueOnce(res({ ok: true })); // remove
+  fetchMock.mockResolvedValueOnce(res([])); // reload
   render(<TrustedDevices />);
 
   await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
@@ -57,7 +61,9 @@ test('revoke removes the device, because a revoked device can not be trusted aga
 });
 
 test('a device revoked before removal existed gets a Remove button', async () => {
-  fetchMock.mockResolvedValueOnce(res([{ id: 'old', nickname: 'old phone', status: 'revoked', enrolledAt: '2026-01-01', lastSeenAt: null }]));
+  fetchMock.mockResolvedValueOnce(
+    res([{ id: 'old', nickname: 'old phone', status: 'revoked', enrolledAt: '2026-01-01', lastSeenAt: null }]),
+  );
   fetchMock.mockResolvedValueOnce(res({ ok: true }));
   fetchMock.mockResolvedValueOnce(res([]));
   render(<TrustedDevices />);
@@ -89,7 +95,9 @@ test('the page says where to type the code on another device', async () => {
 
 test('trust this device enrolls the device you are using with the issued code', async () => {
   await issueCode();
-  fetchMock.mockResolvedValueOnce(res([{ id: 'me', nickname: 'my phone', status: 'active', enrolledAt: '2026-01-01', lastSeenAt: null }])); // reload
+  fetchMock.mockResolvedValueOnce(
+    res([{ id: 'me', nickname: 'my phone', status: 'active', enrolledAt: '2026-01-01', lastSeenAt: null }]),
+  ); // reload
 
   await userEvent.type(await screen.findByLabelText('Name for this device'), 'my phone');
   await userEvent.click(screen.getByRole('button', { name: 'Trust this device' }));

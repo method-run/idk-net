@@ -44,12 +44,7 @@ export function Setup() {
       <form onSubmit={handleSubmit}>
         <div>
           <label htmlFor="nickname">Node name</label>
-          <input
-            id="nickname"
-            value={nickname}
-            onChange={(e) => setNickname(e.target.value)}
-            required
-          />
+          <input id="nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} required />
         </div>
         <div>
           <label htmlFor="password">Password</label>

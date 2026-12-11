@@ -94,10 +94,7 @@ export interface AcmeClient {
   }): Promise<string>;
 }
 
-export type AcmeClientFactory = (config: {
-  directoryUrl: string;
-  accountKey: Buffer;
-}) => AcmeClient;
+export type AcmeClientFactory = (config: { directoryUrl: string; accountKey: Buffer }) => AcmeClient;
 
 const DEFAULT_DIRECTORY_URL = acme.directory.letsencrypt.production;
 
@@ -108,7 +105,6 @@ const DEFAULT_DIRECTORY_URL = acme.directory.letsencrypt.production;
  * @complexity O(1) — wraps construction only
  */
 function defaultAcmeClientFactory(config: { directoryUrl: string; accountKey: Buffer }): AcmeClient {
-   
   return new (acme as any).Client({
     directoryUrl: config.directoryUrl,
     accountKey: config.accountKey,

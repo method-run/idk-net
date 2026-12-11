@@ -21,7 +21,6 @@ function createMockDb(initial: NotificationProviderRow | null = null) {
       row = null;
     },
     async recordSend(input) {
-
       if (!row) return;
 
       row = {

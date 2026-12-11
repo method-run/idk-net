@@ -52,9 +52,7 @@ export async function runWebhookTick(
     detectedIp: inputs.detectedIp,
     now: new Date(),
   });
-  const previous = state.lastAddress && state.lastKind
-    ? { address: state.lastAddress, kind: state.lastKind }
-    : null;
+  const previous = state.lastAddress && state.lastKind ? { address: state.lastAddress, kind: state.lastKind } : null;
 
   // Skip known→unknown transitions: there's nothing useful to put in the
   // payload, and the next tick that re-detects either DuckDNS or IP will fire

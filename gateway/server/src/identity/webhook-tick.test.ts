@@ -12,7 +12,6 @@ const SILENT_LOG = {
   child: () => SILENT_LOG,
   level: 'info',
   silent: () => {},
-   
 } as any;
 
 function createMockIdentityService(initial: WebhookState): {
@@ -21,7 +20,7 @@ function createMockIdentityService(initial: WebhookState): {
 } {
   let state = initial;
   const recordedFires: Array<{ address?: string; kind?: string; error: string | null }> = [];
-   
+
   const service = {
     async getWebhookState() {
       return state;
@@ -165,9 +164,7 @@ describe('runWebhookTick', () => {
     expect(sendWebhook).toHaveBeenCalledTimes(1);
     // recordWebhookFire records the error but should NOT include address/kind,
     // so the persistence layer skips advancing the cursor.
-    expect(recordedFires).toEqual([
-      { address: '5.6.7.8', kind: 'ip', error: 'connection refused' },
-    ]);
+    expect(recordedFires).toEqual([{ address: '5.6.7.8', kind: 'ip', error: 'connection refused' }]);
     // Service-level state-mirror only advances on success — verify the cursor stays.
     const state = await service.getWebhookState();
     expect(state.lastAddress).toBe('1.2.3.4');
@@ -227,8 +224,7 @@ describe('runWebhookTick', () => {
 
 describe('safeUrlForLog', () => {
   it('returns host portion only (hides path containing secret)', () => {
-    expect(_test.safeUrlForLog('https://hooks.slack.com/services/T01/B02/SECRET'))
-      .toBe('hooks.slack.com');
+    expect(_test.safeUrlForLog('https://hooks.slack.com/services/T01/B02/SECRET')).toBe('hooks.slack.com');
   });
 
   it('falls back to placeholder for unparseable input', () => {

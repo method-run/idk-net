@@ -18,8 +18,22 @@ const GATEWAY_PORT = 8080;
  * @complexity N/A (interface)
  */
 export interface GuestbookDb {
-  getAllEntries(): Promise<Array<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }>>;
-  createEntry(author: string, body: string, source: string, peerPublicKey: string | null): Promise<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }>;
+  getAllEntries(): Promise<
+    Array<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }>
+  >;
+  createEntry(
+    author: string,
+    body: string,
+    source: string,
+    peerPublicKey: string | null,
+  ): Promise<{
+    id: string;
+    author: string;
+    body: string;
+    source: string;
+    peerPublicKey: string | null;
+    createdAt: Date;
+  }>;
 }
 
 interface AuthenticatedRequest {
@@ -38,7 +52,7 @@ interface AuthenticatedRequest {
 async function authHook(
   app: FastifyInstance,
   request: FastifyRequest & AuthenticatedRequest,
-  reply: FastifyReply
+  reply: FastifyReply,
 ): Promise<void> {
   // Check for gateway-forwarded peer identity headers
   const peerPublicKey = request.headers['x-peer-publickey'] as string | undefined;
@@ -195,12 +209,7 @@ export async function registerEntryRoutes(
 
     if (authRequest.peer) {
       // Peer request (identity forwarded by gateway)
-      const entry = await db.createEntry(
-        authRequest.peer.nickname,
-        body,
-        'peer',
-        authRequest.peer.publicKey
-      );
+      const entry = await db.createEntry(authRequest.peer.nickname, body, 'peer', authRequest.peer.publicKey);
       return reply.status(201).send(entry);
     }
 

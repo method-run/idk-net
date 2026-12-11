@@ -12,13 +12,31 @@ function fakeRequest({ method = 'GET', url = '/lan-ip', sourceIp = '127.0.0.1' }
   let body = '';
   const req = { method, url, socket: { remoteAddress: sourceIp } };
   const res = {
-    set statusCode(v) { statusCode = v; },
-    get statusCode() { return statusCode; },
-    setHeader(k, v) { headers[k] = v; },
-    end(chunk) { body = chunk ?? ''; },
+    set statusCode(v) {
+      statusCode = v;
+    },
+    get statusCode() {
+      return statusCode;
+    },
+    setHeader(k, v) {
+      headers[k] = v;
+    },
+    end(chunk) {
+      body = chunk ?? '';
+    },
   };
 
-  return { req, res, get statusCode() { return statusCode; }, get body() { return body; }, headers };
+  return {
+    req,
+    res,
+    get statusCode() {
+      return statusCode;
+    },
+    get body() {
+      return body;
+    },
+    headers,
+  };
 }
 
 const FAKE_INTERFACES = {
@@ -60,7 +78,11 @@ describe('createHandler', () => {
   it('returns 404 for any other path or method', () => {
     const handle = createHandler(baseConfig);
 
-    for (const [method, url] of [['POST', '/lan-ip'], ['GET', '/attest'], ['GET', '/']]) {
+    for (const [method, url] of [
+      ['POST', '/lan-ip'],
+      ['GET', '/attest'],
+      ['GET', '/'],
+    ]) {
       const r = fakeRequest({ method, url });
       handle(r.req, r.res);
       expect(r.statusCode).toBe(404);

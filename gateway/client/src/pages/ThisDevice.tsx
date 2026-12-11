@@ -44,10 +44,9 @@ export function ThisDevice({
     <section>
       <h3>Home address</h3>
       <p>
-        Where this device finds your node. It updates each time the device connects. If
-        your home IP changes while you are away, your node emails you the new address, if
-        you set up email in Settings. Paste it here. You don&apos;t need to enroll this
-        device again.
+        Where this device finds your node. It updates each time the device connects. If your home IP changes while you
+        are away, your node emails you the new address, if you set up email in Settings. Paste it here. You don&apos;t
+        need to enroll this device again.
       </p>
       <form onSubmit={handleSave}>
         <label htmlFor="gateway-url">Home address</label>{' '}
@@ -55,11 +54,16 @@ export function ThisDevice({
           id="gateway-url"
           type="url"
           value={url}
-          onChange={(e) => { setUrl(e.target.value); setSaved(false); }}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            setSaved(false);
+          }}
           placeholder="https://your-node:8443"
           size={32}
         />{' '}
-        <button type="submit" disabled={!url.trim()}>Save</button>
+        <button type="submit" disabled={!url.trim()}>
+          Save
+        </button>
         {saved && <span role="status"> Saved.</span>}
       </form>
     </section>

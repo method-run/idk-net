@@ -37,7 +37,9 @@ export function TrustedDevices() {
     if (res.ok) setDevices(await res.json());
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    void load();
+  }, []);
 
   async function issue() {
     setError('');
@@ -87,7 +89,13 @@ export function TrustedDevices() {
     <section>
       <h3>Trusted devices</h3>
       <p>Enroll a phone or tablet, so you can make friends and use your services on the road.</p>
-      <button onClick={() => { void issue(); }}>Issue enrollment code</button>
+      <button
+        onClick={() => {
+          void issue();
+        }}
+      >
+        Issue enrollment code
+      </button>
 
       {error && <p role="alert">{error}</p>}
 
@@ -96,16 +104,23 @@ export function TrustedDevices() {
       {issued && (
         <div>
           <p>
-            On the new device, scan the QR code, or open{' '}
-            <a href={enrollUrl()}>{enrollUrl()}</a> and type this code:{' '}
-            <a href={enrollUrl(issued.code)}><code>{issued.code}</code></a>
+            On the new device, scan the QR code, or open <a href={enrollUrl()}>{enrollUrl()}</a> and type this code:{' '}
+            <a href={enrollUrl(issued.code)}>
+              <code>{issued.code}</code>
+            </a>
           </p>
           {qr && <img src={qr} alt="Enrollment code QR" />}
           <p>Expires at {new Date(issued.expiresAt).toLocaleTimeString()}.</p>
 
           <form onSubmit={trustThisDevice}>
             <label htmlFor="trust-nickname">Name for this device</label>{' '}
-            <input id="trust-nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="my phone" required />{' '}
+            <input
+              id="trust-nickname"
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              placeholder="my phone"
+              required
+            />{' '}
             <button type="submit" disabled={trusting || !nickname.trim()}>
               {trusting ? 'Trusting…' : 'Trust this device'}
             </button>
@@ -119,9 +134,12 @@ export function TrustedDevices() {
         <ul>
           {devices.map((d) => (
             <li key={d.id}>
-              <strong>{d.nickname}</strong> — {d.status}
-              {' '}
-              <button onClick={() => { void remove(d.id); }}>
+              <strong>{d.nickname}</strong> — {d.status}{' '}
+              <button
+                onClick={() => {
+                  void remove(d.id);
+                }}
+              >
                 {d.status === 'active' ? 'Revoke' : 'Remove'}
               </button>
             </li>

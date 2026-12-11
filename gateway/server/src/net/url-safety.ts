@@ -15,11 +15,7 @@ export type UrlSafetyResult = { ok: true; url: URL } | { ok: false; reason: stri
 
 // Hostnames that resolve to cloud metadata services even without their IP literal.
 // gcp/alibaba/aws all publish these so SDKs don't need to hard-code IPs.
-const METADATA_HOSTNAMES = new Set([
-  'metadata.google.internal',
-  '100.100.100.200',
-  'metadata.tencentyun.com',
-]);
+const METADATA_HOSTNAMES = new Set(['metadata.google.internal', '100.100.100.200', 'metadata.tencentyun.com']);
 
 /**
  * Validate a webhook URL: must parse, must be http/https, must not embed
@@ -66,7 +62,10 @@ export function validateWebhookUrl(raw: string): UrlSafetyResult {
   // The host part of these URLs is also surprising — `https://attacker.com@127.0.0.1/`
   // parses to hostname 127.0.0.1, which is a quiet SSRF disguise.
   if (url.username || url.password) {
-    return { ok: false, reason: 'URL must not contain username or password — store credentials in a header at the receiver instead' };
+    return {
+      ok: false,
+      reason: 'URL must not contain username or password — store credentials in a header at the receiver instead',
+    };
   }
 
   const hostname = url.hostname.toLowerCase();
@@ -87,7 +86,10 @@ export function validateWebhookUrl(raw: string): UrlSafetyResult {
   // or to the gateway's own loopback. Neither is a legitimate webhook target.
   // For a receiver on the host, use host.docker.internal (multi-label).
   if (!hostname.includes('.')) {
-    return { ok: false, reason: `URL points at a single-label hostname (${hostname}) — use host.docker.internal for a receiver on your host, or a fully-qualified hostname/IP` };
+    return {
+      ok: false,
+      reason: `URL points at a single-label hostname (${hostname}) — use host.docker.internal for a receiver on your host, or a fully-qualified hostname/IP`,
+    };
   }
 
   return { ok: true, url };
