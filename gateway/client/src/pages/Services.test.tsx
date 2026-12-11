@@ -20,8 +20,14 @@ function res(body: unknown, ok = true, status = 200) {
 }
 
 const guestbook = {
-  id: 'svc-1', name: 'guestbook', tier: 'first-party', upstreamUrl: 'http://guestbook:3001',
-  exposure: 'path', egress: 'none', enabled: true, createdAt: '2026-01-01',
+  id: 'svc-1',
+  name: 'guestbook',
+  tier: 'first-party',
+  upstreamUrl: 'http://guestbook:3001',
+  exposure: 'path',
+  egress: 'none',
+  enabled: true,
+  createdAt: '2026-01-01',
 };
 
 test('lists the services with an Open link for an enabled path service', async () => {
@@ -52,10 +58,15 @@ test('adding a service posts it and reloads the list', async () => {
 
   expect(await screen.findByText('photos')).toBeInTheDocument();
   const [, init] = fetchMock.mock.calls[1];
-  expect(JSON.parse(init.body)).toMatchObject({ name: 'photos', tier: 'byo', upstreamUrl: 'http://photos:8080', exposure: 'path' });
+  expect(JSON.parse(init.body)).toMatchObject({
+    name: 'photos',
+    tier: 'byo',
+    upstreamUrl: 'http://photos:8080',
+    exposure: 'path',
+  });
 });
 
-test('a refused add shows the node\'s message', async () => {
+test("a refused add shows the node's message", async () => {
   fetchMock.mockResolvedValueOnce(res([]));
   fetchMock.mockResolvedValueOnce(res({ error: "name 'peers' is reserved by the gateway" }, false, 400));
   render(<Services />);

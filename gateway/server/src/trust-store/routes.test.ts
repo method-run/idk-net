@@ -40,13 +40,21 @@ function createMockIdentityService(): IdentityService {
     },
     async ensureCustomCa() {},
     async ensureServingCert() {},
-    async getCustomCaCert() { return null; },
-    async getDuckdnsConfig() { return null; },
-    async getDuckdnsStatus() { return null; },
+    async getCustomCaCert() {
+      return null;
+    },
+    async getDuckdnsConfig() {
+      return null;
+    },
+    async getDuckdnsStatus() {
+      return null;
+    },
     async setDuckdnsConfig() {},
     async clearDuckdnsConfig() {},
     async recordDuckdnsCheck() {},
-    async getConnectivityState() { return null; },
+    async getConnectivityState() {
+      return null;
+    },
     async recordConnectivityCheck() {},
     async getWebhookState() {
       return { url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null };
@@ -54,9 +62,15 @@ function createMockIdentityService(): IdentityService {
     async setWebhookUrl() {},
     async clearWebhookConfig() {},
     async recordWebhookFire() {},
-    async testWebhook() { return { ok: true }; },
-    async getLetsEncryptCert() { return null; },
-    async getLetsEncryptStatus() { return { hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null }; },
+    async testWebhook() {
+      return { ok: true };
+    },
+    async getLetsEncryptCert() {
+      return null;
+    },
+    async getLetsEncryptStatus() {
+      return { hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null };
+    },
     async saveLetsEncryptCert() {},
     async clearLetsEncryptCert() {},
     async recordLetsEncryptError() {},
@@ -231,12 +245,21 @@ test('POST /peers rejects duplicate public key', async () => {
   expect(response.statusCode).toBe(409);
 });
 
-test('POST /peers refuses your own node\'s card, and sends nothing', async () => {
+test("POST /peers refuses your own node's card, and sends nothing", async () => {
   vi.mocked(pinnedRequest).mockClear();
   const ownKey = `ed25519:${Buffer.alloc(32, 7).toString('base64')}`;
-  const ownCard = { ...MOCK_CONTACT_CARD, public_key: ownKey, hash_domain: computeHashDomain(ownKey), endpoints: ['https://203.0.113.9:8443'] };
+  const ownCard = {
+    ...MOCK_CONTACT_CARD,
+    public_key: ownKey,
+    hash_domain: computeHashDomain(ownKey),
+    endpoints: ['https://203.0.113.9:8443'],
+  };
   const identity = await mockIdentityService.getIdentity();
-  vi.spyOn(mockIdentityService, 'getIdentity').mockResolvedValue({ ...identity!, publicKey: ownKey, contactCard: ownCard });
+  vi.spyOn(mockIdentityService, 'getIdentity').mockResolvedValue({
+    ...identity!,
+    publicKey: ownKey,
+    contactCard: ownCard,
+  });
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 

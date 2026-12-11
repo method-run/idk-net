@@ -88,13 +88,7 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
     const outboundHeaders: Record<string, string> = {};
 
     if (signatureHeader && publicKeyHeader) {
-      const result = await verifySignature(
-        request.method,
-        request.url,
-        body,
-        signatureHeader,
-        publicKeyHeader,
-      );
+      const result = await verifySignature(request.method, request.url, body, signatureHeader, publicKeyHeader);
 
       if (!result.valid) {
         return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });

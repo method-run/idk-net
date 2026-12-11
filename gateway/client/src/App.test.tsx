@@ -38,7 +38,11 @@ afterEach(() => {
 });
 
 function renderApp() {
-  render(<AppProvider><App /></AppProvider>);
+  render(
+    <AppProvider>
+      <App />
+    </AppProvider>,
+  );
 }
 
 /** A request that never answers until the app gives up on it, like a home address seen from the road. */

@@ -84,28 +84,31 @@ export function createNotificationDb(db: PostgresJsDatabase<typeof schema>): Not
         throw new Error('Cannot set notification provider: node identity not yet provisioned');
       }
 
-      await db.insert(notificationProvider).values({
-        identityId,
-        ...input,
-        updatedAt: new Date(),
-      }).onConflictDoUpdate({
-        target: notificationProvider.identityId,
-        set: {
-          smtpHost: input.smtpHost,
-          smtpPort: input.smtpPort,
-          smtpSecure: input.smtpSecure,
-          smtpUsername: input.smtpUsername,
-          smtpPasswordEncrypted: input.smtpPasswordEncrypted,
-          smtpPasswordIv: input.smtpPasswordIv,
-          smtpFrom: input.smtpFrom,
-          notifyEmailTo: input.notifyEmailTo,
-          // Clear prior send state so the admin doesn't see a stale error
-          // referencing the old config.
-          lastSentAt: null,
-          lastSendError: null,
+      await db
+        .insert(notificationProvider)
+        .values({
+          identityId,
+          ...input,
           updatedAt: new Date(),
-        },
-      });
+        })
+        .onConflictDoUpdate({
+          target: notificationProvider.identityId,
+          set: {
+            smtpHost: input.smtpHost,
+            smtpPort: input.smtpPort,
+            smtpSecure: input.smtpSecure,
+            smtpUsername: input.smtpUsername,
+            smtpPasswordEncrypted: input.smtpPasswordEncrypted,
+            smtpPasswordIv: input.smtpPasswordIv,
+            smtpFrom: input.smtpFrom,
+            notifyEmailTo: input.notifyEmailTo,
+            // Clear prior send state so the admin doesn't see a stale error
+            // referencing the old config.
+            lastSentAt: null,
+            lastSendError: null,
+            updatedAt: new Date(),
+          },
+        });
     },
 
     async clearProvider() {
@@ -121,11 +124,14 @@ export function createNotificationDb(db: PostgresJsDatabase<typeof schema>): Not
 
       if (!identityId) return;
 
-      await db.update(notificationProvider).set({
-        lastSentAt: input.sentAt ?? sql`last_sent_at`,
-        lastSendError: input.error,
-        updatedAt: new Date(),
-      }).where(eq(notificationProvider.identityId, identityId));
+      await db
+        .update(notificationProvider)
+        .set({
+          lastSentAt: input.sentAt ?? sql`last_sent_at`,
+          lastSendError: input.error,
+          updatedAt: new Date(),
+        })
+        .where(eq(notificationProvider.identityId, identityId));
     },
   };
 }

@@ -48,12 +48,23 @@ test('validateContactCard rejects non-object', () => {
 });
 
 test('validateContactCard rejects missing version', () => {
-  const errors = validateContactCard({ nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234', endpoints: [] });
+  const errors = validateContactCard({
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
+    endpoints: [],
+  });
   expect(errors.some((e: string) => e.includes('version'))).toBe(true);
 });
 
 test('validateContactCard rejects unsupported version', () => {
-  const errors = validateContactCard({ version: 1, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234', endpoints: [] });
+  const errors = validateContactCard({
+    version: 1,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
+    endpoints: [],
+  });
   expect(errors.some((e: string) => e.includes('Unsupported version'))).toBe(true);
 });
 
@@ -68,7 +79,13 @@ test('validateContactCard rejects missing public_key', () => {
 });
 
 test('validateContactCard rejects invalid public_key prefix', () => {
-  const errors = validateContactCard({ version: 2, nickname: 'x', public_key: 'rsa:abc', hash_domain: 'abcd1234', endpoints: [] });
+  const errors = validateContactCard({
+    version: 2,
+    nickname: 'x',
+    public_key: 'rsa:abc',
+    hash_domain: 'abcd1234',
+    endpoints: [],
+  });
   expect(errors.some((e: string) => e.includes('Invalid public_key format'))).toBe(true);
 });
 
@@ -78,7 +95,13 @@ test('validateContactCard rejects missing hash_domain', () => {
 });
 
 test('validateContactCard rejects invalid hash_domain format', () => {
-  const errors = validateContactCard({ version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'ZZZZ', endpoints: [] });
+  const errors = validateContactCard({
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'ZZZZ',
+    endpoints: [],
+  });
   expect(errors.some((e: string) => e.includes('hash_domain'))).toBe(true);
 });
 
@@ -88,7 +111,13 @@ test('validateContactCard rejects missing endpoints', () => {
 });
 
 test('validateContactCard rejects non-array endpoints', () => {
-  const errors = validateContactCard({ version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234', endpoints: 'nope' });
+  const errors = validateContactCard({
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
+    endpoints: 'nope',
+  });
   expect(errors.some((e: string) => e.includes('endpoints must be an array'))).toBe(true);
 });
 
@@ -101,7 +130,10 @@ test('validateContactCard collects multiple errors', () => {
 
 test('validateContactCard rejects localhost endpoints', () => {
   const errors = validateContactCard({
-    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
     endpoints: ['http://localhost:8080'],
   });
   expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
@@ -109,7 +141,10 @@ test('validateContactCard rejects localhost endpoints', () => {
 
 test('validateContactCard rejects private IP endpoints', () => {
   const errors = validateContactCard({
-    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
     endpoints: ['http://192.168.1.1:8080'],
   });
   expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
@@ -117,7 +152,10 @@ test('validateContactCard rejects private IP endpoints', () => {
 
 test('validateContactCard rejects 10.x.x.x endpoints', () => {
   const errors = validateContactCard({
-    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
     endpoints: ['http://10.10.0.5:8080'],
   });
   expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
@@ -126,7 +164,11 @@ test('validateContactCard rejects 10.x.x.x endpoints', () => {
 test('validateContactCard rejects IPv6 loopback / ULA / mapped-metadata endpoints (SSRF)', () => {
   for (const ep of ['http://[::1]:8080', 'http://[fd00::1]:8080', 'http://[::ffff:169.254.169.254]:8080']) {
     const errors = validateContactCard({
-      version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234', endpoints: [ep],
+      version: 2,
+      nickname: 'x',
+      public_key: 'ed25519:abc',
+      hash_domain: 'abcd1234',
+      endpoints: [ep],
     });
     expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
   }
@@ -134,7 +176,10 @@ test('validateContactCard rejects IPv6 loopback / ULA / mapped-metadata endpoint
 
 test('validateContactCard rejects CGNAT 100.64/10 endpoints', () => {
   const errors = validateContactCard({
-    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
     endpoints: ['http://100.64.1.2:8080'],
   });
   expect(errors.some((e: string) => e.includes('private/internal'))).toBe(true);
@@ -142,7 +187,10 @@ test('validateContactCard rejects CGNAT 100.64/10 endpoints', () => {
 
 test('validateContactCard accepts a public IPv6 endpoint', () => {
   const errors = validateContactCard({
-    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
     endpoints: ['http://[2606:4700:4700::1111]:8080'],
   });
   expect(errors).toEqual([]);
@@ -150,7 +198,10 @@ test('validateContactCard accepts a public IPv6 endpoint', () => {
 
 test('validateContactCard rejects non-http endpoints', () => {
   const errors = validateContactCard({
-    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
     endpoints: ['ftp://example.com/file'],
   });
   expect(errors.some((e: string) => e.includes('Invalid endpoint scheme'))).toBe(true);
@@ -158,7 +209,10 @@ test('validateContactCard rejects non-http endpoints', () => {
 
 test('validateContactCard rejects invalid URL endpoints', () => {
   const errors = validateContactCard({
-    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
     endpoints: ['not-a-url'],
   });
   expect(errors.some((e: string) => e.includes('Invalid endpoint URL'))).toBe(true);
@@ -166,7 +220,10 @@ test('validateContactCard rejects invalid URL endpoints', () => {
 
 test('validateContactCard accepts public http endpoints', () => {
   const errors = validateContactCard({
-    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
     endpoints: ['http://my-node.example.com:8080'],
   });
   expect(errors).toEqual([]);
@@ -174,7 +231,10 @@ test('validateContactCard accepts public http endpoints', () => {
 
 test('validateContactCard accepts public https endpoints', () => {
   const errors = validateContactCard({
-    version: 2, nickname: 'x', public_key: 'ed25519:abc', hash_domain: 'abcd1234',
+    version: 2,
+    nickname: 'x',
+    public_key: 'ed25519:abc',
+    hash_domain: 'abcd1234',
     endpoints: ['https://my-node.example.com'],
   });
   expect(errors).toEqual([]);
@@ -279,7 +339,12 @@ const DUMMY_CA_PEM = '-----BEGIN CERTIFICATE-----\nMIIBdummydummydummy\n-----END
 const TEST_KEY = 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
 test('createContactCard carries tls_ca when a CA cert is provided (additive — still v3)', () => {
-  const card = createContactCard({ nickname: 'my-node', publicKey: TEST_KEY, tlsFingerprint: VALID_FINGERPRINT, caCertPem: DUMMY_CA_PEM });
+  const card = createContactCard({
+    nickname: 'my-node',
+    publicKey: TEST_KEY,
+    tlsFingerprint: VALID_FINGERPRINT,
+    caCertPem: DUMMY_CA_PEM,
+  });
   expect(card.tls_ca).toBe(DUMMY_CA_PEM);
   expect(card.version).toBe(3); // additive field, not a breaking version bump
 });
@@ -290,7 +355,12 @@ test('createContactCard omits tls_ca when no CA cert is provided (back-compat)',
 });
 
 test('validateContactCard accepts a card carrying a valid tls_ca', () => {
-  const card = createContactCard({ nickname: 'my-node', publicKey: TEST_KEY, tlsFingerprint: VALID_FINGERPRINT, caCertPem: DUMMY_CA_PEM });
+  const card = createContactCard({
+    nickname: 'my-node',
+    publicKey: TEST_KEY,
+    tlsFingerprint: VALID_FINGERPRINT,
+    caCertPem: DUMMY_CA_PEM,
+  });
   expect(validateContactCard(card)).toEqual([]);
 });
 

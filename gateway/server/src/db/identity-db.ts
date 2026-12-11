@@ -89,12 +89,15 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
       if (rows.length > 0) {
-        await db.update(nodeIdentity).set({
-          tlsCertPem: data.tlsCertPem,
-          tlsKeyEncrypted: data.tlsKeyEncrypted,
-          tlsKeyIv: data.tlsKeyIv,
-          tlsFingerprint: data.tlsFingerprint,
-        }).where(eq(nodeIdentity.id, rows[0].id));
+        await db
+          .update(nodeIdentity)
+          .set({
+            tlsCertPem: data.tlsCertPem,
+            tlsKeyEncrypted: data.tlsKeyEncrypted,
+            tlsKeyIv: data.tlsKeyIv,
+            tlsFingerprint: data.tlsFingerprint,
+          })
+          .where(eq(nodeIdentity.id, rows[0].id));
       }
     },
 
@@ -102,11 +105,14 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
       if (rows.length > 0) {
-        await db.update(nodeIdentity).set({
-          customCaCertPem: data.certPem,
-          customCaKeyEncrypted: data.keyEncrypted,
-          customCaKeyIv: data.keyIv,
-        }).where(eq(nodeIdentity.id, rows[0].id));
+        await db
+          .update(nodeIdentity)
+          .set({
+            customCaCertPem: data.certPem,
+            customCaKeyEncrypted: data.keyEncrypted,
+            customCaKeyIv: data.keyIv,
+          })
+          .where(eq(nodeIdentity.id, rows[0].id));
       }
     },
 
@@ -114,11 +120,14 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
       if (rows.length > 0) {
-        await db.update(nodeIdentity).set({
-          duckdnsHostname: data.hostname,
-          duckdnsTokenEncrypted: data.tokenEncrypted,
-          duckdnsTokenIv: data.tokenIv,
-        }).where(eq(nodeIdentity.id, rows[0].id));
+        await db
+          .update(nodeIdentity)
+          .set({
+            duckdnsHostname: data.hostname,
+            duckdnsTokenEncrypted: data.tokenEncrypted,
+            duckdnsTokenIv: data.tokenIv,
+          })
+          .where(eq(nodeIdentity.id, rows[0].id));
       }
     },
 
@@ -126,14 +135,17 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
       if (rows.length > 0) {
-        await db.update(nodeIdentity).set({
-          duckdnsHostname: null,
-          duckdnsTokenEncrypted: null,
-          duckdnsTokenIv: null,
-          duckdnsLastCheckedAt: null,
-          duckdnsLastSuccessAt: null,
-          duckdnsLastError: null,
-        }).where(eq(nodeIdentity.id, rows[0].id));
+        await db
+          .update(nodeIdentity)
+          .set({
+            duckdnsHostname: null,
+            duckdnsTokenEncrypted: null,
+            duckdnsTokenIv: null,
+            duckdnsLastCheckedAt: null,
+            duckdnsLastSuccessAt: null,
+            duckdnsLastError: null,
+          })
+          .where(eq(nodeIdentity.id, rows[0].id));
       }
     },
 
@@ -141,11 +153,14 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
       if (rows.length > 0) {
-        await db.update(nodeIdentity).set({
-          duckdnsLastCheckedAt: data.checkedAt,
-          duckdnsLastSuccessAt: data.successAt ?? undefined,
-          duckdnsLastError: data.error ?? null,
-        }).where(eq(nodeIdentity.id, rows[0].id));
+        await db
+          .update(nodeIdentity)
+          .set({
+            duckdnsLastCheckedAt: data.checkedAt,
+            duckdnsLastSuccessAt: data.successAt ?? undefined,
+            duckdnsLastError: data.error ?? null,
+          })
+          .where(eq(nodeIdentity.id, rows[0].id));
       }
     },
 
@@ -153,12 +168,15 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
       if (rows.length > 0) {
-        await db.update(nodeIdentity).set({
-          connectivityLastCheckedAt: data.checkedAt,
-          // Only overwrite the detected IP when we have a fresh one; preserve the
-          // previous value when this tick's detection failed.
-          connectivityLastDetectedIp: data.detectedIp ?? undefined,
-        }).where(eq(nodeIdentity.id, rows[0].id));
+        await db
+          .update(nodeIdentity)
+          .set({
+            connectivityLastCheckedAt: data.checkedAt,
+            // Only overwrite the detected IP when we have a fresh one; preserve the
+            // previous value when this tick's detection failed.
+            connectivityLastDetectedIp: data.detectedIp ?? undefined,
+          })
+          .where(eq(nodeIdentity.id, rows[0].id));
       }
     },
 
@@ -166,10 +184,13 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
       if (rows.length > 0) {
-        await db.update(nodeIdentity).set({
-          webhookUrlEncrypted: data.urlEncrypted,
-          webhookUrlIv: data.urlIv,
-        }).where(eq(nodeIdentity.id, rows[0].id));
+        await db
+          .update(nodeIdentity)
+          .set({
+            webhookUrlEncrypted: data.urlEncrypted,
+            webhookUrlIv: data.urlIv,
+          })
+          .where(eq(nodeIdentity.id, rows[0].id));
       }
     },
 
@@ -177,14 +198,17 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
       if (rows.length > 0) {
-        await db.update(nodeIdentity).set({
-          webhookUrlEncrypted: null,
-          webhookUrlIv: null,
-          webhookLastFiredAt: null,
-          webhookLastError: null,
-          webhookLastAddress: null,
-          webhookLastKind: null,
-        }).where(eq(nodeIdentity.id, rows[0].id));
+        await db
+          .update(nodeIdentity)
+          .set({
+            webhookUrlEncrypted: null,
+            webhookUrlIv: null,
+            webhookLastFiredAt: null,
+            webhookLastError: null,
+            webhookLastAddress: null,
+            webhookLastKind: null,
+          })
+          .where(eq(nodeIdentity.id, rows[0].id));
       }
     },
 
@@ -209,9 +233,10 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         updateValues.webhookLastKind = data.kind;
       }
 
-      await db.update(nodeIdentity).set(updateValues).where(
-        and(eq(nodeIdentity.id, rows[0].id), isNotNull(nodeIdentity.webhookUrlEncrypted)),
-      );
+      await db
+        .update(nodeIdentity)
+        .set(updateValues)
+        .where(and(eq(nodeIdentity.id, rows[0].id), isNotNull(nodeIdentity.webhookUrlEncrypted)));
     },
 
     async setLetsEncryptCert(data) {
@@ -219,16 +244,19 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
 
       if (rows.length === 0) return;
 
-      await db.update(nodeIdentity).set({
-        letsencryptCertPem: data.certPem,
-        letsencryptKeyEncrypted: data.keyEncrypted,
-        letsencryptKeyIv: data.keyIv,
-        letsencryptAccountKeyEncrypted: data.accountKeyEncrypted,
-        letsencryptAccountKeyIv: data.accountKeyIv,
-        letsencryptNotAfter: data.notAfter,
-        letsencryptLastAttemptAt: data.attemptedAt,
-        letsencryptLastError: null,
-      }).where(eq(nodeIdentity.id, rows[0].id));
+      await db
+        .update(nodeIdentity)
+        .set({
+          letsencryptCertPem: data.certPem,
+          letsencryptKeyEncrypted: data.keyEncrypted,
+          letsencryptKeyIv: data.keyIv,
+          letsencryptAccountKeyEncrypted: data.accountKeyEncrypted,
+          letsencryptAccountKeyIv: data.accountKeyIv,
+          letsencryptNotAfter: data.notAfter,
+          letsencryptLastAttemptAt: data.attemptedAt,
+          letsencryptLastError: null,
+        })
+        .where(eq(nodeIdentity.id, rows[0].id));
     },
 
     async clearLetsEncryptCert() {
@@ -236,16 +264,19 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
 
       if (rows.length === 0) return;
 
-      await db.update(nodeIdentity).set({
-        letsencryptCertPem: null,
-        letsencryptKeyEncrypted: null,
-        letsencryptKeyIv: null,
-        letsencryptAccountKeyEncrypted: null,
-        letsencryptAccountKeyIv: null,
-        letsencryptNotAfter: null,
-        letsencryptLastAttemptAt: null,
-        letsencryptLastError: null,
-      }).where(eq(nodeIdentity.id, rows[0].id));
+      await db
+        .update(nodeIdentity)
+        .set({
+          letsencryptCertPem: null,
+          letsencryptKeyEncrypted: null,
+          letsencryptKeyIv: null,
+          letsencryptAccountKeyEncrypted: null,
+          letsencryptAccountKeyIv: null,
+          letsencryptNotAfter: null,
+          letsencryptLastAttemptAt: null,
+          letsencryptLastError: null,
+        })
+        .where(eq(nodeIdentity.id, rows[0].id));
     },
 
     async recordLetsEncryptError(data) {
@@ -253,10 +284,13 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
 
       if (rows.length === 0) return;
 
-      await db.update(nodeIdentity).set({
-        letsencryptLastAttemptAt: data.attemptedAt,
-        letsencryptLastError: data.error,
-      }).where(eq(nodeIdentity.id, rows[0].id));
+      await db
+        .update(nodeIdentity)
+        .set({
+          letsencryptLastAttemptAt: data.attemptedAt,
+          letsencryptLastError: data.error,
+        })
+        .where(eq(nodeIdentity.id, rows[0].id));
     },
   };
 }

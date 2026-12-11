@@ -50,9 +50,7 @@ export async function broadcastContactCard(
   // Flatten to a plain map for pinnedRequest's Record<string, string> headers parameter.
   const headers: Record<string, string> = { ...signedHeaders };
 
-  const results = await Promise.all(
-    targets.map((peer) => sendUpdateTo(peer, body, headers, log)),
-  );
+  const results = await Promise.all(targets.map((peer) => sendUpdateTo(peer, body, headers, log)));
 
   const succeeded = results.filter(Boolean).length;
   const failed = results.length - succeeded;

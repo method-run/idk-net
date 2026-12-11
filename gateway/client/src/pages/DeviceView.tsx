@@ -73,7 +73,9 @@ export function DeviceView({
       setConnection('online');
     })();
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [keyPair, resolveUrl, signInRound]);
 
   return (
@@ -87,7 +89,13 @@ export function DeviceView({
           {connection === 'refused' && 'Your node no longer trusts this phone. At home, enroll it again.'}
         </p>
         {connection === 'refused' && (
-          <button onClick={() => { void enrollAgain(); }}>Enroll this phone again</button>
+          <button
+            onClick={() => {
+              void enrollAgain();
+            }}
+          >
+            Enroll this phone again
+          </button>
         )}
       </header>
       <main>
@@ -108,7 +116,15 @@ interface RoadService {
 }
 
 /** Action: open one of your services. The list comes from the node once the device is signed in. */
-function OpenServices({ gatewayUrl, keyPair, connected }: { gatewayUrl: string; keyPair: CryptoKeyPair; connected: boolean }) {
+function OpenServices({
+  gatewayUrl,
+  keyPair,
+  connected,
+}: {
+  gatewayUrl: string;
+  keyPair: CryptoKeyPair;
+  connected: boolean;
+}) {
   const [services, setServices] = useState<RoadService[] | null>(null);
 
   useEffect(() => {
@@ -126,7 +142,9 @@ function OpenServices({ gatewayUrl, keyPair, connected }: { gatewayUrl: string; 
       }
     })();
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [gatewayUrl, keyPair, connected]);
 
   return (
@@ -164,7 +182,7 @@ const OWN_CODE_MESSAGE = 'That’s your own code. Scan your friend’s code inst
 function parseCard(text: string): FriendCard | null {
   try {
     const card = JSON.parse(text) as unknown;
-    return card && typeof card === 'object' && !Array.isArray(card) ? card as FriendCard : null;
+    return card && typeof card === 'object' && !Array.isArray(card) ? (card as FriendCard) : null;
   } catch {
     return null;
   }
@@ -174,7 +192,11 @@ function parseCard(text: string): FriendCard | null {
  * Action: invite a friend's node. Scan the QR code on their screen and check who it
  * is before you send, or paste their contact card.
  */
-function InviteFriend({ keyPair, resolveUrl, myCard }: {
+function InviteFriend({
+  keyPair,
+  resolveUrl,
+  myCard,
+}: {
   keyPair: CryptoKeyPair;
   resolveUrl: () => Promise<string>;
   /** Your own card, so the screen can catch a scan of your own code. Null until sign-in. */
@@ -189,7 +211,9 @@ function InviteFriend({ keyPair, resolveUrl, myCard }: {
     setResult('');
 
     try {
-      const response = await deviceFetch(await resolveUrl(), keyPair, 'POST', '/device-rpc/peer-invite', { contactCard });
+      const response = await deviceFetch(await resolveUrl(), keyPair, 'POST', '/device-rpc/peer-invite', {
+        contactCard,
+      });
 
       if (response.ok) {
         setResult('Invite sent.');
@@ -259,7 +283,15 @@ function InviteFriend({ keyPair, resolveUrl, myCard }: {
       <h2>Make a friend</h2>
       {scanning && <QrScanner onResult={onScan} onCancel={() => setScanning(false)} />}
       {!scanning && !scanned && (
-        <button type="button" onClick={() => { setResult(''); setScanning(true); }}>Scan their code</button>
+        <button
+          type="button"
+          onClick={() => {
+            setResult('');
+            setScanning(true);
+          }}
+        >
+          Scan their code
+        </button>
       )}
       {scanned && (
         <div>
@@ -267,15 +299,26 @@ function InviteFriend({ keyPair, resolveUrl, myCard }: {
             Invite <strong>{scanned.nickname ?? 'this node'}</strong>
             {scanned.endpoints?.[0] && <> at {scanned.endpoints[0]}</>}?
           </p>
-          <button type="button" onClick={() => { void send(scanned); }}>Send invite</button>
-          <button type="button" onClick={() => setScanned(null)}>Cancel</button>
+          <button
+            type="button"
+            onClick={() => {
+              void send(scanned);
+            }}
+          >
+            Send invite
+          </button>
+          <button type="button" onClick={() => setScanned(null)}>
+            Cancel
+          </button>
         </div>
       )}
       {!scanning && !scanned && (
         <form onSubmit={onPaste}>
           <label htmlFor="friend-card">Or paste their contact card</label>
           <textarea id="friend-card" value={card} onChange={(e) => setCard(e.target.value)} required />
-          <button type="submit" disabled={!card.trim()}>Send invite</button>
+          <button type="submit" disabled={!card.trim()}>
+            Send invite
+          </button>
         </form>
       )}
       {result && <p role="alert">{result}</p>}
@@ -301,8 +344,14 @@ function MyContactCard({ card }: { card: FriendCard }) {
 
   useEffect(() => {
     let cancelled = false;
-    QRCode.toDataURL(text).then((url) => { if (!cancelled) setQr(url); }).catch(() => {});
-    return () => { cancelled = true; };
+    QRCode.toDataURL(text)
+      .then((url) => {
+        if (!cancelled) setQr(url);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [text]);
 
   async function copy() {
@@ -316,7 +365,14 @@ function MyContactCard({ card }: { card: FriendCard }) {
       <h2>My contact card</h2>
       <p>To make a friend, let them scan this code.</p>
       {qr && <img src={qr} alt="My contact card QR code" style={{ width: '100%', maxWidth: '20rem' }} />}
-      <button type="button" onClick={() => { void copy(); }}>{copied ? 'Copied' : 'Copy my card'}</button>
+      <button
+        type="button"
+        onClick={() => {
+          void copy();
+        }}
+      >
+        {copied ? 'Copied' : 'Copy my card'}
+      </button>
     </section>
   );
 }

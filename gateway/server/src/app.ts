@@ -10,10 +10,7 @@ import { registerIdentityRoutes } from './identity/routes.js';
 import type { IdentityService } from './identity/service.js';
 import type { ConnectivityLoop } from './identity/connectivity-loop.js';
 import type { NotificationService } from './notification/service.js';
-import {
-  registerTrustStoreInternalRoutes,
-  registerTrustStoreAdminRoutes,
-} from './trust-store/routes.js';
+import { registerTrustStoreInternalRoutes, registerTrustStoreAdminRoutes } from './trust-store/routes.js';
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
 import { registerDeviceRpcRoutes } from './device-rpc/routes.js';
 import { registerDevicesRoutes } from './identity/devices-routes.js';
@@ -84,7 +81,6 @@ export interface AdminAppOptions {
  */
 function stripPeerHeaders(request: { headers: Record<string, unknown> }): void {
   for (const key of Object.keys(request.headers)) {
-
     if (key.startsWith('x-peer-')) {
       delete request.headers[key];
     }
@@ -199,7 +195,10 @@ function stripIdkSession(request: FastifyRequest): void {
 
   if (!header) return;
 
-  const kept = header.split(';').map((c) => c.trim()).filter((c) => c && !c.startsWith(`${SESSION_COOKIE}=`));
+  const kept = header
+    .split(';')
+    .map((c) => c.trim())
+    .filter((c) => c && !c.startsWith(`${SESSION_COOKIE}=`));
 
   if (kept.length > 0) request.headers.cookie = kept.join('; ');
   else delete request.headers.cookie;

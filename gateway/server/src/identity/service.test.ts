@@ -49,7 +49,9 @@ interface StoredIdentity {
 function createMockDb(): IdentityDb & { _stored: any } {
   let stored: StoredIdentity | null = null;
   return {
-    get _stored() { return stored; },
+    get _stored() {
+      return stored;
+    },
     async getIdentity() {
       return stored;
     },
@@ -143,14 +145,12 @@ function createMockDb(): IdentityDb & { _stored: any } {
       }
     },
     async setWebhookConfig(data) {
-
       if (stored) {
         stored.webhookUrlEncrypted = data.urlEncrypted;
         stored.webhookUrlIv = data.urlIv;
       }
     },
     async clearWebhookConfig() {
-
       if (stored) {
         stored.webhookUrlEncrypted = null;
         stored.webhookUrlIv = null;
@@ -161,7 +161,6 @@ function createMockDb(): IdentityDb & { _stored: any } {
       }
     },
     async recordWebhookFire(data) {
-
       if (!stored) return;
 
       stored.webhookLastFiredAt = data.firedAt;
@@ -242,13 +241,7 @@ test('signRequest produces a valid signature', async () => {
   expect(headers['X-IDK-Signature']).toBeTruthy();
   expect(headers['X-IDK-PublicKey']).toMatch(/^ed25519:/);
 
-  const result = await verifySignature(
-    'POST',
-    '/test',
-    body,
-    headers['X-IDK-Signature'],
-    headers['X-IDK-PublicKey'],
-  );
+  const result = await verifySignature('POST', '/test', body, headers['X-IDK-Signature'], headers['X-IDK-PublicKey']);
 
   expect(result.valid).toBe(true);
 });
@@ -267,7 +260,11 @@ test('identity service uses dedicated encryption secret when provided', async ()
   await service.ensureIdentity();
 
   // Create a second service with the WRONG encryption secret
-  const wrongService = createIdentityService({ db: dedicatedDb, encryptionSecret: jwtSecret, nodeUrl: 'http://localhost:8080' });
+  const wrongService = createIdentityService({
+    db: dedicatedDb,
+    encryptionSecret: jwtSecret,
+    nodeUrl: 'http://localhost:8080',
+  });
   await expect(wrongService.signRequest('GET', '/test', null)).rejects.toThrow();
 });
 
@@ -408,7 +405,12 @@ test('_servingCertIsFresh: the self-signed fallback is not fresh (issuer ≠ CA)
 
 test('_servingCertIsFresh: a CA-leaf covering the desired SANs is fresh', async () => {
   const ca = await generateCa('test CA');
-  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'node', sans: ['localhost', '127.0.0.1', '10.0.0.5'] });
+  const leaf = await signLeaf({
+    caCertPem: ca.certPem,
+    caKeyPem: ca.keyPem,
+    commonName: 'node',
+    sans: ['localhost', '127.0.0.1', '10.0.0.5'],
+  });
   expect(_test.servingCertIsFresh(leaf.certPem, ca.certPem, ['localhost', '10.0.0.5'])).toBe(true);
 });
 
@@ -455,7 +457,6 @@ test('getIdentity returns a v3 contact card containing the TLS fingerprint', asy
   expect(identity!.contactCard.tls_fingerprint).toBe(mockDb._stored.tlsFingerprint);
   expect(identity!.contactCard.tls_fingerprint).toMatch(/^[0-9a-f]{64}$/);
 });
-
 
 test('setDuckdnsConfig encrypts the token at rest and getDuckdnsConfig roundtrips it', async () => {
   const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });

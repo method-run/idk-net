@@ -48,7 +48,7 @@ export function App() {
       if (!response.ok) return;
 
       const data: Peer[] = await response.json();
-      setPeers(data.filter(p => p.status === 'trusted'));
+      setPeers(data.filter((p) => p.status === 'trusted'));
     } catch {
       // Peers are optional
     }
@@ -93,8 +93,16 @@ export function App() {
 
   return (
     <main>
-      {error && <p role="alert" style={{ color: 'red' }}>Error: {error}</p>}
-      {success && <p role="status" style={{ color: 'green' }}>Success: {success}</p>}
+      {error && (
+        <p role="alert" style={{ color: 'red' }}>
+          Error: {error}
+        </p>
+      )}
+      {success && (
+        <p role="status" style={{ color: 'green' }}>
+          Success: {success}
+        </p>
+      )}
 
       <form onSubmit={handleSubmit}>
         <label htmlFor="body">Sign this guestbook</label>
@@ -123,9 +131,7 @@ export function App() {
             {entries.map((entry) => (
               <li key={entry.id}>
                 <strong>{entry.author}</strong>: {entry.body}
-                <time dateTime={entry.createdAt}>
-                  {new Date(entry.createdAt).toLocaleString()}
-                </time>
+                <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString()}</time>
               </li>
             ))}
           </ul>

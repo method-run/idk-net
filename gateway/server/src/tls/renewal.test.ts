@@ -78,7 +78,6 @@ function createMockIdentityService(opts: {
 
   result.service = {
     async getDuckdnsConfig() {
-
       if (!opts.duckdnsHostname) return null;
 
       return { hostname: opts.duckdnsHostname, token: opts.duckdnsToken ?? 'fake-token' };
@@ -100,7 +99,6 @@ function createMockIdentityService(opts: {
 function fakeAcmeClientFactory(certPem: string, throwError?: Error): () => AcmeClient {
   return () => ({
     async auto(args) {
-
       if (throwError) throw throwError;
 
       const authz = { identifier: { value: 'mynode.duckdns.org' } };

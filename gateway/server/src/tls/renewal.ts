@@ -14,11 +14,7 @@
 import type { Server as HttpsServer } from 'node:https';
 import type { FastifyBaseLogger } from 'fastify';
 import type { IdentityService } from '../identity/service.js';
-import {
-  obtainCertificate,
-  createDuckdnsDns01Solver,
-  type AcmeClientFactory,
-} from './letsencrypt.js';
+import { obtainCertificate, createDuckdnsDns01Solver, type AcmeClientFactory } from './letsencrypt.js';
 
 // Renew when the cert has fewer than this many days left. Lets Encrypt certs
 // are 90 days; 30 days of slack gives ample retry time if a renewal fails.
@@ -67,7 +63,6 @@ export interface RenewalLoop {
  * @complexity O(1)
  */
 export function needsRenewal(notAfter: Date | null, now: Date): boolean {
-
   if (!notAfter) return true;
 
   const remainingDays = (notAfter.getTime() - now.getTime()) / MS_PER_DAY;
@@ -101,10 +96,12 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
 
     log.info({ hostname: duckdnsConfig.hostname }, 'letsencrypt: obtaining/renewing cert');
 
-    const solver = config.solverOverride ?? createDuckdnsDns01Solver({
-      hostname: duckdnsConfig.hostname,
-      token: duckdnsConfig.token,
-    });
+    const solver =
+      config.solverOverride ??
+      createDuckdnsDns01Solver({
+        hostname: duckdnsConfig.hostname,
+        token: duckdnsConfig.token,
+      });
 
     const result = await obtainCertificate({
       hostname: `${duckdnsConfig.hostname}.duckdns.org`,

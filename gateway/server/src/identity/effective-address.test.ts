@@ -15,7 +15,7 @@ describe('computeEffectiveAddress', () => {
     ).toEqual({ address: 'mynode.duckdns.org', kind: 'duckdns' });
   });
 
-  it('falls back to IP when DuckDNS hasn\'t succeeded recently', () => {
+  it("falls back to IP when DuckDNS hasn't succeeded recently", () => {
     expect(
       computeEffectiveAddress({
         duckdnsHostname: 'mynode',
@@ -96,38 +96,22 @@ describe('isAddressChange', () => {
   });
 
   it('false when address+kind both match', () => {
-    expect(
-      isAddressChange(
-        { address: '1.2.3.4', kind: 'ip' },
-        { address: '1.2.3.4', kind: 'ip' },
-      ),
-    ).toBe(false);
+    expect(isAddressChange({ address: '1.2.3.4', kind: 'ip' }, { address: '1.2.3.4', kind: 'ip' })).toBe(false);
   });
 
   it('true when address changes (IP rotation)', () => {
-    expect(
-      isAddressChange(
-        { address: '1.2.3.4', kind: 'ip' },
-        { address: '5.6.7.8', kind: 'ip' },
-      ),
-    ).toBe(true);
+    expect(isAddressChange({ address: '1.2.3.4', kind: 'ip' }, { address: '5.6.7.8', kind: 'ip' })).toBe(true);
   });
 
   it('true when kind changes (IP → DuckDNS recovery)', () => {
     expect(
-      isAddressChange(
-        { address: '1.2.3.4', kind: 'ip' },
-        { address: 'mynode.duckdns.org', kind: 'duckdns' },
-      ),
+      isAddressChange({ address: '1.2.3.4', kind: 'ip' }, { address: 'mynode.duckdns.org', kind: 'duckdns' }),
     ).toBe(true);
   });
 
   it('true when kind changes (DuckDNS → IP fallback)', () => {
     expect(
-      isAddressChange(
-        { address: 'mynode.duckdns.org', kind: 'duckdns' },
-        { address: '5.6.7.8', kind: 'ip' },
-      ),
+      isAddressChange({ address: 'mynode.duckdns.org', kind: 'duckdns' }, { address: '5.6.7.8', kind: 'ip' }),
     ).toBe(true);
   });
 });

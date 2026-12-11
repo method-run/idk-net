@@ -75,7 +75,9 @@ export function QrScanner({
           return;
         }
 
-        timer = setTimeout(() => { void tick(); }, SCAN_INTERVAL_MS);
+        timer = setTimeout(() => {
+          void tick();
+        }, SCAN_INTERVAL_MS);
       }
 
       void tick();
@@ -86,10 +88,14 @@ export function QrScanner({
 
   return (
     <div>
-      {error
-        ? <p role="alert">{error}</p>
-        : <video ref={videoRef} muted playsInline aria-label="Camera" style={{ width: '100%', maxWidth: '24rem' }} />}
-      <button type="button" onClick={onCancel}>{error ? 'Close' : 'Stop scanning'}</button>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : (
+        <video ref={videoRef} muted playsInline aria-label="Camera" style={{ width: '100%', maxWidth: '24rem' }} />
+      )}
+      <button type="button" onClick={onCancel}>
+        {error ? 'Close' : 'Stop scanning'}
+      </button>
     </div>
   );
 }

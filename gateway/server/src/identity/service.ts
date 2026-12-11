@@ -45,11 +45,22 @@ export interface IdentityDb {
     letsencryptLastAttemptAt: Date | null;
     letsencryptLastError: string | null;
   } | null>;
-  createIdentity(data: { nickname: string; publicKey: string; hashDomain: string; privateKeyEncrypted: string; encryptionIv: string }): Promise<void>;
+  createIdentity(data: {
+    nickname: string;
+    publicKey: string;
+    hashDomain: string;
+    privateKeyEncrypted: string;
+    encryptionIv: string;
+  }): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
   clearNodeUrl(): Promise<void>;
-  updateTlsCert(data: { tlsCertPem: string; tlsKeyEncrypted: string; tlsKeyIv: string; tlsFingerprint: string }): Promise<void>;
+  updateTlsCert(data: {
+    tlsCertPem: string;
+    tlsKeyEncrypted: string;
+    tlsKeyIv: string;
+    tlsFingerprint: string;
+  }): Promise<void>;
   setCustomCa(data: { certPem: string; keyEncrypted: string; keyIv: string }): Promise<void>;
   setDuckdnsConfig(data: { hostname: string; tokenEncrypted: string; tokenIv: string }): Promise<void>;
   clearDuckdnsConfig(): Promise<void>;
@@ -153,12 +164,7 @@ export interface IdentityService {
     lastError: string | null;
   }>;
   /** Encrypt and persist a freshly-obtained Let's Encrypt cert. */
-  saveLetsEncryptCert(data: {
-    certPem: string;
-    keyPem: string;
-    accountKeyPem: string;
-    notAfter: Date;
-  }): Promise<void>;
+  saveLetsEncryptCert(data: { certPem: string; keyPem: string; accountKeyPem: string; notAfter: Date }): Promise<void>;
   clearLetsEncryptCert(): Promise<void>;
   recordLetsEncryptError(error: string): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
@@ -301,10 +307,7 @@ export function createIdentityService(options: {
         return null;
       }
 
-      const keyBytes = decryptPrivateKey(
-        { encrypted: row.tlsKeyEncrypted, iv: row.tlsKeyIv },
-        encryptionSecret,
-      );
+      const keyBytes = decryptPrivateKey({ encrypted: row.tlsKeyEncrypted, iv: row.tlsKeyIv }, encryptionSecret);
 
       return {
         certPem: row.tlsCertPem,
@@ -438,10 +441,7 @@ export function createIdentityService(options: {
     },
 
     async setDuckdnsConfig(config) {
-      const { encrypted, iv } = encryptPrivateKey(
-        Buffer.from(config.token, 'utf-8'),
-        encryptionSecret,
-      );
+      const { encrypted, iv } = encryptPrivateKey(Buffer.from(config.token, 'utf-8'), encryptionSecret);
 
       await db.setDuckdnsConfig({
         hostname: config.hostname,
@@ -566,8 +566,15 @@ export function createIdentityService(options: {
     async getLetsEncryptCert() {
       const row = await db.getIdentity();
 
-      if (!row || !row.letsencryptCertPem || !row.letsencryptKeyEncrypted || !row.letsencryptKeyIv
-          || !row.letsencryptAccountKeyEncrypted || !row.letsencryptAccountKeyIv || !row.letsencryptNotAfter) {
+      if (
+        !row ||
+        !row.letsencryptCertPem ||
+        !row.letsencryptKeyEncrypted ||
+        !row.letsencryptKeyIv ||
+        !row.letsencryptAccountKeyEncrypted ||
+        !row.letsencryptAccountKeyIv ||
+        !row.letsencryptNotAfter
+      ) {
         return null;
       }
 

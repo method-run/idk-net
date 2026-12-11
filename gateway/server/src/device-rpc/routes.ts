@@ -56,10 +56,7 @@ interface DeviceRpcOptions {
  *
  * @complexity O(1) per route registration
  */
-export async function registerDeviceRpcRoutes(
-  app: FastifyInstance,
-  options: DeviceRpcOptions,
-): Promise<void> {
+export async function registerDeviceRpcRoutes(app: FastifyInstance, options: DeviceRpcOptions): Promise<void> {
   const { trustedDevicesDb, identityService, trustStoreDb, servicesDb } = options;
 
   // CORS: the app calls device RPC cross-origin, from its install address to the
@@ -124,12 +121,11 @@ export async function registerDeviceRpcRoutes(
   // proves the call comes from the enrolled device, and that this exact request
   // is not a replay, because the time and the body hash are in the signed string.
   app.addHook('preHandler', async (request, reply) => {
-
     if (
-      request.method === 'OPTIONS'
-      || request.url === '/device-rpc/login'
-      || request.url === '/device-rpc/logout'
-      || !request.url.startsWith('/device-rpc/')
+      request.method === 'OPTIONS' ||
+      request.url === '/device-rpc/login' ||
+      request.url === '/device-rpc/logout' ||
+      !request.url.startsWith('/device-rpc/')
     ) {
       return;
     }
@@ -229,7 +225,6 @@ function pickHeader(request: FastifyRequest, name: string): string | null {
 }
 
 function bodyToCanonicalString(request: FastifyRequest): string | null {
-
   if (request.body === undefined || request.body === null) return null;
 
   if (typeof request.body === 'string') return request.body;

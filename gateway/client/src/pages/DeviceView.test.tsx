@@ -23,7 +23,9 @@ vi.mock('../lib/device-key.ts', () => ({ clearDeviceKey: vi.fn(async () => {}) }
 let scanText = '';
 vi.mock('./QrScanner.tsx', () => ({
   QrScanner: ({ onResult }: { onResult: (text: string) => void }) => (
-    <button type="button" onClick={() => onResult(scanText)}>Fake scan</button>
+    <button type="button" onClick={() => onResult(scanText)}>
+      Fake scan
+    </button>
   ),
 }));
 
@@ -46,9 +48,7 @@ beforeEach(async () => {
 test('on start, signs in with the device key and shows connected', async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
-  await waitFor(() =>
-    expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/login', null),
-  );
+  await waitFor(() => expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/login', null));
   expect(await screen.findByText(/Trusted device — connected/)).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'my-node' })).toBeInTheDocument();
 });
@@ -77,7 +77,11 @@ test('lists the services from the node, each linked at the gateway where the dev
 });
 
 test('says when there are no services to open', async () => {
-  vi.mocked(deviceFetch).mockResolvedValue({ ok: true, status: 200, json: async () => ({ services: [] }) } as unknown as Response);
+  vi.mocked(deviceFetch).mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({ services: [] }),
+  } as unknown as Response);
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
   expect(await screen.findByText('No services to open.')).toBeInTheDocument();
 });
@@ -86,7 +90,8 @@ test('invite a friend posts the contact card as a signed device request', async 
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
   await screen.findByRole('status'); // let the sign-in on start settle
 
-  const card = '{"version":3,"nickname":"bob","public_key":"ed25519:x","hash_domain":"abcd1234","endpoints":["https://bob:8443"]}';
+  const card =
+    '{"version":3,"nickname":"bob","public_key":"ed25519:x","hash_domain":"abcd1234","endpoints":["https://bob:8443"]}';
   // fireEvent (not userEvent.type) — JSON braces confuse userEvent's key syntax.
   fireEvent.change(screen.getByLabelText('Or paste their contact card'), { target: { value: card } });
   await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
@@ -111,7 +116,7 @@ test('rejects an invite with invalid JSON before hitting the network', async () 
   expect(deviceFetch).not.toHaveBeenCalled();
 });
 
-test('the road screen has no form to change the node\'s public address, because the node keeps its own address', async () => {
+test("the road screen has no form to change the node's public address, because the node keeps its own address", async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
   await screen.findByRole('status');
   expect(screen.queryByRole('heading', { name: /Update your node/ })).not.toBeInTheDocument();
@@ -126,14 +131,18 @@ function nodeAdvertisingMoved(movedAnswers: boolean) {
     if (path === '/device-rpc/login' && url === MOVED && !movedAnswers) throw new Error('network');
 
     if (path === '/device-rpc/login') {
-      return { ok: true, status: 200, json: async () => ({ ok: true, node: { nickname: 'home-node', publicAddress: MOVED } }) } as unknown as Response;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, node: { nickname: 'home-node', publicAddress: MOVED } }),
+      } as unknown as Response;
     }
 
     return okResponse();
   });
 }
 
-test('switches the home address to the node\'s public address from the sign-in reply, once it answers there', async () => {
+test("switches the home address to the node's public address from the sign-in reply, once it answers there", async () => {
   nodeAdvertisingMoved(true);
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
@@ -143,7 +152,7 @@ test('switches the home address to the node\'s public address from the sign-in r
   expect(await screen.findByLabelText('Home address')).toHaveValue(MOVED);
 });
 
-test('keeps the home address that works when the node\'s public address does not answer', async () => {
+test("keeps the home address that works when the node's public address does not answer", async () => {
   nodeAdvertisingMoved(false);
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
@@ -162,16 +171,18 @@ test('saving a new home address signs in again at that address', async () => {
   await userEvent.type(input, MOVED);
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-  await waitFor(() =>
-    expect(deviceFetch).toHaveBeenCalledWith(MOVED, dummyKey, 'POST', '/device-rpc/login', null),
-  );
+  await waitFor(() => expect(deviceFetch).toHaveBeenCalledWith(MOVED, dummyKey, 'POST', '/device-rpc/login', null));
   expect(await screen.findByText(/Trusted device — connected/)).toBeInTheDocument();
 });
 
 test('when the node refuses this phone, the screen says so and offers to enroll again', async () => {
   const assign = vi.fn();
   vi.stubGlobal('location', { ...window.location, assign });
-  vi.mocked(deviceFetch).mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: 'device not enrolled' }) } as unknown as Response);
+  vi.mocked(deviceFetch).mockResolvedValueOnce({
+    ok: false,
+    status: 401,
+    json: async () => ({ error: 'device not enrolled' }),
+  } as unknown as Response);
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
   expect(await screen.findByText(/no longer trusts this phone/)).toBeInTheDocument();
@@ -183,14 +194,24 @@ test('when the node refuses this phone, the screen says so and offers to enroll 
 });
 
 test('a refusal for a wrong phone clock shows the offline hint, and keeps the key', async () => {
-  vi.mocked(deviceFetch).mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: 'stale or invalid timestamp' }) } as unknown as Response);
+  vi.mocked(deviceFetch).mockResolvedValueOnce({
+    ok: false,
+    status: 401,
+    json: async () => ({ error: 'stale or invalid timestamp' }),
+  } as unknown as Response);
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
   expect(await screen.findByText(/Can.t reach your node/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Enroll this phone again' })).not.toBeInTheDocument();
 });
 
-const BOB = { version: 3, nickname: 'bob', public_key: 'ed25519:x', hash_domain: 'abcd1234', endpoints: ['https://bob:8443'] };
+const BOB = {
+  version: 3,
+  nickname: 'bob',
+  public_key: 'ed25519:x',
+  hash_domain: 'abcd1234',
+  endpoints: ['https://bob:8443'],
+};
 
 test('scan a friend: the screen shows who the code is for, and sends the invite on your yes', async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
@@ -207,7 +228,9 @@ test('scan a friend: the screen shows who the code is for, and sends the invite 
   await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
 
   await waitFor(() =>
-    expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', { contactCard: BOB }),
+    expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', {
+      contactCard: BOB,
+    }),
   );
   expect(await screen.findByText('Invite sent.')).toBeInTheDocument();
 });
@@ -229,7 +252,10 @@ test('shows your own contact card as a QR code, from the sign-in reply', async (
   vi.mocked(deviceFetch).mockResolvedValueOnce({
     ok: true,
     status: 200,
-    json: async () => ({ ok: true, node: { nickname: 'home-node', contactCard: { nickname: 'home-node', endpoints: [GATEWAY] } } }),
+    json: async () => ({
+      ok: true,
+      node: { nickname: 'home-node', contactCard: { nickname: 'home-node', endpoints: [GATEWAY] } },
+    }),
   } as unknown as Response);
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
@@ -239,7 +265,13 @@ test('shows your own contact card as a QR code, from the sign-in reply', async (
 });
 
 test('scan your own code: says so, and sends nothing', async () => {
-  const mine = { version: 3, nickname: 'home-node', public_key: 'ed25519:mine', hash_domain: 'aaaa1111', endpoints: [GATEWAY] };
+  const mine = {
+    version: 3,
+    nickname: 'home-node',
+    public_key: 'ed25519:mine',
+    hash_domain: 'aaaa1111',
+    endpoints: [GATEWAY],
+  };
   vi.mocked(deviceFetch).mockResolvedValueOnce({
     ok: true,
     status: 200,
@@ -260,7 +292,7 @@ test('scan your own code: says so, and sends nothing', async () => {
   expect(deviceFetch).not.toHaveBeenCalled();
 });
 
-test('a refused invite shows the node\'s reason', async () => {
+test("a refused invite shows the node's reason", async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
   await screen.findByRole('link', { name: 'Open guestbook' });
   vi.mocked(deviceFetch).mockResolvedValueOnce({
@@ -274,5 +306,7 @@ test('a refused invite shows the node\'s reason', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
   await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
 
-  expect(await screen.findByText('Couldn’t send the invite: Peer with this public key already exists.')).toBeInTheDocument();
+  expect(
+    await screen.findByText('Couldn’t send the invite: Peer with this public key already exists.'),
+  ).toBeInTheDocument();
 });

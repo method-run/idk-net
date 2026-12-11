@@ -22,7 +22,9 @@ beforeEach(() => {
   runInNewContext(SOURCE, {
     self: {
       location: { origin: 'https://node.lan:8444' },
-      addEventListener: (type: string, handler: FetchHandler) => { handlers[type] = handler; },
+      addEventListener: (type: string, handler: FetchHandler) => {
+        handlers[type] = handler;
+      },
       skipWaiting: () => {},
       clients: { claim: () => {} },
     },
@@ -48,7 +50,9 @@ function openApp(): Promise<unknown> {
   let response!: Promise<unknown>;
   onFetch({
     request: { url: 'https://node.lan:8444/admin/', mode: 'navigate' },
-    respondWith: (p) => { response = p; },
+    respondWith: (p) => {
+      response = p;
+    },
   });
   return response;
 }

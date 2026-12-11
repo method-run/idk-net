@@ -1,5 +1,12 @@
 import { test, expect } from 'vitest';
-import { resolveSecret, isDevEnvironment, loadOrCreateSecrets, assertDbPasswordNotDefault, type SecretStore, _test } from './secrets.js';
+import {
+  resolveSecret,
+  isDevEnvironment,
+  loadOrCreateSecrets,
+  assertDbPasswordNotDefault,
+  type SecretStore,
+  _test,
+} from './secrets.js';
 
 test('assertDbPasswordNotDefault: dev tolerates the idk default', () => {
   expect(() => assertDbPasswordNotDefault('postgres://idk:idk@db/idk_gateway', true)).not.toThrow();
@@ -41,7 +48,9 @@ function memStore(initial: Record<string, string> = {}): { store: SecretStore; f
 
         return v;
       },
-      write: (p, c) => { files.set(p, c); },
+      write: (p, c) => {
+        files.set(p, c);
+      },
     },
   };
 }
@@ -121,12 +130,17 @@ test('restart reads persisted secrets without regenerating', () => {
   const a = loadOrCreateSecrets({}, { isDev: false, secretsFile: FILE, store: first.store, generate: seqGen() });
 
   // Second boot sees the same file; a fresh (would-be-different) generator must not be used.
-  const b = loadOrCreateSecrets({}, {
-    isDev: false,
-    secretsFile: FILE,
-    store: first.store,
-    generate: () => { throw new Error('should not generate on restart'); },
-  });
+  const b = loadOrCreateSecrets(
+    {},
+    {
+      isDev: false,
+      secretsFile: FILE,
+      store: first.store,
+      generate: () => {
+        throw new Error('should not generate on restart');
+      },
+    },
+  );
 
   expect(b).toEqual(a);
 });
@@ -135,7 +149,14 @@ test('explicit env secrets win and are not persisted', () => {
   const { store, files } = memStore();
   const secrets = loadOrCreateSecrets(
     { JWT_SECRET: strong, ENCRYPTION_SECRET: 'b'.repeat(40) },
-    { isDev: false, secretsFile: FILE, store, generate: () => { throw new Error('should not generate'); } },
+    {
+      isDev: false,
+      secretsFile: FILE,
+      store,
+      generate: () => {
+        throw new Error('should not generate');
+      },
+    },
   );
 
   expect(secrets.jwt).toBe(strong);
@@ -147,7 +168,14 @@ test('existing deployment (JWT env only, no file) falls encryption back to JWT â
   const { store, files } = memStore();
   const secrets = loadOrCreateSecrets(
     { JWT_SECRET: strong },
-    { isDev: false, secretsFile: FILE, store, generate: () => { throw new Error('should not generate'); } },
+    {
+      isDev: false,
+      secretsFile: FILE,
+      store,
+      generate: () => {
+        throw new Error('should not generate');
+      },
+    },
   );
 
   expect(secrets.encryption).toBe(secrets.jwt); // backward-compatible fallback
@@ -179,7 +207,17 @@ test('production rejects a known-default JWT env even with generation available'
 
 test('dev with nothing set uses fixed dev values and does not persist', () => {
   const { store, files } = memStore();
-  const secrets = loadOrCreateSecrets({}, { isDev: true, secretsFile: FILE, store, generate: () => { throw new Error('no gen in dev'); } });
+  const secrets = loadOrCreateSecrets(
+    {},
+    {
+      isDev: true,
+      secretsFile: FILE,
+      store,
+      generate: () => {
+        throw new Error('no gen in dev');
+      },
+    },
+  );
 
   expect(secrets.jwt).toContain('dev-insecure');
   expect(secrets.encryption).toBe(secrets.jwt); // dev falls back for simplicity

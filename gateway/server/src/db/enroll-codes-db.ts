@@ -39,13 +39,10 @@ export function createEnrollCodesDb(db: PostgresJsDatabase<typeof schema>): Enro
     },
 
     async consume(codeHash, now) {
-      const rows = await db.update(enrollCodes)
+      const rows = await db
+        .update(enrollCodes)
         .set({ usedAt: now })
-        .where(and(
-          eq(enrollCodes.codeHash, codeHash),
-          isNull(enrollCodes.usedAt),
-          gt(enrollCodes.expiresAt, now),
-        ))
+        .where(and(eq(enrollCodes.codeHash, codeHash), isNull(enrollCodes.usedAt), gt(enrollCodes.expiresAt, now)))
         .returning();
 
       return rows.length > 0;

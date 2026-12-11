@@ -102,13 +102,9 @@ export async function signLeaf(options: {
   sans: string[];
 }): Promise<CertKeyPair> {
   const caCert = new x509.X509Certificate(options.caCertPem);
-  const caPrivateKey = await webcrypto.subtle.importKey(
-    'pkcs8',
-    pemToDer(options.caKeyPem),
-    ECDSA_P256,
-    false,
-    ['sign'],
-  );
+  const caPrivateKey = await webcrypto.subtle.importKey('pkcs8', pemToDer(options.caKeyPem), ECDSA_P256, false, [
+    'sign',
+  ]);
 
   const leafKeys = await webcrypto.subtle.generateKey(ECDSA_P256, true, ['sign', 'verify']);
   const notBefore = new Date();

@@ -11,8 +11,14 @@ const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 function guestbook(): Service {
   return {
-    id: 'svc-1', name: 'guestbook', tier: 'first-party', upstreamUrl: 'http://localhost:3001',
-    exposure: 'path', egress: 'none', enabled: true, createdAt: new Date(),
+    id: 'svc-1',
+    name: 'guestbook',
+    tier: 'first-party',
+    upstreamUrl: 'http://localhost:3001',
+    exposure: 'path',
+    egress: 'none',
+    enabled: true,
+    createdAt: new Date(),
   };
 }
 
@@ -45,13 +51,20 @@ test('GET /services with a session lists the registry (including disabled)', asy
   const res = await app.inject({ method: 'GET', url: '/services', cookies: authCookie(app) });
   await app.close();
   expect(res.statusCode).toBe(200);
-  expect(res.json().map((s: Service) => s.name).sort()).toEqual(['draft', 'guestbook']);
+  expect(
+    res
+      .json()
+      .map((s: Service) => s.name)
+      .sort(),
+  ).toEqual(['draft', 'guestbook']);
 });
 
 test('POST /services creates a service (201) and defaults exposure/egress', async () => {
   const { app, servicesDb } = await buildTestApp();
   const res = await app.inject({
-    method: 'POST', url: '/services', cookies: authCookie(app),
+    method: 'POST',
+    url: '/services',
+    cookies: authCookie(app),
     payload: { name: 'photos', tier: 'byo', upstreamUrl: 'http://photos:8080' },
   });
   await app.close();
@@ -67,7 +80,9 @@ test('POST /services creates a service (201) and defaults exposure/egress', asyn
 test('POST /services rejects a duplicate name with 409', async () => {
   const { app } = await buildTestApp([guestbook()]);
   const res = await app.inject({
-    method: 'POST', url: '/services', cookies: authCookie(app),
+    method: 'POST',
+    url: '/services',
+    cookies: authCookie(app),
     payload: { name: 'guestbook', tier: 'byo', upstreamUrl: 'http://x:1' },
   });
   await app.close();
@@ -77,7 +92,9 @@ test('POST /services rejects a duplicate name with 409', async () => {
 test('POST /services rejects a reserved name (it would shadow a gateway route)', async () => {
   const { app } = await buildTestApp();
   const res = await app.inject({
-    method: 'POST', url: '/services', cookies: authCookie(app),
+    method: 'POST',
+    url: '/services',
+    cookies: authCookie(app),
     payload: { name: 'peers', tier: 'byo', upstreamUrl: 'http://x:1' },
   });
   await app.close();
@@ -88,9 +105,24 @@ test('POST /services rejects a reserved name (it would shadow a gateway route)',
 test('POST /services rejects an unsafe name, a bad URL, and an unknown tier', async () => {
   const { app } = await buildTestApp();
   const cookies = authCookie(app);
-  const badName = await app.inject({ method: 'POST', url: '/services', cookies, payload: { name: 'Bad Name', tier: 'byo', upstreamUrl: 'http://x:1' } });
-  const badUrl = await app.inject({ method: 'POST', url: '/services', cookies, payload: { name: 'ok', tier: 'byo', upstreamUrl: 'ftp://x' } });
-  const badTier = await app.inject({ method: 'POST', url: '/services', cookies, payload: { name: 'ok', tier: 'nonsense', upstreamUrl: 'http://x:1' } });
+  const badName = await app.inject({
+    method: 'POST',
+    url: '/services',
+    cookies,
+    payload: { name: 'Bad Name', tier: 'byo', upstreamUrl: 'http://x:1' },
+  });
+  const badUrl = await app.inject({
+    method: 'POST',
+    url: '/services',
+    cookies,
+    payload: { name: 'ok', tier: 'byo', upstreamUrl: 'ftp://x' },
+  });
+  const badTier = await app.inject({
+    method: 'POST',
+    url: '/services',
+    cookies,
+    payload: { name: 'ok', tier: 'nonsense', upstreamUrl: 'http://x:1' },
+  });
   await app.close();
   expect(badName.statusCode).toBe(400);
   expect(badUrl.statusCode).toBe(400);
@@ -100,7 +132,10 @@ test('POST /services rejects an unsafe name, a bad URL, and an unknown tier', as
 test('PUT /services/:name disables a service', async () => {
   const { app, servicesDb } = await buildTestApp([guestbook()]);
   const res = await app.inject({
-    method: 'PUT', url: '/services/guestbook', cookies: authCookie(app), payload: { enabled: false },
+    method: 'PUT',
+    url: '/services/guestbook',
+    cookies: authCookie(app),
+    payload: { enabled: false },
   });
   await app.close();
   expect(res.statusCode).toBe(200);
@@ -111,8 +146,18 @@ test('PUT /services/:name disables a service', async () => {
 test('PUT /services/:name updates the upstream URL and rejects a bad one', async () => {
   const { app } = await buildTestApp([guestbook()]);
   const cookies = authCookie(app);
-  const ok = await app.inject({ method: 'PUT', url: '/services/guestbook', cookies, payload: { upstreamUrl: 'http://new:9000' } });
-  const bad = await app.inject({ method: 'PUT', url: '/services/guestbook', cookies, payload: { upstreamUrl: 'not-a-url' } });
+  const ok = await app.inject({
+    method: 'PUT',
+    url: '/services/guestbook',
+    cookies,
+    payload: { upstreamUrl: 'http://new:9000' },
+  });
+  const bad = await app.inject({
+    method: 'PUT',
+    url: '/services/guestbook',
+    cookies,
+    payload: { upstreamUrl: 'not-a-url' },
+  });
   await app.close();
   expect(ok.statusCode).toBe(200);
   expect(ok.json().upstreamUrl).toBe('http://new:9000');
@@ -128,7 +173,12 @@ test('PUT /services/:name with no updatable fields is a 400', async () => {
 
 test('PUT /services/:name on an unknown service is a 404', async () => {
   const { app } = await buildTestApp();
-  const res = await app.inject({ method: 'PUT', url: '/services/ghost', cookies: authCookie(app), payload: { enabled: false } });
+  const res = await app.inject({
+    method: 'PUT',
+    url: '/services/ghost',
+    cookies: authCookie(app),
+    payload: { enabled: false },
+  });
   await app.close();
   expect(res.statusCode).toBe(404);
 });

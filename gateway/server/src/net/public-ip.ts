@@ -9,11 +9,7 @@
 // successful response if only one provider responds). Using multiple providers
 // limits the damage any single operator can do by lying about our IP.
 
-const DEFAULT_PROVIDERS = [
-  'https://api.ipify.org',
-  'https://icanhazip.com',
-  'https://ifconfig.me/ip',
-];
+const DEFAULT_PROVIDERS = ['https://api.ipify.org', 'https://icanhazip.com', 'https://ifconfig.me/ip'];
 
 // Network roundtrip should be quick; cap at 5s per provider so a slow one
 // doesn't stall the whole detection cycle.

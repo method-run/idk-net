@@ -77,7 +77,9 @@ export function EnrollDevice() {
         <QrScanner onResult={handleScan} onCancel={() => setScanning(false)} fallback="type the code" />
       ) : (
         <p>
-          <button type="button" onClick={() => setScanning(true)}>Scan the code</button>
+          <button type="button" onClick={() => setScanning(true)}>
+            Scan the code
+          </button>
         </p>
       )}
       <form onSubmit={enroll}>
@@ -85,7 +87,13 @@ export function EnrollDevice() {
         <input id="enroll-code" value={code} onChange={(e) => setCode(e.target.value)} required />
 
         <label htmlFor="enroll-nickname">Name for this device</label>
-        <input id="enroll-nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="my phone" required />
+        <input
+          id="enroll-nickname"
+          value={nickname}
+          onChange={(e) => setNickname(e.target.value)}
+          placeholder="my phone"
+          required
+        />
 
         <button type="submit" disabled={busy || !code.trim() || !nickname.trim()}>
           {busy ? 'Enrolling…' : 'Enroll'}

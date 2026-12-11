@@ -21,15 +21,27 @@ export interface TrustStorePeer {
 
 export interface TrustStoreDb {
   listPeers(): Promise<TrustStorePeer[]>;
-  addPeer(data: { nickname: string; publicKey: string; hashDomain: string; endpoints: string[]; tlsFingerprint?: string | null; tlsCaCertPem?: string | null; status?: PeerStatus; notes?: string | null }): Promise<TrustStorePeer>;
-  updatePeer(id: string, data: {
-    status?: PeerStatus;
-    nickname?: string;
-    notes?: string | null;
-    endpoints?: string[];
+  addPeer(data: {
+    nickname: string;
+    publicKey: string;
+    hashDomain: string;
+    endpoints: string[];
     tlsFingerprint?: string | null;
     tlsCaCertPem?: string | null;
-  }): Promise<TrustStorePeer | null>;
+    status?: PeerStatus;
+    notes?: string | null;
+  }): Promise<TrustStorePeer>;
+  updatePeer(
+    id: string,
+    data: {
+      status?: PeerStatus;
+      nickname?: string;
+      notes?: string | null;
+      endpoints?: string[];
+      tlsFingerprint?: string | null;
+      tlsCaCertPem?: string | null;
+    },
+  ): Promise<TrustStorePeer | null>;
   removePeer(id: string): Promise<boolean>;
   getPeerById(id: string): Promise<TrustStorePeer | null>;
   getPeerByPublicKey(publicKey: string): Promise<TrustStorePeer | null>;
@@ -56,11 +68,7 @@ export function createTrustStoreDb(db: PostgresJsDatabase<typeof schema>): Trust
     },
 
     async updatePeer(id, data) {
-      const [peer] = await db
-        .update(trustedPeers)
-        .set(data)
-        .where(eq(trustedPeers.id, id))
-        .returning();
+      const [peer] = await db.update(trustedPeers).set(data).where(eq(trustedPeers.id, id)).returning();
       return (peer as TrustStorePeer) ?? null;
     },
 

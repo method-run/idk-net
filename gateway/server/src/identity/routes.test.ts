@@ -36,20 +36,22 @@ function createMockDb(): IdentityDb {
     webhookLastError: string | null;
     webhookLastAddress: string | null;
     webhookLastKind: string | null;
-  customCaCertPem: string | null;
-  customCaKeyEncrypted: string | null;
-  customCaKeyIv: string | null;
-  letsencryptCertPem: string | null;
-  letsencryptKeyEncrypted: string | null;
-  letsencryptKeyIv: string | null;
-  letsencryptAccountKeyEncrypted: string | null;
-  letsencryptAccountKeyIv: string | null;
-  letsencryptNotAfter: Date | null;
-  letsencryptLastAttemptAt: Date | null;
-  letsencryptLastError: string | null;
+    customCaCertPem: string | null;
+    customCaKeyEncrypted: string | null;
+    customCaKeyIv: string | null;
+    letsencryptCertPem: string | null;
+    letsencryptKeyEncrypted: string | null;
+    letsencryptKeyIv: string | null;
+    letsencryptAccountKeyEncrypted: string | null;
+    letsencryptAccountKeyIv: string | null;
+    letsencryptNotAfter: Date | null;
+    letsencryptLastAttemptAt: Date | null;
+    letsencryptLastError: string | null;
   } | null = null;
   return {
-    async getIdentity() { return stored; },
+    async getIdentity() {
+      return stored;
+    },
     async createIdentity(data) {
       stored = {
         ...data,
@@ -93,11 +95,9 @@ function createMockDb(): IdentityDb {
       }
     },
     async updateNickname(nickname: string) {
-
       if (stored) stored.nickname = nickname;
     },
     async updateNodeUrl(nodeUrl: string) {
-
       if (stored) stored.nodeUrl = nodeUrl;
     },
     async clearNodeUrl() {
@@ -142,14 +142,12 @@ function createMockDb(): IdentityDb {
       }
     },
     async setWebhookConfig(data) {
-
       if (stored) {
         stored.webhookUrlEncrypted = data.urlEncrypted;
         stored.webhookUrlIv = data.urlIv;
       }
     },
     async clearWebhookConfig() {
-
       if (stored) {
         stored.webhookUrlEncrypted = null;
         stored.webhookUrlIv = null;
@@ -160,7 +158,6 @@ function createMockDb(): IdentityDb {
       }
     },
     async recordWebhookFire(data) {
-
       if (!stored) return;
 
       stored.webhookLastFiredAt = data.firedAt;
@@ -194,13 +191,16 @@ beforeEach(async () => {
 function createMockNotificationDb(): NotificationDb {
   let row: Awaited<ReturnType<NotificationDb['getProvider']>> = null;
   return {
-    async getProvider() { return row; },
+    async getProvider() {
+      return row;
+    },
     async setProvider(input) {
       row = { ...input, lastSentAt: row?.lastSentAt ?? null, lastSendError: row?.lastSendError ?? null };
     },
-    async clearProvider() { row = null; },
+    async clearProvider() {
+      row = null;
+    },
     async recordSend(input) {
-
       if (!row) return;
 
       row = { ...row, lastSentAt: input.sentAt ?? row.lastSentAt, lastSendError: input.error };
@@ -208,7 +208,11 @@ function createMockNotificationDb(): NotificationDb {
   };
 }
 
-async function buildTestApp(opts?: { withNotifications?: boolean; sendMail?: (() => Promise<void>) | undefined; letsEncryptEnabled?: boolean }) {
+async function buildTestApp(opts?: {
+  withNotifications?: boolean;
+  sendMail?: (() => Promise<void>) | undefined;
+  letsEncryptEnabled?: boolean;
+}) {
   const app = Fastify();
   await app.register(cookie);
   await app.register(jwt, { secret: JWT_SECRET });
@@ -649,7 +653,9 @@ test('POST /identity/notifications/test sends via configured transport', async (
 });
 
 test('POST /identity/notifications/test returns 502 on transport failure', async () => {
-  const sendMail = vi.fn(async () => { throw new Error('SMTP down'); });
+  const sendMail = vi.fn(async () => {
+    throw new Error('SMTP down');
+  });
   const app = await buildTestApp({ withNotifications: true, sendMail });
   const token = app.jwt.sign({ username: 'owner' });
 

@@ -16,7 +16,9 @@ beforeEach(() => {
     async ensureIdentity() {},
     async ensureCustomCa() {},
     async ensureServingCert() {},
-    async getCustomCaCert() { return null; },
+    async getCustomCaCert() {
+      return null;
+    },
     async getIdentity() {
       return {
         nickname: 'my-node',
@@ -34,12 +36,18 @@ beforeEach(() => {
     async getTlsCert() {
       return null;
     },
-    async getDuckdnsConfig() { return null; },
-    async getDuckdnsStatus() { return null; },
+    async getDuckdnsConfig() {
+      return null;
+    },
+    async getDuckdnsStatus() {
+      return null;
+    },
     async setDuckdnsConfig() {},
     async clearDuckdnsConfig() {},
     async recordDuckdnsCheck() {},
-    async getConnectivityState() { return null; },
+    async getConnectivityState() {
+      return null;
+    },
     async recordConnectivityCheck() {},
     async getWebhookState() {
       return { url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null };
@@ -47,9 +55,15 @@ beforeEach(() => {
     async setWebhookUrl() {},
     async clearWebhookConfig() {},
     async recordWebhookFire() {},
-    async testWebhook() { return { ok: true }; },
-    async getLetsEncryptCert() { return null; },
-    async getLetsEncryptStatus() { return { hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null }; },
+    async testWebhook() {
+      return { ok: true };
+    },
+    async getLetsEncryptCert() {
+      return null;
+    },
+    async getLetsEncryptStatus() {
+      return { hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null };
+    },
     async saveLetsEncryptCert() {},
     async clearLetsEncryptCert() {},
     async recordLetsEncryptError() {},
@@ -94,7 +108,9 @@ function createCaptureServer(): Promise<{
   return new Promise((resolve) => {
     let captured: CapturedRequest | null = null;
     let resolveRequest: ((val: CapturedRequest) => void) | null = null;
-    const requestPromise = new Promise<CapturedRequest>((res) => { resolveRequest = res; });
+    const requestPromise = new Promise<CapturedRequest>((res) => {
+      resolveRequest = res;
+    });
 
     const server = http.createServer((req, res) => {
       const chunks: Buffer[] = [];
@@ -132,7 +148,10 @@ function createCaptureServer(): Promise<{
  *
  * @complexity O(1)
  */
-function createHttpsCaptureServer(certPem: string, keyPem: string): Promise<{
+function createHttpsCaptureServer(
+  certPem: string,
+  keyPem: string,
+): Promise<{
   server: https.Server;
   port: number;
   getCapture: () => CapturedRequest | null;
@@ -141,7 +160,9 @@ function createHttpsCaptureServer(certPem: string, keyPem: string): Promise<{
   return new Promise((resolve) => {
     let captured: CapturedRequest | null = null;
     let resolveRequest: ((val: CapturedRequest) => void) | null = null;
-    const requestPromise = new Promise<CapturedRequest>((res) => { resolveRequest = res; });
+    const requestPromise = new Promise<CapturedRequest>((res) => {
+      resolveRequest = res;
+    });
 
     const server = https.createServer({ cert: certPem, key: keyPem }, (req, res) => {
       const chunks: Buffer[] = [];

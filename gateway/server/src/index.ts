@@ -71,11 +71,18 @@ async function main() {
   // sidecar is configured, the host LAN IP it reports — the Docker gateway can't see the
   // LAN itself. This is what makes the home LAN a browser-trusted secure context for
   // enrollment. Best-effort: an unreachable sidecar just falls back to the configured SANs.
-  const envCertSans = process.env.IDK_CERT_EXTRA_SANS?.split(',').map((s) => s.trim()).filter(Boolean) ?? [];
+  const envCertSans =
+    process.env.IDK_CERT_EXTRA_SANS?.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean) ?? [];
   const sidecarLanIp = process.env.IDK_SIDECAR_URL ? await fetchSidecarLanIp(process.env.IDK_SIDECAR_URL) : null;
 
   if (process.env.IDK_SIDECAR_URL) {
-    console.log(sidecarLanIp ? `Sidecar reported LAN IP: ${sidecarLanIp}` : 'Sidecar LAN IP unavailable — using configured SANs only');
+    console.log(
+      sidecarLanIp
+        ? `Sidecar reported LAN IP: ${sidecarLanIp}`
+        : 'Sidecar LAN IP unavailable — using configured SANs only',
+    );
   }
 
   const identityService = createIdentityService({
@@ -178,9 +185,12 @@ async function main() {
   // certificate as the peer door, and the renewal loop below gets a Let's
   // Encrypt one on its first tick when Duck DNS is set up.
   const storedLe = HTTPS_ENABLED ? await identityService.getLetsEncryptCert() : null;
-  const adminTls = storedLe && storedLe.notAfter > new Date()
-    ? { cert: storedLe.certPem, key: storedLe.keyPem }
-    : tls ? { cert: tls.certPem, key: tls.keyPem } : null;
+  const adminTls =
+    storedLe && storedLe.notAfter > new Date()
+      ? { cert: storedLe.certPem, key: storedLe.keyPem }
+      : tls
+        ? { cert: tls.certPem, key: tls.keyPem }
+        : null;
 
   const httpPeerApp = buildPeerApp(peerOptions);
   const httpsPeerApp = tls ? buildPeerApp({ ...peerOptions, https: { cert: tls.certPem, key: tls.keyPem } }) : null;
@@ -193,7 +203,6 @@ async function main() {
   });
 
   httpPeerApp.listen({ port: GATEWAY_PORT, host: HOST }, (err, address) => {
-
     if (err) {
       httpPeerApp.log.error(err);
       process.exit(1);
@@ -204,7 +213,6 @@ async function main() {
 
   if (httpsPeerApp) {
     httpsPeerApp.listen({ port: HTTPS_PORT, host: HOST }, (err, address) => {
-
       if (err) {
         httpsPeerApp.log.error(err);
         process.exit(1);
@@ -218,7 +226,6 @@ async function main() {
 
   if (httpsAdminApp) {
     httpsAdminApp.listen({ port: ADMIN_HTTPS_PORT, host: HOST }, (err, address) => {
-
       if (err) {
         httpsAdminApp.log.error(err);
         process.exit(1);
@@ -234,12 +241,14 @@ async function main() {
   // Start the Let's Encrypt renewal loop. No-op if IDK_LETSENCRYPT_EMAIL is
   // unset (admin opt-out). The loop itself is a no-op when Duck DNS isn't
   // configured, so the boot cost is one DB read + early return.
-  const renewalLoop = LETSENCRYPT_EMAIL ? startRenewalLoop({
-    identityService,
-    letsencryptEmail: LETSENCRYPT_EMAIL,
-    getAdminHttpsServer: () => adminHttpsServer,
-    log: bootLogger as any,
-  }) : null;
+  const renewalLoop = LETSENCRYPT_EMAIL
+    ? startRenewalLoop({
+        identityService,
+        letsencryptEmail: LETSENCRYPT_EMAIL,
+        getAdminHttpsServer: () => adminHttpsServer,
+        log: bootLogger as any,
+      })
+    : null;
 
   if (!LETSENCRYPT_EMAIL) {
     console.log("Let's Encrypt skipped — set IDK_LETSENCRYPT_EMAIL to enable auto-renewal (Duck DNS required).");

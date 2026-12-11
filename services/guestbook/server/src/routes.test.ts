@@ -6,8 +6,24 @@ import { registerEntryRoutes, _test, type GuestbookDb } from './routes.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
-function createMockDb(): GuestbookDb & { _entries: Array<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }> } {
-  const entries: Array<{ id: string; author: string; body: string; source: string; peerPublicKey: string | null; createdAt: Date }> = [];
+function createMockDb(): GuestbookDb & {
+  _entries: Array<{
+    id: string;
+    author: string;
+    body: string;
+    source: string;
+    peerPublicKey: string | null;
+    createdAt: Date;
+  }>;
+} {
+  const entries: Array<{
+    id: string;
+    author: string;
+    body: string;
+    source: string;
+    peerPublicKey: string | null;
+    createdAt: Date;
+  }> = [];
   return {
     _entries: entries,
     async getAllEntries() {
@@ -308,9 +324,7 @@ test('POST /entries without targetDomain creates local entry', async () => {
 test('GET /entries/peer/:hashDomain fetches from peer guestbook', async () => {
   const peerGuestbook = Fastify();
   peerGuestbook.get('/entries', async () => {
-    return [
-      { id: '1', author: 'peer-user', body: 'Hello', source: 'local', createdAt: new Date().toISOString() },
-    ];
+    return [{ id: '1', author: 'peer-user', body: 'Hello', source: 'local', createdAt: new Date().toISOString() }];
   });
   await peerGuestbook.listen({ port: 0 });
   const peerPort = (peerGuestbook.server.address() as any).port;

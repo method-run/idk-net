@@ -55,28 +55,34 @@ export function createTrustedDevicesDb(db: PostgresJsDatabase<typeof schema>): T
     },
 
     async findActiveByPublicKey(publicKeyJwk) {
-      const rows = await db.select().from(trustedDevices)
-        .where(and(
-          eq(trustedDevices.publicKeyJwk, publicKeyJwk),
-          eq(trustedDevices.status, 'active'),
-        ))
+      const rows = await db
+        .select()
+        .from(trustedDevices)
+        .where(and(eq(trustedDevices.publicKeyJwk, publicKeyJwk), eq(trustedDevices.status, 'active')))
         .limit(1);
 
       return rows.length === 0 ? null : toDevice(rows[0]);
     },
 
     async enroll(data) {
-      const [row] = await db.insert(trustedDevices).values({
-        nickname: data.nickname,
-        publicKeyJwk: data.publicKeyJwk,
-        status: 'active',
-      }).returning();
+      const [row] = await db
+        .insert(trustedDevices)
+        .values({
+          nickname: data.nickname,
+          publicKeyJwk: data.publicKeyJwk,
+          status: 'active',
+        })
+        .returning();
 
       return toDevice(row);
     },
 
     async revoke(id) {
-      const rows = await db.update(trustedDevices).set({ status: 'revoked' }).where(eq(trustedDevices.id, id)).returning();
+      const rows = await db
+        .update(trustedDevices)
+        .set({ status: 'revoked' })
+        .where(eq(trustedDevices.id, id))
+        .returning();
       return rows.length > 0;
     },
 
@@ -86,10 +92,13 @@ export function createTrustedDevicesDb(db: PostgresJsDatabase<typeof schema>): T
     },
 
     async recordSeen(id, ip) {
-      await db.update(trustedDevices).set({
-        lastSeenAt: new Date(),
-        lastSeenIp: ip,
-      }).where(eq(trustedDevices.id, id));
+      await db
+        .update(trustedDevices)
+        .set({
+          lastSeenAt: new Date(),
+          lastSeenIp: ip,
+        })
+        .where(eq(trustedDevices.id, id));
     },
   };
 }

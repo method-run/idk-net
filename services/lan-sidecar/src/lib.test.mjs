@@ -1,11 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  DEFAULT_LAN_CIDRS,
-  normalizeIp,
-  ipInCidr,
-  isLanCaller,
-  detectLanIp,
-} from './lib.mjs';
+import { DEFAULT_LAN_CIDRS, normalizeIp, ipInCidr, isLanCaller, detectLanIp } from './lib.mjs';
 
 describe('normalizeIp', () => {
   it('maps ::1 to 127.0.0.1', () => {
@@ -95,17 +89,21 @@ describe('isLanCaller', () => {
 
 describe('detectLanIp', () => {
   it('picks the private IPv4, skipping loopback + internal', () => {
-    expect(detectLanIp({
-      lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
-      en0: [{ address: '192.168.1.50', family: 'IPv4', internal: false }],
-    })).toBe('192.168.1.50');
+    expect(
+      detectLanIp({
+        lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+        en0: [{ address: '192.168.1.50', family: 'IPv4', internal: false }],
+      }),
+    ).toBe('192.168.1.50');
   });
 
   it('prefers 192.168.* over other private ranges (Docker/VPN interfaces)', () => {
-    expect(detectLanIp({
-      docker0: [{ address: '172.17.0.1', family: 'IPv4', internal: false }],
-      en0: [{ address: '192.168.7.7', family: 'IPv4', internal: false }],
-    })).toBe('192.168.7.7');
+    expect(
+      detectLanIp({
+        docker0: [{ address: '172.17.0.1', family: 'IPv4', internal: false }],
+        en0: [{ address: '192.168.7.7', family: 'IPv4', internal: false }],
+      }),
+    ).toBe('192.168.7.7');
   });
 
   it('accepts the numeric family form (Node 18+)', () => {
@@ -113,12 +111,14 @@ describe('detectLanIp', () => {
   });
 
   it('ignores public and IPv6 addresses', () => {
-    expect(detectLanIp({
-      en0: [
-        { address: '8.8.8.8', family: 'IPv4', internal: false },
-        { address: 'fe80::1', family: 'IPv6', internal: false },
-      ],
-    })).toBe(null);
+    expect(
+      detectLanIp({
+        en0: [
+          { address: '8.8.8.8', family: 'IPv4', internal: false },
+          { address: 'fe80::1', family: 'IPv6', internal: false },
+        ],
+      }),
+    ).toBe(null);
   });
 
   it('returns null when there is no network', () => {

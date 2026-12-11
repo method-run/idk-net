@@ -13,11 +13,7 @@ const LOGIN_PATH = '/admin/login';
  * name + password form, and submits. Setup auto-logs-in and lands on Settings.
  * Use in the setup test; subsequent tests use loginAsOwner.
  */
-export async function setupOwnerPassword(
-  page: Page,
-  password = TEST_PASSWORD,
-  nickname = TEST_NICKNAME,
-) {
+export async function setupOwnerPassword(page: Page, password = TEST_PASSWORD, nickname = TEST_NICKNAME) {
   // On a fresh node the app detects setup === false and navigates to /admin/setup.
   await page.goto('/');
   await page.fill('#nickname', nickname);

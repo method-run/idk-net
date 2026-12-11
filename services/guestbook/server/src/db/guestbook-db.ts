@@ -14,19 +14,13 @@ import type * as schema from './schema.js';
 export function createGuestbookDb(db: PostgresJsDatabase<typeof schema>): GuestbookDb {
   return {
     async getAllEntries() {
-      const rows = await db
-        .select()
-        .from(guestbookEntries)
-        .orderBy(desc(guestbookEntries.createdAt));
+      const rows = await db.select().from(guestbookEntries).orderBy(desc(guestbookEntries.createdAt));
 
       return rows;
     },
 
     async createEntry(author: string, body: string, source: string, peerPublicKey: string | null) {
-      const [entry] = await db
-        .insert(guestbookEntries)
-        .values({ author, body, source, peerPublicKey })
-        .returning();
+      const [entry] = await db.insert(guestbookEntries).values({ author, body, source, peerPublicKey }).returning();
 
       return entry;
     },

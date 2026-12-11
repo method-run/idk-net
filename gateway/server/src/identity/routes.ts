@@ -8,7 +8,8 @@ import { validateWebhookUrl } from '../net/url-safety.js';
 import { authenticateSession } from '../auth/middleware.js';
 
 const NOTIFICATION_TEST_SUBJECT = '[idk-net] Test notification';
-const NOTIFICATION_TEST_BODY = 'If you received this email, your idk-net node can deliver notifications.\n\nNo action needed — this is just confirmation that the SMTP config works.';
+const NOTIFICATION_TEST_BODY =
+  'If you received this email, your idk-net node can deliver notifications.\n\nNo action needed — this is just confirmation that the SMTP config works.';
 
 // Duck DNS hostname is the user-portion only (before .duckdns.org). 1-63 chars,
 // lowercase letters/digits/hyphens, no leading/trailing hyphen — matches what
@@ -147,9 +148,9 @@ export async function registerIdentityRoutes(
     const trimmedToken = token.trim();
 
     if (!DUCKDNS_HOSTNAME_PATTERN.test(trimmedHostname)) {
-      return reply
-        .status(400)
-        .send({ error: 'Hostname must be 1-63 chars of lowercase letters, digits, or hyphens (no leading/trailing hyphen)' });
+      return reply.status(400).send({
+        error: 'Hostname must be 1-63 chars of lowercase letters, digits, or hyphens (no leading/trailing hyphen)',
+      });
     }
 
     if (!DUCKDNS_TOKEN_PATTERN.test(trimmedToken)) {
@@ -204,7 +205,6 @@ export async function registerIdentityRoutes(
 
   // Notification provider (SMTP) — admin-managed.
   app.get('/identity/notifications', async (_request, reply) => {
-
     if (!notificationService) {
       return reply.status(503).send({ error: 'Notifications not available' });
     }
@@ -213,7 +213,6 @@ export async function registerIdentityRoutes(
   });
 
   app.put('/identity/notifications', async (request, reply) => {
-
     if (!notificationService) {
       return reply.status(503).send({ error: 'Notifications not available' });
     }
@@ -228,9 +227,16 @@ export async function registerIdentityRoutes(
       notifyEmailTo?: string;
     };
 
-    if (!body.smtpHost?.trim() || typeof body.smtpPort !== 'number' || !body.smtpUsername?.trim() ||
-        !body.smtpFrom?.trim() || !body.notifyEmailTo?.trim()) {
-      return reply.status(400).send({ error: 'smtpHost, smtpPort, smtpUsername, smtpFrom, notifyEmailTo are required' });
+    if (
+      !body.smtpHost?.trim() ||
+      typeof body.smtpPort !== 'number' ||
+      !body.smtpUsername?.trim() ||
+      !body.smtpFrom?.trim() ||
+      !body.notifyEmailTo?.trim()
+    ) {
+      return reply
+        .status(400)
+        .send({ error: 'smtpHost, smtpPort, smtpUsername, smtpFrom, notifyEmailTo are required' });
     }
 
     if (body.smtpPort < 1 || body.smtpPort > 65535) {
@@ -256,7 +262,6 @@ export async function registerIdentityRoutes(
   });
 
   app.delete('/identity/notifications', async (_request, reply) => {
-
     if (!notificationService) {
       return reply.status(503).send({ error: 'Notifications not available' });
     }
@@ -309,7 +314,6 @@ export async function registerIdentityRoutes(
   });
 
   app.post('/identity/notifications/test', async (_request, reply) => {
-
     if (!notificationService) {
       return reply.status(503).send({ error: 'Notifications not available' });
     }

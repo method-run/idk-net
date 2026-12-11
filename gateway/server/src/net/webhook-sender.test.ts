@@ -108,7 +108,11 @@ describe('sendAddressChangeWebhook', () => {
     });
 
     it('returns ok=false with status on non-2xx', async () => {
-      const fetcher = vi.fn<WebhookFetcher>(async () => ({ ok: false, status: 503, statusText: 'Service Unavailable' }));
+      const fetcher = vi.fn<WebhookFetcher>(async () => ({
+        ok: false,
+        status: 503,
+        statusText: 'Service Unavailable',
+      }));
 
       const result = await sendAddressChangeWebhook(
         { url: 'https://example.com/hook', current: { address: '1.2.3.4', kind: 'ip' }, previous: null },
@@ -156,7 +160,11 @@ describe('sendAddressChangeWebhook', () => {
       const fetcher = vi.fn<WebhookFetcher>(async () => ({ ok: true, status: 200, statusText: 'OK' }));
 
       const result = await sendAddressChangeWebhook(
-        { url: 'http://169.254.169.254/latest/meta-data/', current: { address: '1.2.3.4', kind: 'ip' }, previous: null },
+        {
+          url: 'http://169.254.169.254/latest/meta-data/',
+          current: { address: '1.2.3.4', kind: 'ip' },
+          previous: null,
+        },
         fetcher,
       );
 

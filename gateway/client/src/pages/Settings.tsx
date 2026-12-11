@@ -55,9 +55,11 @@ async function detectPublicIpViaStun(): Promise<string> {
   await pc.setLocalDescription(await pc.createOffer());
 
   return new Promise<string>((resolve, reject) => {
-    const t = setTimeout(() => { pc.close(); reject(new Error('STUN timed out')); }, STUN_TIMEOUT_MS);
+    const t = setTimeout(() => {
+      pc.close();
+      reject(new Error('STUN timed out'));
+    }, STUN_TIMEOUT_MS);
     pc.onicecandidate = (e) => {
-
       if (!e.candidate) return;
 
       const m = e.candidate.candidate.match(/(?:\d{1,3}\.){3}\d{1,3}/);
@@ -72,7 +74,6 @@ async function detectPublicIpViaStun(): Promise<string> {
 }
 
 function parseNodeUrl(url: string | null): { host: string; port: string } {
-
   if (!url) return { host: '', port: '8443' };
 
   try {
@@ -122,47 +123,53 @@ export function Settings() {
   useTitle('Settings');
 
   useEffect(() => {
-    fetch('/identity').then((r) => r.json()).then((data: Identity) => {
-      setIdentity(data);
-      setNickname(data.nickname);
-      const parsed = parseNodeUrl(data.contactCard.endpoints[0] ?? data.nodeUrl);
-      setStaticIp(parsed.host);
-      setPort(parsed.port);
-    });
-    fetch('/identity/duckdns').then((r) => r.json()).then((s: DuckdnsStatus | null) => {
+    fetch('/identity')
+      .then((r) => r.json())
+      .then((data: Identity) => {
+        setIdentity(data);
+        setNickname(data.nickname);
+        const parsed = parseNodeUrl(data.contactCard.endpoints[0] ?? data.nodeUrl);
+        setStaticIp(parsed.host);
+        setPort(parsed.port);
+      });
+    fetch('/identity/duckdns')
+      .then((r) => r.json())
+      .then((s: DuckdnsStatus | null) => {
+        if (s) {
+          setDuckdnsStatus(s);
+          setDuckdnsHostname(s.hostname);
+          setMode('duckdns');
+        }
+      });
+    fetch('/identity/letsencrypt')
+      .then((r) => r.json())
+      .then((s: LetsEncryptStatus) => {
+        setLetsEncrypt(s);
+      });
+    fetch('/identity/webhook')
+      .then((r) => r.json())
+      .then((s: WebhookState) => {
+        setWebhook(s);
 
-      if (s) {
-        setDuckdnsStatus(s);
-        setDuckdnsHostname(s.hostname);
-        setMode('duckdns');
-      }
-    });
-    fetch('/identity/letsencrypt').then((r) => r.json()).then((s: LetsEncryptStatus) => {
-      setLetsEncrypt(s);
-    });
-    fetch('/identity/webhook').then((r) => r.json()).then((s: WebhookState) => {
-      setWebhook(s);
-
-      if (s.url) setWebhookUrl(s.url);
-    });
-    fetch('/identity/notifications').then((r) => r.json()).then((c: NotificationConfig | null) => {
-
-      if (c) {
-        setNotification(c);
-        setSmtpHost(c.smtpHost);
-        setSmtpPort(String(c.smtpPort));
-        setSmtpSecure(c.smtpSecure);
-        setSmtpUsername(c.smtpUsername);
-        setSmtpFrom(c.smtpFrom);
-        setNotifyEmailTo(c.notifyEmailTo);
-      }
-    });
+        if (s.url) setWebhookUrl(s.url);
+      });
+    fetch('/identity/notifications')
+      .then((r) => r.json())
+      .then((c: NotificationConfig | null) => {
+        if (c) {
+          setNotification(c);
+          setSmtpHost(c.smtpHost);
+          setSmtpPort(String(c.smtpPort));
+          setSmtpSecure(c.smtpSecure);
+          setSmtpUsername(c.smtpUsername);
+          setSmtpFrom(c.smtpFrom);
+          setNotifyEmailTo(c.notifyEmailTo);
+        }
+      });
   }, []);
 
   // Live host preview
-  const previewHost = mode === 'duckdns' && duckdnsHostname
-    ? `${duckdnsHostname}.duckdns.org`
-    : staticIp;
+  const previewHost = mode === 'duckdns' && duckdnsHostname ? `${duckdnsHostname}.duckdns.org` : staticIp;
   const previewUrl = previewHost ? `https://${previewHost}:${port}` : '';
 
   async function handleSaveNickname() {
@@ -173,7 +180,10 @@ export function Settings() {
       body: JSON.stringify({ nickname }),
     });
 
-    if (!res.ok) { setError('Failed to save nickname'); return; }
+    if (!res.ok) {
+      setError('Failed to save nickname');
+      return;
+    }
 
     await refreshIdentity();
   }
@@ -194,7 +204,6 @@ export function Settings() {
     setError('');
 
     if (mode === 'duckdns') {
-
       if (!duckdnsHostname.trim() || !duckdnsToken.trim()) {
         setError('Duck DNS hostname and token required');
         return;
@@ -206,7 +215,10 @@ export function Settings() {
         body: JSON.stringify({ hostname: duckdnsHostname.trim(), token: duckdnsToken.trim() }),
       });
 
-      if (!res.ok) { setError('Failed to save Duck DNS'); return; }
+      if (!res.ok) {
+        setError('Failed to save Duck DNS');
+        return;
+      }
 
       setDuckdnsToken('');
       setDuckdnsStatus(await res.json());
@@ -219,7 +231,10 @@ export function Settings() {
         body: JSON.stringify({ nodeUrl: previewUrl }),
       });
 
-      if (!res.ok) { setError('Failed to save host'); return; }
+      if (!res.ok) {
+        setError('Failed to save host');
+        return;
+      }
     }
 
     await rememberHomeAddress();
@@ -229,7 +244,7 @@ export function Settings() {
   // device that leaves home finds the node at the new address. The copy never flows
   // back: a device away from home changes only its own copy.
   async function rememberHomeAddress() {
-    const fresh = await fetch('/identity').then((r) => r.json()) as Identity;
+    const fresh = (await fetch('/identity').then((r) => r.json())) as Identity;
     setIdentity(fresh);
     const endpoint = fresh.contactCard.endpoints[0];
 
@@ -237,8 +252,8 @@ export function Settings() {
   }
 
   async function handleDisconnectDuckdns() {
-
-    if (!window.confirm('Disconnect Duck DNS? You\'ll need to re-enter your hostname and token to set it up again.')) return;
+    if (!window.confirm("Disconnect Duck DNS? You'll need to re-enter your hostname and token to set it up again."))
+      return;
 
     await fetch('/identity/duckdns', { method: 'DELETE' });
     setDuckdnsStatus(null);
@@ -272,8 +287,7 @@ export function Settings() {
   }
 
   async function handleDisconnectWebhook() {
-
-    if (!window.confirm('Disconnect this webhook? You\'ll need to re-enter the URL to use it again.')) return;
+    if (!window.confirm("Disconnect this webhook? You'll need to re-enter the URL to use it again.")) return;
 
     await fetch('/identity/webhook', { method: 'DELETE' });
     setWebhook(null);
@@ -319,21 +333,32 @@ export function Settings() {
   }
 
   async function handleDisconnectEmail() {
-
-    if (!window.confirm('Disconnect email notifications? You\'ll need to re-enter your SMTP credentials to set it up again.')) return;
+    if (
+      !window.confirm(
+        "Disconnect email notifications? You'll need to re-enter your SMTP credentials to set it up again.",
+      )
+    )
+      return;
 
     await fetch('/identity/notifications', { method: 'DELETE' });
     setNotification(null);
-    setSmtpHost(''); setSmtpPort('587'); setSmtpSecure(true);
-    setSmtpUsername(''); setSmtpFrom(''); setNotifyEmailTo('');
+    setSmtpHost('');
+    setSmtpPort('587');
+    setSmtpSecure(true);
+    setSmtpUsername('');
+    setSmtpFrom('');
+    setNotifyEmailTo('');
   }
 
   async function handleChangePassword() {
     setError('');
 
-    if (newPassword !== confirmPassword) { setError('Passwords do not match'); return; }
+    if (newPassword !== confirmPassword) {
+      setError('Passwords do not match');
+      return;
+    }
 
-    if (!window.confirm('Change your password? You\'ll need the new password to log back in.')) return;
+    if (!window.confirm("Change your password? You'll need the new password to log back in.")) return;
 
     const res = await fetch('/auth/password', {
       method: 'PUT',
@@ -371,28 +396,18 @@ export function Settings() {
       <section>
         <h3>Host</h3>
         <p>
-          Where friends and your trusted devices reach your node. Saving it also updates
-          this device&apos;s home address, for when you take it away from home.
+          Where friends and your trusted devices reach your node. Saving it also updates this device&apos;s home
+          address, for when you take it away from home.
         </p>
 
         <fieldset>
           <legend>Address</legend>
           <label>
-            <input
-              type="radio"
-              name="addr-mode"
-              checked={mode === 'duckdns'}
-              onChange={() => setMode('duckdns')}
-            />
+            <input type="radio" name="addr-mode" checked={mode === 'duckdns'} onChange={() => setMode('duckdns')} />
             Duck DNS
           </label>
           <label>
-            <input
-              type="radio"
-              name="addr-mode"
-              checked={mode === 'static'}
-              onChange={() => setMode('static')}
-            />
+            <input type="radio" name="addr-mode" checked={mode === 'static'} onChange={() => setMode('static')} />
             Static IP
           </label>
         </fieldset>
@@ -400,11 +415,7 @@ export function Settings() {
         {mode === 'duckdns' && (
           <>
             <label htmlFor="dd-host">Duck DNS hostname</label>
-            <input
-              id="dd-host"
-              value={duckdnsHostname}
-              onChange={(e) => setDuckdnsHostname(e.target.value)}
-            />{' '}
+            <input id="dd-host" value={duckdnsHostname} onChange={(e) => setDuckdnsHostname(e.target.value)} />{' '}
             <small>.duckdns.org</small>
             <br />
             <label htmlFor="dd-token">Duck DNS token</label>
@@ -427,11 +438,7 @@ export function Settings() {
         {mode === 'static' && (
           <>
             <label htmlFor="static-ip">Public IP</label>
-            <input
-              id="static-ip"
-              value={staticIp}
-              onChange={(e) => setStaticIp(e.target.value)}
-            />{' '}
+            <input id="static-ip" value={staticIp} onChange={(e) => setStaticIp(e.target.value)} />{' '}
             <button onClick={handleDetect} disabled={detecting}>
               {detecting ? 'Detecting…' : 'Detect'}
             </button>
@@ -440,14 +447,7 @@ export function Settings() {
 
         <br />
         <label htmlFor="port">Port</label>
-        <input
-          id="port"
-          type="number"
-          value={port}
-          onChange={(e) => setPort(e.target.value)}
-          min={1}
-          max={65535}
-        />
+        <input id="port" type="number" value={port} onChange={(e) => setPort(e.target.value)} min={1} max={65535} />
 
         <p>
           <label htmlFor="host-preview">Peers reach you at</label>{' '}
@@ -461,9 +461,8 @@ export function Settings() {
         <h3>Let's Encrypt</h3>
         {letsEncrypt && !letsEncrypt.enabled && (
           <p>
-            Off. Your browser trusts Let's Encrypt already, so the admin door opens with no warning
-            once it is on. To turn it on, give your node a Duck DNS name above and set{' '}
-            <code>IDK_LETSENCRYPT_EMAIL</code> on the node.
+            Off. Your browser trusts Let's Encrypt already, so the admin door opens with no warning once it is on. To
+            turn it on, give your node a Duck DNS name above and set <code>IDK_LETSENCRYPT_EMAIL</code> on the node.
           </p>
         )}
         {letsEncrypt?.enabled && (
@@ -474,11 +473,11 @@ export function Settings() {
                 : 'No certificate yet.'}
             </p>
             {letsEncrypt.lastAttemptAt && (
-              <p><small>Last attempt: {new Date(letsEncrypt.lastAttemptAt).toLocaleString()}</small></p>
+              <p>
+                <small>Last attempt: {new Date(letsEncrypt.lastAttemptAt).toLocaleString()}</small>
+              </p>
             )}
-            {letsEncrypt.lastError && (
-              <p role="alert">The last attempt failed: {letsEncrypt.lastError}</p>
-            )}
+            {letsEncrypt.lastError && <p role="alert">The last attempt failed: {letsEncrypt.lastError}</p>}
           </>
         )}
       </section>
@@ -490,12 +489,7 @@ export function Settings() {
         <section>
           <h4>Webhook</h4>
           <label htmlFor="webhook-url">URL</label>
-          <input
-            id="webhook-url"
-            type="url"
-            value={webhookUrl}
-            onChange={(e) => setWebhookUrl(e.target.value)}
-          />
+          <input id="webhook-url" type="url" value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)} />
           <button onClick={handleSaveWebhook} disabled={!webhookUrl.trim()}>
             Save webhook
           </button>
@@ -511,7 +505,11 @@ export function Settings() {
               <small>Last fired: {new Date(webhook.lastFiredAt).toLocaleString()}</small>
             </p>
           )}
-          {webhook?.lastError && <p><small>Last error: {webhook.lastError}</small></p>}
+          {webhook?.lastError && (
+            <p>
+              <small>Last error: {webhook.lastError}</small>
+            </p>
+          )}
         </section>
 
         <section>
@@ -555,10 +553,14 @@ export function Settings() {
             </>
           )}
           {notification?.lastSentAt && (
-            <p><small>Last sent: {new Date(notification.lastSentAt).toLocaleString()}</small></p>
+            <p>
+              <small>Last sent: {new Date(notification.lastSentAt).toLocaleString()}</small>
+            </p>
           )}
           {notification?.lastSendError && (
-            <p><small>Last error: {notification.lastSendError}</small></p>
+            <p>
+              <small>Last error: {notification.lastSendError}</small>
+            </p>
           )}
         </section>
       </section>
@@ -582,10 +584,7 @@ export function Settings() {
           onChange={(e) => setConfirmPassword(e.target.value)}
         />
         <br />
-        <button
-          onClick={handleChangePassword}
-          disabled={!newPassword || !confirmPassword}
-        >
+        <button onClick={handleChangePassword} disabled={!newPassword || !confirmPassword}>
           Change password
         </button>
       </section>

@@ -4,12 +4,7 @@ import { generateSelfSignedCert } from '../crypto/tls-cert.js';
 // RSA key generation in acme.crypto.createPrivateKey + the self-signed test
 // cert factory adds ~2-3s per test. Default 5s timeout flakes under load.
 vi.setConfig({ testTimeout: 30_000 });
-import {
-  obtainCertificate,
-  createDuckdnsDns01Solver,
-  type AcmeClient,
-  type Dns01Solver,
-} from './letsencrypt.js';
+import { obtainCertificate, createDuckdnsDns01Solver, type AcmeClient, type Dns01Solver } from './letsencrypt.js';
 
 /**
  * A fake ACME client that pretends to run the protocol: it invokes the
@@ -29,7 +24,6 @@ function createFakeAcmeClient(opts: {
 }): AcmeClient {
   return {
     async auto(args) {
-
       if (opts.throwOnAuto) throw opts.throwOnAuto;
 
       const fakeAuthz = { identifier: { value: opts.hostname } };
@@ -67,8 +61,7 @@ describe('obtainCertificate', () => {
       hostname: 'mynode.duckdns.org',
       email: 'admin@example.com',
       solver,
-      acmeClientFactory: () =>
-        createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
+      acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
 
     expect(result.certPem).toBe(fakeCert);
@@ -82,16 +75,19 @@ describe('obtainCertificate', () => {
     const calls: { kind: 'set' | 'remove'; domain: string; keyAuth: string }[] = [];
     const solver: Dns01Solver = {
       propagationDelayMs: 0,
-      async setRecord(domain, keyAuth) { calls.push({ kind: 'set', domain, keyAuth }); },
-      async removeRecord(domain, keyAuth) { calls.push({ kind: 'remove', domain, keyAuth }); },
+      async setRecord(domain, keyAuth) {
+        calls.push({ kind: 'set', domain, keyAuth });
+      },
+      async removeRecord(domain, keyAuth) {
+        calls.push({ kind: 'remove', domain, keyAuth });
+      },
     };
 
     await obtainCertificate({
       hostname: 'mynode.duckdns.org',
       email: 'admin@example.com',
       solver,
-      acmeClientFactory: () =>
-        createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
+      acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
 
     expect(calls).toEqual([
@@ -115,8 +111,7 @@ describe('obtainCertificate', () => {
       email: 'admin@example.com',
       solver,
       accountKeyPem,
-      acmeClientFactory: () =>
-        createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
+      acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
 
     expect(result.accountKeyPem).toBe(accountKeyPem);
@@ -157,8 +152,7 @@ describe('obtainCertificate', () => {
       hostname: 'mynode.duckdns.org',
       email: 'admin@example.com',
       solver,
-      acmeClientFactory: () =>
-        createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
+      acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
 
     const elapsed = Date.now() - start;
@@ -170,7 +164,9 @@ describe('obtainCertificate', () => {
     const solver: Dns01Solver = {
       propagationDelayMs: 0,
       async setRecord() {},
-      async removeRecord() { throw new Error('Duck DNS cleanup KO'); },
+      async removeRecord() {
+        throw new Error('Duck DNS cleanup KO');
+      },
     };
 
     // Should NOT throw despite the cleanup failure.
@@ -178,8 +174,7 @@ describe('obtainCertificate', () => {
       hostname: 'mynode.duckdns.org',
       email: 'admin@example.com',
       solver,
-      acmeClientFactory: () =>
-        createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
+      acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
     expect(result.certPem).toBe(fakeCert);
   });
@@ -225,7 +220,9 @@ describe('createDuckdnsDns01Solver', () => {
 
   it('throws on Duck DNS KO from setRecord', async () => {
     const { createServer } = await import('node:http');
-    const server = createServer((_req, res) => { res.end('KO\n'); });
+    const server = createServer((_req, res) => {
+      res.end('KO\n');
+    });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     const addr = server.address();
 

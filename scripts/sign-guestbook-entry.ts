@@ -11,7 +11,9 @@ async function main() {
 
   if (targetIndex === -1 || messageIndex === -1) {
     console.error('Usage: npx tsx scripts/sign-guestbook-entry.ts --target <url> --message <message>');
-    console.error('Example: npx tsx scripts/sign-guestbook-entry.ts --target http://localhost:8081/guestbook/entries --message "Hello from peer!"');
+    console.error(
+      'Example: npx tsx scripts/sign-guestbook-entry.ts --target http://localhost:8081/guestbook/entries --message "Hello from peer!"',
+    );
     process.exit(1);
   }
 

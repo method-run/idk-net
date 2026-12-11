@@ -118,8 +118,10 @@ export function validateContactCard(card: unknown): string[] {
   // routing and lookups key on hash_domain. Only checkable when both fields are
   // individually well-formed.
   if (
-    typeof c.public_key === 'string' && c.public_key.startsWith('ed25519:') &&
-    typeof c.hash_domain === 'string' && HASH_DOMAIN_PATTERN.test(c.hash_domain)
+    typeof c.public_key === 'string' &&
+    c.public_key.startsWith('ed25519:') &&
+    typeof c.hash_domain === 'string' &&
+    HASH_DOMAIN_PATTERN.test(c.hash_domain)
   ) {
     let derived: string | null = null;
 

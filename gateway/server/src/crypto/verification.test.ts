@@ -89,7 +89,15 @@ test('verifySignature: concurrent replays of one signature — only the first su
   // synchronous reserve() lets exactly one through.
   const results = await Promise.all(
     Array.from({ length: 10 }, () =>
-      verifySignature('POST', '/entries', '{"body":"hi"}', headers['X-IDK-Signature'], headers['X-IDK-PublicKey'], 300, guard),
+      verifySignature(
+        'POST',
+        '/entries',
+        '{"body":"hi"}',
+        headers['X-IDK-Signature'],
+        headers['X-IDK-PublicKey'],
+        300,
+        guard,
+      ),
     ),
   );
 
@@ -150,7 +158,7 @@ test('verifySignature rejects expired signature', async () => {
     '/entries',
     '{}',
     headers['X-IDK-Signature'],
-    headers['X-IDK-PublicKey']
+    headers['X-IDK-PublicKey'],
   );
 
   expect(result.valid).toBe(false);
@@ -180,7 +188,9 @@ test('verifySignature rejects replayed signature', async () => {
   const guard = createReplayGuard();
 
   const first = await verifySignature(
-    'GET', '/test', null,
+    'GET',
+    '/test',
+    null,
     headers['X-IDK-Signature'],
     headers['X-IDK-PublicKey'],
     300,
@@ -189,7 +199,9 @@ test('verifySignature rejects replayed signature', async () => {
   expect(first.valid).toBe(true);
 
   const second = await verifySignature(
-    'GET', '/test', null,
+    'GET',
+    '/test',
+    null,
     headers['X-IDK-Signature'],
     headers['X-IDK-PublicKey'],
     300,

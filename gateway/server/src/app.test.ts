@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildAdminApp } from './app.js';
 import { createIdentityService, type IdentityDb } from './identity/service.js';
-import { createMockTrustStoreDb, createMockTrustedDevicesDb, createMockEnrollCodesDb, createMockServicesDb } from './db/test-helpers.js';
+import {
+  createMockTrustStoreDb,
+  createMockTrustedDevicesDb,
+  createMockEnrollCodesDb,
+  createMockServicesDb,
+} from './db/test-helpers.js';
 import { generateSelfSignedCert } from './crypto/tls-cert.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
@@ -22,17 +27,20 @@ function createMockDb() {
       stored = { username, passwordHash };
     },
     updatePassword: async (passwordHash: string) => {
-
       if (stored) stored.passwordHash = passwordHash;
     },
-    _reset: () => { stored = null; },
+    _reset: () => {
+      stored = null;
+    },
   };
 }
 
 function createMockIdentityDb(): IdentityDb {
   let stored: any = null;
   return {
-    async getIdentity() { return stored; },
+    async getIdentity() {
+      return stored;
+    },
     async createIdentity(data) {
       stored = {
         ...data,

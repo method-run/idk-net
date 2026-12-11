@@ -120,9 +120,7 @@ export function Services() {
     <>
       <h2>Services</h2>
 
-      <p>
-        The services your node offers. A change here takes effect the next time the node restarts.
-      </p>
+      <p>The services your node offers. A change here takes effect the next time the node restarts.</p>
 
       {error && <p role="alert">{error}</p>}
 
@@ -132,9 +130,7 @@ export function Services() {
         <ul>
           {services.map((s) => (
             <li key={s.id}>
-              <strong>{s.name}</strong>{' '}
-              <small>{TIER_LABELS[s.tier]}</small>{' '}
-              {!s.enabled && <small>(off)</small>}
+              <strong>{s.name}</strong> <small>{TIER_LABELS[s.tier]}</small> {!s.enabled && <small>(off)</small>}
               <br />
               <code>{s.upstreamUrl}</code>{' '}
               {s.enabled && s.exposure === 'path' && (

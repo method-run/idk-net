@@ -38,9 +38,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   // Drop old shell caches on version bump.
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k))),
-    ),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k)))),
   );
   self.clients.claim();
 });

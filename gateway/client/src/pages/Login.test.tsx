@@ -44,7 +44,13 @@ test('too many attempts says how long to wait', async () => {
 });
 
 test('a refusal with no message falls back to the plain one', async () => {
-  fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => { throw new Error('no body'); } } as unknown as Response);
+  fetchMock.mockResolvedValueOnce({
+    ok: false,
+    status: 500,
+    json: async () => {
+      throw new Error('no body');
+    },
+  } as unknown as Response);
   await submitPassword('wrong');
   expect(await screen.findByRole('alert')).toHaveTextContent('Invalid password');
 });

@@ -10,7 +10,7 @@ import type { IdentityService } from '../identity/service.js';
 const INVITE_PATH = '/peer-rpc/invite';
 
 /** The refusal when you try to invite your own node, for example by scanning your own code. */
-export const OWN_CARD_ERROR = 'That is your own node\'s contact card';
+export const OWN_CARD_ERROR = "That is your own node's contact card";
 
 type InviteStatus = Extract<PeerStatus, 'invited' | 'trusted' | 'invite_failed'>;
 
@@ -129,8 +129,7 @@ export interface InviteFriendDeps {
 
 /** The HTTP reply for an invite: the saved friend, or why the card was refused. */
 export type InviteFriendResult =
-  | { statusCode: 201; body: TrustStorePeer }
-  | { statusCode: 400 | 409; body: { error: string; details?: string[] } };
+  { statusCode: 201; body: TrustStorePeer } | { statusCode: 400 | 409; body: { error: string; details?: string[] } };
 
 /**
  * Invite a friend from their contact card: check the card, send the invite to their
@@ -166,7 +165,14 @@ export async function inviteFriend(
     return { statusCode: 409, body: { error: 'Peer with this public key already exists' } };
   }
 
-  const status = await sendInvite(deps.identityService, primaryEndpoint(card), deps.log, note, card.tls_fingerprint, card.tls_ca);
+  const status = await sendInvite(
+    deps.identityService,
+    primaryEndpoint(card),
+    deps.log,
+    note,
+    card.tls_fingerprint,
+    card.tls_ca,
+  );
 
   const peer = await deps.trustStoreDb.addPeer({
     nickname: card.nickname,

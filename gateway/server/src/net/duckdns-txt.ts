@@ -35,9 +35,7 @@ export interface DuckdnsTxtResult {
  *
  * @complexity O(1) plus one HTTPS round-trip
  */
-export async function setDuckdnsTxt(
-  options: DuckdnsTxtOptions & { value: string },
-): Promise<DuckdnsTxtResult> {
+export async function setDuckdnsTxt(options: DuckdnsTxtOptions & { value: string }): Promise<DuckdnsTxtResult> {
   return _send(options.hostname, options.token, { txt: options.value }, options.baseUrl, options.signal);
 }
 

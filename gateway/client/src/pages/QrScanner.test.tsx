@@ -19,16 +19,23 @@ test('with no camera API, says to paste the card instead', async () => {
 });
 
 test('when you refuse the camera, says how to allow it', async () => {
-  const getUserMedia = vi.fn(async () => { throw new Error('NotAllowedError'); });
+  const getUserMedia = vi.fn(async () => {
+    throw new Error('NotAllowedError');
+  });
   Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
   render(<QrScanner onResult={vi.fn()} onCancel={vi.fn()} />);
   expect(await screen.findByRole('alert')).toHaveTextContent(/Allow camera use for this app/);
   expect(getUserMedia).toHaveBeenCalledWith({ video: { facingMode: 'environment' } });
 });
 
-test('uses the browser\'s own QR reader when it has one', async () => {
+test("uses the browser's own QR reader when it has one", async () => {
   const detect = vi.fn(async () => [{ rawValue: '{"nickname":"bob"}' }]);
-  vi.stubGlobal('BarcodeDetector', class { detect = detect; });
+  vi.stubGlobal(
+    'BarcodeDetector',
+    class {
+      detect = detect;
+    },
+  );
   const read = await createFrameReader();
   expect(await read({} as HTMLVideoElement)).toBe('{"nickname":"bob"}');
 });

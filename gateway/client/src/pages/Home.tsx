@@ -45,19 +45,24 @@ export function Home() {
   useTitle('Home');
 
   useEffect(() => {
-    fetch('/identity').then((r) => r.json()).then(async (data: Identity) => {
-      setIdentity(data);
-      const dataUrl = await QRCode.toDataURL(JSON.stringify(data.contactCard));
-      setQrDataUrl(dataUrl);
-    });
+    fetch('/identity')
+      .then((r) => r.json())
+      .then(async (data: Identity) => {
+        setIdentity(data);
+        const dataUrl = await QRCode.toDataURL(JSON.stringify(data.contactCard));
+        setQrDataUrl(dataUrl);
+      });
   }, []);
 
   useEffect(() => {
-
     if (!auth?.loggedIn) return;
 
-    fetch('/identity/connectivity').then((r) => r.json()).then(setConnectivity);
-    fetch('/peers').then((r) => r.json()).then(setPeers);
+    fetch('/identity/connectivity')
+      .then((r) => r.json())
+      .then(setConnectivity);
+    fetch('/peers')
+      .then((r) => r.json())
+      .then(setPeers);
   }, [auth?.loggedIn]);
 
   async function handleCheckNow() {
@@ -68,7 +73,6 @@ export function Home() {
   }
 
   async function handleCopyCard() {
-
     if (!identity) return;
 
     await navigator.clipboard.writeText(JSON.stringify(identity.contactCard, null, 2));
@@ -95,11 +99,7 @@ export function Home() {
           {loggedIn && (
             <>
               <dt>Last checked</dt>
-              <dd>
-                {connectivity?.lastCheckedAt
-                  ? new Date(connectivity.lastCheckedAt).toLocaleString()
-                  : 'never'}
-              </dd>
+              <dd>{connectivity?.lastCheckedAt ? new Date(connectivity.lastCheckedAt).toLocaleString() : 'never'}</dd>
 
               {connectivity?.duckdns && (
                 <>
@@ -107,8 +107,7 @@ export function Home() {
                   <dd>
                     {connectivity.duckdns.lastError ? (
                       <>
-                        Failing: {connectivity.duckdns.lastError}{' '}
-                        <Link to="/settings">Fix in Settings</Link>
+                        Failing: {connectivity.duckdns.lastError} <Link to="/settings">Fix in Settings</Link>
                       </>
                     ) : connectivity.duckdns.lastSuccessAt ? (
                       <>Working ({new Date(connectivity.duckdns.lastSuccessAt).toLocaleString()})</>
@@ -147,12 +146,8 @@ export function Home() {
           <p>Share this with peers so they can add you.</p>
           {qrDataUrl && <img src={qrDataUrl} alt="Contact card QR code" />}
           <p>
-            <button onClick={handleCopyCard}>
-              {copied ? 'Copied' : 'Copy as JSON'}
-            </button>{' '}
-            <button onClick={() => setShowJson((v) => !v)}>
-              {showJson ? 'Hide JSON' : 'Show JSON'}
-            </button>
+            <button onClick={handleCopyCard}>{copied ? 'Copied' : 'Copy as JSON'}</button>{' '}
+            <button onClick={() => setShowJson((v) => !v)}>{showJson ? 'Hide JSON' : 'Show JSON'}</button>
           </p>
           {showJson && <pre>{JSON.stringify(identity.contactCard, null, 2)}</pre>}
         </section>

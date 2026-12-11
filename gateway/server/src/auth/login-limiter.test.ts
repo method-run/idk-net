@@ -7,7 +7,9 @@ function fakeClock(start = 1_000_000) {
   let t = start;
   return {
     now: () => t,
-    advance(ms: number) { t += ms; },
+    advance(ms: number) {
+      t += ms;
+    },
   };
 }
 

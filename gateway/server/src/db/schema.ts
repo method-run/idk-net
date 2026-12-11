@@ -169,7 +169,9 @@ export const trustedPeers = pgTable('trusted_peers', {
  * @complexity O(1) per query (single row per identity)
  */
 export const notificationProvider = pgTable('notification_provider', {
-  identityId: uuid('identity_id').primaryKey().references(() => nodeIdentity.id, { onDelete: 'cascade' }),
+  identityId: uuid('identity_id')
+    .primaryKey()
+    .references(() => nodeIdentity.id, { onDelete: 'cascade' }),
   smtpHost: text('smtp_host').notNull(),
   smtpPort: integer('smtp_port').notNull(),
   smtpSecure: boolean('smtp_secure').notNull().default(true),

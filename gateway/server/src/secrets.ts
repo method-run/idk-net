@@ -55,11 +55,7 @@ export interface ResolveSecretOptions {
  *
  * @complexity O(1)
  */
-export function resolveSecret(
-  name: string,
-  value: string | undefined,
-  options: ResolveSecretOptions,
-): string {
+export function resolveSecret(name: string, value: string | undefined, options: ResolveSecretOptions): string {
   const trimmed = value?.trim();
 
   if (!trimmed) {
@@ -191,10 +187,7 @@ export interface LoadSecretsOptions {
  *
  * @complexity O(1) plus one file read/write
  */
-export function loadOrCreateSecrets(
-  env: NodeJS.ProcessEnv,
-  options: LoadSecretsOptions,
-): ResolvedSecrets {
+export function loadOrCreateSecrets(env: NodeJS.ProcessEnv, options: LoadSecretsOptions): ResolvedSecrets {
   const { isDev, secretsFile } = options;
   const store = options.store ?? nodeFsStore;
   const generate = options.generate ?? generateStrongSecret;
