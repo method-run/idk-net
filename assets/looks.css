@@ -1,0 +1,463 @@
+/* themetron looks. A look gives an element one appearance from the theme: its fill, tint, edge,
+   radius, shadows, shine, gradients, and how they change on hover and press. It sets no layout:
+   the element keeps its own size, padding, and display. Add a look's class to any element, such
+   as <button class="my-button tm-look-fill">, or take it into your own class with the Sass mixin
+   or the Tailwind utility of the same name.
+   A look's rules have the specificity of one class, as a component's do: a class of the site
+   that comes later wins, and an element rule, such as a reset of button, does not. Each rule
+   also names the components that wear the look, such as
+   .tm-button--soft for tm-look-tint, so components.css imports this file and its markup stays the
+   same. A look reads only the --tm-* tokens of the nearest theme. */
+
+/* A button's gradient ends are registered colors, so a change of state fades, as a solid fill
+   does. A gradient image itself cannot animate. */
+@property --_paint-from { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --_paint-to { syntax: '<color>'; inherits: true; initial-value: transparent; }
+
+/* ---- Shine on filled parts. The top edge catches the light: a band of a lighter grade of the
+   part's own color, about a twenty-first of the part's height, and at least 1 px. At high
+   shininess a soft glow also fills the top of the part, and follows its rounded outline. The
+   tokens hold the colors, with the shininess as their opacity. Each part sets its height and
+   its two colors, and puts var(--_shine) in its box-shadow. */
+/* A pseudo-element cannot go inside :where(), so the switch thumb is listed on its own. These are
+   defaults, so they have no specificity: any rule of a part wins. */
+:where(.tm-look-fill, .tm-look-tint, .tm-look-quiet, .tm-look-outline, .tm-look-ghost, .tm-button, .tm-check, .tm-radio, .tm-switch, .tm-badge, .tm-avatar, .tm-progress > span, .tm-segmented button), .tm-switch::before {
+  --_shine-band: max(1px, round(calc(var(--_shine-height, 0px) / 21), 1px));
+  /* The band also reaches in from the left, half as far, as if lit from the upper left. */
+  --_shine: inset 0 calc(var(--_shine-height, 0px) * 0.35) calc(var(--_shine-height, 0px) * 0.2) var(--_glow-color, transparent), inset calc(var(--_shine-band) / 2) var(--_shine-band) 0 var(--_shine-color, transparent);
+  /* The gradient, var(--tm-shine-image), is built from four colors that each part sets from its
+     state's gloss grades. Parts add this list to their transition, so the gradient fades with
+     the fill. */
+  /* A halo around a label whose polarity matches the page behind it: white on a light page, or
+     black on a dark one. As the part turns see-through, the page shows through on the label's
+     side, so a halo keeps the letters' edges in contrast. That is a solid fill (a contrasting
+     part) normally, or a tint or quiet button (a page-like part) when inverted; never the other
+     way round, as there the page is on the label's far side. The halo is the part's own fill
+     color for its state, and it grows as the part fades. It sits behind the label's edge line.
+     Each part sets --_halo-fill and --_halo-strength (0 to 1). */
+  --_halo-color: var(--_halo-fill, transparent);
+  --_halo-alpha: calc(var(--_halo-strength, 0) * 100%);
+  --_fill-halo: 0 0 2px color-mix(in oklab, var(--_halo-color) var(--_halo-alpha), transparent), 0 0 5px color-mix(in oklab, var(--_halo-color) var(--_halo-alpha), transparent);
+  /* How far a contrasting part has faded: 0 when opaque, 1 at the clearest solid fill. Zero in an
+     inverted part. A page-like part uses --_tint-faded the same way, inverted only. */
+  --_fill-faded: calc(var(--_halo-fill-on, 1) * clamp(0, (1 - var(--tm-fill-alpha)) / (1 - var(--tm-fill-alpha-clearest)), 1));
+  --_tint-faded: calc(var(--_halo-tint-on, 0) * clamp(0, (1 - var(--tm-tint-alpha)) / (1 - var(--tm-tint-alpha-inverted-clearest)), 1));
+  --_shine-transition: --tm-shine-rim var(--tm-duration-fast) var(--tm-ease-standard), --tm-shine-top var(--tm-duration-fast) var(--tm-ease-standard), --tm-shine-shadow var(--tm-duration-fast) var(--tm-ease-standard), --tm-shine-bottom var(--tm-duration-fast) var(--tm-ease-standard);
+  /* The action gradient, as a part's fill or tint at the part's opacity: its two ends, blended in
+     OKLCH along the theme's angle. Without a gradient, both ends are the solid color. A part
+     paints it under its shine: background-image: var(--tm-shine-image), var(--_fill-action-image). */
+  --_fill-action-image: linear-gradient(var(--tm-action-angle) in oklch, color-mix(in oklab, var(--tm-fill-action-from) calc(var(--tm-fill-alpha) * 100%), transparent), color-mix(in oklab, var(--tm-fill-action-to) calc(var(--tm-fill-alpha) * 100%), transparent));
+  --_tint-action-image: linear-gradient(var(--tm-action-angle) in oklch, color-mix(in oklab, var(--tm-tint-action-from) calc(var(--tm-tint-alpha) * 100%), transparent), color-mix(in oklab, var(--tm-tint-action-to) calc(var(--tm-tint-alpha) * 100%), transparent));
+}
+/* Which kind of part has its label on the page's side: solid fills normally, and tints and quiet
+   buttons when inverted. tm-invert flips it, and parts inside an inverted part flip back. */
+.tm-invert { --_halo-fill-on: 0; --_halo-tint-on: 1; }
+.tm-invert * { --_halo-fill-on: 1; --_halo-tint-on: 0; }
+
+:where(.tm-look-fill, .tm-look-tint, .tm-look-quiet, .tm-look-outline, .tm-look-ghost, .tm-look-field, .tm-look-gradient-text, .tm-button, .tm-input, .tm-select, .tm-textarea, .tm-file, .tm-check, .tm-radio, .tm-switch, .tm-tabs button, .tm-link):focus-visible {
+  outline: var(--tm-focus-width) solid var(--tm-border-focus);
+  outline-offset: 2px;
+}
+
+/* ---- Buttons: fill, tint, quiet, outline, and ghost, for tm-button and its variants: solid (the
+   default), soft, quiet, outline, ghost, and exact. Fill and tint use the action role. Quiet is
+   a fill with the polarity flipped, all in the base color, with the same shine, for parts that
+   are not the main action. Exact (tm-button--exact only) shows the action key color itself, with
+   white or black: the darker of the two is the fill, as for every button. */
+
+.tm-look-fill, .tm-look-tint, .tm-look-quiet, .tm-look-outline, .tm-look-ghost, .tm-button {
+  /* Each look, and each state, sets only these: the fill (--_bg), the label (--_fg), the edge
+     (--_edge), the fill's opacity (--_alpha), and the label's edge line (--_line). The rules
+     below paint them. tm-invert exchanges the fill and the label (see below), so every button
+     inverts the same way, and hover and press follow. */
+  --_bg: var(--tm-fill-action);
+  --_fg: var(--tm-on-fill-action);
+  --_edge: var(--tm-fill-action-active);
+  --_alpha: var(--tm-fill-alpha);
+  --_line: var(--tm-text-shadow-action);
+  --_halo-strength: var(--_fill-faded);
+  /* How far the button fades with clarity: 1 is all the way to its opacity (--_alpha), 0.5 half
+     as far. The painted opacity, of the fill, the shine layers, and the edge: */
+  --_fade: 1;
+  --_opacity: calc(1 - (1 - var(--_alpha)) * var(--_fade));
+  /* What is painted: the look's colors, or exchanged when inverted. */
+  --_paint-bg: var(--_bg);
+  --_paint-fg: var(--_fg);
+  /* The fill's gradient: its two ends, for each look and state, as --_bg is the solid color.
+     Without a gradient, both ends are the solid color. Looks with no gradient set both to
+     --_bg. */
+  --_bg-from: var(--tm-fill-action-from);
+  --_bg-to: var(--tm-fill-action-to);
+  --_paint-from: var(--_bg-from);
+  --_paint-to: var(--_bg-to);
+  --_paint-edge: var(--_edge);
+  --_paint-line: var(--_line);
+  --_halo-fill: var(--_paint-bg);
+  /* The shine adds no color: it brightens and darkens what is behind the button (see
+     ::before and ::after below), and the top edge is the brightest part of it. So the colored
+     edge band and glow of other parts are off here. The shine is sized for a control; a taller
+     part can set --_shine-height to its own height. */
+  --_shine-height: var(--tm-control-height);
+  --_shine-color: transparent;
+  --_glow-color: transparent;
+  /* The shine layers sit behind the label, inside the part. */
+  position: relative;
+  isolation: isolate;
+  /* The edge fades with the button, and over the top of softness (--tm-edge-alpha). */
+  border: var(--tm-border-width) solid color-mix(in oklab, var(--_paint-edge) calc(var(--_edge-alpha, var(--_opacity)) * var(--tm-edge-alpha, 1) * 100%), transparent);
+  border-radius: var(--tm-radius-control);
+  /* Fills and tints turn see-through at high clarity: --tm-fill-alpha for solid fills, and
+     --tm-tint-alpha for tints. */
+  --_fill-image: linear-gradient(var(--tm-action-angle) in oklch, color-mix(in oklab, var(--_paint-from) calc(var(--_opacity) * 100%), transparent), color-mix(in oklab, var(--_paint-to) calc(var(--_opacity) * 100%), transparent));
+  background-image: var(--_fill-image);
+  /* Only the image paints. So a see-through fill shows the page behind it, not the browser's or
+     a framework's own button color. */
+  background-color: transparent;
+  /* From the outer edge, so a see-through edge shows the gradient's own ends. */
+  background-origin: border-box;
+  /* A light frost: a quarter of the cards' blur, so see-through buttons stay see-through. */
+  -webkit-backdrop-filter: var(--tm-backdrop-control);
+  backdrop-filter: var(--tm-backdrop-control);
+  color: var(--_paint-fg);
+  /* The label is set into the surface with a line of the part's own ramp, and on a fading fill it
+     gets a halo of the fill's color. */
+  text-shadow: var(--_paint-line), var(--_fill-halo);
+  box-shadow: var(--tm-elevation-1);
+  /* Both pseudo-elements hold the shine, so the raised shadow on hover is the button's own, and
+     box-shadow is in the transition: it repaints the blur while it changes. */
+  transition:
+    background-color var(--tm-duration-fast) var(--tm-ease-standard),
+    --_paint-from var(--tm-duration-fast) var(--tm-ease-standard),
+    --_paint-to var(--tm-duration-fast) var(--tm-ease-standard),
+    color var(--tm-duration-fast) var(--tm-ease-standard),
+    box-shadow var(--tm-duration-base) var(--tm-ease-standard),
+    /* The lift and the press spring back: with a bounce in playful themes. */
+    transform var(--tm-duration-pop-sm) var(--tm-ease-pop);
+}
+.tm-look-fill:hover, .tm-look-tint:hover, .tm-look-quiet:hover, .tm-look-outline:hover, .tm-look-ghost:hover, .tm-button:hover { --_bg: var(--tm-fill-action-hover); --_bg-from: var(--tm-fill-action-hover-from); --_bg-to: var(--tm-fill-action-hover-to); --_fg: var(--tm-on-fill-action-hover); transform: translateY(calc(-1 * var(--tm-lift))); box-shadow: var(--tm-elevation-2); }
+.tm-look-fill:active, .tm-look-tint:active, .tm-look-quiet:active, .tm-look-outline:active, .tm-look-ghost:active, .tm-button:active { --_bg: var(--tm-fill-action-active); --_bg-from: var(--tm-fill-action-active-from); --_bg-to: var(--tm-fill-action-active-to); --_fg: var(--tm-on-fill-action-active); transform: translateY(0) scale(var(--tm-motion-press)); box-shadow: var(--tm-elevation-inset); transition-duration: var(--tm-duration-fast); }
+.tm-look-fill:disabled, .tm-look-tint:disabled, .tm-look-quiet:disabled, .tm-look-outline:disabled, .tm-look-ghost:disabled, .tm-button:disabled { opacity: 0.5; transform: none; box-shadow: none; }
+
+/* The shine: two layers that brighten the top and darken the bottom of the button, as much as the
+   shininess allows, and add no color of their own. ::before brightens the top: most along the
+   top edge (the band, and half as wide along the left edge), then fading out by the middle.
+   ::after darkens the bottom. When parts are see-through, the layers filter the backdrop (the
+   fill, and the page through it), so a nearly clear button still shows its highlight and shadow,
+   like glass; they keep a share of their strength (--_shine-keep) as the fill fades. A backdrop
+   filter costs a layer and a read of what is behind it, so when parts are opaque, the layers are
+   painted in the fill's own colors (--_paint-from and --_paint-to) with a plain filter
+   instead, which looks the same. The theme's tokens pick the way: --tm-shine-backdrop-*,
+   --tm-shine-filter-*, and --tm-shine-paint. Inside an element with a backdrop filter of its own
+   (a button in tm-over-media), the backdrop is only the button's fill. */
+/* A part's label and icon take the part's text shadow: its edge line and its halo. Without this,
+   a label in a <span> inside tm-over-media takes the page's halo instead, as that rule sets every
+   element there (see toCss). */
+:is(.tm-look-fill, .tm-look-tint, .tm-look-quiet, .tm-look-outline, .tm-look-ghost, .tm-button, .tm-badge, .tm-avatar, .tm-segmented button[aria-pressed="true"]) * { text-shadow: inherit; }
+.tm-look-fill::before, .tm-look-tint::before, .tm-look-quiet::before, .tm-button::before, .tm-look-fill::after, .tm-look-tint::after, .tm-look-quiet::after, .tm-button::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  --_shine-keep: 0.6;
+  opacity: calc(var(--_opacity) + (1 - var(--_opacity)) * var(--_shine-keep));
+  background-image: linear-gradient(var(--tm-action-angle) in oklch, color-mix(in oklab, var(--_paint-from) calc(var(--tm-shine-paint) * 100%), transparent), color-mix(in oklab, var(--_paint-to) calc(var(--tm-shine-paint) * 100%), transparent));
+  background-origin: border-box;
+}
+.tm-look-fill::before, .tm-look-tint::before, .tm-look-quiet::before, .tm-button::before {
+  -webkit-backdrop-filter: var(--tm-shine-backdrop-top);
+  backdrop-filter: var(--tm-shine-backdrop-top);
+  filter: var(--tm-shine-filter-top);
+  /* The mask: a smooth fade from the top (60%, gone by the middle), plus a band along the top
+     edge and half as wide down the left edge that follows the button's curve. The band is the
+     whole shape minus the content box, which the padding moves down and to the right; a
+     content-box mask layer is rounded to the inner radius, so the band curves with the corners. */
+  padding: var(--_shine-band) 0 0 calc(var(--_shine-band) / 2);
+  -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.6), transparent 50%), linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.6), transparent 50%), linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  -webkit-mask-clip: border-box, content-box, border-box;
+  mask-clip: border-box, content-box, border-box;
+  -webkit-mask-origin: border-box, content-box, border-box;
+  mask-origin: border-box, content-box, border-box;
+  -webkit-mask-composite: source-over, xor;
+  mask-composite: add, exclude;
+}
+.tm-look-fill::after, .tm-look-tint::after, .tm-look-quiet::after, .tm-button::after {
+  -webkit-backdrop-filter: var(--tm-shine-backdrop-bottom);
+  backdrop-filter: var(--tm-shine-backdrop-bottom);
+  filter: var(--tm-shine-filter-bottom);
+  /* Darkening multiplies, so it shades a near-white fill much harder than a mid-tone one. So the
+     shadow's strength comes from the fill's own lightness: full on fills at or below 50% OKLCH
+     lightness, and less on lighter ones, down to 40% on white. It is in the mask, so it works
+     the same whether the layer filters the backdrop or is painted. */
+  --_shade-mask: oklch(from var(--_paint-bg) 0 0 0 / calc(1 - 1.2 * max(0, l - 0.5)));
+  --_shade-mask-half: oklch(from var(--_paint-bg) 0 0 0 / calc((1 - 1.2 * max(0, l - 0.5)) / 2));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 50%, var(--_shade-mask) 80%, var(--_shade-mask-half) 100%);
+  mask-image: linear-gradient(to bottom, transparent 50%, var(--_shade-mask) 80%, var(--_shade-mask-half) 100%);
+}
+
+/* Tints and quiet buttons are page-like surfaces: their label is on the far side of the page, as
+   on a card. So they fade with the tints, not with the solid fills. */
+.tm-look-tint, .tm-button--soft { --_text-from: var(--tm-on-tint-action-from); --_text-to: var(--tm-on-tint-action-to); --_bg: var(--tm-tint-action); --_bg-from: var(--tm-tint-action-from); --_bg-to: var(--tm-tint-action-to); --_fg: var(--tm-on-tint-action); --_edge: transparent; --_alpha: var(--tm-tint-alpha); --_line: var(--tm-text-shadow-tint-action); --_halo-strength: var(--_tint-faded); --_shade-color: var(--tm-gloss-tint-action-shadow); --_shade-bottom: var(--tm-gloss-tint-action-bottom); }
+.tm-look-tint:hover, .tm-button--soft:hover { --_text-from: var(--tm-on-tint-action-hover-from); --_text-to: var(--tm-on-tint-action-hover-to); --_bg: var(--tm-tint-action-hover); --_bg-from: var(--tm-tint-action-hover-from); --_bg-to: var(--tm-tint-action-hover-to); --_fg: var(--tm-on-tint-action-hover); --_shade-color: var(--tm-gloss-tint-action-hover-shadow); --_shade-bottom: var(--tm-gloss-tint-action-hover-bottom); }
+.tm-look-tint:active, .tm-button--soft:active { --_text-from: var(--tm-on-tint-action-active-from); --_text-to: var(--tm-on-tint-action-active-to); --_bg: var(--tm-tint-action-active); --_bg-from: var(--tm-tint-action-active-from); --_bg-to: var(--tm-tint-action-active-to); --_fg: var(--tm-on-tint-action-active); --_shade-color: var(--tm-gloss-tint-action-active-shadow); --_shade-bottom: var(--tm-gloss-tint-action-active-bottom); }
+.tm-look-quiet, .tm-look-quiet:hover, .tm-look-quiet:active, .tm-button--quiet, .tm-button--quiet:hover, .tm-button--quiet:active { --_bg-from: var(--_bg); --_bg-to: var(--_bg); }
+.tm-look-quiet, .tm-button--quiet { --_bg: var(--tm-fill-quiet); --_fg: var(--tm-on-fill-quiet); --_edge: var(--tm-fill-quiet-active); --_alpha: var(--tm-tint-alpha); --_line: var(--tm-text-shadow-quiet); --_halo-strength: var(--_tint-faded); }
+.tm-look-quiet:hover, .tm-button--quiet:hover { --_bg: var(--tm-fill-quiet-hover); --_fg: var(--tm-on-fill-quiet-hover); }
+.tm-look-quiet:active, .tm-button--quiet:active { --_bg: var(--tm-fill-quiet-active); --_fg: var(--tm-on-fill-quiet-active); }
+/* A tint is a faint wash, so darkening what is behind it makes gray. Its shadow is the tint's own
+   shadow grades instead: a light, saturated tint of the action color, at the tint shine's
+   strength, following the part's state. */
+.tm-look-tint::after, .tm-button--soft::after {
+  -webkit-backdrop-filter: none; backdrop-filter: none; filter: none; -webkit-mask-image: none; mask-image: none;
+  --_shade: calc(var(--tm-shininess, 0) * 50%);
+  background: linear-gradient(180deg in oklch, transparent 50%, color-mix(in oklch, var(--_shade-color) var(--_shade), transparent) 80%, color-mix(in oklch, var(--_shade-bottom) calc(var(--_shade) * 0.5), transparent) 100%);
+}
+
+/* The exact button is the brand color, exactly, at rest. Hover is the nearest grade at least 5
+   grade numbers lighter, and press at least 5 darker; a white fill keeps its color on hover and a
+   black one when pressed, and only the label moves. Its label is on the page's side, as on a
+   solid fill, so it fades and gets its halo like one, but only half as far: it is the brand
+   color, so it stays closer to it. Its edge is always the key color, inverted too, at the
+   button's opacity. */
+.tm-button--exact { --_bg: var(--tm-fill-action-exact); --_bg-from: var(--tm-fill-action-exact-from); --_bg-to: var(--tm-fill-action-exact-to); --_fg-from: var(--tm-on-fill-action-exact-from); --_fg-to: var(--tm-on-fill-action-exact-to); --_fg: var(--tm-on-fill-action-exact); --_edge: var(--tm-border-action-exact); --_line: var(--tm-text-shadow-action-exact); --_fade: 0.5; --_halo-strength: calc(var(--_fill-faded) * 0.5); --_edge-inverted: var(--tm-border-action-exact); --_edge-alpha-inverted: var(--_opacity); }
+.tm-button--exact:hover { --_bg: var(--tm-fill-action-exact-hover); --_bg-from: var(--tm-fill-action-exact-hover-from); --_bg-to: var(--tm-fill-action-exact-hover-to); --_fg-from: var(--tm-on-fill-action-exact-hover-from); --_fg-to: var(--tm-on-fill-action-exact-hover-to); --_fg: var(--tm-on-fill-action-exact-hover); }
+.tm-button--exact:active { --_bg: var(--tm-fill-action-exact-active); --_bg-from: var(--tm-fill-action-exact-active-from); --_bg-to: var(--tm-fill-action-exact-active-to); --_fg-from: var(--tm-on-fill-action-exact-active-from); --_fg-to: var(--tm-on-fill-action-exact-active-to); --_fg: var(--tm-on-fill-action-exact-active); }
+
+/* An inverted button is the same button turned inside out: its label color becomes the fill and
+   its fill color the label, in the page's own mode. (The other mode's default button reads as a
+   different button; for the exact button the two are the same, as both modes use the same pair.)
+   So it stays in the page's mode, with the page's shadows and opacities, and its new fill fades
+   like a tint. The edge is the old fill color, or what a variant sets in --_edge-inverted: the
+   exact button's edge is the key color. Tints and quiet buttons are not meant to be inverted:
+   they are built to sit close to their own page. */
+.tm-look-fill.tm-invert, .tm-look-tint.tm-invert, .tm-look-quiet.tm-invert, .tm-look-outline.tm-invert, .tm-look-ghost.tm-invert, .tm-button.tm-invert {
+  color-scheme: inherit;
+  --tm-elevation-1: var(--tm-elevation-1-normal); --tm-elevation-2: var(--tm-elevation-2-normal); --tm-elevation-3: var(--tm-elevation-3-normal);
+  --tm-fill-alpha: var(--tm-fill-alpha-normal); --tm-tint-alpha: var(--tm-tint-alpha-normal);
+  --_paint-bg: var(--_fg);
+  --_paint-from: var(--_fg-from, var(--_fg));
+  --_paint-to: var(--_fg-to, var(--_fg));
+  --_paint-fg: var(--_bg);
+  --_paint-edge: var(--_edge-inverted, var(--_bg));
+  --_paint-line: var(--tm-text-shadow-tint-action);
+  --_alpha: var(--tm-tint-alpha);
+  /* The edge stays solid: a faded fill on its own page needs its edge to show its shape. A
+     variant can set --_edge-alpha-inverted instead. */
+  --_edge-alpha: var(--_edge-alpha-inverted, 1);
+  --_halo-strength: 0;
+}
+
+/* Outline and ghost: no fill, so no frost: their labels read like any text on the page. */
+.tm-look-outline, .tm-look-ghost, .tm-button--outline, .tm-button--ghost { --_text-from: var(--tm-fg-action-from); --_text-to: var(--tm-fg-action-to); text-shadow: inherit; -webkit-backdrop-filter: none; backdrop-filter: none; background-color: transparent; --_fill-image: none; color: var(--tm-fg-action); box-shadow: none; }
+/* The outline fades with the fill's opacity. The label identifies the button, so its edge can
+   be fainter than 3:1 at high clarity. Hover and press tints fade like tints. */
+.tm-look-outline, .tm-button--outline { border: max(1px, var(--tm-border-width)) solid color-mix(in oklab, var(--tm-border-action) calc(var(--tm-fill-alpha) * 100%), transparent); }
+.tm-look-ghost, .tm-button--ghost { border-color: transparent; }
+.tm-button--outline::before, .tm-button--outline::after, .tm-button--ghost::before, .tm-button--ghost::after { content: none; }
+/* Fills and tints float. Outline and ghost sit on the page: no resting shadow, no hover shadow,
+   and no lift. */
+.tm-look-outline:hover, .tm-look-ghost:hover, .tm-button--outline:hover, .tm-button--ghost:hover { transform: none; }
+/* Hover and press show the tint, as the action gradient's tint, like a tint. */
+.tm-look-outline:hover, .tm-look-ghost:hover, .tm-button--outline:hover, .tm-button--ghost:hover { --_text-from: var(--tm-on-tint-action-hover-from); --_text-to: var(--tm-on-tint-action-hover-to); --_tint-from: var(--tm-tint-action-hover-from); --_tint-to: var(--tm-tint-action-hover-to); --_fill-image: linear-gradient(var(--tm-action-angle) in oklch, color-mix(in oklab, var(--_tint-from) calc(var(--tm-tint-alpha) * 100%), transparent), color-mix(in oklab, var(--_tint-to) calc(var(--tm-tint-alpha) * 100%), transparent)); color: var(--tm-on-tint-action-hover); box-shadow: none; }
+.tm-look-outline:active, .tm-look-ghost:active, .tm-button--outline:active, .tm-button--ghost:active { --_text-from: var(--tm-on-tint-action-active-from); --_text-to: var(--tm-on-tint-action-active-to); --_tint-from: var(--tm-tint-action-active-from); --_tint-to: var(--tm-tint-action-active-to); color: var(--tm-on-tint-action-active); }
+
+/* ---- Surface: a card or a panel, with the panel's edge, radius, elevation, and frost. */
+
+.tm-look-surface, .tm-card {
+  /* The edge fades to half over the top of softness (--tm-edge-alpha). */
+  border: var(--tm-panel-border-width) solid color-mix(in oklab, var(--tm-panel-border) calc(var(--tm-edge-alpha, 1) * 100%), transparent);
+  border-radius: var(--tm-radius-lg);
+  background: var(--tm-bg-panel);
+  -webkit-backdrop-filter: var(--tm-backdrop);
+  backdrop-filter: var(--tm-backdrop);
+  box-shadow: var(--tm-elevation-2);
+}
+
+/* ---- Field: a text field, a select, or a text area. */
+
+.tm-look-field, .tm-input, .tm-select, .tm-textarea {
+  border: max(1px, var(--tm-border-width)) solid var(--tm-border-base-field);
+  /* A pill's radius is full, so the field rounds to half its height at most: a text area stays a
+     rounded box. */
+  border-radius: min(var(--tm-radius-control), var(--tm-radius-lg), var(--tm-control-height) / 2);
+  background-color: color-mix(in oklab, var(--tm-bg-field) calc(var(--tm-field-alpha) * 100%), transparent);
+  color: var(--tm-fg-base);
+  box-shadow: var(--tm-elevation-field);
+  transition: border-color var(--tm-duration-fast) var(--tm-ease-standard);
+}
+.tm-look-field::placeholder, .tm-input::placeholder, .tm-textarea::placeholder { color: var(--tm-fg-base-subtle); }
+.tm-look-field:hover, .tm-input:hover, .tm-select:hover, .tm-textarea:hover { border-color: var(--tm-fg-base-muted); }
+.tm-look-field[aria-invalid="true"], .tm-input[aria-invalid="true"] { border-color: var(--tm-border-action); }
+
+/* ---- Gradient text: action text, such as a link. In a theme with an action gradient, the
+   letters wear the gradient. */
+
+.tm-look-gradient-text, .tm-link { color: var(--tm-fg-action); }
+
+/* ---- Ring: an edge in the action color. In a theme with an action gradient, the edge is the
+   gradient, and follows rounded corners. */
+
+.tm-look-ring { border: max(1px, var(--tm-border-width)) solid var(--tm-border-action); }
+
+/* ---- Gradients. Only in a theme whose action color is a gradient: a style query reads
+   --tm-action-gradient from the parent, so solid themes keep their text shadows and plain
+   edges. Browsers without style queries for custom properties show the solid color.
+   Text: the gradient, clipped to the letters (icons are letters too), in place of the text
+   color. -webkit-text-fill-color keeps the color itself, so underlines and currentColor stay
+   solid. The gradient spans one line (1lh), so each line of wrapped text has all of it. A
+   text shadow would paint over gradient letters, so they have none.
+   Edges: a CSS border cannot be a gradient, so the part's border turns clear, and a ring on a
+   pseudo-element, cut out with a mask, draws it. It follows rounded corners, and the middle
+   stays see-through. Text fields have no pseudo-elements, so their edges stay solid. So do
+   alerts, focus rings, and parts whose height varies a lot. */
+
+/* Whether a part draws its edge as a gradient ring: off, unless the part's parent is in a gradient
+   theme (below). The ring on ::before follows the part's choice. A pseudo-element's style query
+   reads the part itself, not its parent, so a part that wears a solid theme of its own, such as
+   a status outline in a gradient page, would clear its border and draw no ring. */
+.tm-look-ring, .tm-look-outline, .tm-button--outline, .tm-badge:not(.tm-badge--solid) { --_ring-drawn: off; }
+
+@container style(--tm-action-gradient: on) {
+  .tm-look-gradient-text, .tm-link, .tm-field .tm-error, .tm-tabs button[aria-selected="true"] {
+    --_text-from: var(--tm-fg-action-from);
+    --_text-to: var(--tm-fg-action-to);
+    background-image: linear-gradient(var(--tm-action-angle) in oklch, var(--_text-from), var(--_text-to));
+    background-origin: content-box;
+    background-size: 100% 1lh;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    text-shadow: none;
+  }
+  /* Over a photo, the halo is a filter instead: a filter paints behind the letters, and a text
+     shadow would paint over them, in the page's color. */
+  :where(.tm-over-media) :is(.tm-look-gradient-text, .tm-link, .tm-field .tm-error, .tm-tabs button[aria-selected="true"]) {
+    filter: drop-shadow(0 0 1px color-mix(in oklch, var(--tm-bg-canvas) 70%, transparent)) drop-shadow(0 0 3px color-mix(in oklch, var(--tm-bg-canvas) 60%, transparent));
+  }
+  /* Selected text shows in the solid color, as a selection paints over the gradient. */
+  :is(.tm-look-gradient-text, .tm-look-tint, .tm-look-outline, .tm-look-ghost, .tm-link, .tm-field .tm-error, .tm-tabs button[aria-selected="true"], .tm-button--soft, .tm-button--outline, .tm-button--ghost, .tm-badge:not(.tm-badge--solid)) ::selection,
+  :is(.tm-look-gradient-text, .tm-look-tint, .tm-look-outline, .tm-look-ghost, .tm-link, .tm-field .tm-error, .tm-tabs button[aria-selected="true"], .tm-button--soft, .tm-button--outline, .tm-button--ghost, .tm-badge:not(.tm-badge--solid))::selection { -webkit-text-fill-color: currentColor; }
+
+  /* Labels of tints, outlines, and ghosts: the gradient is on the label's span and the icon, not
+     on the part. The part's shine and shade layers sit above its own background, so letters
+     painted there would be washed out. A label without a span stays solid. */
+  :is(.tm-look-tint, .tm-look-outline, .tm-look-ghost, .tm-button:is(.tm-button--soft, .tm-button--outline, .tm-button--ghost)) > :is(span, .tm-icon) {
+    background-image: linear-gradient(var(--tm-action-angle) in oklch, var(--_text-from), var(--_text-to));
+    background-origin: content-box;
+    background-size: 100% 1lh;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    text-shadow: none;
+  }
+
+  /* Rings. The outline's ring fades with the fill's opacity, as its border did. */
+  .tm-look-ring {
+    --_ring-drawn: on;
+    --_ring-width: max(1px, var(--tm-border-width));
+    --_ring-from: var(--tm-border-action-from);
+    --_ring-to: var(--tm-border-action-to);
+    position: relative;
+    border-color: transparent;
+  }
+  .tm-look-outline, .tm-button--outline {
+    --_ring-drawn: on;
+    --_ring-width: max(1px, var(--tm-border-width));
+    --_ring-from: color-mix(in oklab, var(--tm-border-action-from) calc(var(--tm-fill-alpha) * 100%), transparent);
+    --_ring-to: color-mix(in oklab, var(--tm-border-action-to) calc(var(--tm-fill-alpha) * 100%), transparent);
+    border-color: transparent;
+  }
+}
+
+/* The ring, on the parts that draw one. */
+@container style(--_ring-drawn: on) {
+  .tm-look-ring::before, .tm-look-outline::before, .tm-button--outline::before, .tm-badge:not(.tm-badge--solid)::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--_ring-width));
+    z-index: 0;
+    padding: var(--_ring-width);
+    border-radius: inherit;
+    opacity: 1;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    filter: none;
+    background: linear-gradient(var(--tm-action-angle) in oklch, var(--_ring-from), var(--_ring-to));
+    -webkit-mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+    mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+    -webkit-mask-clip: content-box, border-box;
+    mask-clip: content-box, border-box;
+    -webkit-mask-origin: content-box, border-box;
+    mask-origin: content-box, border-box;
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+}
+
+/* ---- Motion: parts that come and go. Each reads the theme's motion: a sober theme moves little,
+   and a giddy one bounces. In a theme that fades, parts come and go in place, and in a theme with
+   no animation they appear and disappear at once. A part comes in when it appears: when it is
+   added to the page, or loses [hidden], or a dialog or popover opens. It leaves when it gets
+   [hidden], or the dialog or popover closes. No script is needed. */
+
+/* Pop: a part that pops in place, such as a menu or a popover. It grows out of where it comes
+   from: set transform-origin toward its trigger. tm-pop does the same with .is-open. */
+.tm-enter-pop, .tm-pop.is-open {
+  opacity: 1;
+  transform: none;
+  transition: opacity calc(var(--tm-duration-sm) * 0.67) var(--tm-ease-fade), transform var(--tm-duration-pop-sm) var(--tm-ease-pop);
+}
+.tm-enter-pop:is([hidden], dialog:not([open]), [popover]:not(:popover-open)), .tm-pop {
+  transition:
+    opacity calc(var(--tm-duration-sm) * 0.8) var(--tm-ease-exit),
+    transform calc(var(--tm-duration-sm) * 0.8) var(--tm-ease-exit),
+    display calc(var(--tm-duration-sm) * 0.8) allow-discrete,
+    overlay calc(var(--tm-duration-sm) * 0.8) allow-discrete;
+  opacity: 0;
+  transform: translateY(calc(var(--tm-motion-distance) * -0.25)) scale(var(--tm-motion-scale));
+}
+@starting-style { .tm-enter-pop, .tm-pop.is-open { opacity: 0; transform: translateY(calc(var(--tm-motion-distance) * -0.25)) scale(var(--tm-motion-scale)); } }
+
+/* Arrive: a part that comes in from below the edge, such as a toast or a sheet, already at speed:
+   the arrive spring. It leaves with the exit curve. tm-toast does the same with .is-open. */
+.tm-enter-arrive, .tm-toast.is-open {
+  opacity: 1;
+  transform: none;
+  transition: opacity calc(var(--tm-duration-sm) * 0.5) var(--tm-ease-fade), transform var(--tm-duration-arrive-sm) var(--tm-ease-arrive);
+}
+.tm-enter-arrive:is([hidden], dialog:not([open]), [popover]:not(:popover-open)), .tm-toast {
+  opacity: 0;
+  /* Below the edge, by its own height. In a theme that fades, it stays in place. */
+  transform: translateY(calc((100% + var(--tm-space-lg)) * var(--tm-motion-travel)));
+  transition: opacity calc(var(--tm-duration-sm) * 0.8) var(--tm-ease-exit), transform calc(var(--tm-duration-sm) * 0.8) var(--tm-ease-exit);
+}
+/* It stays shown while it leaves. (tm-toast stays shown until its script hides it.) */
+.tm-enter-arrive:is([hidden], dialog:not([open]), [popover]:not(:popover-open)) {
+  transition:
+    opacity calc(var(--tm-duration-sm) * 0.8) var(--tm-ease-exit),
+    transform calc(var(--tm-duration-sm) * 0.8) var(--tm-ease-exit),
+    display calc(var(--tm-duration-sm) * 0.8) allow-discrete,
+    overlay calc(var(--tm-duration-sm) * 0.8) allow-discrete;
+}
+@starting-style { .tm-enter-arrive { opacity: 0; transform: translateY(calc((100% + var(--tm-space-lg)) * var(--tm-motion-travel))); } }
+
+/* Fade: a part that fades in and out in place, such as a tooltip or a note. */
+.tm-enter-fade {
+  opacity: 1;
+  transition: opacity calc(var(--tm-duration-sm) * 0.67) var(--tm-ease-fade);
+}
+.tm-enter-fade:is([hidden], dialog:not([open]), [popover]:not(:popover-open)) {
+  opacity: 0;
+  transition:
+    opacity calc(var(--tm-duration-sm) * 0.8) var(--tm-ease-exit),
+    display calc(var(--tm-duration-sm) * 0.8) allow-discrete,
+    overlay calc(var(--tm-duration-sm) * 0.8) allow-discrete;
+}
+@starting-style { .tm-enter-fade { opacity: 0; } }
+
+/* Readers who ask for less motion get none: every change is at once. */
+@media (prefers-reduced-motion: reduce) {
+  .tm-look-fill, .tm-look-tint, .tm-look-quiet, .tm-look-outline, .tm-look-ghost, .tm-look-field, .tm-look-gradient-text, .tm-enter-pop, .tm-enter-arrive, .tm-enter-fade { transition-duration: 0s !important; }
+}
