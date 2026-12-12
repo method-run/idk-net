@@ -53,6 +53,8 @@ The leaf is re-signed at boot when it is not signed by the CA, has fewer than 30
 
 **Peer pinning.** A contact card carries `tls_ca`, the node's CA cert (PEM). The field is additive, so the card version does not change. Peers store it in `trusted_peers.tls_ca_cert_pem`. [pinned-fetch.ts](../net/pinned-fetch.ts) then trusts only that peer's CA for that one connection, and skips the hostname check. A peer with no `tls_ca` falls back to the older `tls_fingerprint` pin of the exact leaf, which breaks when the leaf changes. See [Upgrade to HTTPS peering](../../../../docs/MIGRATING_TO_HTTPS.md "migrating-to-https") for older nodes.
 
+**TLS rules.** [policy.ts](policy.ts) holds the TLS rules: TLS 1.3 only on every door and on calls to a friend's node. Your node's calls to a friend's node offer only the hybrid `SecP384r1MLKEM1024`. The doors answer calls from friends' nodes and browsers. They offer the hybrids first, and keep classical ones as a fallback for browsers. A certificate swap with `setSecureContext` passes the door rules again, because it replaces every TLS option. See [Security](../../../../docs/concerns/security.md "security").
+
 Set `GATEWAY_HTTPS_ENABLED=false` to run with HTTP only. Use this only for local tests.
 
 </details>
