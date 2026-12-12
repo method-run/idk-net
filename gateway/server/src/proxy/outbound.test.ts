@@ -6,6 +6,7 @@ import { registerOutboundProxy, _test } from './outbound.js';
 import type { IdentityService } from '../identity/service.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
+import { DOOR_TLS_OPTIONS } from '../tls/policy.js';
 
 let mockDb: ReturnType<typeof createMockTrustStoreDb>;
 let mockIdentityService: IdentityService;
@@ -164,7 +165,7 @@ function createHttpsCaptureServer(
       resolveRequest = res;
     });
 
-    const server = https.createServer({ cert: certPem, key: keyPem }, (req, res) => {
+    const server = https.createServer({ ...DOOR_TLS_OPTIONS, cert: certPem, key: keyPem }, (req, res) => {
       const chunks: Buffer[] = [];
       req.on('data', (chunk) => chunks.push(chunk));
       req.on('end', () => {

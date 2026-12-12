@@ -7,6 +7,7 @@ vi.setConfig({ testTimeout: 30_000 });
 import { generateSelfSignedCert } from '../crypto/tls-cert.js';
 import type { IdentityService } from '../identity/service.js';
 import type { AcmeClient } from './letsencrypt.js';
+import { DOOR_TLS_OPTIONS } from './policy.js';
 
 const SILENT_LOG = {
   info: () => {},
@@ -208,6 +209,8 @@ describe('tryRenewOnce', () => {
     const ctx = setSecureContext.mock.calls[0][0] as { cert: string; key: string };
     expect(ctx.cert).toBe(certPem);
     expect(ctx.key).toMatch(/-----BEGIN/);
+    // The swap replaces every TLS option, so the door rules must come along.
+    expect(ctx).toMatchObject(DOOR_TLS_OPTIONS);
   });
 
   it('reuses an existing account key across renewals', async () => {

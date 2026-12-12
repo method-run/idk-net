@@ -1,5 +1,6 @@
 import { test, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import tls from 'node:tls';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -355,6 +356,56 @@ test('buildApp accepts https option and serves requests', async () => {
 
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual({ setup: false, loggedIn: false, scope: null });
+});
+
+/**
+ * Start the admin door over HTTPS, connect one TLS client with the given options, and close.
+ * Resolves to the negotiated protocol, or to the error code when the handshake fails.
+ *
+ * @complexity O(1) plus one handshake
+ */
+async function connectToDoor(clientOptions: tls.ConnectionOptions): Promise<string | null | undefined> {
+  const { certPem, keyPem } = await generateSelfSignedCert({ commonName: 'test-node', validityDays: 30 });
+  const app = buildAdminApp({
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb: createMockTrustedDevicesDb(),
+    enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
+    serviceMap: { guestbook: upstreamUrl },
+    https: { cert: certPem, key: keyPem },
+  });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const { port } = app.server.address() as { port: number };
+
+  try {
+    return await new Promise((resolve) => {
+      const socket = tls.connect({ port, host: '127.0.0.1', rejectUnauthorized: false, ...clientOptions }, () => {
+        resolve(socket.getProtocol());
+        socket.end();
+      });
+      socket.on('error', (err: NodeJS.ErrnoException) => resolve(err.code));
+    });
+  } finally {
+    await app.close();
+  }
+}
+
+// A client that offers only one group connects only if the door has it. These fail if
+// the runtime or a TLS option stops offering the hybrid post-quantum key exchange.
+test('the HTTPS doors accept the ML-KEM-768 hybrid that browsers use', async () => {
+  expect(await connectToDoor({ ecdhCurve: 'X25519MLKEM768' })).toBe('TLSv1.3');
+});
+
+test('the HTTPS doors accept the ML-KEM-1024 hybrid that friends use', async () => {
+  expect(await connectToDoor({ ecdhCurve: 'SecP384r1MLKEM1024' })).toBe('TLSv1.3');
+});
+
+test('the HTTPS doors refuse TLS 1.2', async () => {
+  expect(await connectToDoor({ maxVersion: 'TLSv1.2' })).not.toBe('TLSv1.2');
 });
 
 test('GET /identity/ca-cert returns 404 before a personal CA is generated', async () => {

@@ -4,6 +4,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
 import { pinnedRequest } from './pinned-fetch.js';
 import { generateCa, signLeaf } from '../tls/custom-ca.js';
+import { DOOR_TLS_OPTIONS } from '../tls/policy.js';
 
 test('pinnedRequest sends body and returns response over HTTP', async () => {
   let captured = '';
@@ -38,7 +39,7 @@ test('pinnedRequest succeeds against HTTPS server when fingerprint matches', asy
   const { certPem, keyPem } = await generateSelfSignedCert({ commonName: 'pin-test', validityDays: 30 });
   const expected = computeCertFingerprint(certPem);
 
-  const server = createHttpsServer({ cert: certPem, key: keyPem }, (req, res) => {
+  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, cert: certPem, key: keyPem }, (req, res) => {
     res.writeHead(200);
     res.end('ok');
   });
@@ -174,7 +175,7 @@ test('pinnedRequest rejects HTTPS server when fingerprint does not match', async
   const b = await generateSelfSignedCert({ commonName: 'cert-b', validityDays: 30 });
   const wrongFingerprint = computeCertFingerprint(b.certPem);
 
-  const server = createHttpsServer({ cert: a.certPem, key: a.keyPem }, (_req, res) => {
+  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, cert: a.certPem, key: a.keyPem }, (_req, res) => {
     res.writeHead(200);
     res.end('should-not-receive');
   });
@@ -204,7 +205,7 @@ test('pinnedRequest (CA-pin) accepts a leaf that chains to the pinned CA', async
     sans: ['localhost', '127.0.0.1'],
   });
 
-  const server = createHttpsServer({ cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
+  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
     res.writeHead(200);
     res.end('ok');
   });
@@ -235,7 +236,7 @@ test('pinnedRequest (CA-pin) rejects a leaf that does NOT chain to the pinned CA
   });
   const attackerCa = await generateCa('attacker CA');
 
-  const server = createHttpsServer({ cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
+  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
     res.writeHead(200);
     res.end('should-not-receive');
   });
@@ -265,7 +266,7 @@ test('pinnedRequest (CA-pin) survives leaf rotation — a stale leaf fingerprint
     sans: ['localhost', '127.0.0.1'],
   });
 
-  const server = createHttpsServer({ cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
+  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
     res.writeHead(200);
     res.end('ok');
   });
@@ -285,4 +286,50 @@ test('pinnedRequest (CA-pin) survives leaf rotation — a stale leaf fingerprint
   } finally {
     server.close();
   }
+});
+
+/**
+ * Start an HTTPS peer with the given TLS options, call it with pinnedRequest, and close it.
+ * Resolves to the status, or to the error message when the handshake fails.
+ *
+ * @complexity O(1) plus one handshake
+ */
+async function callPeerWithTls(tlsOptions: Record<string, string>): Promise<number | string> {
+  const { certPem, keyPem } = await generateSelfSignedCert({ commonName: 'pq-test', validityDays: 30 });
+  const server = createHttpsServer({ cert: certPem, key: keyPem, ...tlsOptions }, (_req, res) => {
+    res.writeHead(200);
+    res.end('ok');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    const response = await pinnedRequest({
+      url: new URL(`https://127.0.0.1:${port}/`),
+      method: 'GET',
+      headers: {},
+      tlsFingerprint: computeCertFingerprint(certPem),
+    });
+    return response.status;
+  } catch (err) {
+    return (err as Error).message;
+  } finally {
+    server.close();
+  }
+}
+
+test('pinnedRequest offers the ML-KEM-1024 hybrid to a peer', async () => {
+  expect(await callPeerWithTls({ ecdhCurve: 'SecP384r1MLKEM1024' })).toBe(200);
+});
+
+test('pinnedRequest refuses a peer that has only the ML-KEM-768 hybrid', async () => {
+  expect(await callPeerWithTls({ ecdhCurve: 'X25519MLKEM768' })).not.toBe(200);
+});
+
+test('pinnedRequest refuses a peer that has only classical key exchange', async () => {
+  expect(await callPeerWithTls({ ecdhCurve: 'X25519:P-256' })).not.toBe(200);
+});
+
+test('pinnedRequest refuses a peer that has only TLS 1.2', async () => {
+  expect(await callPeerWithTls({ maxVersion: 'TLSv1.2' })).not.toBe(200);
 });

@@ -21,6 +21,7 @@ import type { EnrollCodesDb } from './db/enroll-codes-db.js';
 import type { ServicesDb } from './db/services-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
+import { DOOR_TLS_OPTIONS } from './tls/policy.js';
 
 /**
  * Shared TLS materials accepted by either app builder. When provided, the
@@ -133,7 +134,7 @@ function registerServiceProxies(
  */
 export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
   const app: FastifyInstance = options.https
-    ? Fastify({ https: { cert: options.https.cert, key: options.https.key } })
+    ? Fastify({ https: { ...DOOR_TLS_OPTIONS, cert: options.https.cert, key: options.https.key } })
     : Fastify();
 
   app.register(cookie);
@@ -223,7 +224,7 @@ function stripIdkSession(request: FastifyRequest): void {
  */
 export function buildServiceDoorApp(options: ServiceDoorOptions): FastifyInstance {
   const app: FastifyInstance = options.https
-    ? Fastify({ https: { cert: options.https.cert, key: options.https.key } })
+    ? Fastify({ https: { ...DOOR_TLS_OPTIONS, cert: options.https.cert, key: options.https.key } })
     : Fastify();
 
   app.register(cookie);
@@ -258,7 +259,7 @@ export function buildServiceDoorApp(options: ServiceDoorOptions): FastifyInstanc
  */
 export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
   const app: FastifyInstance = options.https
-    ? Fastify({ https: { cert: options.https.cert, key: options.https.key } })
+    ? Fastify({ https: { ...DOOR_TLS_OPTIONS, cert: options.https.cert, key: options.https.key } })
     : Fastify();
 
   app.register(cookie);
