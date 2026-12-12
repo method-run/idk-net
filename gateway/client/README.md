@@ -17,7 +17,7 @@ tags: [system/gateway/admin-dashboard, feature/setup/mobile-pwa/admin-dashboard]
 # Admin dashboard
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 57% (36/63) · 4 dropped
+◐ 53% (36/67) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 The admin dashboard is the web app for your node. Open it at `/admin/` on your home network. On first start it asks you for a node name and a password. After that, you sign in with the password.
@@ -44,7 +44,7 @@ Zoom in: [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") · [
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone opens your services, shows your contact card, and scans a friend's card to invite them. ◐ 58% (29/50) · 4 dropped
+- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone opens your services, shows your contact card, and scans a friend's card to invite them. ◐ 55% (29/52) · 4 dropped
 <!-- idk-plans:children:end -->
 
 <details>
@@ -85,3 +85,5 @@ The `src/lib/` folder holds the pieces a trusted phone needs: the device key, si
 - [x] Ask for the node name at first boot ([Setup.tsx](src/pages/Setup.tsx))
 - [x] Set the name, host, recovery webhook and email, and password in Settings ([Settings.tsx](src/pages/Settings.tsx))
 - [ ] Show the node's name on the sign-in page
+- [ ] Review how the pages are organized and named across the dashboard, the road screen, and the guestbook
+- [ ] Update the dashboard and the road screen live when something happens, with no reload

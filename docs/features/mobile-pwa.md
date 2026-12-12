@@ -16,7 +16,7 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 58% (29/50) · 4 dropped
+◐ 55% (29/52) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your contact card as a QR code and lets you paste a friend's card, but you can not install it as an app.
@@ -147,3 +147,5 @@ Planned offline scope (epic): cache only static files and your own contact card.
   - [ ] Let the service worker handle push events
   - [ ] Send no notifications yet
   - [ ] Write down how to turn them on later
+- [ ] Open the road screen at once on a trusted device, and offer the full dashboard when the device is on the home network
+- [ ] Show friends and invites on the road screen, and accept an invite there
