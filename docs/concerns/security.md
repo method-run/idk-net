@@ -72,9 +72,9 @@ After the gateway checks a peer, it adds `x-peer-publickey` and `x-peer-nickname
 
 ### Doors
 
-A door is a place where your node answers connections from outside. Each door has its own port and its own rules, so the admin pages are not on the internet port:
+A door<sup>[?](../glossary.md#door "glossary")</sup> is a place where your node answers connections from outside. Each door has its own port and its own rules, so the admin pages are not on the internet port:
 
-- **Public door:** HTTPS 8443, plus plain HTTP 8080. Friends' nodes and your phone on the road come in here. It serves peer RPC, the inbound and outbound proxy, internal routes, and the service proxies. Forward only 8443 on your router. Friends' nodes check this door against your personal CA, which they get from your contact card.
+- **Public door:** HTTPS 8443, plus plain HTTP 8080. Friends' nodes and your phone on the road come in here. It serves peer RPC, the inbound and outbound proxy, internal routes, and the service proxies. Forward only 8443 on your router. Friends' nodes check this door against your personal CA<sup>[?](../glossary.md#certificate-and-personal-ca "glossary")</sup>, which they get from your contact card.
 - **Admin door:** HTTPS 8444. Your browsers at home come in here. It serves the dashboard, owner sign-in, identity, the trust store, settings, and the service proxies. Do not forward this port on your router.
 - **Service doors:** one port for each service, for you only. They are planned; the node does not open them yet. The gateway cannot enforce LAN-only itself, because Docker NAT hides the real source address; the deploy configuration does it. See [Admin door](../features/admin-door.md "admin-door").
 

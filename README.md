@@ -33,6 +33,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 12 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ● 100% (1/1)
 - [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 50% (9/18) · 2 blocked · 1 dropped
+- [Glossary](./docs/glossary.md "glossary"): The words that idk-net uses in its own way, and the pictures we use to explain them. Other pages link here with a small [?] after a word.
 - [Guides](./docs/README.md "guides"): Step-by-step instructions for running, connecting, and changing a node.
 <!-- idk-plans:children:end -->
 

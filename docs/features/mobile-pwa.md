@@ -23,7 +23,7 @@ This page is the plan for a phone app. Today the dashboard is a normal web page 
 
 The plan: you install the admin dashboard on your phone from your home network. It then opens like a normal app, full-screen, from your home screen.
 
-At home, the app shows the full dashboard. Away from home, a phone that you enrolled as a [trusted device](../../gateway/server/src/device-rpc/README.md "trusted-devices") shows a smaller "on the road" screen. From that screen you can open your services, invite a friend, and tell your node its new address. You can not change admin settings from the road.
+At home, the app shows the full dashboard. Away from home, a phone that you enrolled as a [trusted device](../../gateway/server/src/device-rpc/README.md "trusted-devices") shows a smaller "on the road" screen<sup>[?](../glossary.md#road-screen "glossary")</sup>. From that screen you can open your services, invite a friend, and tell your node its new address. You can not change admin settings from the road.
 
 If your home address changes, you type the new address into the app. You do not need to enroll the phone again.
 

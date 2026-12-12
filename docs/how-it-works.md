@@ -14,7 +14,7 @@ You own a small computer that sits at home, plugged into your router. It is your
 
 That computer has a **name that nobody assigned to it**. When it first started, it made a pair of mathematical keys. One key is secret and never leaves the machine. The other key is public, and a short fingerprint of it becomes the computer's name, something like `a3f9c012.idknet`. Nobody registered that name, nobody can take it away, and nobody else can pretend to have it, because proving you own the name means proving you hold the secret key.
 
-To become friends with someone, you swap **contact cards**. A card is a small block of text with your name, your public key, and your address on the internet. You can hand it over as a QR code in a pub. That swap is the entire friend request. There is no server that knows both of you, because there is no server.
+To become friends with someone, you swap **contact cards**<sup>[?](./glossary.md#contact-card "glossary")</sup>. A card is a small block of text with your name, your public key, and your address on the internet. You can hand it over as a QR code in a pub. That swap is the entire friend request. There is no server that knows both of you, because there is no server.
 
 After that, your computers talk to each other **directly**. Every message your computer sends is signed with its secret key. The friend's computer checks the signature against its list of accepted friends before it lets the message anywhere near an app. Someone who is not on the list cannot fake the signature. More important, they cannot even find your computer to try, because `.idknet` names do not exist in the public internet's address book.
 
@@ -113,7 +113,7 @@ flowchart LR
 
 1. **Your phone proves itself to your node, and to nothing else.** It holds one key, and only your node knows it. A friend's node never meets your phone. It meets your node, which signs on your behalf.
 2. **Social apps copy posts in.** When Bob's app sends a post to yours, your app stores the text and downloads the picture, node to node, under the two nodes' friendship. You read them from your own node. This is how most federated apps work: text is always copied, and pictures are copied for a while or fetched through your own server on demand. The storage cost is the app's retention setting, not idk-net's.
-3. **A link goes to your node first.** Every `.idknet` name points at your own node, at home and on the road. Your node finds the friend who owns the name, signs the request, and fetches the page for you. Video and large pictures that an app does not copy take the same path.
+3. **A link goes to your node first.** Every `.idknet` name<sup>[?](./glossary.md#idknet-name "glossary")</sup> points at your own node, at home and on the road. Your node finds the friend who owns the name, signs the request, and fetches the page for you. Video and large pictures that an app does not copy take the same path.
 4. **A node that is not your friend refuses your node.** Carol is Bob's friend, not yours, so her node turns your node away. Today that is a bare error. The plan is a clear "not your friend" message that names the node and, when Carol allows it, lets you ask her through Bob. How far a person can be found is a setting on their own card; see [Address updates and gossip](./features/gossip.md "gossip").
 
 ## The big rocks

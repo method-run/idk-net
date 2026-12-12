@@ -23,7 +23,7 @@ tags: [system/gateway/trust-store/add-a-friend, feature/connect/add-a-friend]
 ● 100% (7/7)
 <!-- idk-plans:progress:end -->
 
-To connect with a friend, you give each other your contact cards. A contact card says who your node is and where to reach it. You can share it in person as a QR code, or send it as text in any message app. There is no central directory, so this exchange is how your nodes first learn about each other.
+To connect with a friend, you give each other your contact cards<sup>[?](../glossary.md#contact-card "glossary")</sup>. A contact card says who your node is and where to reach it. You can share it in person as a QR code, or send it as text in any message app. There is no central directory, so this exchange is how your nodes first learn about each other.
 
 When you scan or paste your friend's card, your node sends them an invitation. Your friend sees it as pending and accepts it. Now both nodes trust each other, and each of you can use the other's services. You can block or remove a friend at any time.
 
@@ -73,7 +73,7 @@ After the exchange, each node keeps the other's address current with signed card
 
 ### Remote friends
 
-A friend on another network can reach you only at a public endpoint. You set it in Settings, or let the node find it. You must also forward the HTTPS peer port (8443, or `IDK_HTTPS_PORT`) on your router. See [Network connectivity](./network-connectivity.md "network-connectivity") and [Cross-network setup](../CROSS_NETWORK_SETUP.md "cross-network-setup").
+A friend on another network can reach you only at a public endpoint<sup>[?](../glossary.md#public-endpoint "glossary")</sup>. You set it in Settings, or let the node find it. You must also forward the HTTPS peer port (8443, or `IDK_HTTPS_PORT`) on your router. See [Network connectivity](./network-connectivity.md "network-connectivity") and [Cross-network setup](../CROSS_NETWORK_SETUP.md "cross-network-setup").
 
 </details>
 
