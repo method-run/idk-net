@@ -17,7 +17,7 @@ The two nodes reach each other through your public address, the same way a frien
 
 ## What you need
 
-- Node A running, with its peer door (8443) forwarded on your router. See [Getting started](./GETTING_STARTED.md "getting-started").
+- Node A running, with its public door<sup>[?](./glossary.md#public-door "glossary")</sup> (8443) forwarded on your router. See [Getting started](./GETTING_STARTED.md "getting-started").
 - Router access, to forward one more port.
 - A router that sends traffic for your own public address back into your network. To check, run this on the machine, on your home network:
 
@@ -31,7 +31,7 @@ The two nodes reach each other through your public address, the same way a frien
 
 | | Node A | Node B |
 |---|---|---|
-| Peer door | 8443 | 9443 |
+| Public door | 8443 | 9443 |
 | Admin door | 8444 | 9444 |
 | Plain HTTP | 8080 | 9080 |
 | Database port on the machine | 5482 | 5483 |

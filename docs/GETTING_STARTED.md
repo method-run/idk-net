@@ -69,7 +69,7 @@ This trips people up, so it's worth being explicit. The gateway listens on three
 | **8444** | You. The admin dashboard and your own services. | **No. Never.** |
 | **8080** | Legacy plain-HTTP peer traffic, for nodes too old to speak v3 contact cards. | Only if you have such a peer. |
 
-The admin door is safe because nothing outside your home can reach it, not because the node checks addresses. Docker rewrites the source address of every connection, so an address check would not be reliable. Leaving 8444 unforwarded is the lock. Treat it that way. See [Admin door](./features/admin-door.md "admin-door").
+The admin door<sup>[?](./glossary.md#admin-door "glossary")</sup> is safe because nothing outside your home can reach it, not because the node checks addresses. Docker rewrites the source address of every connection, so an address check would not be reliable. Leaving 8444 unforwarded is the lock. Treat it that way. See [Admin door](./features/admin-door.md "admin-door").
 
 ---
 
@@ -91,7 +91,7 @@ On first boot the node generated an **Ed25519 key pair**. The private half is en
 
 The first 8 hex characters of the SHA-256 of your public key are your **hash domain**: something like `a3f9c012`. Your node's name on the network is `a3f9c012.idknet`. It's permanent, derived from the key, and unforgeable.
 
-Your **contact card** is the shareable version. Settings shows it as JSON and as a QR code. It carries:
+Your **contact card**<sup>[?](./glossary.md#contact-card "glossary")</sup> is the shareable version. Settings shows it as JSON and as a QR code. It carries:
 
 | Field | What it is |
 | --- | --- |
@@ -152,7 +152,7 @@ Rate limit: one post per author per 2 seconds. The wall holds 10,000 entries and
 
 Enroll a trusted device (your phone, a laptop) one time while on your home network. After that, it can sign requests from elsewhere with its own key.
 
-1. On your portable device, open `https://<your node's LAN address>:8444/identity/ca-cert` and install the downloaded certificate as a trusted root. The portable device will then trust your node without warnings. The LAN address must be in the node's certificate; see [TLS certificates](../gateway/server/src/tls/README.md "tls") for the LAN sidecar and the `IDK_CERT_EXTRA_SANS` setting.
+1. On your portable device, open `https://<your node's LAN address>:8444/identity/ca-cert` and install the downloaded certificate as a trusted root<sup>[?](./glossary.md#certificate-and-personal-ca "glossary")</sup>. The portable device will then trust your node without warnings. The LAN address must be in the node's certificate; see [TLS certificates](../gateway/server/src/tls/README.md "tls") for the LAN sidecar and the `IDK_CERT_EXTRA_SANS` setting.
 2. On your computer, open Settings → **Trusted devices** and make an enrollment code. It is good for ten minutes, one time.
 3. On the phone, scan the QR code, give the phone a name, and enroll.
 4. On the phone, add the dashboard to the home screen. It installs as an app.
