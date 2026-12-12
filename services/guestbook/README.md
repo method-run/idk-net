@@ -46,8 +46,12 @@ Two parts, built into one image ([Dockerfile](Dockerfile)):
 |---|---|
 | `GET /entries` | All entries |
 | `POST /entries {body}` | Writes an entry, as the peer (source `peer`) or the owner (source `local`). At most one post every 2 seconds for each author. |
-| `GET /entries/peer/:hashDomain` | Reads a friend's guestbook through `http://guestbook.<hash>.idknet:8080/entries` |
-| `POST /entries {body, targetDomain}` | Writes in a friend's guestbook through the same path |
+| `GET /entries/peer/:hashDomain` | Owner only. Reads a friend's guestbook through `http://guestbook.<hash>.idknet:8080/entries` |
+| `POST /entries {body, targetDomain}` | Owner only. Writes in a friend's guestbook through the same path |
+| `GET /friends` | Owner only. Nickname and hash domain of each friend, from the gateway's `GET /internal/peers` |
+| `GET /node` | Owner only. Your node's name, from the gateway's `GET /internal/identity` |
+
+"Owner only" means an owner session, from a password or a trusted device. A friend's request gets 403, so a friend cannot see your friends list or use your node to reach another friend. The page reads the friends list and the name from the guestbook, not from the admin door, so it works the same at home and on the road.
 
 Calls to a friend go to the gateway (CoreDNS resolves `.idknet` to it, see [DNS](../../dns/README.md "dns")). The gateway signs them as your node and sends them over pinned HTTPS.
 
