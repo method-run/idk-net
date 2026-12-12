@@ -10,6 +10,8 @@ export interface GuestbookOptions {
   guestbookDb: GuestbookDb;
   /** Override peer guestbook URL for testing. In production, DNS resolves .idknet domains. */
   peerGuestbookUrlOverride?: string;
+  /** The gateway's address on the Docker network. Defaults to http://gateway:8080. */
+  gatewayUrl?: string;
 }
 
 /**
@@ -30,7 +32,7 @@ export function buildApp(options: GuestbookOptions) {
   });
 
   app.register(async function apiRoutes(app) {
-    await registerEntryRoutes(app, options.guestbookDb, options.peerGuestbookUrlOverride);
+    await registerEntryRoutes(app, options.guestbookDb, options.peerGuestbookUrlOverride, options.gatewayUrl);
   });
 
   // SPA fallback: serve index.html for client-side routes

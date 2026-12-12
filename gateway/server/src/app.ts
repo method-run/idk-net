@@ -6,7 +6,7 @@ import jwt from '@fastify/jwt';
 import { registerAuthRoutes, type AuthDb } from './auth/routes.js';
 import { createDualAuthMiddleware, authenticateSession } from './auth/middleware.js';
 import { SESSION_COOKIE } from './constants.js';
-import { registerIdentityRoutes } from './identity/routes.js';
+import { registerIdentityRoutes, registerIdentityInternalRoutes } from './identity/routes.js';
 import type { IdentityService } from './identity/service.js';
 import type { ConnectivityLoop } from './identity/connectivity-loop.js';
 import type { NotificationService } from './notification/service.js';
@@ -153,6 +153,10 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
 
   app.register(async function trustStoreInternalPlugin(app) {
     await registerTrustStoreInternalRoutes(app, options.trustStoreDb, options.allowedInternalCidrs);
+  });
+
+  app.register(async function identityInternalPlugin(app) {
+    await registerIdentityInternalRoutes(app, options.identityService, options.allowedInternalCidrs);
   });
 
   app.register(async function peerRpcPlugin(app) {

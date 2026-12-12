@@ -69,12 +69,12 @@ export function PeerGuestbook() {
   useEffect(() => {
     async function fetchPeerNickname() {
       try {
-        const response = await fetch('/peers');
+        const response = await fetch(`${API_BASE}friends`);
 
         if (!response.ok) return;
 
-        const peers = await response.json();
-        const peer = peers.find((p: { hashDomain: string }) => p.hashDomain === hashDomain);
+        const friends: Array<{ nickname: string; hashDomain: string }> = await response.json();
+        const peer = friends.find((p) => p.hashDomain === hashDomain);
 
         if (peer) {
           setPeerNickname(peer.nickname);

@@ -1,4 +1,5 @@
 import { isIPv4 } from 'node:net';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 
 /**
  * Check if an IP address falls within a CIDR range.
@@ -65,6 +66,20 @@ export function isInternalCaller(ip: string, allowedCidrs: string[] = []): boole
   }
 
   return false;
+}
+
+/**
+ * Make an onRequest hook that refuses any caller that is not internal (see isInternalCaller).
+ * Shared by every group of /internal/* routes, so each group guards the same way.
+ *
+ * @complexity O(n) per request where n is number of allowed CIDRs
+ */
+export function requireInternalCaller(allowedCidrs: string[] = []) {
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!isInternalCaller(request.ip, allowedCidrs)) {
+      return reply.status(403).send({ error: 'Forbidden — internal endpoint' });
+    }
+  };
 }
 
 // Implementation details exposed for unit testing

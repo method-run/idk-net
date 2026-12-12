@@ -44,15 +44,34 @@ function createMockDb(): GuestbookDb & {
   };
 }
 
-async function buildTestApp(db: GuestbookDb, peerGuestbookUrlOverride?: string) {
+async function buildTestApp(db: GuestbookDb, peerGuestbookUrlOverride?: string, gatewayUrl?: string) {
   const app = Fastify();
   await app.register(cookie);
   await app.register(jwt, { secret: JWT_SECRET });
   await app.register(async (app) => {
-    await registerEntryRoutes(app, db, peerGuestbookUrlOverride);
+    await registerEntryRoutes(app, db, peerGuestbookUrlOverride, gatewayUrl);
   });
   await app.ready();
   return app;
+}
+
+const PEER_HEADERS = { 'x-peer-publickey': 'ed25519:FRIEND', 'x-peer-nickname': 'friend' };
+
+/**
+ * Start a stand-in for the gateway's internal routes on a free port.
+ *
+ * @complexity O(1)
+ */
+async function startFakeGateway() {
+  const gateway = Fastify();
+  gateway.get('/internal/peers', async () => [
+    { nickname: 'December-B', hashDomain: 'abcd1234', status: 'trusted', extra: 'not passed on' },
+  ]);
+  gateway.get('/internal/identity', async () => ({ nickname: 'November-A' }));
+  await gateway.listen({ port: 0, host: '127.0.0.1' });
+  const { port } = gateway.server.address() as { port: number };
+
+  return { gateway, url: `http://127.0.0.1:${port}` };
 }
 
 let mockDb: ReturnType<typeof createMockDb>;
@@ -467,4 +486,77 @@ test('POST /entries allows different authors simultaneously', async () => {
   expect(second.statusCode).toBe(201);
 
   await app.close();
+});
+
+// Friends and the node name, read through the gateway's internal routes
+
+test('GET /friends gives the owner the friends list', async () => {
+  const { gateway, url } = await startFakeGateway();
+  const app = await buildTestApp(mockDb, undefined, url);
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({ method: 'GET', url: '/friends', cookies: { idk_session: token } });
+
+  await app.close();
+  await gateway.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual([{ nickname: 'December-B', hashDomain: 'abcd1234' }]);
+});
+
+test('GET /friends refuses a friend', async () => {
+  const { gateway, url } = await startFakeGateway();
+  const app = await buildTestApp(mockDb, undefined, url);
+
+  const response = await app.inject({ method: 'GET', url: '/friends', headers: PEER_HEADERS });
+
+  await app.close();
+  await gateway.close();
+  expect(response.statusCode).toBe(403);
+});
+
+test('GET /friends returns 502 when the gateway does not answer', async () => {
+  const app = await buildTestApp(mockDb, undefined, 'http://127.0.0.1:1');
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({ method: 'GET', url: '/friends', cookies: { idk_session: token } });
+
+  await app.close();
+  expect(response.statusCode).toBe(502);
+});
+
+test('GET /node gives the owner the node name', async () => {
+  const { gateway, url } = await startFakeGateway();
+  const app = await buildTestApp(mockDb, undefined, url);
+  const token = app.jwt.sign({ username: 'owner', scope: 'device' });
+
+  const response = await app.inject({ method: 'GET', url: '/node', cookies: { idk_session: token } });
+
+  await app.close();
+  await gateway.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ nickname: 'November-A' });
+});
+
+test('a friend cannot read another friend guestbook through this node', async () => {
+  const app = await buildTestApp(mockDb, 'http://127.0.0.1:1');
+
+  const response = await app.inject({ method: 'GET', url: '/entries/peer/abcd1234', headers: PEER_HEADERS });
+
+  await app.close();
+  expect(response.statusCode).toBe(403);
+});
+
+test('a friend cannot post to another friend guestbook through this node', async () => {
+  const app = await buildTestApp(mockDb, 'http://127.0.0.1:1');
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    headers: PEER_HEADERS,
+    payload: { body: 'hi', targetDomain: 'abcd1234' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(403);
+  expect(mockDb._entries).toHaveLength(0);
 });

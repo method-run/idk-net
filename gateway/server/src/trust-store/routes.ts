@@ -4,7 +4,7 @@ import { inviteFriend, sendInvite, sendSignedPeerRpc } from './invite.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { requireSessionJson } from '../auth/middleware.js';
-import { isInternalCaller } from '../internal-guard.js';
+import { requireInternalCaller } from '../internal-guard.js';
 
 const ACCEPT_PATH = '/peer-rpc/accept';
 
@@ -22,11 +22,7 @@ export async function registerTrustStoreInternalRoutes(
   allowedInternalCidrs: string[] = [],
 ): Promise<void> {
   await app.register(async function internalRoutes(app) {
-    app.addHook('onRequest', async (request, reply) => {
-      if (!isInternalCaller(request.ip, allowedInternalCidrs)) {
-        return reply.status(403).send({ error: 'Forbidden — internal endpoint' });
-      }
-    });
+    app.addHook('onRequest', requireInternalCaller(allowedInternalCidrs));
 
     app.get('/internal/peers/:publicKey', async (request, reply) => {
       const { publicKey } = request.params as { publicKey: string };

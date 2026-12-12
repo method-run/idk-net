@@ -3,15 +3,17 @@ import { useState, useEffect } from 'react';
 
 interface Identity {
   nickname: string;
-  publicKey: string;
 }
+
+const API_BASE = import.meta.env.BASE_URL;
 
 export function RootLayout() {
   const [identity, setIdentity] = useState<Identity | null>(null);
 
   useEffect(() => {
-    fetch('/identity')
-      .then((res) => res.json())
+    // The guestbook server reads the name from the gateway, so this works on the road too.
+    fetch(`${API_BASE}node`)
+      .then((res) => (res.ok ? res.json() : null))
       .then(setIdentity)
       .catch(() => {
         // Identity fetch is best-effort
