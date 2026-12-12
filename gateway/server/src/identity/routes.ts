@@ -6,6 +6,7 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { NotificationService } from '../notification/service.js';
 import { validateWebhookUrl } from '../net/url-safety.js';
 import { authenticateSession } from '../auth/middleware.js';
+import { requireInternalCaller } from '../internal-guard.js';
 
 const NOTIFICATION_TEST_SUBJECT = '[idk-net] Test notification';
 const NOTIFICATION_TEST_BODY =
@@ -21,6 +22,33 @@ const DUCKDNS_HOSTNAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 // the validation is just to catch obvious paste mistakes, not to certify the
 // token works (the next refresh tick will tell us that).
 const DUCKDNS_TOKEN_PATTERN = /^[a-f0-9-]{8,64}$/i;
+
+/**
+ * Register GET /internal/identity on the peer listener: the node's name, for services
+ * on the Docker network. The guestbook shows it in its header, also on the road, where
+ * the admin door's GET /identity is out of reach.
+ *
+ * @complexity O(1) per route registration
+ */
+export async function registerIdentityInternalRoutes(
+  app: FastifyInstance,
+  identityService: IdentityService,
+  allowedInternalCidrs: string[] = [],
+): Promise<void> {
+  await app.register(async function internalRoutes(app) {
+    app.addHook('onRequest', requireInternalCaller(allowedInternalCidrs));
+
+    app.get('/internal/identity', async (_request, reply) => {
+      const identity = await identityService.getIdentity();
+
+      if (!identity) {
+        return reply.status(503).send({ error: 'The node has no identity yet' });
+      }
+
+      return { nickname: identity.nickname };
+    });
+  });
+}
 
 export interface IdentityRouteOptions {
   /** True when the node has a Let's Encrypt email, so the renewal loop runs. */

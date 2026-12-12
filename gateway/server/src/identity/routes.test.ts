@@ -2,7 +2,7 @@ import { test, expect, beforeEach, vi } from 'vitest';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
-import { registerIdentityRoutes } from './routes.js';
+import { registerIdentityRoutes, registerIdentityInternalRoutes } from './routes.js';
 import { createIdentityService, type IdentityDb } from './service.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import { createNotificationService } from '../notification/service.js';
@@ -870,4 +870,36 @@ test("GET /identity/letsencrypt reports the last error when Let's Encrypt is on"
   expect(body.hasCert).toBe(false);
   expect(body.lastError).toBe('Duck DNS refused the TXT record');
   expect(typeof body.lastAttemptAt).toBe('string');
+});
+
+/**
+ * Build an app with only the internal identity route, as the peer listener mounts it.
+ *
+ * @complexity O(1)
+ */
+async function buildInternalTestApp() {
+  const app = Fastify();
+  await registerIdentityInternalRoutes(app, identityService, ['10.10.0.0/24']);
+  await app.ready();
+  return app;
+}
+
+test('GET /internal/identity gives only the node name to a Docker-network caller', async () => {
+  const app = await buildInternalTestApp();
+  const nickname = (await identityService.getIdentity())?.nickname;
+
+  const response = await app.inject({ method: 'GET', url: '/internal/identity', remoteAddress: '10.10.0.30' });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ nickname });
+});
+
+test('GET /internal/identity refuses a caller from outside', async () => {
+  const app = await buildInternalTestApp();
+
+  const response = await app.inject({ method: 'GET', url: '/internal/identity', remoteAddress: '203.0.113.50' });
+
+  await app.close();
+  expect(response.statusCode).toBe(403);
 });

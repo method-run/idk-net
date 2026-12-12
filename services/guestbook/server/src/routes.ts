@@ -14,6 +14,13 @@ const GATEWAY_PORT = 8080;
 // This backstop only stops a stuck gateway call from holding the request open.
 const PEER_CALL_TIMEOUT_MS = 35_000;
 
+// The gateway's plain HTTP port on the Docker network. Its /internal/* routes give the
+// friends list and the node's name to services here, on the road and at home alike.
+const DEFAULT_GATEWAY_URL = 'http://gateway:8080';
+
+// The gateway answers its internal routes at once; a slow answer means it is stuck.
+const GATEWAY_CALL_TIMEOUT_MS = 5_000;
+
 /**
  * Database adapter for guestbook entry storage.
  * Abstracts Drizzle ORM queries behind a testable interface.
@@ -129,6 +136,25 @@ function _checkRateLimit(authorId: string): boolean {
   return true;
 }
 
+/**
+ * Read JSON from one of the gateway's /internal/* routes, or null when the gateway fails.
+ * Lets the guestbook show friends and the node's name without the admin door.
+ * Used by GET /friends and GET /node.
+ *
+ * @complexity O(n) where n is response size, plus the round trip
+ */
+async function _fetchGatewayJson<T>(gatewayUrl: string, path: string): Promise<T | null> {
+  try {
+    const response = await fetch(`${gatewayUrl}${path}`, { signal: AbortSignal.timeout(GATEWAY_CALL_TIMEOUT_MS) });
+
+    if (!response.ok) return null;
+
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 // Implementation details exposed for unit testing.
 export const _test = { checkRateLimit: _checkRateLimit, resetRateLimits: () => lastPostByAuthor.clear() };
 
@@ -144,16 +170,49 @@ export async function registerEntryRoutes(
   db: GuestbookDb,
   /** Override peer guestbook base URL for testing. In production, DNS resolves .idknet domains. */
   peerGuestbookUrlOverride?: string,
+  /** The gateway's address on the Docker network. Tests point it at a stand-in. */
+  gatewayUrl: string = DEFAULT_GATEWAY_URL,
 ): Promise<void> {
   app.addHook('preHandler', async (request, reply) => {
     await authHook(app, request as FastifyRequest & AuthenticatedRequest, reply);
+  });
+
+  // Only the owner sees who their friends are, and only the owner acts as the node
+  // toward a friend. A friend's request carries x-peer-* headers and no session.
+  const ownerOnly = async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!(request as FastifyRequest & AuthenticatedRequest).user) {
+      return reply.status(403).send({ error: 'Only the owner can do this' });
+    }
+  };
+
+  app.get('/friends', { preHandler: ownerOnly }, async (_request, reply) => {
+    const peers = await _fetchGatewayJson<Array<{ nickname: string; hashDomain: string }>>(
+      gatewayUrl,
+      '/internal/peers',
+    );
+
+    if (!peers) {
+      return reply.status(502).send({ error: 'Failed to read the friends list' });
+    }
+
+    return peers.map(({ nickname, hashDomain }) => ({ nickname, hashDomain }));
+  });
+
+  app.get('/node', { preHandler: ownerOnly }, async (_request, reply) => {
+    const identity = await _fetchGatewayJson<{ nickname: string }>(gatewayUrl, '/internal/identity');
+
+    if (!identity) {
+      return reply.status(502).send({ error: 'Failed to read the node name' });
+    }
+
+    return { nickname: identity.nickname };
   });
 
   app.get('/entries', async () => {
     return db.getAllEntries();
   });
 
-  app.get('/entries/peer/:hashDomain', async (request, reply) => {
+  app.get('/entries/peer/:hashDomain', { preHandler: ownerOnly }, async (request, reply) => {
     const { hashDomain } = request.params as { hashDomain: string };
 
     if (!peerGuestbookUrlOverride && !HASH_DOMAIN_PATTERN.test(hashDomain)) {
@@ -189,6 +248,10 @@ export async function registerEntryRoutes(
 
     // Forward to peer's guestbook if targetDomain is specified
     if (targetDomain) {
+      if (!authRequest.user) {
+        return reply.status(403).send({ error: 'Only the owner can do this' });
+      }
+
       if (!peerGuestbookUrlOverride && !HASH_DOMAIN_PATTERN.test(targetDomain)) {
         return reply.status(400).send({ error: 'Invalid targetDomain format' });
       }

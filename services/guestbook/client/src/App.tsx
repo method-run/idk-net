@@ -2,18 +2,16 @@ import { useState, useEffect } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { Entry } from './types.ts';
 
-interface Peer {
-  id: string;
+interface Friend {
   nickname: string;
   hashDomain: string;
-  status: string;
 }
 
 const API_BASE = import.meta.env.BASE_URL;
 
 export function App() {
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [peers, setPeers] = useState<Peer[]>([]);
+  const [peers, setPeers] = useState<Friend[]>([]);
   const [body, setBody] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -43,12 +41,12 @@ export function App() {
 
   async function fetchPeers() {
     try {
-      const response = await fetch('/peers');
+      // The guestbook server reads the list from the gateway, so this works on the road too.
+      const response = await fetch(`${API_BASE}friends`);
 
       if (!response.ok) return;
 
-      const data: Peer[] = await response.json();
-      setPeers(data.filter((p) => p.status === 'trusted'));
+      setPeers(await response.json());
     } catch {
       // Peers are optional
     }
@@ -143,7 +141,7 @@ export function App() {
           <h2>Peer Guestbooks</h2>
           <ul>
             {peers.map((peer) => (
-              <li key={peer.id}>
+              <li key={peer.hashDomain}>
                 <Link to="/peers/$hashDomain" params={{ hashDomain: peer.hashDomain }}>
                   {peer.nickname}'s Guestbook
                 </Link>
