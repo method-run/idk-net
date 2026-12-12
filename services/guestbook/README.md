@@ -8,7 +8,6 @@ parent: services
 parents:
   feature: apps
 kind: module
-status: done
 code:
   - services/guestbook/
 aliases: [first-party service]
@@ -18,7 +17,7 @@ tags: [system/services/guestbook, feature/apps/guestbook]
 # Guestbook
 
 <!-- idk-plans:progress:start (generated) -->
-● 100% (1/1)
+○ 0% (0/1)
 <!-- idk-plans:progress:end -->
 
 The guestbook is the first app on idk-net. Open it at `/guestbook/` on your node. You can read the entries, write a new one, and open a trusted friend's guestbook to read and write there too. Each entry shows who wrote it and whether it came from your node or from a friend.
@@ -67,3 +66,7 @@ The guestbook is the only service in the gateway's service map today (see [Servi
 The cookie name `idk_session` is defined once in the gateway and once in the guestbook. A shared package for one constant would cost more than the duplication. Grep for `idk_session` to find both.
 
 </details>
+
+## Tasks
+
+- [ ] Rework the guestbook into a messenger, so you and a friend can send each other messages

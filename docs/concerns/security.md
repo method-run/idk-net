@@ -14,7 +14,7 @@ tags: [system/security, concern/security]
 # Security
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 62% (5/8)
+◐ 45% (5/11)
 <!-- idk-plans:progress:end -->
 
 Every request to your node must prove who sent it. There are three kinds of caller. You, the owner, log in with a password. A friend's node signs each request with its key. Your own services reach friends through the gateway, which signs for them. Anyone else can see only a few public pages, such as your contact card.
@@ -137,3 +137,7 @@ These fields are not in the database yet.
 - [ ] Let the owner allow or deny each service for each peer (`access_policy`, `service_exceptions`)
 - [x] Refuse a default database password (`idk`, `postgres`, `password`, or empty) outside dev ([secrets.ts](../../gateway/server/src/secrets.ts))
 - [ ] Put the gateway database on its own Docker network, so that services can not reach it (see [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon"))
+- [ ] Get ready for post-quantum cryptography
+  - [ ] Write down which parts are post-quantum today: TLS key exchange uses hybrid X25519MLKEM768 by default (Node 22 with OpenSSL 3.5), and the signatures (Ed25519 for nodes, P-256 for devices and the CA) do not
+  - [ ] Add a check that fails when TLS stops using the hybrid key exchange
+  - [ ] Move the signatures to a post-quantum algorithm. Phones wait until browsers support one in WebCrypto
