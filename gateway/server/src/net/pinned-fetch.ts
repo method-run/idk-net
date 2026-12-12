@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type { TLSSocket } from 'node:tls';
 import { verifyPinnedFingerprint } from '../crypto/tls-cert.js';
+import { PEER_CLIENT_TLS_OPTIONS } from '../tls/policy.js';
 
 // Conservative ceiling for peer-RPC handshakes — slow home connections still fit,
 // but a stalled handshake or non-responsive peer doesn't tie up the request forever.
@@ -60,6 +61,9 @@ export function createPinnedHttpRequest(options: PinnedHttpRequestOptions): http
     path: url.pathname + url.search,
     method,
     headers,
+    // Every HTTPS call through here goes to a friend's node: TLS 1.3, hybrid
+    // post-quantum key exchange only.
+    ...(useHttps ? PEER_CLIENT_TLS_OPTIONS : {}),
   };
 
   if (caPin) {

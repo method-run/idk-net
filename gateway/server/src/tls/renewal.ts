@@ -15,6 +15,7 @@ import type { Server as HttpsServer } from 'node:https';
 import type { FastifyBaseLogger } from 'fastify';
 import type { IdentityService } from '../identity/service.js';
 import { obtainCertificate, createDuckdnsDns01Solver, type AcmeClientFactory } from './letsencrypt.js';
+import { DOOR_TLS_OPTIONS } from './policy.js';
 
 // Renew when the cert has fewer than this many days left. Lets Encrypt certs
 // are 90 days; 30 days of slack gives ample retry time if a renewal fails.
@@ -124,7 +125,9 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
     if (adminServer) {
       // Hot-swap the cert on the admin listener. Existing connections keep
       // the prior cert; new connections get the renewed one.
+      // setSecureContext replaces every TLS option, so the door rules go in again.
       adminServer.setSecureContext({
+        ...DOOR_TLS_OPTIONS,
         cert: result.certPem,
         key: result.keyPem,
       });
