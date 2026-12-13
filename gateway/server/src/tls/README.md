@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 33% (13/39) · 1 deferred
+◐ 46% (18/39) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -35,7 +35,7 @@ If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md
 **Three kinds of certificate.** The node can serve:
 
 1. A **self-signed certificate**. [Identity](../identity/README.md "identity") makes it at first boot ([service.ts](../identity/service.ts), [tls-cert.ts](../crypto/tls-cert.ts)): ECDSA P-256, 5-year validity, common name = hash domain, and no subject alternative names. It is the fallback when no CA-signed leaf exists.
-2. A **CA-signed leaf**. `ensureCustomCa` mints the personal CA one time (ECDSA P-256, 10-year validity, [custom-ca.ts](custom-ca.ts)). The CA key is encrypted at rest with the encryption secret. The CA cert is public: devices download it from `GET /identity/ca-cert`. `ensureServingCert` then signs a leaf (fresh P-256 key, 397-day validity) and stores it as the served cert.
+2. A **CA-signed leaf**. `ensureCustomCa` makes the personal CA when the node has none (ECDSA P-384, 10-year validity, [custom-ca.ts](custom-ca.ts)). The node keeps it in the `node_cas` table with the role "current". The CA key is encrypted at rest with the encryption secret. The CA cert is public: devices download it from `GET /identity/ca-cert`. `ensureServingCert` then signs a leaf (fresh key, 397-day validity) and stores it as the served cert. The leaf uses the CA's own key type and hash, so a node made before P-384 keeps its P-256 CA and P-256 leaves until you replace the CA.
 3. A **Let's Encrypt certificate**, from ACME DNS-01 through Duck DNS TXT records ([Let's Encrypt](./letsencrypt.md "letsencrypt")). DNS-01 is used because most home networks cannot accept inbound port 80.
 
 The priority is Let's Encrypt, then CA leaf, then self-signed. The peer listener (8443) serves the CA leaf, or the self-signed fallback. The admin listener (8444) serves a stored, unexpired Let's Encrypt cert when there is one. Otherwise it serves the same cert as the peer listener.
@@ -55,6 +55,10 @@ The leaf is re-signed at boot when it is not signed by the CA, has fewer than 30
 
 **TLS rules.** [policy.ts](policy.ts) holds the TLS rules: TLS 1.3 only on every door and on calls to a friend's node. Your node's calls to a friend's node offer only the hybrid `SecP384r1MLKEM1024`. The doors answer calls from friends' nodes and browsers. They offer the hybrids first, and keep classical ones as a fallback for browsers. A certificate swap with `setSecureContext` passes the door rules again, because it replaces every TLS option. See [Security](../../../../docs/concerns/security.md "security").
 
+**CA names.** Each new CA's name has the year and a short random code, such as "alice personal CA 2026 a1b2". It has a subject key ID, and each leaf it signs carries that ID as its authority key ID. Two CAs with the same name break the cross-signed path during a CA replacement. A CA never has a path length limit, for the same reason.
+
+**The CA panel.** Settings shows the CA's key type, the date it was made, the date it runs out, and a download link (`GET /identity/ca`). A line warns when the key type is older than P-384, or when the CA runs out within a year. Home shows a small notice for the same warnings, with a link to Settings.
+
 Set `GATEWAY_HTTPS_ENABLED=false` to run with HTTP only. Use this only for local tests.
 
 </details>
@@ -64,9 +68,7 @@ Set `GATEWAY_HTTPS_ENABLED=false` to run with HTTP only. Use this only for local
 
 You replace the personal CA in Settings, in two steps. You can replace it when its key type is old, when it runs out soon, or when its key leaked.
 
-**The CA panel.** It shows the CA's key type, the date it was made, and the date it runs out. A line warns when the key type is older than P-384, or when the CA runs out within a year. The dashboard shows a small notice for the same warnings.
-
-**Three roles.** The node keeps its CAs in a table, each with a role:
+**Three roles.** The node keeps its CAs in the `node_cas` table, each with a role. Only "current" exists today:
 
 | Role | What it does |
 |---|---|
@@ -121,12 +123,12 @@ A friend's node that is offline past the end can not reach your public door. But
   - [ ] Check on a schedule whether the leaf misses an address or runs out soon, and sign a new one
   - [ ] Swap the new leaf into the running doors without a restart, as the Let's Encrypt renewal does
   - [ ] Keep leaves short (weeks, not 397 days) once the scheduled re-sign works
-- [ ] Show the CA in Settings, and make new CAs with P-384
-  - [ ] Keep the node's CAs in a table with a role, and move the `custom_ca_*` columns into it, so an existing node keeps its CA
-  - [ ] Make new CAs and the leaves they sign with P-384, and sign with the curve and hash of the issuer's key, not a fixed P-256 and SHA-256
-  - [ ] Give each new CA its own name, with the year in it, and a subject key ID, and put the authority key ID in each leaf. Two CAs with the same name break the cross-signed path. Never give a CA a path length limit, because it breaks the cross-signed path too
-  - [ ] Show the CA's key type, start date, and end date in Settings
-  - [ ] Warn in Settings and on the dashboard when the key type is older than P-384, or the CA runs out within a year
+- [/] Show the CA in Settings, and make new CAs with P-384
+  - [x] Keep the node's CAs in a table with a role, and move the `custom_ca_*` columns into it, so an existing node keeps its CA
+  - [x] Make new CAs and the leaves they sign with P-384, and sign with the curve and hash of the issuer's key, not a fixed P-256 and SHA-256
+  - [x] Give each new CA its own name, with the year in it, and a subject key ID, and put the authority key ID in each leaf. Two CAs with the same name break the cross-signed path. Never give a CA a path length limit, because it breaks the cross-signed path too
+  - [x] Show the CA's key type, start date, and end date in Settings
+  - [x] Warn in Settings and on the dashboard when the key type is older than P-384, or the CA runs out within a year
   - [ ] In the easy mode, say "Devices: not needed. You use Let's Encrypt", and leave devices out of the overlap list
 - [ ] Replace the CA in two steps, with an overlap for the old one
   - [ ] Prepare a next CA, offer its download, and let the owner cancel it

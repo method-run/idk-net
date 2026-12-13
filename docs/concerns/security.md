@@ -142,7 +142,8 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`. Bu
 | Private keys and tokens at rest | AES-256-GCM | Yes |
 | Owner sessions | HMAC (JWT) | Yes |
 | Node identity and request signatures | Ed25519 | No |
-| Device keys, and the personal CA | P-256 | No |
+| Device keys | P-256 | No |
+| The personal CA and the door certificates it signs | P-384 for new nodes. A node made before keeps P-256 until you replace its CA | No |
 
 - The TLS rules are in one file, [policy.ts](../../gateway/server/src/tls/policy.ts): TLS 1.3 only, and the key exchange groups for the doors and for calls to a friend's node. They need OpenSSL 3.5 or newer. Check your runtime with `node -p process.versions.openssl`.
 - Your node cannot call a friend's node on an older runtime or an older idk-net, because the call offers only `SecP384r1MLKEM1024`.
