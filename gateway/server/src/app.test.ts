@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildAdminApp } from './app.js';
-import { createIdentityService, type IdentityDb } from './identity/service.js';
+import { createIdentityService, type IdentityDb, type StoredCa } from './identity/service.js';
 import {
   createMockTrustStoreDb,
   createMockTrustedDevicesDb,
@@ -38,6 +38,7 @@ function createMockDb() {
 
 function createMockIdentityDb(): IdentityDb {
   let stored: any = null;
+  let currentCa: StoredCa | null = null;
   return {
     async getIdentity() {
       return stored;
@@ -83,12 +84,11 @@ function createMockIdentityDb(): IdentityDb {
         stored.tlsFingerprint = data.tlsFingerprint;
       }
     },
-    async setCustomCa(data) {
-      if (stored) {
-        stored.customCaCertPem = data.certPem;
-        stored.customCaKeyEncrypted = data.keyEncrypted;
-        stored.customCaKeyIv = data.keyIv;
-      }
+    async getCurrentCa() {
+      return currentCa;
+    },
+    async addCurrentCa(data) {
+      currentCa = { id: 'ca-1', role: 'current' as const, ...data, createdAt: new Date() };
     },
     async setDuckdnsConfig() {},
     async clearDuckdnsConfig() {},

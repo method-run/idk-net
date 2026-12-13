@@ -17,8 +17,13 @@ import { pemToDer, pkcs8ToPem } from '../crypto/tls-cert.js';
 
 x509.cryptoProvider.set(webcrypto as Crypto);
 
-const ECDSA_P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
-const SIGNING_ALGORITHM = { name: 'ECDSA', hash: 'SHA-256' } as const;
+// New CAs use P-384. A node keeps an older P-256 CA until the owner replaces it, so signing
+// takes the curve and hash from the CA's own key.
+export type CaCurve = 'P-256' | 'P-384';
+const NEW_CA_CURVE: CaCurve = 'P-384';
+const HASH_FOR_CURVE: Record<CaCurve, string> = { 'P-256': 'SHA-256', 'P-384': 'SHA-384' };
+// A short random code in each CA name. Two CAs with one name break a cross-signed chain.
+const CA_NAME_CODE_BYTES = 2;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const SERIAL_NUMBER_BYTES = 16;
 
@@ -36,10 +41,24 @@ export interface CertKeyPair {
   keyPem: string;
 }
 
-function randomSerial(): string {
-  return Array.from(webcrypto.getRandomValues(new Uint8Array(SERIAL_NUMBER_BYTES)))
+function randomHex(bytes: number): string {
+  return Array.from(webcrypto.getRandomValues(new Uint8Array(bytes)))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+function randomSerial(): string {
+  return randomHex(SERIAL_NUMBER_BYTES);
+}
+
+function curveOf(cert: x509.X509Certificate): CaCurve {
+  const curve = (cert.publicKey.algorithm as EcKeyAlgorithm).namedCurve;
+
+  if (curve !== 'P-256' && curve !== 'P-384') {
+    throw new Error(`Unsupported CA key type: ${curve}`);
+  }
+
+  return curve;
 }
 
 async function exportKeyPem(privateKey: CryptoKey): Promise<string> {
@@ -48,32 +67,55 @@ async function exportKeyPem(privateKey: CryptoKey): Promise<string> {
 }
 
 /**
- * Generate a self-signed X.509 CA (ECDSA P-256) the gateway signs its own leaf certs
+ * Generate a self-signed X.509 CA (ECDSA P-384) the gateway signs its own leaf certs
  * with. cA=true + keyCertSign is what makes browsers accept its signatures once the
- * CA is installed in the device trust store. Called once, at first boot.
+ * CA is installed in the device trust store. Its name gets the year and a random code,
+ * so no two CAs share a name. Called at first boot.
  *
  * @complexity O(1) plus keypair generation
  */
 export async function generateCa(commonName: string): Promise<CertKeyPair> {
-  const keys = await webcrypto.subtle.generateKey(ECDSA_P256, true, ['sign', 'verify']);
+  const keys = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: NEW_CA_CURVE }, true, [
+    'sign',
+    'verify',
+  ]);
   const notBefore = new Date();
   const notAfter = new Date(notBefore.getTime() + CA_VALIDITY_DAYS * MS_PER_DAY);
+  const name = `${commonName} ${notBefore.getUTCFullYear()} ${randomHex(CA_NAME_CODE_BYTES)}`;
 
   const cert = await x509.X509CertificateGenerator.createSelfSigned({
     serialNumber: randomSerial(),
-    name: `CN=${commonName}`,
+    name: `CN=${name}`,
     notBefore,
     notAfter,
-    signingAlgorithm: SIGNING_ALGORITHM,
+    signingAlgorithm: { name: 'ECDSA', hash: HASH_FOR_CURVE[NEW_CA_CURVE] },
     keys,
     extensions: [
-      // cA=true, critical. No pathLen constraint: this root only signs leaves.
+      // cA=true, critical. Never set a pathLen: it would break a cross-signed chain when
+      // the owner replaces this CA.
       new x509.BasicConstraintsExtension(true, undefined, true),
       new x509.KeyUsagesExtension(x509.KeyUsageFlags.keyCertSign | x509.KeyUsageFlags.cRLSign, true),
+      await x509.SubjectKeyIdentifierExtension.create(keys.publicKey),
     ],
   });
 
   return { certPem: cert.toString('pem'), keyPem: await exportKeyPem(keys.privateKey) };
+}
+
+export interface CaDescription {
+  keyType: CaCurve;
+  notBefore: Date;
+  notAfter: Date;
+}
+
+/**
+ * Read a CA certificate's key type and dates, for the CA panel in Settings.
+ *
+ * @complexity O(n) in the certificate size
+ */
+export function describeCa(certPem: string): CaDescription {
+  const cert = new x509.X509Certificate(certPem);
+  return { keyType: curveOf(cert), notBefore: cert.notBefore, notAfter: cert.notAfter };
 }
 
 /** Split reachable addresses into SAN entries, classifying each as an IP literal or DNS name. */
@@ -86,8 +128,15 @@ function toSanEntries(addresses: string[]): x509.JsonGeneralName[] {
     .map((a) => ({ type: isIP(a) ? 'ip' : 'dns', value: a }) as x509.JsonGeneralName);
 }
 
+// Point a leaf at its CA's key ID, but only when the CA has one. An older CA has none, and a
+// key ID that matches nothing breaks the chain check.
+async function authorityKeyId(caCert: x509.X509Certificate): Promise<x509.Extension[]> {
+  const caKeyId = caCert.getExtension(x509.SubjectKeyIdentifierExtension)?.keyId;
+  return caKeyId ? [new x509.AuthorityKeyIdentifierExtension(caKeyId)] : [];
+}
+
 /**
- * Sign a short-lived leaf cert (fresh ECDSA P-256 keypair) with the custom CA,
+ * Sign a short-lived leaf cert (fresh keypair on the CA's own curve) with the custom CA,
  * carrying the given addresses as Subject Alternative Names. This is the cert the
  * gateway actually serves; it's re-signed when the public IP changes. Because it
  * chains to a CA the device already trusts, there's no browser warning.
@@ -102,11 +151,11 @@ export async function signLeaf(options: {
   sans: string[];
 }): Promise<CertKeyPair> {
   const caCert = new x509.X509Certificate(options.caCertPem);
-  const caPrivateKey = await webcrypto.subtle.importKey('pkcs8', pemToDer(options.caKeyPem), ECDSA_P256, false, [
-    'sign',
-  ]);
+  const curve = curveOf(caCert);
+  const ecdsa = { name: 'ECDSA', namedCurve: curve };
+  const caPrivateKey = await webcrypto.subtle.importKey('pkcs8', pemToDer(options.caKeyPem), ecdsa, false, ['sign']);
 
-  const leafKeys = await webcrypto.subtle.generateKey(ECDSA_P256, true, ['sign', 'verify']);
+  const leafKeys = await webcrypto.subtle.generateKey(ecdsa, true, ['sign', 'verify']);
   const notBefore = new Date();
   const notAfter = new Date(notBefore.getTime() + LEAF_VALIDITY_DAYS * MS_PER_DAY);
 
@@ -116,7 +165,7 @@ export async function signLeaf(options: {
     issuer: caCert.subject,
     notBefore,
     notAfter,
-    signingAlgorithm: SIGNING_ALGORITHM,
+    signingAlgorithm: { name: 'ECDSA', hash: HASH_FOR_CURVE[curve] },
     publicKey: leafKeys.publicKey,
     signingKey: caPrivateKey,
     extensions: [
@@ -124,6 +173,7 @@ export async function signLeaf(options: {
       new x509.KeyUsagesExtension(x509.KeyUsageFlags.digitalSignature | x509.KeyUsageFlags.keyEncipherment),
       new x509.ExtendedKeyUsageExtension([x509.ExtendedKeyUsage.serverAuth, x509.ExtendedKeyUsage.clientAuth]),
       new x509.SubjectAlternativeNameExtension(toSanEntries(options.sans)),
+      ...(await authorityKeyId(caCert)),
     ],
   });
 

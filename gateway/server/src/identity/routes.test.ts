@@ -3,7 +3,7 @@ import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerIdentityRoutes, registerIdentityInternalRoutes } from './routes.js';
-import { createIdentityService, type IdentityDb } from './service.js';
+import { createIdentityService, type IdentityDb, type StoredCa } from './service.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import { createNotificationService } from '../notification/service.js';
 import type { NotificationDb } from '../db/notification-db.js';
@@ -36,9 +36,6 @@ function createMockDb(): IdentityDb {
     webhookLastError: string | null;
     webhookLastAddress: string | null;
     webhookLastKind: string | null;
-    customCaCertPem: string | null;
-    customCaKeyEncrypted: string | null;
-    customCaKeyIv: string | null;
     letsencryptCertPem: string | null;
     letsencryptKeyEncrypted: string | null;
     letsencryptKeyIv: string | null;
@@ -48,6 +45,7 @@ function createMockDb(): IdentityDb {
     letsencryptLastAttemptAt: Date | null;
     letsencryptLastError: string | null;
   } | null = null;
+  let currentCa: StoredCa | null = null;
   return {
     async getIdentity() {
       return stored;
@@ -74,9 +72,6 @@ function createMockDb(): IdentityDb {
         webhookLastError: null,
         webhookLastAddress: null,
         webhookLastKind: null,
-        customCaCertPem: null,
-        customCaKeyEncrypted: null,
-        customCaKeyIv: null,
         letsencryptCertPem: null,
         letsencryptKeyEncrypted: null,
         letsencryptKeyIv: null,
@@ -87,12 +82,11 @@ function createMockDb(): IdentityDb {
         letsencryptLastError: null,
       };
     },
-    async setCustomCa(data) {
-      if (stored) {
-        stored.customCaCertPem = data.certPem;
-        stored.customCaKeyEncrypted = data.keyEncrypted;
-        stored.customCaKeyIv = data.keyIv;
-      }
+    async getCurrentCa() {
+      return currentCa;
+    },
+    async addCurrentCa(data) {
+      currentCa = { id: 'ca-1', role: 'current' as const, ...data, createdAt: new Date() };
     },
     async updateNickname(nickname: string) {
       if (stored) stored.nickname = nickname;
@@ -902,4 +896,29 @@ test('GET /internal/identity refuses a caller from outside', async () => {
 
   await app.close();
   expect(response.statusCode).toBe(403);
+});
+
+test('GET /identity/ca gives the CA key type, dates, and warnings to the owner', async () => {
+  await identityService.ensureCustomCa();
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({ method: 'GET', url: '/identity/ca', cookies: { idk_session: token } });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toMatchObject({ keyType: 'P-384', warnings: [] });
+  expect(Date.parse(response.json().notAfter)).toBeGreaterThan(Date.now());
+});
+
+test('GET /identity/ca needs a sign-in, and says when there is no CA', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const noAuth = await app.inject({ method: 'GET', url: '/identity/ca' });
+  const noCa = await app.inject({ method: 'GET', url: '/identity/ca', cookies: { idk_session: token } });
+
+  await app.close();
+  expect(noAuth.statusCode).toBe(401);
+  expect(noCa.statusCode).toBe(404);
 });

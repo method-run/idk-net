@@ -3,6 +3,7 @@ import { useTitle } from '../hooks/useTitle.ts';
 import { useAppContext } from '../context.tsx';
 import { setGatewayUrl } from '../lib/gateway-url.ts';
 import { TrustedDevices } from './TrustedDevices.tsx';
+import { CaPanel } from './CaPanel.tsx';
 
 interface Identity {
   nickname: string;
@@ -481,6 +482,8 @@ export function Settings() {
           </>
         )}
       </section>
+
+      <CaPanel />
 
       <section>
         <h3>Recovery</h3>

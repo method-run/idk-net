@@ -26,7 +26,7 @@ const P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
 const SIGN_ALG = { name: 'ECDSA', hash: 'SHA-256' } as const;
 
 // The login reply carries the node's name, so the stub db answers getIdentity
-// with only the fields that name needs. Nothing else on these paths reads it.
+// with only the fields that name needs, and has no CA. Nothing else on these paths reads it.
 const stubIdentityDb = {
   async getIdentity() {
     return {
@@ -34,6 +34,9 @@ const stubIdentityDb = {
       publicKey: `ed25519:${Buffer.alloc(32, 1).toString('base64')}`,
       nodeUrl: 'https://node.example:8443',
     };
+  },
+  async getCurrentCa() {
+    return null;
   },
 } as unknown as IdentityDb;
 

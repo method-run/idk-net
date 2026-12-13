@@ -1,7 +1,8 @@
 import 'reflect-metadata'; // must load before @peculiar/x509 (tsyringe) — see custom-ca.ts
 import { test, expect } from 'vitest';
 import * as x509 from '@peculiar/x509';
-import { generateCa, signLeaf } from './custom-ca.js';
+import { generateCa, signLeaf, describeCa } from './custom-ca.js';
+import { webcrypto } from 'node:crypto';
 
 test('generateCa produces a self-signed CA certificate (cA=true)', async () => {
   const ca = await generateCa('idk-net personal CA');
@@ -66,4 +67,89 @@ test('a leaf signed by one CA does NOT verify against a different CA (forgery gu
   const leafCert = new x509.X509Certificate(leaf.certPem);
   const caBCert = new x509.X509Certificate(caB.certPem);
   expect(await leafCert.verify({ publicKey: caBCert.publicKey, signatureOnly: true })).toBe(false);
+});
+
+// --- P-384, unique names, and key IDs ---
+
+function curveOf(certPem: string): string {
+  return (new x509.X509Certificate(certPem).publicKey.algorithm as EcKeyAlgorithm).namedCurve;
+}
+
+// A CA made the way nodes made them before P-384: P-256, SHA-256, no key ID.
+async function makeOldStyleCa(): Promise<{ certPem: string; keyPem: string }> {
+  const keys = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const cert = await x509.X509CertificateGenerator.createSelfSigned({
+    serialNumber: '01',
+    name: 'CN=old personal CA',
+    notBefore: new Date(),
+    notAfter: new Date(Date.now() + 3650 * 86_400_000),
+    signingAlgorithm: { name: 'ECDSA', hash: 'SHA-256' },
+    keys: keys as CryptoKeyPair,
+    extensions: [
+      new x509.BasicConstraintsExtension(true, undefined, true),
+      new x509.KeyUsagesExtension(x509.KeyUsageFlags.keyCertSign | x509.KeyUsageFlags.cRLSign, true),
+    ],
+  });
+  const pkcs8 = Buffer.from(await webcrypto.subtle.exportKey('pkcs8', (keys as CryptoKeyPair).privateKey));
+  const keyPem = `-----BEGIN PRIVATE KEY-----\n${pkcs8
+    .toString('base64')
+    .match(/.{1,64}/g)!
+    .join('\n')}\n-----END PRIVATE KEY-----\n`;
+  return { certPem: cert.toString('pem'), keyPem };
+}
+
+test('a new CA uses P-384, signed with SHA-384, with no path length limit', async () => {
+  const ca = await generateCa('alice personal CA');
+  const cert = new x509.X509Certificate(ca.certPem);
+
+  expect(curveOf(ca.certPem)).toBe('P-384');
+  expect((cert.signatureAlgorithm as EcdsaParams & { hash: Algorithm }).hash.name).toBe('SHA-384');
+  // A path length limit on a root breaks a cross-signed path later.
+  expect(cert.getExtension(x509.BasicConstraintsExtension)?.pathLength).toBeUndefined();
+});
+
+test('each new CA has its own name, with the year in it, and a subject key ID', async () => {
+  const a = new x509.X509Certificate((await generateCa('alice personal CA')).certPem);
+  const b = new x509.X509Certificate((await generateCa('alice personal CA')).certPem);
+  const year = String(new Date().getUTCFullYear());
+
+  expect(a.subject).toContain(`alice personal CA ${year}`);
+  expect(a.subject).not.toBe(b.subject);
+  expect(a.getExtension(x509.SubjectKeyIdentifierExtension)?.keyId).toMatch(/^[0-9a-f]+$/);
+});
+
+test('a leaf under a new CA uses P-384, and points to the CA by its key ID', async () => {
+  const ca = await generateCa('alice personal CA');
+  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'n', sans: ['localhost'] });
+  const caCert = new x509.X509Certificate(ca.certPem);
+  const leafCert = new x509.X509Certificate(leaf.certPem);
+
+  expect(curveOf(leaf.certPem)).toBe('P-384');
+  expect(await leafCert.verify({ publicKey: caCert.publicKey, signatureOnly: true })).toBe(true);
+  expect(leafCert.getExtension(x509.AuthorityKeyIdentifierExtension)?.keyId).toBe(
+    caCert.getExtension(x509.SubjectKeyIdentifierExtension)?.keyId,
+  );
+});
+
+test('a leaf under an old P-256 CA uses P-256, and has no authority key ID', async () => {
+  const ca = await makeOldStyleCa();
+  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'n', sans: ['localhost'] });
+  const leafCert = new x509.X509Certificate(leaf.certPem);
+
+  expect(curveOf(leaf.certPem)).toBe('P-256');
+  expect(
+    await leafCert.verify({ publicKey: new x509.X509Certificate(ca.certPem).publicKey, signatureOnly: true }),
+  ).toBe(true);
+  expect(leafCert.getExtension(x509.AuthorityKeyIdentifierExtension)).toBeNull();
+});
+
+test('describeCa gives the key type and the dates', async () => {
+  const ca = await generateCa('alice personal CA');
+  const old = await makeOldStyleCa();
+
+  const info = describeCa(ca.certPem);
+
+  expect(info.keyType).toBe('P-384');
+  expect(info.notAfter.getTime() - info.notBefore.getTime()).toBe(3650 * 86_400_000);
+  expect(describeCa(old.certPem).keyType).toBe('P-256');
 });

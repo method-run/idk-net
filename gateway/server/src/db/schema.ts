@@ -57,13 +57,6 @@ export const nodeIdentity = pgTable('node_identity', {
   webhookLastError: text('webhook_last_error'),
   webhookLastAddress: text('webhook_last_address'),
   webhookLastKind: text('webhook_last_kind'),
-  // Encrypt). The CA public cert is downloadable (/admin/ca-cert) for one-time
-  // install on a device; its private key is encrypted at rest with the same AEAD as
-  // the other secrets. Leaf certs the gateway serves are signed by this CA and stored
-  // in tls_cert_pem/tls_key_* above.
-  customCaCertPem: text('custom_ca_cert_pem'),
-  customCaKeyEncrypted: text('custom_ca_key_encrypted'),
-  customCaKeyIv: text('custom_ca_key_iv'),
   // Let's Encrypt cert for the admin listener (admin opt-in via Duck DNS).
   // Cert + private key + ACME account key encrypted at rest with the same
   // AEAD as other admin secrets. Account key persists so we don't create a
@@ -134,6 +127,24 @@ export const services = pgTable('services', {
   // none, peers, or internet. Recorded only; nothing enforces it yet.
   egress: varchar('egress', { length: 16 }).notNull().default('none'),
   enabled: boolean('enabled').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Stores the node's personal CAs. Exactly one has the role 'current': it signs the door
+ * certificates, and the contact card carries it. The key is encrypted at rest with the
+ * same AEAD as the node's other private keys; the certificate is public. Key type and
+ * dates are read from the certificate.
+ * Used by the identity service (identity-db.ts) and the CA panel in Settings.
+ *
+ * @complexity O(1) per query (one current row, enforced by a partial unique index)
+ */
+export const nodeCas = pgTable('node_cas', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  role: varchar('role', { length: 16 }).notNull(),
+  certPem: text('cert_pem').notNull(),
+  keyEncrypted: text('key_encrypted').notNull(),
+  keyIv: text('key_iv').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

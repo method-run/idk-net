@@ -1,5 +1,5 @@
 import { test, expect, beforeEach } from 'vitest';
-import { createIdentityService, type IdentityDb, _test } from './service.js';
+import { createIdentityService, type IdentityDb, type StoredCa, _test } from './service.js';
 import { verifySignature } from '../crypto/verification.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { generateCa, signLeaf } from '../tls/custom-ca.js';
@@ -33,9 +33,6 @@ interface StoredIdentity {
   webhookLastError: string | null;
   webhookLastAddress: string | null;
   webhookLastKind: string | null;
-  customCaCertPem: string | null;
-  customCaKeyEncrypted: string | null;
-  customCaKeyIv: string | null;
   letsencryptCertPem: string | null;
   letsencryptKeyEncrypted: string | null;
   letsencryptKeyIv: string | null;
@@ -46,11 +43,15 @@ interface StoredIdentity {
   letsencryptLastError: string | null;
 }
 
-function createMockDb(): IdentityDb & { _stored: any } {
+function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
   let stored: StoredIdentity | null = null;
+  let currentCa: StoredCa | null = null;
   return {
     get _stored() {
       return stored;
+    },
+    get _ca() {
+      return currentCa;
     },
     async getIdentity() {
       return stored;
@@ -77,9 +78,6 @@ function createMockDb(): IdentityDb & { _stored: any } {
         webhookLastError: null,
         webhookLastAddress: null,
         webhookLastKind: null,
-        customCaCertPem: null,
-        customCaKeyEncrypted: null,
-        customCaKeyIv: null,
         letsencryptCertPem: null,
         letsencryptKeyEncrypted: null,
         letsencryptKeyIv: null,
@@ -93,12 +91,11 @@ function createMockDb(): IdentityDb & { _stored: any } {
     async updateNickname(nickname: string) {
       if (stored) stored.nickname = nickname;
     },
-    async setCustomCa(data) {
-      if (stored) {
-        stored.customCaCertPem = data.certPem;
-        stored.customCaKeyEncrypted = data.keyEncrypted;
-        stored.customCaKeyIv = data.keyIv;
-      }
+    async getCurrentCa() {
+      return currentCa;
+    },
+    async addCurrentCa(data) {
+      currentCa = { id: 'ca-1', role: 'current' as const, ...data, createdAt: new Date() };
     },
     async updateNodeUrl(nodeUrl: string) {
       if (stored) stored.nodeUrl = nodeUrl;
@@ -438,9 +435,9 @@ test('ensureCustomCa generates + persists a personal CA (key encrypted at rest),
   const caCert = await service.getCustomCaCert();
   expect(caCert).toContain('BEGIN CERTIFICATE');
   // The private key is stored encrypted, never as plaintext PEM.
-  expect(mockDb._stored.customCaKeyEncrypted).toBeTruthy();
-  expect(mockDb._stored.customCaKeyEncrypted).not.toContain('BEGIN');
-  expect(mockDb._stored.customCaKeyIv).toBeTruthy();
+  expect(mockDb._ca.keyEncrypted).toBeTruthy();
+  expect(mockDb._ca.keyEncrypted).not.toContain('BEGIN');
+  expect(mockDb._ca.keyIv).toBeTruthy();
 
   // Idempotent: a second call does not mint a new CA.
   await service.ensureCustomCa();
@@ -556,4 +553,56 @@ test('manual nodeUrl saved after Duck DNS still overrides the Duck DNS-derived U
 
   const identity = await service.getIdentity();
   expect(identity!.contactCard.endpoints[0]).toBe('https://gateway.custom-domain.example:8443');
+});
+
+// --- The CA panel: key type, dates, and warnings ---
+
+test('a new node gets a P-384 CA, and getCaInfo reports it with no warnings', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+
+  const info = await service.getCaInfo();
+
+  expect(info?.keyType).toBe('P-384');
+  expect(info?.warnings).toEqual([]);
+  expect(info!.notAfter.getTime()).toBeGreaterThan(Date.now());
+});
+
+test('getCaInfo is null before a CA exists', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+
+  expect(await service.getCaInfo()).toBeNull();
+});
+
+test('a CA with an older key type gets the old-key-type warning', async () => {
+  const { describeCaForOwner } = _test;
+  // A P-256 certificate stands in for an older CA: only its key type matters here.
+  const old = await generateSelfSignedCert({ commonName: 'old CA', validityDays: 3650 });
+
+  expect(describeCaForOwner(old.certPem, new Date()).warnings).toEqual(['old-key-type']);
+});
+
+test('a CA that runs out within a year gets the ends-soon warning', async () => {
+  const { describeCaForOwner } = _test;
+  const ca = await generateCa('alice personal CA');
+  const notAfter = new X509Certificate(ca.certPem).validToDate;
+  const now = new Date(notAfter.getTime() - 100 * 86_400_000);
+
+  expect(describeCaForOwner(ca.certPem, now).warnings).toEqual(['ends-soon']);
+});
+
+test('an existing node keeps its CA, and its door certificate uses the same key type', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  const first = await service.getCustomCaCert();
+
+  await service.ensureCustomCa();
+  await service.ensureServingCert();
+
+  expect(await service.getCustomCaCert()).toBe(first);
+  const leaf = new X509Certificate((await service.getTlsCert())!.certPem);
+  expect(leaf.publicKey.asymmetricKeyDetails?.namedCurve).toBe('secp384r1');
 });
