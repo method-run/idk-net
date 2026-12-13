@@ -171,6 +171,7 @@ export async function registerTrustStoreAdminRoutes(
               body: JSON.stringify({ publicKey: identity.publicKey }),
               tlsFingerprint: peer.tlsFingerprint ?? undefined,
               caCertPem: peer.tlsCaCertPem ?? undefined,
+              hashDomain: peer.hashDomain || undefined,
               log: request.log,
             });
           } catch {
@@ -207,6 +208,7 @@ export async function registerTrustStoreAdminRoutes(
         peer.notes ?? undefined,
         peer.tlsFingerprint ?? undefined,
         peer.tlsCaCertPem ?? undefined,
+        peer.hashDomain || undefined,
       );
 
       if (newStatus === 'invite_failed') {

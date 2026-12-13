@@ -333,3 +333,74 @@ test('pinnedRequest refuses a peer that has only classical key exchange', async 
 test('pinnedRequest refuses a peer that has only TLS 1.2', async () => {
   expect(await callPeerWithTls({ maxVersion: 'TLSv1.2' })).not.toBe(200);
 });
+
+// The name a call asks for (TLS SNI), as the door sees it. undefined when the call sends none.
+async function nameAskedFor(
+  host: string,
+  options: { caCertPem?: string; tlsFingerprint?: string; hashDomain?: string },
+  serverTls: { cert: string; key: string },
+): Promise<string | undefined> {
+  let seen: string | false | null | undefined;
+  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, ...serverTls }, (req, res) => {
+    seen = (req.socket as import('node:tls').TLSSocket).servername;
+    res.writeHead(200);
+    res.end('ok');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    await pinnedRequest({ url: new URL(`https://${host}:${port}/`), method: 'GET', headers: {}, ...options });
+    return seen || undefined;
+  } finally {
+    server.close();
+  }
+}
+
+test("a call to a friend's node asks for <hash>.idknet by name, at an IP address", async () => {
+  const ca = await generateCa('peer CA');
+  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'peer', sans: ['127.0.0.1'] });
+
+  const name = await nameAskedFor(
+    '127.0.0.1',
+    { caCertPem: ca.certPem, hashDomain: 'abcd1234' },
+    { cert: leaf.certPem, key: leaf.keyPem },
+  );
+
+  expect(name).toBe('abcd1234.idknet');
+});
+
+test("a call to a friend's node asks for <hash>.idknet by name, at a host name", async () => {
+  const ca = await generateCa('peer CA');
+  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'peer', sans: ['localhost'] });
+
+  const name = await nameAskedFor(
+    'localhost',
+    { caCertPem: ca.certPem, hashDomain: 'abcd1234' },
+    { cert: leaf.certPem, key: leaf.keyPem },
+  );
+
+  expect(name).toBe('abcd1234.idknet');
+});
+
+test('a friend with only a leaf fingerprint also gets asked for <hash>.idknet', async () => {
+  const self = await generateSelfSignedCert({ commonName: 'peer', validityDays: 1 });
+  const fingerprint = computeCertFingerprint(self.certPem);
+
+  const name = await nameAskedFor(
+    '127.0.0.1',
+    { tlsFingerprint: fingerprint, hashDomain: 'abcd1234' },
+    { cert: self.certPem, key: self.keyPem },
+  );
+
+  expect(name).toBe('abcd1234.idknet');
+});
+
+test('without a hash, a pinned call asks for no extra name', async () => {
+  const ca = await generateCa('peer CA');
+  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'peer', sans: ['127.0.0.1'] });
+
+  const name = await nameAskedFor('127.0.0.1', { caCertPem: ca.certPem }, { cert: leaf.certPem, key: leaf.keyPem });
+
+  expect(name).toBeUndefined();
+});

@@ -92,6 +92,8 @@ interface CapturedRequest {
   url: string;
   headers: http.IncomingHttpHeaders;
   body: string;
+  /** The name the caller asked for (TLS SNI), on the HTTPS server only. */
+  servername?: string | false | null;
 }
 
 /**
@@ -174,6 +176,7 @@ function createHttpsCaptureServer(
           url: req.url ?? '/',
           headers: req.headers,
           body: Buffer.concat(chunks).toString('utf-8'),
+          servername: (req.socket as import('node:tls').TLSSocket).servername,
         };
 
         if (resolveRequest) resolveRequest(captured);
@@ -362,6 +365,8 @@ test('outbound proxy uses HTTPS with pinned fingerprint when peer has matching c
 
   expect(response.statusCode).toBe(200);
   expect(captured.url).toBe('/some/path');
+  // The friend's node is asked for by its .idknet name, at its usual address.
+  expect(captured.servername).toBe('abcd1234.idknet');
 });
 
 test('outbound proxy returns 502 when peer TLS fingerprint does not match', async () => {

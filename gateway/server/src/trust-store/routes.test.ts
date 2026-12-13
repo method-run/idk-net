@@ -1096,3 +1096,39 @@ test('POST /peers/:id/send-card requires auth', async () => {
   await app.close();
   expect(response.statusCode).toBe(401);
 });
+
+// --- Calls to a friend's node ask for <hash>.idknet by name ---
+
+test("an invite, a retry, and an accept each ask for the friend's <hash>.idknet name", async () => {
+  vi.mocked(pinnedRequest).mockClear();
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true}' });
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  await app.inject({
+    method: 'POST',
+    url: '/peers',
+    cookies: { idk_session: token },
+    payload: { contactCard: VALID_CONTACT_CARD },
+  });
+  const failed = await mockDb.addPeer({
+    nickname: 'failed-peer',
+    publicKey: 'ed25519:EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE=',
+    hashDomain: 'eeee1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'invite_failed',
+  });
+  await app.inject({ method: 'POST', url: `/peers/${failed.id}/retry`, cookies: { idk_session: token } });
+  const inviter = await mockDb.addPeer({
+    nickname: 'inviter',
+    publicKey: 'ed25519:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF=',
+    hashDomain: 'ffff1234',
+    endpoints: ['http://localhost:9998'],
+    status: 'pending_inbound',
+  });
+  await app.inject({ method: 'POST', url: `/peers/${inviter.id}/accept`, cookies: { idk_session: token } });
+
+  await app.close();
+  const asked = vi.mocked(pinnedRequest).mock.calls.map((c) => c[0].hashDomain);
+  expect(asked).toEqual([VALID_CONTACT_CARD.hash_domain, 'eeee1234', 'ffff1234']);
+});

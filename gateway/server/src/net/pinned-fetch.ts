@@ -21,6 +21,16 @@ function newSingleUseAgent(): https.Agent {
   return new https.Agent({ keepAlive: false });
 }
 
+/**
+ * The name a call to a friend's node asks for: the friend's own `.idknet` name.
+ * Every leaf a node's personal CA signs carries it.
+ *
+ * @complexity O(1)
+ */
+export function friendServername(hashDomain: string): string {
+  return `${hashDomain}.idknet`;
+}
+
 export interface PinnedHttpRequestOptions {
   url: URL;
   method: string;
@@ -33,6 +43,12 @@ export interface PinnedHttpRequestOptions {
   caCertPem?: string;
   /** Legacy leaf-fingerprint pin (skips CA validation). Used only when caCertPem is absent. */
   tlsFingerprint?: string;
+  /**
+   * The friend's hash domain. With a pin, the call asks for `<hash>.idknet` by name (TLS SNI),
+   * at the same address, so a door that also has a Let's Encrypt certificate sends its
+   * personal-CA one.
+   */
+  hashDomain?: string;
   /** Called when post-handshake fingerprint verification fails, before req is destroyed. */
   onPinFailure?: (err: Error) => void;
 }
@@ -46,7 +62,7 @@ export interface PinnedHttpRequestOptions {
  * @complexity O(1) plus the actual network round-trip cost
  */
 export function createPinnedHttpRequest(options: PinnedHttpRequestOptions): http.ClientRequest {
-  const { url, method, headers, caCertPem, tlsFingerprint, onPinFailure } = options;
+  const { url, method, headers, caCertPem, tlsFingerprint, hashDomain, onPinFailure } = options;
   const useHttps = url.protocol === 'https:';
   const transport = useHttps ? https : http;
   const defaultPort = useHttps ? 443 : 80;
@@ -65,6 +81,10 @@ export function createPinnedHttpRequest(options: PinnedHttpRequestOptions): http
     // post-quantum key exchange only.
     ...(useHttps ? PEER_CLIENT_TLS_OPTIONS : {}),
   };
+
+  if ((caPin || pinTo) && hashDomain) {
+    requestOptions.servername = friendServername(hashDomain);
+  }
 
   if (caPin) {
     // Trust ONLY the peer's CA for this connection (this replaces the system roots): the
@@ -108,6 +128,8 @@ export interface PinnedRequestOptions {
   caCertPem?: string;
   /** Legacy leaf-fingerprint pin; used only when caCertPem is absent. */
   tlsFingerprint?: string;
+  /** The friend's hash domain: a pinned call asks for `<hash>.idknet` by name. */
+  hashDomain?: string;
   /** Hard ceiling on connect + handshake + response time. Defaults to DEFAULT_TIMEOUT_MS. */
   timeoutMs?: number;
 }
@@ -135,6 +157,7 @@ export async function pinnedRequest(options: PinnedRequestOptions): Promise<Pinn
       headers: options.headers,
       caCertPem: options.caCertPem,
       tlsFingerprint: options.tlsFingerprint,
+      hashDomain: options.hashDomain,
     });
 
     const timeoutHandle = setTimeout(() => {
