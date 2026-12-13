@@ -60,7 +60,6 @@ describe('obtainCertificate', () => {
 
     const result = await obtainCertificate({
       hostname: 'mynode.duckdns.org',
-      email: 'admin@example.com',
       solver,
       acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
@@ -88,7 +87,6 @@ describe('obtainCertificate', () => {
 
     await obtainCertificate({
       hostname: 'mynode.duckdns.org',
-      email: 'admin@example.com',
       solver,
       acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
@@ -111,7 +109,6 @@ describe('obtainCertificate', () => {
 
     const result = await obtainCertificate({
       hostname: 'mynode.duckdns.org',
-      email: 'admin@example.com',
       solver,
       accountKeyPem,
       acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
@@ -130,7 +127,6 @@ describe('obtainCertificate', () => {
     await expect(
       obtainCertificate({
         hostname: 'mynode.duckdns.org',
-        email: 'admin@example.com',
         solver,
         acmeClientFactory: () =>
           createFakeAcmeClient({
@@ -153,7 +149,6 @@ describe('obtainCertificate', () => {
 
     await obtainCertificate({
       hostname: 'mynode.duckdns.org',
-      email: 'admin@example.com',
       solver,
       acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
@@ -175,7 +170,6 @@ describe('obtainCertificate', () => {
     // Should NOT throw despite the cleanup failure.
     const result = await obtainCertificate({
       hostname: 'mynode.duckdns.org',
-      email: 'admin@example.com',
       solver,
       acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });

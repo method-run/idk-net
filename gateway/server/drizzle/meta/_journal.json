@@ -134,6 +134,13 @@
       "when": 1795000000000,
       "tag": "0018_add_node_cas",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796000000000,
+      "tag": "0019_add_trust_mode",
+      "breakpoints": true
     }
   ]
 }

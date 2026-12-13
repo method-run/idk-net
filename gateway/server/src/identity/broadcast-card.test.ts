@@ -58,6 +58,10 @@ function makeIdentityService(): IdentityService {
     async getCaInfo() {
       return null;
     },
+    async getTrustMode() {
+      return 'private' as const;
+    },
+    async setTrustMode() {},
     async getDuckdnsConfig() {
       return null;
     },

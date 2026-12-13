@@ -57,6 +57,9 @@ export const nodeIdentity = pgTable('node_identity', {
   webhookLastError: text('webhook_last_error'),
   webhookLastAddress: text('webhook_last_address'),
   webhookLastKind: text('webhook_last_kind'),
+  // How devices trust the node: 'private' (personal CA only) or 'easy' (the doors also
+  // send a Let's Encrypt certificate to callers that ask for the Duck DNS name).
+  trustMode: varchar('trust_mode', { length: 16 }).notNull().default('private'),
   // Let's Encrypt cert for the admin listener (admin opt-in via Duck DNS).
   // Cert + private key + ACME account key encrypted at rest with the same
   // AEAD as other admin secrets. Account key persists so we don't create a

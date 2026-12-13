@@ -1,15 +1,15 @@
-// Let's Encrypt cert renewal orchestrator.
+// Let's Encrypt for the easy trust mode.
 //
-// Wraps obtainCertificate + IdentityService + a scheduled loop. Responsibilities:
-//   1. On startup, if Duck DNS is configured and the LE cert is missing or
-//      expiring within RENEWAL_THRESHOLD_DAYS, obtain a new one.
-//   2. Every CHECK_INTERVAL_MS, repeat the check. On renewal, hand the cert to
-//      the running doors (no restart needed).
-//   3. Record success → clear lastError. Record failure → store the error
-//      string for admin visibility.
+// Wraps obtainCertificate + IdentityService + a scheduled loop. Each check:
+//   1. In the private mode, tells the doors to stop sending Let's Encrypt.
+//   2. In the easy mode, hands the stored certificate to the doors, then gets a new one
+//      when it is missing, expiring within RENEWAL_THRESHOLD_DAYS, RSA, or for another
+//      Duck DNS name.
+//   3. Records success (clears lastError) or the failure string for the owner to see.
 //
-// Used by the gateway entry point, which passes onRenewed so both doors get the
-// new certificate without a restart.
+// Runs at boot, once a day, and at once when the owner changes the trust mode or the Duck
+// DNS name. Used by the gateway entry point, which passes setLetsEncryptCert so both doors get
+// the change without a restart.
 
 import { X509Certificate } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
@@ -29,13 +29,12 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export interface RenewalLoopConfig {
   identityService: IdentityService;
-  /** Admin contact email for the ACME account. Required — without it we don't even try. */
-  letsencryptEmail: string;
   /**
-   * Called with each new certificate, so the running doors send it to callers that ask
-   * for its name. New connections get it; open ones keep the old one until they reconnect.
+   * Tells the doors which Let's Encrypt certificate to send to callers that ask for its name.
+   * Each check calls it: with the stored one in the easy mode, a new one after a renewal, and
+   * null in the private mode. New connections get it; open ones keep the old one until they reconnect.
    */
-  onRenewed?: (cert: LetsEncryptDoorCert) => void;
+  setLetsEncryptCert?: (cert: LetsEncryptDoorCert | null) => void;
   log: FastifyBaseLogger;
   /** Inject in tests; defaults to the real acme-client. */
   acmeClientFactory?: AcmeClientFactory;
@@ -72,10 +71,16 @@ function hasEcKey(certPem: string): boolean {
   return new X509Certificate(certPem).publicKey.asymmetricKeyType === 'ec';
 }
 
+// After the owner changes the Duck DNS name, the stored certificate is for the old name.
+function coversName(certPem: string, hostname: string): boolean {
+  return new X509Certificate(certPem).checkHost(hostname) !== undefined;
+}
+
 /**
- * Try to obtain a fresh cert and persist it. Best-effort: on any failure,
- * record the error string and continue. Never throws — the renewal loop
- * shouldn't crash the gateway over a one-off ACME hiccup.
+ * Apply the trust mode to the doors, and get a new certificate when the easy mode needs
+ * one. In the private mode the doors stop sending Let's Encrypt. Best-effort: on any
+ * failure, record the error string and continue. Never throws, so a one-off ACME hiccup
+ * does not crash the gateway.
  *
  * @complexity Network-bound: ACME round-trips + Duck DNS update + DNS propagation wait
  */
@@ -85,14 +90,25 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
   try {
     const duckdnsConfig = await identityService.getDuckdnsConfig();
 
-    if (!duckdnsConfig) {
-      // Not configured for LE — that's the admin's choice, not an error.
+    // The private mode is the owner's choice, not an error. The easy mode needs Duck DNS.
+    if ((await identityService.getTrustMode()) !== 'easy' || !duckdnsConfig) {
+      config.setLetsEncryptCert?.(null);
       return { renewed: false };
     }
 
     const existing = await identityService.getLetsEncryptCert();
+    config.setLetsEncryptCert?.(
+      existing ? { cert: existing.certPem, key: existing.keyPem, notAfter: existing.notAfter } : null,
+    );
 
-    if (existing && !needsRenewal(existing.notAfter, new Date()) && hasEcKey(existing.certPem)) {
+    const hostname = `${duckdnsConfig.hostname}.duckdns.org`;
+
+    if (
+      existing &&
+      !needsRenewal(existing.notAfter, new Date()) &&
+      hasEcKey(existing.certPem) &&
+      coversName(existing.certPem, hostname)
+    ) {
       return { renewed: false };
     }
 
@@ -106,8 +122,7 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
       });
 
     const result = await obtainCertificate({
-      hostname: `${duckdnsConfig.hostname}.duckdns.org`,
-      email: config.letsencryptEmail,
+      hostname,
       solver,
       accountKeyPem: existing?.accountKeyPem,
       acmeClientFactory: config.acmeClientFactory,
@@ -121,7 +136,7 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
       notAfter: result.notAfter,
     });
 
-    config.onRenewed?.({ cert: result.certPem, key: result.keyPem, notAfter: result.notAfter });
+    config.setLetsEncryptCert?.({ cert: result.certPem, key: result.keyPem, notAfter: result.notAfter });
 
     log.info({ notAfter: result.notAfter.toISOString() }, 'letsencrypt: renewal complete');
     return { renewed: true };

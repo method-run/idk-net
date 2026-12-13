@@ -36,6 +36,7 @@ function createMockDb(): IdentityDb {
     webhookLastError: string | null;
     webhookLastAddress: string | null;
     webhookLastKind: string | null;
+    trustMode: 'easy' | 'private';
     letsencryptCertPem: string | null;
     letsencryptKeyEncrypted: string | null;
     letsencryptKeyIv: string | null;
@@ -72,6 +73,7 @@ function createMockDb(): IdentityDb {
         webhookLastError: null,
         webhookLastAddress: null,
         webhookLastKind: null,
+        trustMode: 'private',
         letsencryptCertPem: null,
         letsencryptKeyEncrypted: null,
         letsencryptKeyIv: null,
@@ -81,6 +83,9 @@ function createMockDb(): IdentityDb {
         letsencryptLastAttemptAt: null,
         letsencryptLastError: null,
       };
+    },
+    async setTrustMode(mode) {
+      if (stored) stored.trustMode = mode;
     },
     async getCurrentCa() {
       return currentCa;
@@ -114,6 +119,7 @@ function createMockDb(): IdentityDb {
     },
     async clearDuckdnsConfig() {
       if (stored) {
+        stored.trustMode = 'private';
         stored.duckdnsHostname = null;
         stored.duckdnsTokenEncrypted = null;
         stored.duckdnsTokenIv = null;
@@ -205,7 +211,8 @@ function createMockNotificationDb(): NotificationDb {
 async function buildTestApp(opts?: {
   withNotifications?: boolean;
   sendMail?: (() => Promise<void>) | undefined;
-  letsEncryptEnabled?: boolean;
+  letsEncrypt?: { triggerNow(): Promise<void> };
+  lanIp?: string;
 }) {
   const app = Fastify();
   await app.register(cookie);
@@ -219,7 +226,8 @@ async function buildTestApp(opts?: {
     : undefined;
   await app.register(async (app) => {
     await registerIdentityRoutes(app, identityService, createMockTrustStoreDb(), undefined, notificationService, {
-      letsEncryptEnabled: opts?.letsEncryptEnabled,
+      letsEncrypt: opts?.letsEncrypt,
+      lanIp: opts?.lanIp,
     });
   });
   await app.ready();
@@ -829,8 +837,8 @@ test('GET /identity/letsencrypt requires auth', async () => {
   expect(response.statusCode).toBe(401);
 });
 
-test("GET /identity/letsencrypt says Let's Encrypt is off when the node has no email", async () => {
-  const app = await buildTestApp();
+test('GET /identity/letsencrypt gives the trust mode, the LAN IP, and the certificate status', async () => {
+  const app = await buildTestApp({ lanIp: '192.168.1.20' });
   const token = app.jwt.sign({ username: 'owner' });
   const response = await app.inject({
     method: 'GET',
@@ -840,7 +848,8 @@ test("GET /identity/letsencrypt says Let's Encrypt is off when the node has no e
   await app.close();
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual({
-    enabled: false,
+    trustMode: 'private',
+    lanIp: '192.168.1.20',
     hasCert: false,
     notAfter: null,
     lastAttemptAt: null,
@@ -848,9 +857,9 @@ test("GET /identity/letsencrypt says Let's Encrypt is off when the node has no e
   });
 });
 
-test("GET /identity/letsencrypt reports the last error when Let's Encrypt is on", async () => {
+test('GET /identity/letsencrypt reports the last error', async () => {
   await identityService.recordLetsEncryptError('Duck DNS refused the TXT record');
-  const app = await buildTestApp({ letsEncryptEnabled: true });
+  const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
   const response = await app.inject({
     method: 'GET',
@@ -860,10 +869,65 @@ test("GET /identity/letsencrypt reports the last error when Let's Encrypt is on"
   await app.close();
   expect(response.statusCode).toBe(200);
   const body = response.json();
-  expect(body.enabled).toBe(true);
   expect(body.hasCert).toBe(false);
   expect(body.lastError).toBe('Duck DNS refused the TXT record');
   expect(typeof body.lastAttemptAt).toBe('string');
+});
+
+test('PUT /identity/trust-mode refuses the easy mode without a Duck DNS name', async () => {
+  const triggerNow = vi.fn(async () => {});
+  const app = await buildTestApp({ letsEncrypt: { triggerNow } });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/trust-mode',
+    cookies: { idk_session: token },
+    payload: { mode: 'easy' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
+  expect(response.json().error).toMatch(/Duck DNS/);
+  expect(triggerNow).not.toHaveBeenCalled();
+});
+
+test('PUT /identity/trust-mode switches modes and applies the change at once, with no restart', async () => {
+  await identityService.setDuckdnsConfig({ hostname: 'mynode', token: 'abc-123' });
+  const triggerNow = vi.fn(async () => {});
+  const app = await buildTestApp({ letsEncrypt: { triggerNow } });
+  const token = app.jwt.sign({ username: 'owner' });
+  const put = (mode: string) =>
+    app.inject({ method: 'PUT', url: '/identity/trust-mode', cookies: { idk_session: token }, payload: { mode } });
+
+  const easy = await put('easy');
+  expect(easy.statusCode).toBe(200);
+  expect(await identityService.getTrustMode()).toBe('easy');
+
+  const priv = await put('private');
+  expect(priv.statusCode).toBe(200);
+  expect(await identityService.getTrustMode()).toBe('private');
+
+  const bad = await put('loud');
+  expect(bad.statusCode).toBe(400);
+
+  await app.close();
+  expect(triggerNow).toHaveBeenCalledTimes(2);
+});
+
+test('disconnecting Duck DNS goes back to the private mode and applies it at once', async () => {
+  await identityService.setDuckdnsConfig({ hostname: 'mynode', token: 'abc-123' });
+  await identityService.setTrustMode('easy');
+  const triggerNow = vi.fn(async () => {});
+  const app = await buildTestApp({ letsEncrypt: { triggerNow } });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({ method: 'DELETE', url: '/identity/duckdns', cookies: { idk_session: token } });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(await identityService.getTrustMode()).toBe('private');
+  expect(triggerNow).toHaveBeenCalledTimes(1);
 });
 
 /**

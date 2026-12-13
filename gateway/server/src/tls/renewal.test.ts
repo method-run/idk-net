@@ -79,6 +79,8 @@ async function rsaCertPem(): Promise<string> {
  * Minimal IdentityService mock — only the methods tryRenewOnce uses.
  */
 function createMockIdentityService(opts: {
+  /** Defaults to easy, the mode in which the node uses Let's Encrypt. */
+  trustMode?: 'easy' | 'private';
   duckdnsHostname?: string;
   duckdnsToken?: string;
   existingLeCert?: {
@@ -101,6 +103,9 @@ function createMockIdentityService(opts: {
   };
 
   result.service = {
+    async getTrustMode() {
+      return opts.trustMode ?? 'easy';
+    },
     async getDuckdnsConfig() {
       if (!opts.duckdnsHostname) return null;
 
@@ -120,9 +125,11 @@ function createMockIdentityService(opts: {
   return result;
 }
 
-function fakeAcmeClientFactory(certPem: string, throwError?: Error): () => AcmeClient {
+function fakeAcmeClientFactory(certPem: string, throwError?: Error, seen?: { email?: string }[]): () => AcmeClient {
   return () => ({
     async auto(args) {
+      seen?.push({ email: args.email });
+
       if (throwError) throw throwError;
 
       const authz = { identifier: { value: 'mynode.duckdns.org' } };
@@ -139,7 +146,6 @@ describe('tryRenewOnce', () => {
     const mock = createMockIdentityService({});
     const result = await tryRenewOnce({
       identityService: mock.service,
-      letsencryptEmail: 'admin@example.com',
       log: SILENT_LOG,
     });
     expect(result.renewed).toBe(false);
@@ -160,7 +166,6 @@ describe('tryRenewOnce', () => {
 
     const result = await tryRenewOnce({
       identityService: mock.service,
-      letsencryptEmail: 'admin@example.com',
       log: SILENT_LOG,
     });
 
@@ -177,7 +182,6 @@ describe('tryRenewOnce', () => {
     try {
       const result = await tryRenewOnce({
         identityService: mock.service,
-        letsencryptEmail: 'admin@example.com',
         log: SILENT_LOG,
         acmeClientFactory: fakeAcmeClientFactory(certPem),
         solverOverride: noopSolver,
@@ -196,7 +200,6 @@ describe('tryRenewOnce', () => {
 
     const result = await tryRenewOnce({
       identityService: mock.service,
-      letsencryptEmail: 'admin@example.com',
       log: SILENT_LOG,
       acmeClientFactory: fakeAcmeClientFactory('', new Error('Rate limited')),
     });
@@ -223,7 +226,6 @@ describe('tryRenewOnce', () => {
 
     const result = await tryRenewOnce({
       identityService: mock.service,
-      letsencryptEmail: 'admin@example.com',
       log: SILENT_LOG,
       acmeClientFactory: fakeAcmeClientFactory(certPem),
       solverOverride: noopSolver,
@@ -235,21 +237,22 @@ describe('tryRenewOnce', () => {
   it('hands the new certificate to the running doors when renewal succeeds', async () => {
     const { certPem } = await generateSelfSignedCert({ commonName: 'test', validityDays: 90 });
     const mock = createMockIdentityService({ duckdnsHostname: 'mynode' });
-    const onRenewed = vi.fn();
+    const setLetsEncryptCert = vi.fn();
     const noopSolver = { setRecord: async () => {}, removeRecord: async () => {}, propagationDelayMs: 0 };
 
     const result = await tryRenewOnce({
       identityService: mock.service,
-      letsencryptEmail: 'admin@example.com',
-      onRenewed,
+      setLetsEncryptCert,
       log: SILENT_LOG,
       acmeClientFactory: fakeAcmeClientFactory(certPem),
       solverOverride: noopSolver,
     });
 
     expect(result.renewed).toBe(true);
-    expect(onRenewed).toHaveBeenCalledTimes(1);
-    const cert = onRenewed.mock.calls[0][0] as { cert: string; key: string; notAfter: Date };
+    // First the stored certificate (none here), then the new one.
+    expect(setLetsEncryptCert).toHaveBeenCalledTimes(2);
+    expect(setLetsEncryptCert.mock.calls[0][0]).toBeNull();
+    const cert = setLetsEncryptCert.mock.calls[1][0] as { cert: string; key: string; notAfter: Date };
     expect(cert.cert).toBe(certPem);
     expect(cert.key).toMatch(/-----BEGIN/);
     expect(cert.notAfter).toBeInstanceOf(Date);
@@ -272,7 +275,6 @@ describe('tryRenewOnce', () => {
 
     const result = await tryRenewOnce({
       identityService: mock.service,
-      letsencryptEmail: 'admin@example.com',
       log: SILENT_LOG,
       acmeClientFactory: fakeAcmeClientFactory(certPem),
       solverOverride: noopSolver,
@@ -283,5 +285,85 @@ describe('tryRenewOnce', () => {
     // round-trips it back unchanged when provided. So the saved account key
     // should match the existing one (no new account created).
     expect(mock.savedCert?.accountKeyPem).toBe(existingAccountKey);
+  });
+
+  it("in the private trust mode, stops the doors sending Let's Encrypt and asks for nothing", async () => {
+    const { certPem } = await generateSelfSignedCert({ commonName: 'test', validityDays: 90 });
+    const mock = createMockIdentityService({ trustMode: 'private', duckdnsHostname: 'mynode' });
+    const setLetsEncryptCert = vi.fn();
+    const calls: { email?: string }[] = [];
+
+    const result = await tryRenewOnce({
+      identityService: mock.service,
+      setLetsEncryptCert,
+      log: SILENT_LOG,
+      acmeClientFactory: fakeAcmeClientFactory(certPem, undefined, calls),
+    });
+
+    expect(result.renewed).toBe(false);
+    expect(calls).toHaveLength(0);
+    expect(setLetsEncryptCert).toHaveBeenCalledWith(null);
+  });
+
+  it('in the easy trust mode, gives the doors the stored certificate at once, with no new request', async () => {
+    const stored = await generateSelfSignedCert({ commonName: 'mynode.duckdns.org', validityDays: 90 });
+    const notAfter = new Date(Date.now() + 80 * 86_400_000);
+    const mock = createMockIdentityService({
+      duckdnsHostname: 'mynode',
+      existingLeCert: { certPem: stored.certPem, keyPem: stored.keyPem, accountKeyPem: 'a', notAfter },
+    });
+    const setLetsEncryptCert = vi.fn();
+    const calls: { email?: string }[] = [];
+
+    const result = await tryRenewOnce({
+      identityService: mock.service,
+      setLetsEncryptCert,
+      log: SILENT_LOG,
+      acmeClientFactory: fakeAcmeClientFactory(stored.certPem, undefined, calls),
+    });
+
+    expect(result.renewed).toBe(false);
+    expect(calls).toHaveLength(0);
+    expect(setLetsEncryptCert).toHaveBeenCalledWith({ cert: stored.certPem, key: stored.keyPem, notAfter });
+  });
+
+  it("asks Let's Encrypt with no email address", async () => {
+    const { certPem } = await generateSelfSignedCert({ commonName: 'test', validityDays: 90 });
+    const mock = createMockIdentityService({ duckdnsHostname: 'mynode' });
+    const calls: { email?: string }[] = [];
+    const noopSolver = { setRecord: async () => {}, removeRecord: async () => {}, propagationDelayMs: 0 };
+
+    await tryRenewOnce({
+      identityService: mock.service,
+      log: SILENT_LOG,
+      acmeClientFactory: fakeAcmeClientFactory(certPem, undefined, calls),
+      solverOverride: noopSolver,
+    });
+
+    expect(calls).toEqual([{ email: undefined }]);
+  });
+
+  it('renews when the stored certificate does not cover the current Duck DNS name', async () => {
+    const old = await generateSelfSignedCert({ commonName: 'oldname.duckdns.org', validityDays: 90 });
+    const { certPem } = await generateSelfSignedCert({ commonName: 'test', validityDays: 90 });
+    const mock = createMockIdentityService({
+      duckdnsHostname: 'mynode',
+      existingLeCert: {
+        certPem: old.certPem,
+        keyPem: old.keyPem,
+        accountKeyPem: 'a',
+        notAfter: new Date(Date.now() + 80 * 86_400_000),
+      },
+    });
+    const noopSolver = { setRecord: async () => {}, removeRecord: async () => {}, propagationDelayMs: 0 };
+
+    const result = await tryRenewOnce({
+      identityService: mock.service,
+      log: SILENT_LOG,
+      acmeClientFactory: fakeAcmeClientFactory(certPem),
+      solverOverride: noopSolver,
+    });
+
+    expect(result.renewed).toBe(true);
   });
 });

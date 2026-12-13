@@ -4,6 +4,7 @@ import { useAppContext } from '../context.tsx';
 import { setGatewayUrl } from '../lib/gateway-url.ts';
 import { TrustedDevices } from './TrustedDevices.tsx';
 import { CaPanel } from './CaPanel.tsx';
+import { TrustModeSection, LeaveEasyWarning, type TrustStatus } from './TrustMode.tsx';
 
 interface Identity {
   nickname: string;
@@ -16,14 +17,6 @@ interface DuckdnsStatus {
   hostname: string;
   lastCheckedAt: string | null;
   lastSuccessAt: string | null;
-  lastError: string | null;
-}
-
-interface LetsEncryptStatus {
-  enabled: boolean;
-  hasCert: boolean;
-  notAfter: string | null;
-  lastAttemptAt: string | null;
   lastError: string | null;
 }
 
@@ -85,6 +78,9 @@ function parseNodeUrl(url: string | null): { host: string; port: string } {
   }
 }
 
+// How often Settings checks for the first certificate after you choose the easy way.
+const CERT_POLL_MS = 10_000;
+
 export function Settings() {
   const { refreshIdentity } = useAppContext();
   const [identity, setIdentity] = useState<Identity | null>(null);
@@ -101,7 +97,8 @@ export function Settings() {
   const [staticIp, setStaticIp] = useState('');
   const [port, setPort] = useState('8443');
   const [detecting, setDetecting] = useState(false);
-  const [letsEncrypt, setLetsEncrypt] = useState<LetsEncryptStatus | null>(null);
+  const [letsEncrypt, setLetsEncrypt] = useState<TrustStatus | null>(null);
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
 
   // Recovery — webhook
   const [webhook, setWebhook] = useState<WebhookState | null>(null);
@@ -142,11 +139,7 @@ export function Settings() {
           setMode('duckdns');
         }
       });
-    fetch('/identity/letsencrypt')
-      .then((r) => r.json())
-      .then((s: LetsEncryptStatus) => {
-        setLetsEncrypt(s);
-      });
+    loadTrustStatus();
     fetch('/identity/webhook')
       .then((r) => r.json())
       .then((s: WebhookState) => {
@@ -168,6 +161,22 @@ export function Settings() {
         }
       });
   }, []);
+
+  // While the easy way waits for its first certificate, check again every few seconds.
+  const waitingForCert = letsEncrypt?.trustMode === 'easy' && !letsEncrypt.hasCert;
+
+  useEffect(() => {
+    if (!waitingForCert) return;
+
+    const timer = setInterval(loadTrustStatus, CERT_POLL_MS);
+    return () => clearInterval(timer);
+  }, [waitingForCert]);
+
+  function loadTrustStatus() {
+    fetch('/identity/letsencrypt')
+      .then((r) => r.json())
+      .then((s: TrustStatus) => setLetsEncrypt(s));
+  }
 
   // Live host preview
   const previewHost = mode === 'duckdns' && duckdnsHostname ? `${duckdnsHostname}.duckdns.org` : staticIp;
@@ -252,14 +261,26 @@ export function Settings() {
     if (endpoint) await setGatewayUrl(endpoint);
   }
 
+  // In the easy way, disconnecting also leaves it, so the same warning as for private comes first.
   async function handleDisconnectDuckdns() {
+    if (letsEncrypt?.trustMode === 'easy') {
+      setConfirmingDisconnect(true);
+      return;
+    }
+
     if (!window.confirm("Disconnect Duck DNS? You'll need to re-enter your hostname and token to set it up again."))
       return;
 
+    await disconnectDuckdns();
+  }
+
+  async function disconnectDuckdns() {
     await fetch('/identity/duckdns', { method: 'DELETE' });
+    setConfirmingDisconnect(false);
     setDuckdnsStatus(null);
     setDuckdnsHostname('');
     setMode('static');
+    loadTrustStatus();
   }
 
   async function handleSaveWebhook() {
@@ -428,10 +449,18 @@ export function Settings() {
               placeholder={duckdnsStatus ? 'Enter to change' : 'paste your token'}
               autoComplete="off"
             />
-            {duckdnsStatus && (
+            {duckdnsStatus && !confirmingDisconnect && (
               <p>
                 <button onClick={handleDisconnectDuckdns}>Disconnect Duck DNS</button>
               </p>
+            )}
+            {confirmingDisconnect && (
+              <LeaveEasyWarning
+                lanIp={letsEncrypt?.lanIp ?? null}
+                confirmLabel="Disconnect Duck DNS"
+                onConfirm={disconnectDuckdns}
+                onCancel={() => setConfirmingDisconnect(false)}
+              />
             )}
           </>
         )}
@@ -458,30 +487,7 @@ export function Settings() {
         <button onClick={handleSaveHost}>Save host</button>
       </section>
 
-      <section>
-        <h3>Let's Encrypt</h3>
-        {letsEncrypt && !letsEncrypt.enabled && (
-          <p>
-            Off. Your browser trusts Let's Encrypt already, so the admin door opens with no warning once it is on. To
-            turn it on, give your node a Duck DNS name above and set <code>IDK_LETSENCRYPT_EMAIL</code> on the node.
-          </p>
-        )}
-        {letsEncrypt?.enabled && (
-          <>
-            <p>
-              {letsEncrypt.hasCert && letsEncrypt.notAfter
-                ? `Certificate valid until ${new Date(letsEncrypt.notAfter).toLocaleDateString()}.`
-                : 'No certificate yet.'}
-            </p>
-            {letsEncrypt.lastAttemptAt && (
-              <p>
-                <small>Last attempt: {new Date(letsEncrypt.lastAttemptAt).toLocaleString()}</small>
-              </p>
-            )}
-            {letsEncrypt.lastError && <p role="alert">The last attempt failed: {letsEncrypt.lastError}</p>}
-          </>
-        )}
-      </section>
+      {letsEncrypt && <TrustModeSection status={letsEncrypt} hasDuckdns={!!duckdnsStatus} onSaved={loadTrustStatus} />}
 
       <CaPanel />
 
