@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { IdentityService } from './service.js';
+import { TRUST_MODES, TrustModeError, type IdentityService, type TrustMode } from './service.js';
 import type { ConnectivityLoop } from './connectivity-loop.js';
 import { broadcastContactCard } from './broadcast-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
@@ -51,8 +51,10 @@ export async function registerIdentityInternalRoutes(
 }
 
 export interface IdentityRouteOptions {
-  /** True when the node has a Let's Encrypt email, so the renewal loop runs. */
-  letsEncryptEnabled?: boolean;
+  /** The Let's Encrypt check. Run at once when the trust mode or the Duck DNS name changes. */
+  letsEncrypt?: { triggerNow(): Promise<void> };
+  /** The host LAN IP from the sidecar, so the page can link to the LAN address. */
+  lanIp?: string | null;
 }
 
 /**
@@ -167,13 +169,42 @@ export async function registerIdentityRoutes(
     return identityService.getDuckdnsStatus();
   });
 
-  app.get('/identity/letsencrypt', async () => {
-    // Status only: whether Let's Encrypt is on, whether a certificate is stored,
-    // when it runs out, and what went wrong on the last attempt. The dashboard
-    // shows this so the owner can see why the admin door still warns.
-    const status = await identityService.getLetsEncryptStatus();
+  // Apply a change to the trust mode or the Duck DNS name with no restart. Getting a new
+  // certificate takes a minute or two, so the reply does not wait for it.
+  const applyTrustMode = () => {
+    options.letsEncrypt?.triggerNow().catch((err) => {
+      app.log.error({ err }, 'letsencrypt: check after a Settings change failed');
+    });
+  };
 
-    return { enabled: options.letsEncryptEnabled === true, ...status };
+  app.get('/identity/letsencrypt', async () => {
+    // Status only: the trust mode, whether a certificate is stored, when it runs out, and
+    // what went wrong on the last attempt. The LAN IP lets the page link to the LAN address.
+    const status = await identityService.getLetsEncryptStatus();
+    const trustMode = await identityService.getTrustMode();
+
+    return { trustMode, lanIp: options.lanIp ?? null, ...status };
+  });
+
+  app.put('/identity/trust-mode', async (request, reply) => {
+    const { mode } = (request.body ?? {}) as { mode?: string };
+
+    if (!TRUST_MODES.includes(mode as TrustMode)) {
+      return reply.status(400).send({ error: 'The trust mode must be easy or private' });
+    }
+
+    try {
+      await identityService.setTrustMode(mode as TrustMode);
+    } catch (err) {
+      if (err instanceof TrustModeError) {
+        return reply.status(400).send({ error: err.message });
+      }
+
+      throw err;
+    }
+
+    applyTrustMode();
+    return { trustMode: mode };
   });
 
   app.put('/identity/duckdns', async (request, reply) => {
@@ -206,13 +237,17 @@ export async function registerIdentityRoutes(
 
     // Endpoint switched to the Duck DNS-derived URL — tell trusted peers.
     fireBroadcast();
+    // In the easy mode, a new name needs a new certificate.
+    applyTrustMode();
 
     return identityService.getDuckdnsStatus();
   });
 
   app.delete('/identity/duckdns', async () => {
+    // Also puts the node back in the private mode, because the easy mode needs Duck DNS.
     await identityService.clearDuckdnsConfig();
     fireBroadcast();
+    applyTrustMode();
     return { ok: true };
   });
 

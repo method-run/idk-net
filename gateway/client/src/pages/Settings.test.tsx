@@ -29,12 +29,13 @@ const identity = {
 };
 
 /** Answer each page load by URL, so the Let's Encrypt answer can vary per test. */
-function answerPageLoads(letsEncrypt: unknown) {
+function answerPageLoads(letsEncrypt: unknown, duckdns: unknown = null) {
   fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
     const url = String(input);
 
     if (url === '/identity') return res(identity);
     if (url === '/identity/letsencrypt') return res(letsEncrypt);
+    if (url === '/identity/duckdns') return res(duckdns);
     if (url === '/identity/devices') return res([]);
     if (url === '/identity/webhook')
       return res({ url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null });
@@ -43,43 +44,42 @@ function answerPageLoads(letsEncrypt: unknown) {
   });
 }
 
-test("says Let's Encrypt is off and how to turn it on", async () => {
-  answerPageLoads({ enabled: false, hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null });
+const PRIVATE = {
+  trustMode: 'private',
+  lanIp: '192.168.1.20',
+  hasCert: false,
+  notAfter: null,
+  lastAttemptAt: null,
+  lastError: null,
+};
+
+test('shows the private trust mode, and the easy way waits for Duck DNS', async () => {
+  answerPageLoads(PRIVATE);
   render(<Settings />);
-  expect(await screen.findByText(/^Off\./)).toBeInTheDocument();
-  expect(screen.getByText('IDK_LETSENCRYPT_EMAIL')).toBeInTheDocument();
-  expect(screen.queryByRole('alert')).toBeNull();
+
+  expect(await screen.findByRole('radio', { name: /Private/ })).toBeChecked();
+  expect(screen.getByRole('radio', { name: /Easy/ })).toBeDisabled();
 });
 
-test('shows when the certificate runs out', async () => {
-  answerPageLoads({
-    enabled: true,
-    hasCert: true,
-    notAfter: '2027-03-01T00:00:00.000Z',
-    lastAttemptAt: '2026-12-01T03:00:00.000Z',
-    lastError: null,
-  });
+test('in the easy way, Disconnect Duck DNS warns first, and disconnects only on confirm', async () => {
+  answerPageLoads(
+    { ...PRIVATE, trustMode: 'easy', hasCert: true, notAfter: '2027-03-01T00:00:00.000Z' },
+    { hostname: 'mynode', lastCheckedAt: null, lastSuccessAt: null, lastError: null },
+  );
   render(<Settings />);
-  expect(await screen.findByText(/^Certificate valid until /)).toBeInTheDocument();
-  expect(screen.getByText(/^Last attempt: /)).toBeInTheDocument();
-  expect(screen.queryByRole('alert')).toBeNull();
-});
 
-test('shows the last error when the last attempt failed', async () => {
-  answerPageLoads({
-    enabled: true,
-    hasCert: false,
-    notAfter: null,
-    lastAttemptAt: '2026-12-01T03:00:00.000Z',
-    lastError: 'Duck DNS refused the TXT record',
-  });
-  render(<Settings />);
-  expect(await screen.findByText('No certificate yet.')).toBeInTheDocument();
-  expect(screen.getByRole('alert')).toHaveTextContent('The last attempt failed: Duck DNS refused the TXT record');
+  await userEvent.click(await screen.findByRole('button', { name: 'Disconnect Duck DNS' }));
+
+  expect(screen.getByText(/Each device must install your personal CA/)).toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalledWith('/identity/duckdns', { method: 'DELETE' });
+
+  await userEvent.click(screen.getByRole('button', { name: 'Disconnect Duck DNS' }));
+
+  expect(fetchMock).toHaveBeenCalledWith('/identity/duckdns', { method: 'DELETE' });
 });
 
 test('has one address field, Host, and no separate home address', async () => {
-  answerPageLoads({ enabled: false, hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null });
+  answerPageLoads(PRIVATE);
   render(<Settings />);
   expect(await screen.findByRole('heading', { name: 'Host' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Home address' })).toBeNull();
@@ -101,8 +101,7 @@ test("saving the host also updates this device's home address", async () => {
       return res(saved ? { ...identity, nodeUrl: MOVED, contactCard: { endpoints: [MOVED] } } : identity);
     }
 
-    if (url === '/identity/letsencrypt')
-      return res({ enabled: false, hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null });
+    if (url === '/identity/letsencrypt') return res(PRIVATE);
     if (url === '/identity/devices') return res([]);
     if (url === '/identity/webhook')
       return res({ url: null, lastFiredAt: null, lastError: null, lastAddress: null, lastKind: null });

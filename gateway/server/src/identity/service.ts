@@ -7,6 +7,18 @@ import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-ce
 import { generateCa, signLeaf, describeCa, type CaCurve } from '../tls/custom-ca.js';
 import { X509Certificate } from 'node:crypto';
 
+/**
+ * How devices trust the node. 'private': only the personal CA, which each device installs.
+ * 'easy': the doors also send a Let's Encrypt certificate to callers that ask for the Duck
+ * DNS name, so a browser needs no install. Private is the default.
+ */
+export type TrustMode = 'easy' | 'private';
+
+export const TRUST_MODES: readonly TrustMode[] = ['easy', 'private'];
+
+/** Thrown when the owner asks for a trust mode the node cannot use yet. */
+export class TrustModeError extends Error {}
+
 /** A personal CA as stored: the certificate is public, the key is encrypted at rest. */
 export interface StoredCa {
   id: string;
@@ -53,6 +65,7 @@ export interface IdentityDb {
     webhookLastError: string | null;
     webhookLastAddress: string | null;
     webhookLastKind: string | null;
+    trustMode: TrustMode;
     letsencryptCertPem: string | null;
     letsencryptKeyEncrypted: string | null;
     letsencryptKeyIv: string | null;
@@ -78,6 +91,7 @@ export interface IdentityDb {
     tlsKeyIv: string;
     tlsFingerprint: string;
   }): Promise<void>;
+  setTrustMode(mode: TrustMode): Promise<void>;
   /** The node's current personal CA, or null before the first boot makes one. */
   getCurrentCa(): Promise<StoredCa | null>;
   /** Store a new CA as the current one. Only for a node that has none yet. */
@@ -149,6 +163,10 @@ export interface IdentityService {
   ensureCustomCa(): Promise<void>;
   /** The personal CA's PUBLIC certificate (PEM) for download/install, or null if none. */
   getCustomCaCert(): Promise<string | null>;
+  /** How devices trust the node: 'private' (personal CA) or 'easy' (also Let's Encrypt). */
+  getTrustMode(): Promise<TrustMode>;
+  /** Set the trust mode. The easy mode needs a Duck DNS name, so it throws a TrustModeError without one. */
+  setTrustMode(mode: TrustMode): Promise<void>;
   /** The current CA's key type, dates, and warnings, for the CA panel in Settings. */
   getCaInfo(): Promise<CaInfo | null>;
   /**
@@ -357,6 +375,18 @@ export function createIdentityService(options: {
 
     async getCustomCaCert() {
       return (await db.getCurrentCa())?.certPem ?? null;
+    },
+
+    async getTrustMode() {
+      return (await db.getIdentity())?.trustMode ?? 'private';
+    },
+
+    async setTrustMode(mode) {
+      if (mode === 'easy' && !(await db.getIdentity())?.duckdnsHostname) {
+        throw new TrustModeError('The easy way needs a Duck DNS name. Set one up under Host first.');
+      }
+
+      await db.setTrustMode(mode);
     },
 
     async getCaInfo() {

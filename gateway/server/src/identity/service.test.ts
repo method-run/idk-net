@@ -33,6 +33,7 @@ interface StoredIdentity {
   webhookLastError: string | null;
   webhookLastAddress: string | null;
   webhookLastKind: string | null;
+  trustMode: 'easy' | 'private';
   letsencryptCertPem: string | null;
   letsencryptKeyEncrypted: string | null;
   letsencryptKeyIv: string | null;
@@ -78,6 +79,7 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
         webhookLastError: null,
         webhookLastAddress: null,
         webhookLastKind: null,
+        trustMode: 'private',
         letsencryptCertPem: null,
         letsencryptKeyEncrypted: null,
         letsencryptKeyIv: null,
@@ -90,6 +92,9 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
     },
     async updateNickname(nickname: string) {
       if (stored) stored.nickname = nickname;
+    },
+    async setTrustMode(mode) {
+      if (stored) stored.trustMode = mode;
     },
     async getCurrentCa() {
       return currentCa;
@@ -120,6 +125,7 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
     },
     async clearDuckdnsConfig() {
       if (stored) {
+        stored.trustMode = 'private';
         stored.duckdnsHostname = null;
         stored.duckdnsTokenEncrypted = null;
         stored.duckdnsTokenIv = null;
@@ -605,4 +611,37 @@ test('an existing node keeps its CA, and its door certificate uses the same key 
   expect(await service.getCustomCaCert()).toBe(first);
   const leaf = new X509Certificate((await service.getTlsCert())!.certPem);
   expect(leaf.publicKey.asymmetricKeyDetails?.namedCurve).toBe('secp384r1');
+});
+
+// --- Trust mode: easy (Let's Encrypt) or private (personal CA only) ---
+
+test('a node starts in the private trust mode', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+
+  expect(await service.getTrustMode()).toBe('private');
+});
+
+test('the easy trust mode needs a Duck DNS name', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+
+  await expect(service.setTrustMode('easy')).rejects.toThrow(/Duck DNS/);
+  expect(await service.getTrustMode()).toBe('private');
+
+  await service.setDuckdnsConfig({ hostname: 'mynode', token: 'abc-123' });
+  await service.setTrustMode('easy');
+
+  expect(await service.getTrustMode()).toBe('easy');
+});
+
+test('disconnecting Duck DNS puts the node back in the private trust mode', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.setDuckdnsConfig({ hostname: 'mynode', token: 'abc-123' });
+  await service.setTrustMode('easy');
+
+  await service.clearDuckdnsConfig();
+
+  expect(await service.getTrustMode()).toBe('private');
 });

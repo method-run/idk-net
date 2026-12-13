@@ -36,8 +36,6 @@ export interface Dns01Solver {
 export interface ObtainCertOptions {
   /** Fully-qualified domain to issue for. Single-cert; SANs not yet wired. */
   hostname: string;
-  /** Contact email for the ACME account (Let's Encrypt expiry reminders). */
-  email: string;
   /** Pluggable DNS-01 challenge handler. */
   solver: Dns01Solver;
   /**
@@ -78,7 +76,8 @@ export interface ObtainCertResult {
 export interface AcmeClient {
   auto(opts: {
     csr: Buffer | string;
-    email: string;
+    /** Left out: Let's Encrypt no longer needs a contact address. */
+    email?: string;
     termsOfServiceAgreed: true;
     challengePriority: ['dns-01'];
     challengeCreateFn: (
@@ -138,7 +137,6 @@ export async function obtainCertificate(options: ObtainCertOptions): Promise<Obt
 
   const cert = await client.auto({
     csr: csrBuf,
-    email: options.email,
     termsOfServiceAgreed: true,
     challengePriority: ['dns-01'],
     challengeCreateFn: async (authz, _challenge, keyAuthorization) => {

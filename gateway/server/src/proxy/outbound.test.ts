@@ -23,6 +23,10 @@ beforeEach(() => {
     async getCaInfo() {
       return null;
     },
+    async getTrustMode() {
+      return 'private' as const;
+    },
+    async setTrustMode() {},
     async getIdentity() {
       return {
         nickname: 'my-node',

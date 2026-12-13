@@ -32,7 +32,6 @@ const ADMIN_HTTPS_PORT = parseInt(process.env.GATEWAY_ADMIN_HTTPS_PORT || '8444'
 // Your contact email for the Let's Encrypt account. Leave it unset and the
 // admin door keeps the certificate from your personal CA. Your devices trust
 // that after a one-time install, so everything still works.
-const LETSENCRYPT_EMAIL = process.env.IDK_LETSENCRYPT_EMAIL || '';
 // Disable HTTPS by setting to literal 'false'. Default behavior: HTTPS enabled if a TLS cert is present.
 const HTTPS_ENABLED = process.env.GATEWAY_HTTPS_ENABLED !== 'false';
 const STATIC_DIR = process.env.STATIC_DIR || join(__dirname, '../../client/dist');
@@ -166,6 +165,27 @@ async function main() {
     allowedInternalCidrs: INTERNAL_CIDRS,
     jwtSecret: JWT_SECRET,
   };
+  // Both doors send the personal-CA certificate by default. In the easy trust mode, a
+  // caller that asks for the Duck DNS name gets the stored Let's Encrypt certificate
+  // instead, so a browser that never installed your CA trusts the door. Friends' nodes
+  // ask for <hash>.idknet, so they keep getting the certificate they pin.
+  const doorCerts = tls ? createDoorCertificates({ cert: tls.certPem, key: tls.keyPem }) : null;
+  const storedLe = doorCerts ? await identityService.getLetsEncryptCert() : null;
+
+  if (doorCerts && storedLe && (await identityService.getTrustMode()) === 'easy') {
+    doorCerts.setLetsEncrypt({ cert: storedLe.certPem, key: storedLe.keyPem, notAfter: storedLe.notAfter });
+  }
+
+  // The Let's Encrypt check runs at boot, once a day, and at once when Settings change the
+  // trust mode or the Duck DNS name. In the private mode it only keeps Let's Encrypt off.
+  const renewalLoop = doorCerts
+    ? startRenewalLoop({
+        identityService,
+        setLetsEncryptCert: (cert) => doorCerts.setLetsEncrypt(cert),
+        log: bootLogger as any,
+      })
+    : null;
+
   const adminOptions = {
     staticDir: STATIC_DIR,
     jwtSecret: JWT_SECRET,
@@ -178,19 +198,9 @@ async function main() {
     serviceMap,
     connectivityLoop,
     notificationService,
-    letsEncryptEnabled: LETSENCRYPT_EMAIL !== '',
+    letsEncrypt: renewalLoop ?? undefined,
+    lanIp: sidecarLanIp,
   };
-
-  // Both doors send the personal-CA certificate by default. A caller that asks for
-  // the Duck DNS name gets the stored Let's Encrypt certificate instead, so a browser
-  // that never installed your CA trusts the door. Friends' nodes ask for
-  // <hash>.idknet, so they keep getting the certificate they pin.
-  const doorCerts = tls ? createDoorCertificates({ cert: tls.certPem, key: tls.keyPem }) : null;
-  const storedLe = doorCerts ? await identityService.getLetsEncryptCert() : null;
-
-  if (doorCerts && storedLe) {
-    doorCerts.setLetsEncrypt({ cert: storedLe.certPem, key: storedLe.keyPem, notAfter: storedLe.notAfter });
-  }
 
   const httpPeerApp = buildPeerApp(peerOptions);
   const httpsPeerApp = doorCerts ? buildPeerApp({ ...peerOptions, https: doorCerts.httpsOptions() }) : null;
@@ -231,22 +241,6 @@ async function main() {
 
       console.log(`Admin HTTPS listening at ${address} (LAN-only — do not forward this port on your router)`);
     });
-  }
-
-  // Start the Let's Encrypt renewal loop. No-op if IDK_LETSENCRYPT_EMAIL is
-  // unset (admin opt-out). The loop itself is a no-op when Duck DNS isn't
-  // configured, so the boot cost is one DB read + early return.
-  const renewalLoop = LETSENCRYPT_EMAIL
-    ? startRenewalLoop({
-        identityService,
-        letsencryptEmail: LETSENCRYPT_EMAIL,
-        onRenewed: (cert) => doorCerts?.setLetsEncrypt(cert),
-        log: bootLogger as any,
-      })
-    : null;
-
-  if (!LETSENCRYPT_EMAIL) {
-    console.log("Let's Encrypt skipped — set IDK_LETSENCRYPT_EMAIL to enable auto-renewal (Duck DNS required).");
   }
 
   process.on('SIGTERM', async () => {

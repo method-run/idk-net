@@ -84,6 +84,9 @@ function createMockIdentityDb(): IdentityDb {
         stored.tlsFingerprint = data.tlsFingerprint;
       }
     },
+    async setTrustMode(mode) {
+      if (stored) stored.trustMode = mode;
+    },
     async getCurrentCa() {
       return currentCa;
     },

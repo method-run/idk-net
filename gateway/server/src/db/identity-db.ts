@@ -1,7 +1,7 @@
 import { eq, and, isNotNull } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { nodeIdentity, nodeCas } from './schema.js';
-import type { IdentityDb, StoredCa } from '../identity/service.js';
+import type { IdentityDb, StoredCa, TrustMode } from '../identity/service.js';
 import type * as schema from './schema.js';
 
 /**
@@ -43,6 +43,7 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         webhookLastError: rows[0].webhookLastError,
         webhookLastAddress: rows[0].webhookLastAddress,
         webhookLastKind: rows[0].webhookLastKind,
+        trustMode: rows[0].trustMode as TrustMode,
         letsencryptCertPem: rows[0].letsencryptCertPem,
         letsencryptKeyEncrypted: rows[0].letsencryptKeyEncrypted,
         letsencryptKeyIv: rows[0].letsencryptKeyIv,
@@ -98,6 +99,14 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       }
     },
 
+    async setTrustMode(mode) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set({ trustMode: mode }).where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
     async getCurrentCa() {
       const rows = await db.select().from(nodeCas).where(eq(nodeCas.role, 'current')).limit(1);
       return (rows[0] as StoredCa | undefined) ?? null;
@@ -135,6 +144,8 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
             duckdnsLastCheckedAt: null,
             duckdnsLastSuccessAt: null,
             duckdnsLastError: null,
+            // The easy mode needs a Duck DNS name.
+            trustMode: 'private',
           })
           .where(eq(nodeIdentity.id, rows[0].id));
       }
