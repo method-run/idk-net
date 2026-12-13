@@ -113,6 +113,17 @@ export async function registerIdentityRoutes(
       .send(caCertPem);
   });
 
+  // The CA panel in Settings: key type, dates, and why to replace the CA, if at all.
+  app.get('/identity/ca', async (_request, reply) => {
+    const info = await identityService.getCaInfo();
+
+    if (!info) {
+      return reply.status(404).send({ error: 'No personal CA has been generated on this node' });
+    }
+
+    return info;
+  });
+
   app.put('/identity/nickname', async (request, reply) => {
     const { nickname } = request.body as { nickname: string };
 

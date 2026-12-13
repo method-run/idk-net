@@ -20,6 +20,9 @@ beforeEach(() => {
     async getCustomCaCert() {
       return null;
     },
+    async getCaInfo() {
+      return null;
+    },
     async getIdentity() {
       return {
         nickname: 'my-node',

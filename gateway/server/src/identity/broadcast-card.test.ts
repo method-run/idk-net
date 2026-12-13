@@ -55,6 +55,9 @@ function makeIdentityService(): IdentityService {
     async getCustomCaCert() {
       return null;
     },
+    async getCaInfo() {
+      return null;
+    },
     async getDuckdnsConfig() {
       return null;
     },

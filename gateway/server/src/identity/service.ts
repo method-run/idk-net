@@ -4,8 +4,28 @@ import { createContactCard, type ContactCard } from '../crypto/contact-card.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
-import { generateCa, signLeaf } from '../tls/custom-ca.js';
+import { generateCa, signLeaf, describeCa, type CaCurve } from '../tls/custom-ca.js';
 import { X509Certificate } from 'node:crypto';
+
+/** A personal CA as stored: the certificate is public, the key is encrypted at rest. */
+export interface StoredCa {
+  id: string;
+  role: 'current';
+  certPem: string;
+  keyEncrypted: string;
+  keyIv: string;
+  createdAt: Date;
+}
+
+/** Why the CA panel asks the owner to replace the CA. */
+export type CaWarning = 'old-key-type' | 'ends-soon';
+
+export interface CaInfo {
+  keyType: CaCurve;
+  notBefore: Date;
+  notAfter: Date;
+  warnings: CaWarning[];
+}
 
 export interface IdentityDb {
   getIdentity(): Promise<{
@@ -33,9 +53,6 @@ export interface IdentityDb {
     webhookLastError: string | null;
     webhookLastAddress: string | null;
     webhookLastKind: string | null;
-    customCaCertPem: string | null;
-    customCaKeyEncrypted: string | null;
-    customCaKeyIv: string | null;
     letsencryptCertPem: string | null;
     letsencryptKeyEncrypted: string | null;
     letsencryptKeyIv: string | null;
@@ -61,7 +78,10 @@ export interface IdentityDb {
     tlsKeyIv: string;
     tlsFingerprint: string;
   }): Promise<void>;
-  setCustomCa(data: { certPem: string; keyEncrypted: string; keyIv: string }): Promise<void>;
+  /** The node's current personal CA, or null before the first boot makes one. */
+  getCurrentCa(): Promise<StoredCa | null>;
+  /** Store a new CA as the current one. Only for a node that has none yet. */
+  addCurrentCa(data: { certPem: string; keyEncrypted: string; keyIv: string }): Promise<void>;
   setDuckdnsConfig(data: { hostname: string; tokenEncrypted: string; tokenIv: string }): Promise<void>;
   clearDuckdnsConfig(): Promise<void>;
   recordDuckdnsCheck(data: { checkedAt: Date; successAt?: Date; error?: string }): Promise<void>;
@@ -129,6 +149,8 @@ export interface IdentityService {
   ensureCustomCa(): Promise<void>;
   /** The personal CA's PUBLIC certificate (PEM) for download/install, or null if none. */
   getCustomCaCert(): Promise<string | null>;
+  /** The current CA's key type, dates, and warnings, for the CA panel in Settings. */
+  getCaInfo(): Promise<CaInfo | null>;
   /**
    * Replace the served cert with a CA-signed leaf (when a CA exists) so a device that
    * trusts the CA gets a valid secure context — the thing a PWA + crypto.subtle require.
@@ -284,12 +306,13 @@ export function createIdentityService(options: {
 
       effectiveUrl = effectiveUrl || nodeUrl;
       const endpoints = effectiveUrl ? [effectiveUrl] : [];
+      const ca = await db.getCurrentCa();
       const contactCard = createContactCard({
         nickname: row.nickname,
         publicKey: row.publicKey,
         endpoints,
         tlsFingerprint: row.tlsFingerprint ?? undefined,
-        caCertPem: row.customCaCertPem ?? undefined,
+        caCertPem: ca?.certPem,
       });
 
       return {
@@ -323,24 +346,32 @@ export function createIdentityService(options: {
         throw new Error('ensureCustomCa called before ensureIdentity — no node identity exists');
       }
 
-      if (row.customCaCertPem) return; // already generated; a CA is minted once and kept
+      if (await db.getCurrentCa()) return; // a node keeps its CA until the owner replaces it
 
       const ca = await generateCa(`${row.nickname} personal CA`);
       // Only the CA private key is secret; the cert is public (downloadable). Encrypt
       // the key at rest with the same AEAD as the node's other private keys.
       const { encrypted, iv } = encryptPrivateKey(Buffer.from(ca.keyPem, 'utf-8'), encryptionSecret);
-      await db.setCustomCa({ certPem: ca.certPem, keyEncrypted: encrypted, keyIv: iv });
+      await db.addCurrentCa({ certPem: ca.certPem, keyEncrypted: encrypted, keyIv: iv });
     },
 
     async getCustomCaCert() {
-      const row = await db.getIdentity();
-      return row?.customCaCertPem ?? null;
+      return (await db.getCurrentCa())?.certPem ?? null;
+    },
+
+    async getCaInfo() {
+      const ca = await db.getCurrentCa();
+
+      if (!ca) return null;
+
+      return describeCaForOwner(ca.certPem, new Date());
     },
 
     async ensureServingCert() {
       const row = await db.getIdentity();
+      const ca = await db.getCurrentCa();
 
-      if (!row || !row.customCaCertPem || !row.customCaKeyEncrypted || !row.customCaKeyIv) {
+      if (!row || !ca) {
         // No CA yet — keep serving the self-signed fallback ensureIdentity backfilled.
         return;
       }
@@ -375,17 +406,14 @@ export function createIdentityService(options: {
 
       // Idempotent: only re-sign when the served cert isn't already a CA-leaf covering
       // these addresses and comfortably unexpired.
-      if (row.tlsCertPem && _servingCertIsFresh(row.tlsCertPem, row.customCaCertPem, sans)) {
+      if (row.tlsCertPem && _servingCertIsFresh(row.tlsCertPem, ca.certPem, sans)) {
         return;
       }
 
-      const caKeyBytes = decryptPrivateKey(
-        { encrypted: row.customCaKeyEncrypted, iv: row.customCaKeyIv },
-        encryptionSecret,
-      );
+      const caKeyBytes = decryptPrivateKey({ encrypted: ca.keyEncrypted, iv: ca.keyIv }, encryptionSecret);
 
       const leaf = await signLeaf({
-        caCertPem: row.customCaCertPem,
+        caCertPem: ca.certPem,
         caKeyPem: Buffer.from(caKeyBytes).toString('utf-8'),
         commonName: row.hashDomain,
         sans,
@@ -651,4 +679,25 @@ export function createIdentityService(options: {
 }
 
 // Implementation details exposed for unit testing (see CLAUDE.md _test pattern).
-export const _test = { servingCertIsFresh: _servingCertIsFresh };
+// New CAs use this key type; an older one gets a warning.
+const CURRENT_CA_KEY_TYPE: CaCurve = 'P-384';
+// Warn this long before the CA runs out, so the owner has time to move every device.
+const CA_ENDS_SOON_MS = 365 * 24 * 60 * 60 * 1000;
+
+/**
+ * Describe the CA for its owner: key type, dates, and why to replace it, if at all.
+ * Used by getCaInfo for the CA panel in Settings and the dashboard notice.
+ *
+ * @complexity O(n) in the certificate size
+ */
+function describeCaForOwner(certPem: string, now: Date): CaInfo {
+  const { keyType, notBefore, notAfter } = describeCa(certPem);
+  const warnings: CaWarning[] = [];
+
+  if (keyType !== CURRENT_CA_KEY_TYPE) warnings.push('old-key-type');
+  if (notAfter.getTime() - now.getTime() < CA_ENDS_SOON_MS) warnings.push('ends-soon');
+
+  return { keyType, notBefore, notAfter, warnings };
+}
+
+export const _test = { servingCertIsFresh: _servingCertIsFresh, describeCaForOwner };

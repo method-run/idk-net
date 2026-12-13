@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from '@tanstack/react-router';
+import { CaNotice } from './CaPanel.tsx';
 import QRCode from 'qrcode';
 import { useTitle } from '../hooks/useTitle.ts';
 import { useAppContext } from '../context.tsx';
@@ -126,6 +127,8 @@ export function Home() {
           </button>
         )}
       </section>
+
+      {loggedIn && <CaNotice />}
 
       {loggedIn && (
         <section>
