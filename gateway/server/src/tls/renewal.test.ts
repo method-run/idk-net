@@ -1,4 +1,7 @@
+import 'reflect-metadata'; // must load before @peculiar/x509 (tsyringe)
 import { describe, it, expect, vi } from 'vitest';
+import * as x509 from '@peculiar/x509';
+import { webcrypto } from 'node:crypto';
 import { needsRenewal, tryRenewOnce } from './renewal.js';
 
 // Tests that actually go through the ACME flow do real RSA key generation;
@@ -7,7 +10,6 @@ vi.setConfig({ testTimeout: 30_000 });
 import { generateSelfSignedCert } from '../crypto/tls-cert.js';
 import type { IdentityService } from '../identity/service.js';
 import type { AcmeClient } from './letsencrypt.js';
-import { DOOR_TLS_OPTIONS } from './policy.js';
 
 const SILENT_LOG = {
   info: () => {},
@@ -51,6 +53,27 @@ describe('needsRenewal', () => {
     expect(needsRenewal(notAfter, now)).toBe(true);
   });
 });
+
+// A certificate with an RSA key, as the node stored before it asked for EC keys.
+async function rsaCertPem(): Promise<string> {
+  x509.cryptoProvider.set(webcrypto as Crypto);
+  const alg = {
+    name: 'RSASSA-PKCS1-v1_5',
+    hash: 'SHA-256',
+    publicExponent: new Uint8Array([1, 0, 1]),
+    modulusLength: 2048,
+  };
+  const keys = (await webcrypto.subtle.generateKey(alg, true, ['sign', 'verify'])) as CryptoKeyPair;
+  const cert = await x509.X509CertificateGenerator.createSelfSigned({
+    serialNumber: '01',
+    name: 'CN=mynode.duckdns.org',
+    notBefore: new Date(),
+    notAfter: new Date(Date.now() + 90 * 86_400_000),
+    signingAlgorithm: alg,
+    keys,
+  });
+  return cert.toString('pem');
+}
 
 /**
  * Minimal IdentityService mock — only the methods tryRenewOnce uses.
@@ -117,7 +140,6 @@ describe('tryRenewOnce', () => {
     const result = await tryRenewOnce({
       identityService: mock.service,
       letsencryptEmail: 'admin@example.com',
-      getAdminHttpsServer: () => null,
       log: SILENT_LOG,
     });
     expect(result.renewed).toBe(false);
@@ -139,7 +161,6 @@ describe('tryRenewOnce', () => {
     const result = await tryRenewOnce({
       identityService: mock.service,
       letsencryptEmail: 'admin@example.com',
-      getAdminHttpsServer: () => null,
       log: SILENT_LOG,
     });
 
@@ -157,7 +178,6 @@ describe('tryRenewOnce', () => {
       const result = await tryRenewOnce({
         identityService: mock.service,
         letsencryptEmail: 'admin@example.com',
-        getAdminHttpsServer: () => null,
         log: SILENT_LOG,
         acmeClientFactory: fakeAcmeClientFactory(certPem),
         solverOverride: noopSolver,
@@ -177,7 +197,6 @@ describe('tryRenewOnce', () => {
     const result = await tryRenewOnce({
       identityService: mock.service,
       letsencryptEmail: 'admin@example.com',
-      getAdminHttpsServer: () => null,
       log: SILENT_LOG,
       acmeClientFactory: fakeAcmeClientFactory('', new Error('Rate limited')),
     });
@@ -188,29 +207,52 @@ describe('tryRenewOnce', () => {
     expect(mock.savedCert).toBeUndefined();
   });
 
-  it('rotates cert on the admin HTTPS server when renewal succeeds', async () => {
+  it('renews a certificate with an RSA key, even with 60 days left, because a door never sends it', async () => {
+    const existingPem = await rsaCertPem();
     const { certPem } = await generateSelfSignedCert({ commonName: 'test', validityDays: 90 });
-    const mock = createMockIdentityService({ duckdnsHostname: 'mynode' });
-    const setSecureContext = vi.fn();
-    const fakeServer = { setSecureContext } as any;
+    const mock = createMockIdentityService({
+      duckdnsHostname: 'mynode',
+      existingLeCert: {
+        certPem: existingPem,
+        keyPem: 'k',
+        accountKeyPem: 'a',
+        notAfter: new Date(Date.now() + 60 * 86_400_000),
+      },
+    });
     const noopSolver = { setRecord: async () => {}, removeRecord: async () => {}, propagationDelayMs: 0 };
 
     const result = await tryRenewOnce({
       identityService: mock.service,
       letsencryptEmail: 'admin@example.com',
-      getAdminHttpsServer: () => fakeServer,
       log: SILENT_LOG,
       acmeClientFactory: fakeAcmeClientFactory(certPem),
       solverOverride: noopSolver,
     });
 
     expect(result.renewed).toBe(true);
-    expect(setSecureContext).toHaveBeenCalledTimes(1);
-    const ctx = setSecureContext.mock.calls[0][0] as { cert: string; key: string };
-    expect(ctx.cert).toBe(certPem);
-    expect(ctx.key).toMatch(/-----BEGIN/);
-    // The swap replaces every TLS option, so the door rules must come along.
-    expect(ctx).toMatchObject(DOOR_TLS_OPTIONS);
+  });
+
+  it('hands the new certificate to the running doors when renewal succeeds', async () => {
+    const { certPem } = await generateSelfSignedCert({ commonName: 'test', validityDays: 90 });
+    const mock = createMockIdentityService({ duckdnsHostname: 'mynode' });
+    const onRenewed = vi.fn();
+    const noopSolver = { setRecord: async () => {}, removeRecord: async () => {}, propagationDelayMs: 0 };
+
+    const result = await tryRenewOnce({
+      identityService: mock.service,
+      letsencryptEmail: 'admin@example.com',
+      onRenewed,
+      log: SILENT_LOG,
+      acmeClientFactory: fakeAcmeClientFactory(certPem),
+      solverOverride: noopSolver,
+    });
+
+    expect(result.renewed).toBe(true);
+    expect(onRenewed).toHaveBeenCalledTimes(1);
+    const cert = onRenewed.mock.calls[0][0] as { cert: string; key: string; notAfter: Date };
+    expect(cert.cert).toBe(certPem);
+    expect(cert.key).toMatch(/-----BEGIN/);
+    expect(cert.notAfter).toBeInstanceOf(Date);
   });
 
   it('reuses an existing account key across renewals', async () => {
@@ -231,7 +273,6 @@ describe('tryRenewOnce', () => {
     const result = await tryRenewOnce({
       identityService: mock.service,
       letsencryptEmail: 'admin@example.com',
-      getAdminHttpsServer: () => null,
       log: SILENT_LOG,
       acmeClientFactory: fakeAcmeClientFactory(certPem),
       solverOverride: noopSolver,

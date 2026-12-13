@@ -111,6 +111,11 @@ function defaultAcmeClientFactory(config: { directoryUrl: string; accountKey: Bu
   }) as AcmeClient;
 }
 
+// The certificate key is EC, because a door sends a certificate picked by name only when
+// its key type matches the default's (see door-certs.ts), and the personal-CA default is
+// always EC. P-384 matches new personal CAs.
+const CERT_KEY_CURVE = 'P-384';
+
 /**
  * Obtain a Let's Encrypt certificate for a hostname via DNS-01 challenge.
  * Pure orchestration: ACME flow + DNS-01 callbacks + parsing of the issued
@@ -128,7 +133,8 @@ export async function obtainCertificate(options: ObtainCertOptions): Promise<Obt
     accountKey: Buffer.from(accountKeyPem, 'utf-8'),
   });
 
-  const [keyBuf, csrBuf] = await acme.crypto.createCsr({ commonName: options.hostname });
+  const certKey = await acme.crypto.createPrivateEcdsaKey(CERT_KEY_CURVE);
+  const [keyBuf, csrBuf] = await acme.crypto.createCsr({ commonName: options.hostname }, certKey);
 
   const cert = await client.auto({
     csr: csrBuf,

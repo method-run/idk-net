@@ -18,8 +18,8 @@ import { primaryEndpoint } from './crypto/contact-card.js';
 import { startConnectivityLoop } from './identity/connectivity-loop.js';
 import { startCardDeliveryLoop } from './identity/broadcast-card.js';
 import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
+import { createDoorCertificates } from './tls/door-certs.js';
 import { startRenewalLoop } from './tls/renewal.js';
-import type { Server as HttpsServer } from 'node:https';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -181,22 +181,20 @@ async function main() {
     letsEncryptEnabled: LETSENCRYPT_EMAIL !== '',
   };
 
-  // Pick the certificate the admin door boots with. A stored Let's Encrypt
-  // certificate that has not run out wins, so a browser that never installed
-  // your CA trusts the door. Otherwise the door serves the same CA-signed
-  // certificate as the peer door, and the renewal loop below gets a Let's
-  // Encrypt one on its first tick when Duck DNS is set up.
-  const storedLe = HTTPS_ENABLED ? await identityService.getLetsEncryptCert() : null;
-  const adminTls =
-    storedLe && storedLe.notAfter > new Date()
-      ? { cert: storedLe.certPem, key: storedLe.keyPem }
-      : tls
-        ? { cert: tls.certPem, key: tls.keyPem }
-        : null;
+  // Both doors send the personal-CA certificate by default. A caller that asks for
+  // the Duck DNS name gets the stored Let's Encrypt certificate instead, so a browser
+  // that never installed your CA trusts the door. Friends' nodes ask for
+  // <hash>.idknet, so they keep getting the certificate they pin.
+  const doorCerts = tls ? createDoorCertificates({ cert: tls.certPem, key: tls.keyPem }) : null;
+  const storedLe = doorCerts ? await identityService.getLetsEncryptCert() : null;
+
+  if (doorCerts && storedLe) {
+    doorCerts.setLetsEncrypt({ cert: storedLe.certPem, key: storedLe.keyPem, notAfter: storedLe.notAfter });
+  }
 
   const httpPeerApp = buildPeerApp(peerOptions);
-  const httpsPeerApp = tls ? buildPeerApp({ ...peerOptions, https: { cert: tls.certPem, key: tls.keyPem } }) : null;
-  const httpsAdminApp = adminTls ? buildAdminApp({ ...adminOptions, https: adminTls }) : null;
+  const httpsPeerApp = doorCerts ? buildPeerApp({ ...peerOptions, https: doorCerts.httpsOptions() }) : null;
+  const httpsAdminApp = doorCerts ? buildAdminApp({ ...adminOptions, https: doorCerts.httpsOptions() }) : null;
 
   // Close the DB once when the first listener (httpPeerApp) shuts down — all
   // listeners share the same connection pool.
@@ -224,8 +222,6 @@ async function main() {
     });
   }
 
-  let adminHttpsServer: HttpsServer | null = null;
-
   if (httpsAdminApp) {
     httpsAdminApp.listen({ port: ADMIN_HTTPS_PORT, host: HOST }, (err, address) => {
       if (err) {
@@ -234,9 +230,6 @@ async function main() {
       }
 
       console.log(`Admin HTTPS listening at ${address} (LAN-only — do not forward this port on your router)`);
-      // Grab the underlying https.Server so the renewal loop can rotate the
-      // cert in place when LE issues a new one.
-      adminHttpsServer = httpsAdminApp.server as unknown as HttpsServer;
     });
   }
 
@@ -247,7 +240,7 @@ async function main() {
     ? startRenewalLoop({
         identityService,
         letsencryptEmail: LETSENCRYPT_EMAIL,
-        getAdminHttpsServer: () => adminHttpsServer,
+        onRenewed: (cert) => doorCerts?.setLetsEncrypt(cert),
         log: bootLogger as any,
       })
     : null;

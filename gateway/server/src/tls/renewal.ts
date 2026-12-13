@@ -3,19 +3,19 @@
 // Wraps obtainCertificate + IdentityService + a scheduled loop. Responsibilities:
 //   1. On startup, if Duck DNS is configured and the LE cert is missing or
 //      expiring within RENEWAL_THRESHOLD_DAYS, obtain a new one.
-//   2. Every CHECK_INTERVAL_MS, repeat the check. On renewal, swap the cert
-//      on the admin HTTPS server via setSecureContext (no restart needed).
+//   2. Every CHECK_INTERVAL_MS, repeat the check. On renewal, hand the cert to
+//      the running doors (no restart needed).
 //   3. Record success → clear lastError. Record failure → store the error
 //      string for admin visibility.
 //
-// Used by the gateway entry point. The admin listener's underlying https
-// server is passed in so renewals can rotate the cert without restarting.
+// Used by the gateway entry point, which passes onRenewed so both doors get the
+// new certificate without a restart.
 
-import type { Server as HttpsServer } from 'node:https';
+import { X509Certificate } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import type { IdentityService } from '../identity/service.js';
 import { obtainCertificate, createDuckdnsDns01Solver, type AcmeClientFactory } from './letsencrypt.js';
-import { DOOR_TLS_OPTIONS } from './policy.js';
+import type { LetsEncryptDoorCert } from './door-certs.js';
 
 // Renew when the cert has fewer than this many days left. Lets Encrypt certs
 // are 90 days; 30 days of slack gives ample retry time if a renewal fails.
@@ -32,15 +32,10 @@ export interface RenewalLoopConfig {
   /** Admin contact email for the ACME account. Required — without it we don't even try. */
   letsencryptEmail: string;
   /**
-   * Accessor for the admin HTTPS server whose cert we should rotate after a
-   * successful renewal. Returns null when the server hasn't bound yet (the
-   * loop's initial tick may run before the listen callback fires; we just
-   * skip the rotation that one time and the next tick catches up).
-   * Calling `setSecureContext` here means clients picking up new connections
-   * see the renewed cert; existing connections keep the old one until they
-   * reconnect.
+   * Called with each new certificate, so the running doors send it to callers that ask
+   * for its name. New connections get it; open ones keep the old one until they reconnect.
    */
-  getAdminHttpsServer: () => HttpsServer | null;
+  onRenewed?: (cert: LetsEncryptDoorCert) => void;
   log: FastifyBaseLogger;
   /** Inject in tests; defaults to the real acme-client. */
   acmeClientFactory?: AcmeClientFactory;
@@ -71,6 +66,12 @@ export function needsRenewal(notAfter: Date | null, now: Date): boolean {
   return remainingDays < RENEWAL_THRESHOLD_DAYS;
 }
 
+// A certificate with an RSA key is never sent next to the EC default (see door-certs.ts).
+// Nodes stored RSA certificates before, so renew one at the next check.
+function hasEcKey(certPem: string): boolean {
+  return new X509Certificate(certPem).publicKey.asymmetricKeyType === 'ec';
+}
+
 /**
  * Try to obtain a fresh cert and persist it. Best-effort: on any failure,
  * record the error string and continue. Never throws — the renewal loop
@@ -91,7 +92,7 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
 
     const existing = await identityService.getLetsEncryptCert();
 
-    if (!needsRenewal(existing?.notAfter ?? null, new Date())) {
+    if (existing && !needsRenewal(existing.notAfter, new Date()) && hasEcKey(existing.certPem)) {
       return { renewed: false };
     }
 
@@ -120,19 +121,7 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
       notAfter: result.notAfter,
     });
 
-    const adminServer = config.getAdminHttpsServer();
-
-    if (adminServer) {
-      // Hot-swap the cert on the admin listener. Existing connections keep
-      // the prior cert; new connections get the renewed one.
-      // setSecureContext replaces every TLS option, so the door rules go in again.
-      adminServer.setSecureContext({
-        ...DOOR_TLS_OPTIONS,
-        cert: result.certPem,
-        key: result.keyPem,
-      });
-      log.info('letsencrypt: rotated admin HTTPS cert in-place');
-    }
+    config.onRenewed?.({ cert: result.certPem, key: result.keyPem, notAfter: result.notAfter });
 
     log.info({ notAfter: result.notAfter.toISOString() }, 'letsencrypt: renewal complete');
     return { renewed: true };
