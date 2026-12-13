@@ -421,3 +421,12 @@ test('nudgeCardDelivery makes a behind friend in backoff due now, and leaves oth
   expect(current.cardNextAttemptAt).toBeNull();
   expect(current.cardFailedAttempts).toBe(0);
 });
+
+test("each send asks for the friend's <hash>.idknet name", async () => {
+  await addFriend('alice');
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true}' });
+
+  await deliverCardOnce(deps(), { now: T0 });
+
+  expect(vi.mocked(pinnedRequest).mock.calls[0][0].hashDomain).toBe('12345678');
+});

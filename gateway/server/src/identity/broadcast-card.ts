@@ -211,6 +211,7 @@ async function sendCardTo(
       body,
       tlsFingerprint: peer.tlsFingerprint ?? undefined,
       caCertPem: peer.tlsCaCertPem ?? undefined,
+      hashDomain: peer.hashDomain || undefined,
       timeoutMs: PER_PEER_TIMEOUT_MS,
     });
 

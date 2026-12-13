@@ -24,6 +24,8 @@ interface SignedPeerRpcOptions {
   tlsFingerprint?: string;
   /** Peer's personal CA cert (PEM). Preferred over tlsFingerprint (rotation-proof). */
   caCertPem?: string;
+  /** Peer's hash domain: the call asks for `<hash>.idknet` by name. */
+  hashDomain?: string;
   log: FastifyBaseLogger;
 }
 
@@ -35,7 +37,7 @@ interface SignedPeerRpcOptions {
  * @complexity O(1) plus network round-trip and response body size
  */
 export async function sendSignedPeerRpc(options: SignedPeerRpcOptions): Promise<{ status: number; body: string }> {
-  const { identityService, endpoint, path, body, tlsFingerprint, caCertPem, log } = options;
+  const { identityService, endpoint, path, body, tlsFingerprint, caCertPem, hashDomain, log } = options;
   const headers = await identityService.signRequest('POST', path, body);
   const url = new URL(`${endpoint}${path}`);
 
@@ -47,6 +49,7 @@ export async function sendSignedPeerRpc(options: SignedPeerRpcOptions): Promise<
       body,
       tlsFingerprint,
       caCertPem,
+      hashDomain,
     });
   } catch (err) {
     log.warn({ endpoint, path, err }, 'signed peer-RPC failed');
@@ -71,6 +74,8 @@ export async function sendInvite(
   tlsFingerprint?: string,
   /** Peer's personal CA cert (PEM). Preferred over tlsFingerprint (rotation-proof). */
   caCertPem?: string,
+  /** Peer's hash domain: the call asks for `<hash>.idknet` by name. */
+  hashDomain?: string,
 ): Promise<InviteStatus> {
   if (!endpoint) return 'invite_failed';
 
@@ -94,6 +99,7 @@ export async function sendInvite(
       body: JSON.stringify(bodyObj),
       tlsFingerprint,
       caCertPem,
+      hashDomain,
       log,
     });
 
@@ -172,6 +178,7 @@ export async function inviteFriend(
     note,
     card.tls_fingerprint,
     card.tls_ca,
+    card.hash_domain,
   );
 
   const peer = await deps.trustStoreDb.addPeer({

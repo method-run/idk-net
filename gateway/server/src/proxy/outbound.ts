@@ -56,6 +56,8 @@ interface ProxyToPeerOptions {
   body: string | null;
   tlsFingerprint?: string;
   caCertPem?: string;
+  /** Peer's hash domain: the call asks for `<hash>.idknet` by name. */
+  hashDomain?: string;
   onPinFailure: (err: Error) => void;
 }
 
@@ -81,6 +83,7 @@ function proxyToPeer(options: ProxyToPeerOptions): Promise<PeerResponse> {
       headers: options.headers,
       tlsFingerprint: options.tlsFingerprint,
       caCertPem: options.caCertPem,
+      hashDomain: options.hashDomain,
       onPinFailure: options.onPinFailure,
     });
 
@@ -236,6 +239,7 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
         body,
         tlsFingerprint: expectedFingerprint,
         caCertPem: expectedCaCert,
+        hashDomain: peer.hashDomain || undefined,
         onPinFailure: (err) => app.log.warn({ peer: peer.hashDomain, err }, 'TLS fingerprint pinning failed'),
       });
 
