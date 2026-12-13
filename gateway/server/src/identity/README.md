@@ -51,7 +51,7 @@ Zoom in: [Backup and restore](../../../../docs/features/backup-restore.md "backu
 3. Encrypts the private key at rest with AES-256-GCM, keyed from the encryption secret (see [Security](../../../../docs/concerns/security.md "security") for the secret roles).
 4. Stores the row with the default nickname `my-node`.
 
-It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, common name = hash domain) when none exists, and makes the personal CA (`ensureCustomCa`) when none exists. The TLS key and the CA key are encrypted the same way, in this same row. Which certificate the node serves, and how the CA signs it, is on the [TLS certificates](../tls/README.md "tls") page.
+It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, common name = hash domain) when none exists, and makes the personal CA (`ensureCustomCa`) when none exists. The TLS key is encrypted the same way, in this same row. The CA key is encrypted the same way, in the `node_cas` table. Which certificate the node serves, and how the CA signs it, is on the [TLS certificates](../tls/README.md "tls") page.
 
 **Signing.** `signRequest(method, path, body)` decrypts the private key on each call and returns the `X-IDK-Signature` and `X-IDK-PublicKey` headers. The signature format is on the [Crypto](../crypto/README.md "crypto") page. The [Proxy](../proxy/README.md "proxy"), [Trust store](../trust-store/README.md "trust-store") and the card broadcast use it.
 
