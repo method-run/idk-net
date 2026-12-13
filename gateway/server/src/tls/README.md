@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 46% (18/39) · 1 deferred
+◐ 52% (22/42) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -26,7 +26,7 @@ Your friends' nodes do not install your personal CA. Each friend's node keeps a 
 If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md "letsencrypt") instead. It needs Duck DNS. It is optional, and the node works fully without it.
 
 <!-- idk-plans:children:start (generated) -->
-- [Let's Encrypt](./letsencrypt.md "letsencrypt"): An optional public certificate for the admin door, for a node with a Duck DNS name. The node proves the name with a DNS record. ◐ 40% (6/15)
+- [Let's Encrypt](./letsencrypt.md "letsencrypt"): An optional public certificate for the admin door, for a node with a Duck DNS name. The node proves the name with a DNS record. ◐ 58% (10/17)
 <!-- idk-plans:children:end -->
 
 <details>
@@ -38,7 +38,7 @@ If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md
 2. A **CA-signed leaf**. `ensureCustomCa` makes the personal CA when the node has none (ECDSA P-384, 10-year validity, [custom-ca.ts](custom-ca.ts)). The node keeps it in the `node_cas` table with the role "current". The CA key is encrypted at rest with the encryption secret. The CA cert is public: devices download it from `GET /identity/ca-cert`. `ensureServingCert` then signs a leaf (fresh key, 397-day validity) and stores it as the served cert. The leaf uses the CA's own key type and hash, so a node made before P-384 keeps its P-256 CA and P-256 leaves until you replace the CA.
 3. A **Let's Encrypt certificate**, from ACME DNS-01 through Duck DNS TXT records ([Let's Encrypt](./letsencrypt.md "letsencrypt")). DNS-01 is used because most home networks cannot accept inbound port 80.
 
-The priority is Let's Encrypt, then CA leaf, then self-signed. The peer listener (8443) serves the CA leaf, or the self-signed fallback. The admin listener (8444) serves a stored, unexpired Let's Encrypt cert when there is one. Otherwise it serves the same cert as the peer listener.
+**Which certificate a door sends.** Both doors send the CA leaf, or the self-signed fallback, by default. A caller that asks for a name on the stored Let's Encrypt certificate, such as `alice.duckdns.org`, gets that certificate instead, while it has not run out ([door-certs.ts](door-certs.ts)). A browser on an IP address asks for no name, and a friend's node asks for `<hash>.idknet`, so both get the CA leaf. A renewed Let's Encrypt certificate reaches both running doors with no restart. The node asks Let's Encrypt for a P-384 key, because Node sends a certificate picked by name only when its key type matches the default's, and the CA leaf is always EC. An older certificate with an RSA key is renewed at the next check.
 
 **Leaf SANs.** `ensureServingCert` puts these names in the leaf:
 
@@ -53,7 +53,7 @@ The leaf is re-signed at boot when it is not signed by the CA, has fewer than 30
 
 **Peer pinning.** A contact card carries `tls_ca`, the node's CA cert (PEM). The field is additive, so the card version does not change. Peers store it in `trusted_peers.tls_ca_cert_pem`. [pinned-fetch.ts](../net/pinned-fetch.ts) then trusts only that peer's CA for that one connection, and skips the hostname check. Each call asks for the peer's `<hash>.idknet` by name (TLS SNI), at the address in the card. Every leaf has that name, so this changes nothing today. It lets a door that also has a Let's Encrypt certificate send its personal-CA one to friends' nodes (see [No-install path](../../../../docs/work/public-certificate.md "work-public-certificate")). A peer with no `tls_ca` falls back to the older `tls_fingerprint` pin of the exact leaf, which breaks when the leaf changes. See [Upgrade to HTTPS peering](../../../../docs/MIGRATING_TO_HTTPS.md "migrating-to-https") for older nodes.
 
-**TLS rules.** [policy.ts](policy.ts) holds the TLS rules: TLS 1.3 only on every door and on calls to a friend's node. Your node's calls to a friend's node offer only the hybrid `SecP384r1MLKEM1024`. The doors answer calls from friends' nodes and browsers. They offer the hybrids first, and keep classical ones as a fallback for browsers. A certificate swap with `setSecureContext` passes the door rules again, because it replaces every TLS option. See [Security](../../../../docs/concerns/security.md "security").
+**TLS rules.** [policy.ts](policy.ts) holds the TLS rules: TLS 1.3 only on every door and on calls to a friend's node. Your node's calls to a friend's node offer only the hybrid `SecP384r1MLKEM1024`. The doors answer calls from friends' nodes and browsers. They offer the hybrids first, and keep classical ones as a fallback for browsers. A certificate picked by name gets the door rules too. See [Security](../../../../docs/concerns/security.md "security").
 
 **CA names.** Each new CA's name has the year and a short random code, such as "alice personal CA 2026 a1b2". It has a subject key ID, and each leaf it signs carries that ID as its authority key ID. Two CAs with the same name break the cross-signed path during a CA replacement. A CA never has a path length limit, for the same reason.
 
@@ -121,7 +121,8 @@ A friend's node that is offline past the end can not reach your public door. But
 - [x] Put the node's own `<hash>.idknet` and `*.<hash>.idknet` names in the leaf ([service.ts](../identity/service.ts))
 - [ ] Re-sign the leaf while the node runs, not only at boot, so a phone keeps trusting it after an IP change
   - [ ] Check on a schedule whether the leaf misses an address or runs out soon, and sign a new one
-  - [ ] Swap the new leaf into the running doors without a restart, as the Let's Encrypt renewal does
+  - [ ] Re-sign the leaf as soon as you save a new address in Settings, not only on the schedule
+  - [ ] Swap the new leaf into the running doors without a restart, and keep the name check that picks Let's Encrypt
   - [ ] Keep leaves short (weeks, not 397 days) once the scheduled re-sign works
 - [/] Show the CA in Settings, and make new CAs with P-384
   - [x] Keep the node's CAs in a table with a role, and move the `custom_ca_*` columns into it, so an existing node keeps its CA
