@@ -21,7 +21,7 @@ tags: [system/gateway/net/network-connectivity, feature/connect/network-connecti
 # Network connectivity
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 62% (28/45) · 2 deferred · 10 dropped
+◐ 60% (28/46) · 2 deferred · 10 dropped
 <!-- idk-plans:progress:end -->
 
 Friends' nodes reach your node at an address on the internet. Most home internet connections change that address from time to time. Your node checks its public address every five minutes. When the address changes, your node updates its contact card and sends the new card to every trusted friend.
@@ -94,13 +94,14 @@ Your router must let friends' connections in. You can set up port forwarding on 
   - [ ] Keep the last 10 address changes for debugging
   - [x] Avoid flapping: check at most every 5 minutes and keep Duck DNS for two ticks after one failure ([effective-address.ts](../../gateway/server/src/identity/effective-address.ts))
   - [x] Call the owner's webhook when the effective address changes ([webhook-tick.ts](../../gateway/server/src/identity/webhook-tick.ts))
-- [x] Keep the contact card's endpoint current
+- [/] Keep the contact card's endpoint current
   - [x] Put the detected public IP in an IP-literal endpoint ([connectivity-loop.ts](../../gateway/server/src/identity/connectivity-loop.ts))
   - [-] Put `idk-net.local` in the contact card (mDNS dropped)
   - [x] Keep the gateway port in the endpoint ([connectivity-loop.ts](../../gateway/server/src/identity/connectivity-loop.ts))
   - [x] Show a QR code built from the current card on Home ([Home.tsx](../../gateway/client/src/pages/Home.tsx))
   - [x] Send the signed card to every trusted peer when the endpoint changes ([broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts))
   - [x] Keep a Duck DNS name pointed at the current IP ([duckdns.ts](../../gateway/server/src/net/duckdns.ts))
+  - [ ] Keep a second Duck DNS name, the home name, at the node's LAN address from the [LAN sidecar](../../services/lan-sidecar/README.md "lan-sidecar"), and update it when that address changes (see [No-install path](../work/public-certificate.md "work-public-certificate"))
 - [-] Announce the node on the LAN with mDNS (replaced by Duck DNS and LAN-IP certificates)
   - [-] Resolve `idk-net.local` to the node's LAN IP
   - [-] Work with the macOS and Linux mDNS stacks

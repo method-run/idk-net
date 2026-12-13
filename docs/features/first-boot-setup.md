@@ -18,7 +18,7 @@ tags: [system/gateway/owner-auth/first-boot-setup, feature/setup/first-boot-setu
 # First-boot setup
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 42% (16/38) · 10 deferred · 6 dropped
+◐ 38% (16/42) · 10 deferred · 6 dropped
 <!-- idk-plans:progress:end -->
 
 When a node starts for the first time, it makes everything it needs by itself. It makes its secrets, its identity keys, its contact card, and a personal certificate authority. You do not configure these.
@@ -96,6 +96,11 @@ Zoom in: [Identity](../../gateway/server/src/identity/README.md "identity")
   - [>] Redirect connections to the setup page
   - [>] Turn off the network after setup
   - [>] Add a random suffix to the SSID
+- [ ] Ask how your devices trust your node, with neither way chosen (see [No-install path](../work/public-certificate.md "work-public-certificate"))
+  - [ ] Offer "Easy: a free Duck DNS name and Let's Encrypt. Nothing to install" and "Private: your node's own certificate authority. You install it once on each device", and "Decide later", which keeps the private way
+  - [ ] On the easy way, link to duckdns.org, ask for the two names and the token, and check that both names update
+  - [ ] Show progress while the node gets the certificate
+  - [ ] Test `https://<home name>:8444` from the browser, then move there to set the password. When the test fails, explain the local DNS fix, or offer the private way
 - [ ] Guide the owner through a setup wizard
   - [ ] Show a clean, simple wizard
   - [ ] Show progress ("step 1 of 5")

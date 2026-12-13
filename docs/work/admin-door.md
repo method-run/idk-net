@@ -12,7 +12,7 @@ tags: [system/work/work-admin-door, work/work-admin-door]
 
 Today the login page is on the same port as friends' traffic. When you forward that port, the login page is on the internet, and your password is the only lock. This stream gives the admin dashboard its own door, port 8444, that you never forward. The forwarded port then carries only friends and, later, your phone.
 
-**Waits for:** nothing. **Unblocks:** [Public certificate](./public-certificate.md "work-public-certificate"), which serves its certificate on this door, and [Take it on the road](./on-the-road.md "work-on-the-road"), which enrolls your phone through this door.
+**Waits for:** nothing. **Unblocks:** [No-install path](./public-certificate.md "work-public-certificate"), which serves its certificate on this door, and [Take it on the road](./on-the-road.md "work-on-the-road"), which enrolls your phone through this door.
 
 | Order | Milestone | Owner |
 |---|---|---|
