@@ -30,6 +30,10 @@ function createMockTrustStoreDb(peers: Map<string, { nickname: string; status: P
         notes: null,
         addedAt: new Date(),
         lastSeen: null,
+        cardConfirmedDigest: null,
+        cardNextAttemptAt: null,
+        cardFailedAttempts: 0,
+        cardLastError: null,
       };
     },
     async listPeers() {

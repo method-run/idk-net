@@ -17,7 +17,18 @@ export interface TrustStorePeer {
   notes: string | null;
   addedAt: Date;
   lastSeen: Date | null;
+  /** Digest of our contact card that this peer last confirmed; null until the first confirm. */
+  cardConfirmedDigest: string | null;
+  /** When to send our card again; null means as soon as the peer is behind. */
+  cardNextAttemptAt: Date | null;
+  cardFailedAttempts: number;
+  cardLastError: string | null;
 }
+
+/** The card-delivery fields of a peer, which only the card delivery code changes. */
+export type CardDeliveryUpdate = Partial<
+  Pick<TrustStorePeer, 'cardConfirmedDigest' | 'cardNextAttemptAt' | 'cardFailedAttempts' | 'cardLastError'>
+>;
 
 export interface TrustStoreDb {
   listPeers(): Promise<TrustStorePeer[]>;
@@ -40,7 +51,7 @@ export interface TrustStoreDb {
       endpoints?: string[];
       tlsFingerprint?: string | null;
       tlsCaCertPem?: string | null;
-    },
+    } & CardDeliveryUpdate,
   ): Promise<TrustStorePeer | null>;
   removePeer(id: string): Promise<boolean>;
   getPeerById(id: string): Promise<TrustStorePeer | null>;

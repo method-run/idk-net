@@ -1,13 +1,33 @@
+import { createHash } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import type { IdentityService } from './service.js';
 import type { TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
-import { primaryEndpoint } from '../crypto/contact-card.js';
+import { primaryEndpoint, type ContactCard } from '../crypto/contact-card.js';
 
 const UPDATE_PATH = '/peer-rpc/contact-card-update';
 
-// Cap so a hung peer doesn't stall the whole broadcast.
+// Cap so a hung peer doesn't stall the whole pass.
 const PER_PEER_TIMEOUT_MS = 8_000;
+
+// Wait after the 1st, 2nd, ... failed send. The last delay repeats.
+export const CARD_RETRY_DELAYS_MS = [
+  60_000, // 1 minute
+  5 * 60_000,
+  15 * 60_000,
+  60 * 60_000,
+  4 * 60 * 60_000,
+  24 * 60 * 60_000,
+];
+
+// How often the loop looks for friends who are behind and due.
+export const CARD_DELIVERY_INTERVAL_MS = 60_000;
+
+// Errors are shown in the UI; keep them short.
+const MAX_ERROR_LENGTH = 200;
+
+// Peers with a send in flight, across overlapping passes in this process.
+const inFlight = new Set<string>();
 
 export interface BroadcastResult {
   attempted: number;
@@ -15,67 +35,177 @@ export interface BroadcastResult {
   failed: number;
 }
 
+interface CardDeliveryDeps {
+  identityService: IdentityService;
+  trustStoreDb: TrustStoreDb;
+  log: FastifyBaseLogger;
+}
+
 /**
- * Send the node's current contact card (signed) to every trusted peer.
- * Used after the admin saves a new Public Endpoint, after Duck DNS reconfigures,
- * or any time the gateway's advertised endpoint changes. Best-effort —
- * unreachable peers are logged and counted as failures; the next successful
- * contact will catch them up via their existing trust-store record.
+ * Hash the contact card, so a peer's confirmed digest shows whether they have the current card.
+ * Any change to the card (address, CA, name) changes the digest, with no revision to keep in step.
+ * Used by the delivery pass and by the peers list.
  *
- * @complexity O(n) where n is the number of trusted peers, plus one round-trip each
+ * @complexity O(n) in the card size
+ */
+export function cardDigest(card: ContactCard): string {
+  return createHash('sha256').update(JSON.stringify(card)).digest('hex');
+}
+
+/**
+ * Whether a trusted peer has not yet confirmed the card with this digest.
+ *
+ * @complexity O(1)
+ */
+export function isBehind(peer: TrustStorePeer, digest: string): boolean {
+  return peer.status === 'trusted' && peer.cardConfirmedDigest !== digest;
+}
+
+/**
+ * Send the current contact card to each trusted peer who is behind and due, one send per peer.
+ * A confirm records the digest; a failure schedules the next try from CARD_RETRY_DELAYS_MS.
+ * Used by the minute loop, by broadcastContactCard, and by the "Send now" route (onlyPeerId).
+ *
+ * @complexity O(n) where n is the number of peers, plus one round-trip per peer sent to
+ */
+export async function deliverCardOnce(
+  { identityService, trustStoreDb, log }: CardDeliveryDeps,
+  options: {
+    now?: Date;
+    /** Send to this one peer if it is behind, even when its next try is not due. */
+    onlyPeerId?: string;
+  } = {},
+): Promise<BroadcastResult> {
+  const now = options.now ?? new Date();
+  const identity = await identityService.getIdentity();
+
+  if (!identity) {
+    log.warn('card delivery: no identity yet, skipping');
+    return { attempted: 0, succeeded: 0, failed: 0 };
+  }
+
+  const card = identity.contactCard;
+  const digest = cardDigest(card);
+  const peers = await trustStoreDb.listPeers();
+  const targets = peers.filter((peer) => {
+    if (!isBehind(peer, digest) || inFlight.has(peer.id)) return false;
+    if (options.onlyPeerId) return peer.id === options.onlyPeerId;
+
+    return !peer.cardNextAttemptAt || peer.cardNextAttemptAt.getTime() <= now.getTime();
+  });
+
+  if (targets.length === 0) {
+    return { attempted: 0, succeeded: 0, failed: 0 };
+  }
+
+  for (const peer of targets) inFlight.add(peer.id);
+
+  const body = JSON.stringify({ contactCard: card });
+
+  try {
+    const results = await Promise.all(
+      targets.map(async (peer) => {
+        const error = await sendCardTo(peer, body, identityService);
+        await recordResult(trustStoreDb, peer, digest, error, now);
+
+        if (error) {
+          log.warn({ peer: peer.hashDomain, err: error }, 'card delivery: send to peer failed');
+        }
+
+        return error === null;
+      }),
+    );
+
+    const succeeded = results.filter(Boolean).length;
+    const failed = results.length - succeeded;
+
+    log.info({ attempted: targets.length, succeeded, failed }, 'card delivery: contact card sent');
+    return { attempted: targets.length, succeeded, failed };
+  } finally {
+    for (const peer of targets) inFlight.delete(peer.id);
+  }
+}
+
+/**
+ * Make every trusted peer due now, then send the card to each one who is behind.
+ * Used after the owner changes the public endpoint or Duck DNS, and when the public IP
+ * changes. Peers that fail stay in the retry schedule, so the minute loop catches them up.
+ *
+ * @complexity O(n) where n is the number of peers, plus one round-trip per peer behind
  */
 export async function broadcastContactCard(
   identityService: IdentityService,
   trustStoreDb: TrustStoreDb,
   log: FastifyBaseLogger,
 ): Promise<BroadcastResult> {
-  const identity = await identityService.getIdentity();
-
-  if (!identity) {
-    log.warn('broadcast: no identity yet, skipping');
-    return { attempted: 0, succeeded: 0, failed: 0 };
-  }
-
   const peers = await trustStoreDb.listPeers();
-  // Only trusted peers get updates. Pending/blocked/failed peers either haven't
-  // accepted us or we don't trust them — they don't get to know our current address.
-  const targets = peers.filter((p) => p.status === 'trusted');
 
-  if (targets.length === 0) {
-    return { attempted: 0, succeeded: 0, failed: 0 };
+  for (const peer of peers) {
+    if (peer.status === 'trusted' && peer.cardNextAttemptAt) {
+      await trustStoreDb.updatePeer(peer.id, { cardNextAttemptAt: null });
+    }
   }
 
-  const body = JSON.stringify({ contactCard: identity.contactCard });
-  const signedHeaders = await identityService.signRequest('POST', UPDATE_PATH, body);
-  // Flatten to a plain map for pinnedRequest's Record<string, string> headers parameter.
-  const headers: Record<string, string> = { ...signedHeaders };
-
-  const results = await Promise.all(targets.map((peer) => sendUpdateTo(peer, body, headers, log)));
-
-  const succeeded = results.filter(Boolean).length;
-  const failed = results.length - succeeded;
-
-  log.info({ attempted: targets.length, succeeded, failed }, 'broadcast: contact-card update sent');
-  return { attempted: targets.length, succeeded, failed };
+  return deliverCardOnce({ identityService, trustStoreDb, log });
 }
 
-async function sendUpdateTo(
+/**
+ * Make a peer in the retry schedule due now, because a call from them shows they are online.
+ * Only a peer with failed sends can be waiting; a send that works clears the count.
+ * Used by the inbound proxy and the peer RPC routes after a peer's signature checks out.
+ *
+ * @complexity O(1)
+ */
+export async function nudgeCardDelivery(trustStoreDb: TrustStoreDb, peer: TrustStorePeer): Promise<void> {
+  if (peer.cardFailedAttempts > 0 && peer.cardNextAttemptAt) {
+    await trustStoreDb.updatePeer(peer.id, { cardNextAttemptAt: null });
+  }
+}
+
+/**
+ * Run deliverCardOnce at boot and then every CARD_DELIVERY_INTERVAL_MS.
+ * Used by the gateway entry point, next to the connectivity loop.
+ *
+ * @complexity O(1) to start; each pass is O(n) in the number of peers
+ */
+export function startCardDeliveryLoop(
+  deps: CardDeliveryDeps,
+  intervalMs: number = CARD_DELIVERY_INTERVAL_MS,
+): { stop(): void } {
+  const run = () => {
+    deliverCardOnce(deps).catch((err) => {
+      deps.log.error({ err }, 'card delivery: unexpected error');
+    });
+  };
+
+  run();
+  const timer = setInterval(run, intervalMs);
+  timer.unref();
+
+  return {
+    stop() {
+      clearInterval(timer);
+    },
+  };
+}
+
+// Returns null when the peer confirmed the card, else a short error for the UI.
+async function sendCardTo(
   peer: TrustStorePeer,
   body: string,
-  headers: Record<string, string>,
-  log: FastifyBaseLogger,
-): Promise<boolean> {
+  identityService: IdentityService,
+): Promise<string | null> {
   const endpoint = primaryEndpoint(peer);
 
   if (!endpoint) {
-    log.warn({ peer: peer.hashDomain }, 'broadcast: peer has no endpoint, skipping');
-    return false;
+    return 'Friend has no address';
   }
 
   try {
-    const url = new URL(`${endpoint}${UPDATE_PATH}`);
+    // Sign each send, so a retry hours later is inside the receiver's time window.
+    const headers: Record<string, string> = { ...(await identityService.signRequest('POST', UPDATE_PATH, body)) };
     const response = await pinnedRequest({
-      url,
+      url: new URL(`${endpoint}${UPDATE_PATH}`),
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
       body,
@@ -85,14 +215,39 @@ async function sendUpdateTo(
     });
 
     if (response.status < 200 || response.status >= 300) {
-      log.warn({ peer: peer.hashDomain, status: response.status }, 'broadcast: peer returned non-2xx');
-      return false;
+      return `Friend answered ${response.status}`;
     }
 
-    return true;
+    return null;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    log.warn({ peer: peer.hashDomain, err: message }, 'broadcast: send to peer failed');
-    return false;
+    return message.slice(0, MAX_ERROR_LENGTH);
   }
+}
+
+async function recordResult(
+  trustStoreDb: TrustStoreDb,
+  peer: TrustStorePeer,
+  digest: string,
+  error: string | null,
+  now: Date,
+): Promise<void> {
+  if (error === null) {
+    await trustStoreDb.updatePeer(peer.id, {
+      cardConfirmedDigest: digest,
+      cardNextAttemptAt: null,
+      cardFailedAttempts: 0,
+      cardLastError: null,
+    });
+    return;
+  }
+
+  const failedAttempts = peer.cardFailedAttempts + 1;
+  const delay = CARD_RETRY_DELAYS_MS[Math.min(failedAttempts, CARD_RETRY_DELAYS_MS.length) - 1];
+
+  await trustStoreDb.updatePeer(peer.id, {
+    cardNextAttemptAt: new Date(now.getTime() + delay),
+    cardFailedAttempts: failedAttempts,
+    cardLastError: error,
+  });
 }

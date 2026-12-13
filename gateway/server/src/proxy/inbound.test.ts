@@ -171,3 +171,45 @@ test('inbound router returns 502 for unknown service', async () => {
   expect(response.statusCode).toBe(502);
   expect(response.json().error).toBe('Unknown service: unknown');
 });
+
+test('a call from a friend who waits for a retry of your card makes them due now', async () => {
+  const { publicKey, privateKey } = await generateKeyPair();
+  const formattedPublicKey = formatPublicKey(publicKey);
+  const mockDb = createMockTrustStoreDb();
+  const friend = await mockDb.addPeer({
+    nickname: 'test-peer',
+    publicKey: formattedPublicKey,
+    hashDomain: 'peer1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'trusted',
+  });
+  friend.cardFailedAttempts = 4;
+  friend.cardNextAttemptAt = new Date(Date.now() + 4 * 3_600_000);
+
+  const upstream = Fastify();
+  upstream.post('/entries', async () => ({ ok: true }));
+  await upstream.listen({ port: 0 });
+  const upstreamPort = (upstream.server.address() as any).port;
+
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    serviceMap: { guestbook: `http://localhost:${upstreamPort}` },
+    trustStoreDb: mockDb,
+  });
+  await app.ready();
+
+  const body = JSON.stringify({ body: 'Hello from peer' });
+  const signedHeaders = await signRequest('POST', '/entries', body, privateKey, formattedPublicKey);
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    headers: { Host: 'guestbook.abcd1234.idknet', 'Content-Type': 'application/json', ...signedHeaders },
+    payload: body,
+  });
+
+  await app.close();
+  await upstream.close();
+  expect(response.statusCode).toBe(200);
+  expect(friend.cardNextAttemptAt).toBeNull();
+});

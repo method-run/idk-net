@@ -30,6 +30,10 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
         notes: data.notes ?? null,
         addedAt: new Date(),
         lastSeen: null,
+        cardConfirmedDigest: null,
+        cardNextAttemptAt: null,
+        cardFailedAttempts: 0,
+        cardLastError: null,
       };
       peers.push(peer);
       return peer;
@@ -45,6 +49,10 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
       if (data.endpoints !== undefined) peer.endpoints = data.endpoints;
       if (data.tlsFingerprint !== undefined) peer.tlsFingerprint = data.tlsFingerprint;
       if (data.tlsCaCertPem !== undefined) peer.tlsCaCertPem = data.tlsCaCertPem;
+      if (data.cardConfirmedDigest !== undefined) peer.cardConfirmedDigest = data.cardConfirmedDigest;
+      if (data.cardNextAttemptAt !== undefined) peer.cardNextAttemptAt = data.cardNextAttemptAt;
+      if (data.cardFailedAttempts !== undefined) peer.cardFailedAttempts = data.cardFailedAttempts;
+      if (data.cardLastError !== undefined) peer.cardLastError = data.cardLastError;
 
       return peer;
     },
