@@ -1,3 +1,4 @@
+import { createPrivateKey } from 'node:crypto';
 import { describe, it, expect, vi } from 'vitest';
 import { generateSelfSignedCert } from '../crypto/tls-cert.js';
 
@@ -65,7 +66,9 @@ describe('obtainCertificate', () => {
     });
 
     expect(result.certPem).toBe(fakeCert);
-    expect(result.keyPem).toMatch(/-----BEGIN/);
+    // An EC key, because a door sends a certificate picked by name only when its key type
+    // matches the default's, and the personal-CA default is always EC.
+    expect(createPrivateKey(result.keyPem).asymmetricKeyDetails?.namedCurve).toBe('secp384r1');
     expect(result.accountKeyPem).toMatch(/-----BEGIN/);
     expect(result.notAfter.getTime()).toBeGreaterThan(Date.now());
   });

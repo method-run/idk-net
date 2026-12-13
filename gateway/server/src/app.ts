@@ -22,14 +22,18 @@ import type { ServicesDb } from './db/services-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
 import { DOOR_TLS_OPTIONS } from './tls/policy.js';
+import type { DoorSniCallback } from './tls/door-certs.js';
 
 /**
  * Shared TLS materials accepted by either app builder. When provided, the
- * Fastify instance binds with HTTPS using these PEM-encoded values.
+ * Fastify instance binds with HTTPS using these PEM-encoded values. The name
+ * check, when given, picks another certificate by the name the caller asks for
+ * (see tls/door-certs.ts).
  */
 export interface TlsOptions {
   cert: string;
   key: string;
+  SNICallback?: DoorSniCallback;
 }
 
 /**
@@ -134,7 +138,7 @@ function registerServiceProxies(
  */
 export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
   const app: FastifyInstance = options.https
-    ? Fastify({ https: { ...DOOR_TLS_OPTIONS, cert: options.https.cert, key: options.https.key } })
+    ? Fastify({ https: { ...DOOR_TLS_OPTIONS, ...options.https } })
     : Fastify();
 
   app.register(cookie);
@@ -224,7 +228,7 @@ function stripIdkSession(request: FastifyRequest): void {
  */
 export function buildServiceDoorApp(options: ServiceDoorOptions): FastifyInstance {
   const app: FastifyInstance = options.https
-    ? Fastify({ https: { ...DOOR_TLS_OPTIONS, cert: options.https.cert, key: options.https.key } })
+    ? Fastify({ https: { ...DOOR_TLS_OPTIONS, ...options.https } })
     : Fastify();
 
   app.register(cookie);
@@ -259,7 +263,7 @@ export function buildServiceDoorApp(options: ServiceDoorOptions): FastifyInstanc
  */
 export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
   const app: FastifyInstance = options.https
-    ? Fastify({ https: { ...DOOR_TLS_OPTIONS, cert: options.https.cert, key: options.https.key } })
+    ? Fastify({ https: { ...DOOR_TLS_OPTIONS, ...options.https } })
     : Fastify();
 
   app.register(cookie);
