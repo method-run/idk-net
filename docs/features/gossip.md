@@ -19,7 +19,7 @@ tags: [system/gateway/peer-rpc/gossip, feature/connect/gossip, concern/reachabil
 # Address updates and gossip
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 31% (14/45) · 7 dropped
+◐ 29% (14/47) · 7 dropped
 <!-- idk-plans:progress:end -->
 
 Home internet addresses change. When your node's address changes, your friends must learn the new address, or they can not reach your services.
@@ -79,7 +79,7 @@ Planned message format (from the epic, not built):
 }
 ```
 
-Planned retry schedule for failed pushes: 1 m, 5 m, 15 m, 1 h, 4 h, then every 24 h. The queue survives restarts and clears on success or when the peer is removed.
+**What is planned: retries until each friend has your latest card.** Each change to your card (a new address, a new CA, a new name) raises a card revision number. For each friend, your node stores the revision that the friend last confirmed, and when to try next. A friend confirms a card when the update gets a success reply, so the friend's side does not change. A loop runs once a minute and sends the card to each friend who is behind and due, one send per friend at a time. After a failed send, the node tries again after 1 m, 5 m, 15 m, 1 h, and 4 h, then every 24 h. When a friend who is behind calls your public door, the node tries again at once. The queue is in the database, so it survives restarts. It clears for a friend on success, or when you remove the friend. On the Friends page, each friend shows "has your latest card" or "not yet, next try at …", with a **Send now** button. [Replacing the CA](../../gateway/server/src/tls/README.md "tls") uses the same queue.
 
 Consistency: updates are eventually consistent. There is no central authority. Peers can hold old data for a while. The newest timestamp wins, and signatures stop forgery.
 
@@ -133,11 +133,14 @@ Gossip shows who knows whom. The design accepts this because only trusted peers 
   - [x] Reject unknown public keys
   - [x] Save the new endpoints in the trust store
 - [ ] Retry failed notifications with backoff
-  - [ ] Queue failed notifications for retry
+  - [ ] Raise a card revision number on each change to the card, and store the revision each friend confirmed
+  - [ ] Queue failed notifications for retry, with a loop that sends to each friend who is behind and due
   - [ ] Use the backoff intervals
   - [ ] Keep the queue across restarts
   - [ ] Clear an entry on success
   - [ ] Clear entries when a peer is removed
+  - [ ] Try again at once when a friend who is behind calls the public door
+  - [ ] Show "has your latest card" or "not yet, next try at …" for each friend, with a Send now button
 - [ ] Store peer updates for gossip
   - [ ] Store updates from peers that allow sharing
   - [ ] Keep only the latest update per peer
@@ -166,7 +169,6 @@ Gossip shows who knows whom. The design accepts this because only trusted peers 
   - [ ] Turn sharing on by default
   - [ ] Stop gossip sharing when the toggle is off
 - [ ] Notify peers by hand when automatic updates fail
-  - [ ] Show peers that did not get the update after an IP change
   - [ ] Offer "Notify by email" for peers with an email address
   - [ ] Provide a clear email template
   - [ ] Let the owner mark a peer as notified by hand

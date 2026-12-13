@@ -43,4 +43,4 @@ For local-only testing or environments where TLS termination is handled at a rev
 
 ## Cert rotation
 
-Cert rotation is not yet supported. Once the cert is generated at first boot, it lasts 5 years. Future versions will add an admin-controlled rotate flow with peer notification.
+The node signs its door certificates with its personal CA, and signs a new one at boot when the old one runs out soon. The personal CA lasts 10 years. Replacing the personal CA from Settings is planned, with an overlap so friends and phones keep working while they move. See [TLS certificates](../gateway/server/src/tls/README.md "tls").
