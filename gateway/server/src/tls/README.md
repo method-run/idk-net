@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 52% (22/42) · 1 deferred
+◐ 64% (27/42) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -26,7 +26,7 @@ Your friends' nodes do not install your personal CA. Each friend's node keeps a 
 If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md "letsencrypt") instead. It needs Duck DNS. It is optional, and the node works fully without it.
 
 <!-- idk-plans:children:start (generated) -->
-- [Let's Encrypt](./letsencrypt.md "letsencrypt"): An optional public certificate for the admin door, for a node with a Duck DNS name. The node proves the name with a DNS record. ◐ 58% (10/17)
+- [Let's Encrypt](./letsencrypt.md "letsencrypt"): The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name. The node proves the name with a DNS record. ◐ 88% (15/17)
 <!-- idk-plans:children:end -->
 
 <details>
@@ -38,7 +38,7 @@ If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md
 2. A **CA-signed leaf**. `ensureCustomCa` makes the personal CA when the node has none (ECDSA P-384, 10-year validity, [custom-ca.ts](custom-ca.ts)). The node keeps it in the `node_cas` table with the role "current". The CA key is encrypted at rest with the encryption secret. The CA cert is public: devices download it from `GET /identity/ca-cert`. `ensureServingCert` then signs a leaf (fresh key, 397-day validity) and stores it as the served cert. The leaf uses the CA's own key type and hash, so a node made before P-384 keeps its P-256 CA and P-256 leaves until you replace the CA.
 3. A **Let's Encrypt certificate**, from ACME DNS-01 through Duck DNS TXT records ([Let's Encrypt](./letsencrypt.md "letsencrypt")). DNS-01 is used because most home networks cannot accept inbound port 80.
 
-**Which certificate a door sends.** Both doors send the CA leaf, or the self-signed fallback, by default. A caller that asks for a name on the stored Let's Encrypt certificate, such as `alice.duckdns.org`, gets that certificate instead, while it has not run out ([door-certs.ts](door-certs.ts)). A browser on an IP address asks for no name, and a friend's node asks for `<hash>.idknet`, so both get the CA leaf. A renewed Let's Encrypt certificate reaches both running doors with no restart. The node asks Let's Encrypt for a P-384 key, because Node sends a certificate picked by name only when its key type matches the default's, and the CA leaf is always EC. An older certificate with an RSA key is renewed at the next check.
+**Which certificate a door sends.** Both doors send the CA leaf, or the self-signed fallback, by default. In the easy trust mode, a caller that asks for a name on the stored Let's Encrypt certificate, such as `alice.duckdns.org`, gets that certificate instead, while it has not run out ([door-certs.ts](door-certs.ts)). A browser on an IP address asks for no name, and a friend's node asks for `<hash>.idknet`, so both get the CA leaf. A renewed Let's Encrypt certificate reaches both running doors with no restart. The node asks Let's Encrypt for a P-384 key, because Node sends a certificate picked by name only when its key type matches the default's, and the CA leaf is always EC. An older certificate with an RSA key is renewed at the next check.
 
 **Leaf SANs.** `ensureServingCert` puts these names in the leaf:
 
