@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 36% (12/33) · 1 deferred
+◐ 30% (12/39) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -26,7 +26,7 @@ Your friends' nodes do not install your personal CA. Each friend's node keeps a 
 If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md "letsencrypt") instead. It needs Duck DNS. It is optional, and the node works fully without it.
 
 <!-- idk-plans:children:start (generated) -->
-- [Let's Encrypt](./letsencrypt.md "letsencrypt"): An optional public certificate for the admin door, for a node with a Duck DNS name. The node proves the name with a DNS record. ◐ 54% (6/11)
+- [Let's Encrypt](./letsencrypt.md "letsencrypt"): An optional public certificate for the admin door, for a node with a Duck DNS name. The node proves the name with a DNS record. ◐ 40% (6/15)
 <!-- idk-plans:children:end -->
 
 <details>
@@ -115,6 +115,7 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] Sign the leaf at boot, and sign it again when it is not from the CA, runs out soon, or misses a name ([service.ts](../identity/service.ts))
   - [x] Put the host's LAN address in the leaf, from the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") ([sidecar-lan-ip.ts](../net/sidecar-lan-ip.ts))
 - [x] Pin each peer's personal CA from the contact card, with a fallback to the leaf fingerprint ([pinned-fetch.ts](../net/pinned-fetch.ts))
+- [ ] Ask for the friend's `<hash>.idknet` by name (TLS `servername`) on each call to a friend's node, at the same address, so the friend's door can send its personal-CA certificate when it also has a Let's Encrypt one (see [No-install path](../../../../docs/work/public-certificate.md "work-public-certificate"))
 - [x] Put the node's own `<hash>.idknet` and `*.<hash>.idknet` names in the leaf ([service.ts](../identity/service.ts))
 - [ ] Re-sign the leaf while the node runs, not only at boot, so a phone keeps trusting it after an IP change
   - [ ] Check on a schedule whether the leaf misses an address or runs out soon, and sign a new one
@@ -126,6 +127,7 @@ A friend's node that is offline past the end can not reach your public door. But
   - [ ] Give each new CA its own name, with the year in it, and a subject key ID, and put the authority key ID in each leaf. Two CAs with the same name break the cross-signed path. Never give a CA a path length limit, because it breaks the cross-signed path too
   - [ ] Show the CA's key type, start date, and end date in Settings
   - [ ] Warn in Settings and on the dashboard when the key type is older than P-384, or the CA runs out within a year
+  - [ ] In the easy mode, say "Devices: not needed. You use Let's Encrypt", and leave devices out of the overlap list
 - [ ] Replace the CA in two steps, with an overlap for the old one
   - [ ] Prepare a next CA, offer its download, and let the owner cancel it
   - [ ] Switch: sign new leaves with the new CA, swap them into the running doors, and send the new card to every friend

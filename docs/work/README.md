@@ -18,7 +18,7 @@ Plans get sharper as the work gets closer. Streams that start now have one task 
 
 ```mermaid
 flowchart LR
-  admin[Admin on its own door] --> cert[Public certificate]
+  admin[Admin on its own door] --> cert[No-install path]
   admin --> road[Take it on the road]
   ca[Personal certificate authority] --> road
   road --> apps[Hosting apps]
@@ -34,7 +34,7 @@ An arrow means "must land first". Streams with no arrow into them can start toda
 |---|---|---|---|
 | 1 | [Admin on its own door](./admin-door.md "work-admin-door") | nothing | now |
 | 1 | [Personal certificate authority](./personal-ca.md "work-personal-ca") | nothing | now |
-| 2 | [Public certificate](./public-certificate.md "work-public-certificate") | Admin on its own door | now |
+| 2 | [No-install path](./public-certificate.md "work-public-certificate") | Admin on its own door | now |
 | 3 | [Take it on the road](./on-the-road.md "work-on-the-road") | Admin on its own door, Personal certificate authority | after both land |
 | 4 | [Hosting apps](./hosting-apps.md "work-hosting-apps") | Take it on the road, for one small piece | after it lands |
 | 5 | [Reach your own apps by name](./owner-access.md "work-owner-access") | Personal certificate authority, Hosting apps | after both land |
