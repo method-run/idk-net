@@ -17,7 +17,7 @@ tags: [system/gateway/trusted-devices, feature/setup/mobile-pwa/trusted-devices,
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 80% (12/15) · 2 dropped
+◐ 63% (12/19) · 2 dropped
 <!-- idk-plans:progress:end -->
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
@@ -58,6 +58,10 @@ It sends `x-device-signature` (hex, IEEE-P1363), `x-device-public-key` (JWK), an
 
 Each action route needs a freshly signed request. Sign-out does not, because an unsigned sign-out can only end a session. The [Proxy](../proxy/README.md "proxy") accepts the device session cookie for service traffic, the same as an admin session.
 
+**The CA test (planned).** After you [replace the personal CA](../tls/README.md "tls"), the node must know which devices trust the new CA. Page code can not see which CA the browser trusts, so the device makes a test request. The sign-in reply gives the phone your node's LAN address. The road screen sends a signed `POST /device-rpc/ca-check` to the admin door at that address. The admin door sends only the new CA's chain, so the request gets through only when the phone trusts the new CA. The node then checks the signature and records that this device trusts the current CA, and when. One request is both the test and the report, so a phone can not claim the CA without passing the test. The admin door allows only this one route from the app's origin (CORS). Chrome on Android may ask the first time for access to devices on the local network.
+
+Only a pass means something. A failed test looks the same as no network, a refused permission, or a phone that is not at home, so a device stays on "not yet" until it passes. A browser where you once clicked past the admin door's warning can pass without the CA, so the owner can also mark a device by hand.
+
 **Legacy LAN attestation.** An earlier design had the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") vouch that the phone was on the home network, as the proof for enrollment. The enrollment code replaced it, so that route does not land.
 
 </details>
@@ -93,6 +97,11 @@ Each action route needs a freshly signed request. Sign-out does not, because an 
   - [x] Enroll the device you are using from Settings, with "Trust this device" next to the code ([TrustedDevices.tsx](../../../client/src/pages/TrustedDevices.tsx))
   - [x] Revoke by removing the device, and offer "Enroll this phone again" on a refused phone's road screen ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
   - [x] Scan the enrollment QR code inside the app, so an installed app enrolls itself and not the browser ([EnrollDevice.tsx](../../../client/src/pages/EnrollDevice.tsx))
+- [ ] Let a device show that it trusts the node's current CA
+  - [ ] Put the node's LAN address, and the next CA during "Prepare", in the sign-in reply
+  - [ ] Answer a signed `POST /device-rpc/ca-check` on the admin door, from the app's origin only, and record the CA and the time for the device. Answer the preflight with `Access-Control-Allow-Private-Network: true`
+  - [ ] Let the owner mark a device as "has the new CA" by hand, for a test that can not run
+  - [ ] Test that the route refuses an unsigned request, a removed device, and other origins
 - [ ] End a removed device's session at once: the service proxy accepts a device session cookie until it runs out, without checking that the device is still enrolled
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost

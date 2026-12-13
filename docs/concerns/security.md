@@ -194,4 +194,4 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`. Bu
     - [ ] Design how to add a friend when the keys no longer fit in a QR code
   - [ ] Move the device keys from P-256 to ML-DSA #blocked waiting for ML-DSA in WebCrypto in Safari (Chrome has it; Firefox plans it)
   - [ ] Move the personal CA and the TLS certificates to post-quantum signatures #blocked waiting for browsers to accept post-quantum certificates from a CA you install. Chrome's public path is Merkle Tree Certificates, targeted for 2027
-  - [ ] Move the personal CA and the TLS keys from P-256 to P-384, while there are few nodes and devices to move
+  - [ ] Move the personal CA and the TLS keys from P-256 to P-384, while there are few nodes and devices to move. New CAs use P-384, and an existing node moves when the owner replaces its CA (see [TLS certificates](../../gateway/server/src/tls/README.md "tls"))

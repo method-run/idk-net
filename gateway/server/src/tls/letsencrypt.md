@@ -17,7 +17,7 @@ tags: [system/gateway/tls/letsencrypt, concern/security/transport/letsencrypt, w
 # Let's Encrypt
 
 <!-- idk-plans:progress:start (generated) -->
-● 100% (6/6)
+◐ 54% (6/11)
 <!-- idk-plans:progress:end -->
 
 If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Your browser trusts Let's Encrypt already, so the admin door opens with no warning and no install step. The node proves that it owns the name by writing a DNS record through Duck DNS, because most home routers do not let the usual proof over port 80 in.
@@ -35,3 +35,10 @@ This is optional. Set an email address to turn it on. The node renews the certif
   - [x] Show the last error on the dashboard
     - [x] The node reports its Let's Encrypt status to the dashboard ([routes.ts](../identity/routes.ts) `GET /identity/letsencrypt`)
     - [x] The Settings page shows the status and the last error ([Settings.tsx](../../../client/src/pages/Settings.tsx))
+- [ ] On the admin door, send the Let's Encrypt certificate only when the browser asks for the Duck DNS name, and the personal-CA certificate for every other name, such as the LAN IP
+  - [ ] Keep the personal-CA certificate as the door's default, and pick the Let's Encrypt one by name (`SNICallback`). A browser that visits an IP address sends no name, so it gets the default
+  - [ ] Renew by replacing the Let's Encrypt certificate that the name check uses, not the door's default
+- [ ] Maybe: send the Let's Encrypt certificate on the public door too, for the Duck DNS name, so a phone on the road needs no personal CA
+  - [ ] First release: friends' nodes ask for `<hash>.idknet` by name when they call, and still connect to the Duck DNS address
+  - [ ] A later release: turn on Let's Encrypt on the public door, after older nodes have moved, because an older node asks for the Duck DNS name and its pin then fails
+  - [ ] Decide whether to accept that the name a node asks for travels in clear text, so an observer on the path sees which node a friend calls

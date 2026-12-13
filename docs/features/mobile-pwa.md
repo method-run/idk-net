@@ -16,7 +16,7 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 55% (29/52) · 4 dropped
+◐ 51% (29/56) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your contact card as a QR code and lets you paste a friend's card, but you can not install it as an app.
@@ -102,6 +102,11 @@ Planned offline scope (epic): cache only static files and your own contact card.
   - [x] Remove "Update your node's address" from the road screen, because the node updates its own address and tells your friends
   - [x] Put the node's public address in the sign-in reply, and switch the phone to it once it answers there ([DeviceView.tsx](../../gateway/client/src/pages/DeviceView.tsx))
   - [x] Keep one address field in Settings: saving the host also updates this device's home address, and the separate "Home address" section goes ([Settings.tsx](../../gateway/client/src/pages/Settings.tsx))
+- [ ] Help the phone install the node's new CA
+  - [ ] During "Prepare", offer "Install your node's next CA now" on the road screen
+  - [ ] After a switch, test the admin door when the road screen opens, at most once until it passes, and wait at most 3 seconds ([Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices"))
+  - [ ] When the test fails, say "Your node has a new CA. Install it on this phone, then tap Check again while you're home", with the download from the public door and a link to the install steps
+  - [ ] Check whether Chrome on Android asks for local network access, on a real phone
 - [ ] Keep your contact card available offline
   - [ ] Store the contact card after the first fetch
   - [ ] Update the stored card when the endpoints change
