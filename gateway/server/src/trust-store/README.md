@@ -72,13 +72,14 @@ Any peer can be removed (`DELETE`). After removal, you must exchange contact car
 
 | Route | Effect |
 |---|---|
-| `GET /peers` | List all peers. |
+| `GET /peers` | List all peers, each with `cardUpToDate`: whether the peer confirmed your current contact card. |
 | `POST /peers` `{contactCard, note?}` | Validate the card ([Crypto](../crypto/README.md "crypto")), reject your own node's card (400) and a known public key (409), send a signed invite, store the peer with the result status. The road screen's invite runs the same steps ([invite.ts](invite.ts)). |
 | `PUT /peers/:id` | Change the local nickname or notes. |
 | `POST /peers/:id/accept` | `pending_inbound` → `trusted`, then send a signed accept to the peer (best effort). |
 | `POST /peers/:id/retry` | Resend the invite for `invite_failed` or `invited`. 502 if it fails again. |
 | `POST /peers/:id/block` | `trusted` or `pending_inbound` → `blocked`. |
 | `POST /peers/:id/unblock` | `blocked` → `trusted`. |
+| `POST /peers/:id/send-card` | Send your current card to a `trusted` peer now, outside the retry schedule. 502 with the error if the send fails. |
 | `DELETE /peers/:id` | Remove the peer. |
 
 Outgoing invites and accepts are signed with the node's key ([Identity](../identity/README.md "identity")) and sent with `pinnedRequest` ([Network helpers](../net/README.md "net")), which pins the peer's CA, or its TLS fingerprint, from its card. The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.

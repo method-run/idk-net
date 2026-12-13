@@ -19,19 +19,24 @@ tags: [system/gateway/peer-rpc/gossip, feature/connect/gossip, concern/reachabil
 # Address updates and gossip
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 29% (14/47) · 7 dropped
+◐ 46% (22/47) · 7 dropped
 <!-- idk-plans:progress:end -->
 
 Home internet addresses change. When your node's address changes, your friends must learn the new address, or they can not reach your services.
 
-Today your node sends its new contact card to every trusted friend when its address changes. Each friend checks that the update comes from you and saves the new address.
+Today your node sends its new contact card to every trusted friend when its address changes. Each friend checks that the update comes from you and saves the new address. A friend who is offline gets the card later: your node tries again until each friend confirms it. The Friends page shows which friends have your latest card.
 
-A friend that is offline at that time misses the update. The gossip part of this feature will fix that: the friend will ask other friends for your latest signed address. This part is not built yet.
+The gossip part of this feature will add a second way: a friend who can not reach you will ask other friends for your latest signed address. This part is not built yet.
 
 <details>
 <summary>How it works</summary>
 
-**What is built: signed contact-card broadcast.** [broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts) sends the node's current contact card to every peer with status `trusted`, as a signed `POST /peer-rpc/contact-card-update`. Each send goes through the pinned TLS client (peer CA, or fingerprint for old cards) with an 8-second timeout per peer. The sends run in parallel. A failed send is logged and counted; there is no retry.
+**What is built: signed contact-card delivery, with retries.** [broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts) sends the node's current contact card to each peer with status `trusted` that does not have it yet, as a signed `POST /peer-rpc/contact-card-update`. Each send goes through the pinned TLS client (peer CA, or fingerprint for old cards) with an 8-second timeout, and is signed on its own, so a retry hours later is inside the receiver's time window. The sends run in parallel, one at a time for each peer.
+
+- **Who has the card.** The node hashes its card (SHA-256 of the card JSON). A peer confirms a card when the update gets a 2xx reply. The node then stores that digest on the peer (`trusted_peers.card_confirmed_digest`). Any change to the card (address, CA, name, leaf fingerprint) changes the digest, so every peer is behind again, with no revision number to keep in step. A new peer has no digest, so it gets the card once.
+- **Retries.** A loop runs at boot and once a minute (`startCardDeliveryLoop`). It sends to each peer who is behind and due. After a failed send, the node tries again after 1 m, 5 m, 15 m, 1 h, and 4 h, then every 24 h, and keeps the count and the last error on the peer. A send that works clears them. The schedule is in the database, so it survives restarts, and it goes with the peer when you remove the peer.
+- **A friend who calls.** When a friend in the schedule calls your public door (the [inbound proxy](../../gateway/server/src/proxy/README.md "proxy")) or sends you their card, the node makes them due, so the next pass, within a minute, sends the card.
+- **On the Friends page.** `GET /peers` adds `cardUpToDate` to each peer. Each trusted friend shows "Has your latest card", or "Not yet. Next try at …" with the last error. **Send now** (`POST /peers/:id/send-card`) sends to that friend at once.
 
 Triggers:
 
@@ -79,7 +84,7 @@ Planned message format (from the epic, not built):
 }
 ```
 
-**What is planned: retries until each friend has your latest card.** Each change to your card (a new address, a new CA, a new name) raises a card revision number. For each friend, your node stores the revision that the friend last confirmed, and when to try next. A friend confirms a card when the update gets a success reply, so the friend's side does not change. A loop runs once a minute and sends the card to each friend who is behind and due, one send per friend at a time. After a failed send, the node tries again after 1 m, 5 m, 15 m, 1 h, and 4 h, then every 24 h. When a friend who is behind calls your public door, the node tries again at once. The queue is in the database, so it survives restarts. It clears for a friend on success, or when you remove the friend. On the Friends page, each friend shows "has your latest card" or "not yet, next try at …", with a **Send now** button. [Replacing the CA](../../gateway/server/src/tls/README.md "tls") uses the same queue.
+[Replacing the CA](../../gateway/server/src/tls/README.md "tls") will use the same delivery.
 
 Consistency: updates are eventually consistent. There is no central authority. Peers can hold old data for a while. The newest timestamp wins, and signatures stop forgery.
 
@@ -132,15 +137,15 @@ Gossip shows who knows whom. The design accepts this because only trusted peers 
   - [-] Reject updates with an older card timestamp (the request time window and replay guard cover replay)
   - [x] Reject unknown public keys
   - [x] Save the new endpoints in the trust store
-- [ ] Retry failed notifications with backoff
-  - [ ] Raise a card revision number on each change to the card, and store the revision each friend confirmed
-  - [ ] Queue failed notifications for retry, with a loop that sends to each friend who is behind and due
-  - [ ] Use the backoff intervals
-  - [ ] Keep the queue across restarts
-  - [ ] Clear an entry on success
-  - [ ] Clear entries when a peer is removed
-  - [ ] Try again at once when a friend who is behind calls the public door
-  - [ ] Show "has your latest card" or "not yet, next try at …" for each friend, with a Send now button
+- [x] Retry failed notifications with backoff
+  - [x] Know which card each friend confirmed: store a digest of the card on the friend, so any change to the card makes friends behind ([broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts))
+  - [x] Queue failed notifications for retry, with a loop that sends to each friend who is behind and due
+  - [x] Use the backoff intervals
+  - [x] Keep the queue across restarts
+  - [x] Clear an entry on success
+  - [x] Clear entries when a peer is removed
+  - [x] Try again within a minute when a friend who is behind calls the public door or sends their card ([inbound.ts](../../gateway/server/src/proxy/inbound.ts), [peer-rpc/routes.ts](../../gateway/server/src/peer-rpc/routes.ts))
+  - [x] Show "Has your latest card" or "Not yet. Next try at …" for each friend, with a Send now button ([Peers.tsx](../../gateway/client/src/pages/Peers.tsx))
 - [ ] Store peer updates for gossip
   - [ ] Store updates from peers that allow sharing
   - [ ] Keep only the latest update per peer

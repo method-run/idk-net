@@ -61,7 +61,7 @@ It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, c
 2. `https://<hostname>.duckdns.org:<https port>`, when Duck DNS is set up.
 3. The `NODE_URL` environment variable (default `https://localhost:8443`).
 
-**Contact-card broadcast.** [`broadcastContactCard`](broadcast-card.ts) signs the current card and posts it to `/peer-rpc/contact-card-update` on every peer whose status is `trusted`. Other peers do not learn the new address. It runs after the admin saves a new endpoint, and from the connectivity loop when the detected IP changes. It is best effort: an 8-second timeout for each peer, and failures are logged and counted. The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
+**Contact-card broadcast.** [`broadcastContactCard`](broadcast-card.ts) signs the current card and posts it to `/peer-rpc/contact-card-update` on every peer whose status is `trusted`. Other peers do not learn the new address. It runs after the admin saves a new endpoint, and from the connectivity loop when the detected IP changes. It sends only to peers who do not have the current card, and a loop tries again until each one confirms it (see [Address updates and gossip](../../../../docs/features/gossip.md "gossip")). The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
 
 **Routes** ([routes.ts](routes.ts)). All `/identity/*` routes need an owner session, except two open GETs:
 
