@@ -1,5 +1,11 @@
 import { test, expect, vi, beforeEach } from 'vitest';
-import { broadcastContactCard } from './broadcast-card.js';
+import {
+  broadcastContactCard,
+  cardDigest,
+  deliverCardOnce,
+  nudgeCardDelivery,
+  CARD_RETRY_DELAYS_MS,
+} from './broadcast-card.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import type { IdentityService } from './service.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
@@ -219,4 +225,199 @@ test('broadcastContactCard returns zero counts when no identity exists', async (
 
   expect(result).toEqual({ attempted: 0, succeeded: 0, failed: 0 });
   expect(vi.mocked(pinnedRequest)).not.toHaveBeenCalled();
+});
+
+// --- Card delivery: retries until each friend confirms the current card ---
+
+const MINUTE = 60_000;
+const T0 = new Date('2026-12-13T12:00:00Z');
+
+async function addFriend(nickname = 'alice') {
+  return mockTrust.addPeer({
+    nickname,
+    publicKey: `ed25519:${nickname.padEnd(43, 'x')}=`,
+    hashDomain: '12345678',
+    endpoints: [`https://${nickname}.example.com:8443`],
+    status: 'trusted',
+  });
+}
+
+function deps(identityService = makeIdentityService()) {
+  return { identityService, trustStoreDb: mockTrust, log: fakeLog };
+}
+
+async function currentDigest() {
+  const identity = await makeIdentityService().getIdentity();
+  return cardDigest(identity!.contactCard);
+}
+
+test('cardDigest changes when any field of the card changes', async () => {
+  const identity = await makeIdentityService().getIdentity();
+  const card = identity!.contactCard;
+
+  expect(cardDigest(card)).toBe(cardDigest({ ...card }));
+  expect(cardDigest({ ...card, endpoints: ['https://new.example.com:8443'] })).not.toBe(cardDigest(card));
+  expect(cardDigest({ ...card, tls_ca: 'new CA' })).not.toBe(cardDigest(card));
+});
+
+test('a confirmed card is recorded, and the next pass sends nothing', async () => {
+  const friend = await addFriend();
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true}' });
+
+  const first = await deliverCardOnce(deps(), { now: T0 });
+
+  expect(first).toEqual({ attempted: 1, succeeded: 1, failed: 0 });
+  expect(friend.cardConfirmedDigest).toBe(await currentDigest());
+
+  const second = await deliverCardOnce(deps(), { now: T0 });
+
+  expect(second).toEqual({ attempted: 0, succeeded: 0, failed: 0 });
+  expect(vi.mocked(pinnedRequest)).toHaveBeenCalledTimes(1);
+});
+
+test('a failed send waits for the next delay, then tries again', async () => {
+  const friend = await addFriend();
+  vi.mocked(pinnedRequest).mockRejectedValue(new Error('Connection refused'));
+
+  await deliverCardOnce(deps(), { now: T0 });
+
+  expect(friend.cardFailedAttempts).toBe(1);
+  expect(friend.cardNextAttemptAt).toEqual(new Date(T0.getTime() + MINUTE));
+  expect(friend.cardLastError).toContain('Connection refused');
+
+  const early = await deliverCardOnce(deps(), { now: new Date(T0.getTime() + MINUTE - 1) });
+
+  expect(early.attempted).toBe(0);
+
+  const due = await deliverCardOnce(deps(), { now: new Date(T0.getTime() + MINUTE) });
+
+  expect(due.attempted).toBe(1);
+  expect(friend.cardFailedAttempts).toBe(2);
+});
+
+test('the delays climb to once a day and stay there', async () => {
+  const friend = await addFriend();
+  vi.mocked(pinnedRequest).mockRejectedValue(new Error('down'));
+
+  expect(CARD_RETRY_DELAYS_MS).toEqual([MINUTE, 5 * MINUTE, 15 * MINUTE, 60 * MINUTE, 240 * MINUTE, 1440 * MINUTE]);
+
+  let now = T0;
+  const delays: number[] = [];
+
+  for (let i = 0; i < 8; i++) {
+    await deliverCardOnce(deps(), { now });
+    delays.push(friend.cardNextAttemptAt!.getTime() - now.getTime());
+    now = friend.cardNextAttemptAt!;
+  }
+
+  expect(delays).toEqual([...CARD_RETRY_DELAYS_MS, 1440 * MINUTE, 1440 * MINUTE]);
+});
+
+test('a send that works after failures clears the count, the next try, and the error', async () => {
+  const friend = await addFriend();
+  vi.mocked(pinnedRequest).mockRejectedValueOnce(new Error('down'));
+  await deliverCardOnce(deps(), { now: T0 });
+
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true}' });
+  await deliverCardOnce(deps(), { now: new Date(T0.getTime() + MINUTE) });
+
+  expect(friend.cardFailedAttempts).toBe(0);
+  expect(friend.cardNextAttemptAt).toBeNull();
+  expect(friend.cardLastError).toBeNull();
+  expect(friend.cardConfirmedDigest).toBe(await currentDigest());
+});
+
+test('a reply that is not 2xx counts as a failure, with the status in the error', async () => {
+  const friend = await addFriend();
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 403, body: '{"error":"Peer not trusted"}' });
+
+  const result = await deliverCardOnce(deps(), { now: T0 });
+
+  expect(result.failed).toBe(1);
+  expect(friend.cardLastError).toContain('403');
+  expect(friend.cardConfirmedDigest).toBeNull();
+});
+
+test('a changed card makes a friend who had the old card behind again', async () => {
+  const friend = await addFriend();
+  friend.cardConfirmedDigest = 'digest-of-an-older-card';
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true}' });
+
+  const result = await deliverCardOnce(deps(), { now: T0 });
+
+  expect(result.attempted).toBe(1);
+  expect(friend.cardConfirmedDigest).toBe(await currentDigest());
+});
+
+test('broadcastContactCard sends at once to a friend who is waiting for a retry', async () => {
+  const friend = await addFriend();
+  friend.cardFailedAttempts = 3;
+  friend.cardNextAttemptAt = new Date(Date.now() + 60 * MINUTE);
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true}' });
+
+  const result = await broadcastContactCard(makeIdentityService(), mockTrust, fakeLog);
+
+  expect(result.attempted).toBe(1);
+  expect(friend.cardFailedAttempts).toBe(0);
+});
+
+test('Send now sends to one friend even before the next try is due', async () => {
+  const friend = await addFriend('alice');
+  const other = await addFriend('bob');
+  friend.cardFailedAttempts = 2;
+  friend.cardNextAttemptAt = new Date(T0.getTime() + 60 * MINUTE);
+  other.cardFailedAttempts = 2;
+  other.cardNextAttemptAt = new Date(T0.getTime() + 60 * MINUTE);
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true}' });
+
+  const result = await deliverCardOnce(deps(), { now: T0, onlyPeerId: friend.id });
+
+  expect(result).toEqual({ attempted: 1, succeeded: 1, failed: 0 });
+  expect(other.cardFailedAttempts).toBe(2);
+});
+
+test('each send is signed on its own, so a retry has a fresh signature', async () => {
+  await addFriend('alice');
+  await addFriend('bob');
+  const identityService = makeIdentityService();
+  const signRequest = vi.spyOn(identityService, 'signRequest');
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true}' });
+
+  await deliverCardOnce(deps(identityService), { now: T0 });
+
+  expect(signRequest).toHaveBeenCalledTimes(2);
+});
+
+test('two passes at the same time send to a friend only once', async () => {
+  await addFriend();
+  let release!: () => void;
+  vi.mocked(pinnedRequest).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve({ status: 200, body: '{"ok":true}' });
+      }),
+  );
+
+  const first = deliverCardOnce(deps(), { now: T0 });
+  const second = deliverCardOnce(deps(), { now: T0 });
+  await vi.waitFor(() => expect(release).toBeDefined());
+  release();
+  await Promise.all([first, second]);
+
+  expect(vi.mocked(pinnedRequest)).toHaveBeenCalledTimes(1);
+});
+
+test('nudgeCardDelivery makes a behind friend in backoff due now, and leaves others alone', async () => {
+  const behind = await addFriend('alice');
+  behind.cardFailedAttempts = 4;
+  behind.cardNextAttemptAt = new Date(T0.getTime() + 240 * MINUTE);
+  const current = await addFriend('bob');
+  current.cardConfirmedDigest = await currentDigest();
+
+  await nudgeCardDelivery(mockTrust, behind);
+  await nudgeCardDelivery(mockTrust, current);
+
+  expect(behind.cardNextAttemptAt).toBeNull();
+  expect(current.cardNextAttemptAt).toBeNull();
+  expect(current.cardFailedAttempts).toBe(0);
 });

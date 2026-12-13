@@ -16,6 +16,7 @@ import { runMigrations } from './db/migrate.js';
 import { computeHashDomain } from './crypto/hash-domain.js';
 import { primaryEndpoint } from './crypto/contact-card.js';
 import { startConnectivityLoop } from './identity/connectivity-loop.js';
+import { startCardDeliveryLoop } from './identity/broadcast-card.js';
 import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
 import { startRenewalLoop } from './tls/renewal.js';
 import type { Server as HttpsServer } from 'node:https';
@@ -141,6 +142,7 @@ async function main() {
   };
 
   const connectivityLoop = startConnectivityLoop(identityService, trustStoreDb, bootLogger as any, notificationService);
+  const cardDeliveryLoop = startCardDeliveryLoop({ identityService, trustStoreDb, log: bootLogger as any });
 
   // The services table is the list of services your node offers. The guestbook row is
   // seeded once, on the first boot. The routes are built from the enabled rows here, so a
@@ -256,6 +258,7 @@ async function main() {
 
   process.on('SIGTERM', async () => {
     connectivityLoop.stop();
+    cardDeliveryLoop.stop();
     renewalLoop?.stop();
     await httpPeerApp.close();
 

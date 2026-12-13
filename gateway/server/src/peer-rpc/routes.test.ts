@@ -346,6 +346,34 @@ test('POST /peer-rpc/contact-card-update updates an existing trusted peer', asyn
   expect(mockDb._peers[0].tlsFingerprint).toBe('c'.repeat(64));
 });
 
+test('POST /peer-rpc/contact-card-update makes a friend who waits for a retry of your card due now', async () => {
+  const app = await buildTestApp();
+  const sender = await createTestIdentity();
+  const friend = await mockDb.addPeer({
+    nickname: 'sender-node',
+    publicKey: sender.publicKey,
+    hashDomain: computeHashDomain(sender.publicKey),
+    endpoints: ['https://old-address.example.com:8443'],
+    status: 'trusted',
+  });
+  friend.cardFailedAttempts = 2;
+  friend.cardNextAttemptAt = new Date(Date.now() + 900_000);
+
+  const body = JSON.stringify({ contactCard: await makeUpdateCard(sender) });
+  const headers = await signRequest('POST', '/peer-rpc/contact-card-update', body, sender.privateKey, sender.publicKey);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/peer-rpc/contact-card-update',
+    headers: { 'content-type': 'application/json', ...headers },
+    payload: body,
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(friend.cardNextAttemptAt).toBeNull();
+});
+
 test('POST /peer-rpc/contact-card-update rejects an invalid signature', async () => {
   const app = await buildTestApp();
   const sender = await createTestIdentity();

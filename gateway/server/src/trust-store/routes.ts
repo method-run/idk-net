@@ -5,6 +5,7 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { requireSessionJson } from '../auth/middleware.js';
 import { requireInternalCaller } from '../internal-guard.js';
+import { cardDigest, deliverCardOnce } from '../identity/broadcast-card.js';
 
 const ACCEPT_PATH = '/peer-rpc/accept';
 
@@ -85,7 +86,36 @@ export async function registerTrustStoreAdminRoutes(
     app.addHook('onRequest', requireSessionJson(app));
 
     app.get('/peers', async () => {
-      return trustStoreDb.listPeers();
+      const [peers, identity] = await Promise.all([trustStoreDb.listPeers(), identityService.getIdentity()]);
+      const digest = identity ? cardDigest(identity.contactCard) : null;
+
+      return peers.map((peer) => ({ ...peer, cardUpToDate: digest !== null && peer.cardConfirmedDigest === digest }));
+    });
+
+    // Send your current card to one friend now, outside the retry schedule.
+    app.post('/peers/:id/send-card', async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const peer = await trustStoreDb.getPeerById(id);
+
+      if (!peer) {
+        return reply.status(404).send({ error: 'Peer not found' });
+      }
+
+      if (peer.status !== 'trusted') {
+        return reply.status(400).send({ error: `Cannot send a card to a peer with status '${peer.status}'` });
+      }
+
+      await deliverCardOnce({ identityService, trustStoreDb, log: request.log }, { onlyPeerId: id });
+
+      const [updated, identity] = await Promise.all([trustStoreDb.getPeerById(id), identityService.getIdentity()]);
+      const cardUpToDate = !!updated && !!identity && updated.cardConfirmedDigest === cardDigest(identity.contactCard);
+
+      return reply.status(cardUpToDate ? 200 : 502).send({
+        ok: cardUpToDate,
+        cardUpToDate,
+        cardLastError: updated?.cardLastError ?? null,
+        cardNextAttemptAt: updated?.cardNextAttemptAt ?? null,
+      });
     });
 
     app.post('/peers', async (request, reply) => {

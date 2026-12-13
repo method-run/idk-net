@@ -10,6 +10,28 @@ interface Peer {
   endpoints: string[];
   notes: string | null;
   addedAt: string;
+  // Whether this friend confirmed your current contact card, and when your node tries again.
+  cardUpToDate?: boolean;
+  cardNextAttemptAt?: string | null;
+  cardLastError?: string | null;
+}
+
+/** Say whether a friend has your latest card, and when your node tries again if not. */
+function CardStatus({ peer }: { peer: Peer }) {
+  if (peer.cardUpToDate) {
+    return <small>Has your latest card</small>;
+  }
+
+  const nextTry = peer.cardNextAttemptAt
+    ? new Date(peer.cardNextAttemptAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : null;
+
+  return (
+    <small>
+      {nextTry ? `Not yet. Next try at ${nextTry}.` : 'Not yet. Sending soon.'}
+      {peer.cardLastError && ` Last error: ${peer.cardLastError}`}
+    </small>
+  );
 }
 
 export function Peers() {
@@ -119,6 +141,20 @@ export function Peers() {
     await fetchPeers();
   }
 
+  // Send your current card to one friend now, outside the retry schedule.
+  async function sendCard(peer: Peer) {
+    setError('');
+    const res = await fetch(`/peers/${peer.id}/send-card`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+
+    // Load the list first: a good load clears the error line.
+    await fetchPeers();
+
+    if (!res.ok) {
+      setError(`Could not send your card to ${peer.nickname}: ${data.cardLastError || data.error || 'unknown error'}`);
+    }
+  }
+
   // Destructive actions confirm first — a removed peer can only be re-added by
   // re-exchanging contact cards in person.
   async function confirmAction(message: string, url: string, method: 'POST' | 'DELETE', errMsg: string) {
@@ -204,7 +240,12 @@ export function Peers() {
           <ul>
             {trusted.map((p) => (
               <li key={p.id}>
-                <strong>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
+                <strong>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>} <CardStatus peer={p} />{' '}
+                {!p.cardUpToDate && (
+                  <>
+                    <button onClick={() => sendCard(p)}>Send now</button>{' '}
+                  </>
+                )}
                 <button
                   onClick={() =>
                     confirmAction(

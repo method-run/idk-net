@@ -9,6 +9,7 @@ import type { ContactCard } from '../crypto/contact-card.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 import { OWN_CARD_ERROR } from './invite.js';
+import { cardDigest } from '../identity/broadcast-card.js';
 
 vi.mock('../net/pinned-fetch.js', () => ({
   pinnedRequest: vi.fn(),
@@ -983,4 +984,115 @@ test('GET /internal/peers returns only trusted peers', async () => {
   // Should NOT include sensitive fields
   expect(peers[0].publicKey).toBeUndefined();
   expect(peers[0].endpoints).toBeUndefined();
+});
+
+// --- Card status and Send now ---
+
+async function addTrustedFriend() {
+  return mockDb.addPeer({
+    nickname: 'alice',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:9999'],
+    status: 'trusted',
+  });
+}
+
+test('GET /peers says whether each friend has your latest card', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const current = await addTrustedFriend();
+  current.cardConfirmedDigest = cardDigest(MOCK_CONTACT_CARD);
+  const behind = await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=',
+    hashDomain: 'cdef5678',
+    endpoints: ['http://localhost:9998'],
+    status: 'trusted',
+  });
+  behind.cardConfirmedDigest = 'an older card';
+
+  const response = await app.inject({ method: 'GET', url: '/peers', cookies: { idk_session: token } });
+
+  await app.close();
+  const byName = Object.fromEntries(response.json().map((p: { nickname: string }) => [p.nickname, p]));
+  expect(byName.alice.cardUpToDate).toBe(true);
+  expect(byName.bob.cardUpToDate).toBe(false);
+});
+
+test('POST /peers/:id/send-card sends your card now and reports the result', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const friend = await addTrustedFriend();
+  friend.cardFailedAttempts = 3;
+  friend.cardNextAttemptAt = new Date(Date.now() + 3_600_000);
+  vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true}' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${friend.id}/send-card`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toMatchObject({ ok: true, cardUpToDate: true, cardLastError: null });
+  expect(friend.cardFailedAttempts).toBe(0);
+});
+
+test('POST /peers/:id/send-card reports the error when the send fails', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const friend = await addTrustedFriend();
+  vi.mocked(pinnedRequest).mockRejectedValueOnce(new Error('Connection refused'));
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${friend.id}/send-card`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(502);
+  expect(response.json()).toMatchObject({ ok: false, cardUpToDate: false });
+  expect(response.json().cardLastError).toContain('Connection refused');
+});
+
+test('POST /peers/:id/send-card refuses a friend who is not trusted, and an unknown id', async () => {
+  const app = await buildTestApp();
+  vi.mocked(pinnedRequest).mockClear();
+  const token = app.jwt.sign({ username: 'owner' });
+  const blocked = await mockDb.addPeer({
+    nickname: 'blocked',
+    publicKey: 'ed25519:DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD=',
+    hashDomain: 'dddd1234',
+    endpoints: ['http://localhost:9997'],
+    status: 'blocked',
+  });
+
+  const notTrusted = await app.inject({
+    method: 'POST',
+    url: `/peers/${blocked.id}/send-card`,
+    cookies: { idk_session: token },
+  });
+  const unknown = await app.inject({
+    method: 'POST',
+    url: '/peers/00000000-0000-0000-0000-000000000000/send-card',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(notTrusted.statusCode).toBe(400);
+  expect(unknown.statusCode).toBe(404);
+  expect(vi.mocked(pinnedRequest)).not.toHaveBeenCalled();
+});
+
+test('POST /peers/:id/send-card requires auth', async () => {
+  const app = await buildTestApp();
+  const friend = await addTrustedFriend();
+
+  const response = await app.inject({ method: 'POST', url: `/peers/${friend.id}/send-card` });
+
+  await app.close();
+  expect(response.statusCode).toBe(401);
 });

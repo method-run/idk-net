@@ -158,6 +158,12 @@ export const trustedPeers = pgTable('trusted_peers', {
   // The peer's personal CA cert (PEM), from their contact card's tls_ca. When present we
   // pin THIS (rotation-proof) instead of tlsFingerprint. See net/pinned-fetch.ts.
   tlsCaCertPem: text('tls_ca_cert_pem'),
+  // Card delivery (identity/broadcast-card.ts): the digest of our card that this peer last
+  // confirmed, and the retry schedule for a peer that is behind.
+  cardConfirmedDigest: text('card_confirmed_digest'),
+  cardNextAttemptAt: timestamp('card_next_attempt_at', { withTimezone: true }),
+  cardFailedAttempts: integer('card_failed_attempts').notNull().default(0),
+  cardLastError: text('card_last_error'),
 });
 
 /**

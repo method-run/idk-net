@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 import { verifySignature } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import { nudgeCardDelivery } from '../identity/broadcast-card.js';
 import { parseIdknetHost } from './idknet-host.js';
 import { collectBody } from './body.js';
 
@@ -103,6 +104,12 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
       if (peer.status !== 'trusted') {
         return reply.status(403).send({ error: 'Peer not trusted', status: peer.status });
       }
+
+      // The friend is online: if they wait for a retry of our card, send it soon. Not awaited,
+      // so a slow database write never delays the friend's request.
+      nudgeCardDelivery(trustStoreDb, peer).catch((err) => {
+        request.log.warn({ err }, 'card delivery: nudge failed');
+      });
 
       outboundHeaders['x-peer-publickey'] = publicKeyHeader;
       outboundHeaders['x-peer-nickname'] = peer.nickname;

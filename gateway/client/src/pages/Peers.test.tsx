@@ -76,3 +76,68 @@ test('a refused add shows the reason under the Add button', async () => {
   // Right after the form, not at the top of the page.
   expect(alert.previousElementSibling?.tagName).toBe('FORM');
 });
+
+const TRUSTED = {
+  id: 'p1',
+  nickname: 'December-B',
+  publicKey: 'ed25519:abc',
+  status: 'trusted',
+  endpoints: ['https://203.0.113.9:9443'],
+  notes: null,
+  addedAt: '2026-12-01T00:00:00Z',
+};
+
+test('a friend with your latest card says so, and has no Send now button', async () => {
+  fetchMock.mockImplementation(async () => res([{ ...TRUSTED, cardUpToDate: true }]));
+  render(<Peers />);
+
+  expect(await screen.findByText('Has your latest card')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+});
+
+test('a friend without your latest card shows the next try and the last error', async () => {
+  fetchMock.mockImplementation(async () =>
+    res([
+      {
+        ...TRUSTED,
+        cardUpToDate: false,
+        cardNextAttemptAt: '2026-12-13T14:05:00Z',
+        cardLastError: 'Connection refused',
+      },
+    ]),
+  );
+  render(<Peers />);
+
+  expect(await screen.findByText(/Not yet\. Next try at/)).toBeInTheDocument();
+  expect(screen.getByText(/Connection refused/)).toBeInTheDocument();
+});
+
+test('Send now sends your card to that friend, then shows the new state', async () => {
+  let upToDate = false;
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url === '/peers/p1/send-card' && init?.method === 'POST') {
+      upToDate = true;
+      return res({ ok: true, cardUpToDate: true, cardLastError: null });
+    }
+
+    return res([{ ...TRUSTED, cardUpToDate: upToDate, cardNextAttemptAt: null, cardLastError: null }]);
+  });
+  render(<Peers />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+
+  expect(await screen.findByText('Has your latest card')).toBeInTheDocument();
+});
+
+test('Send now that fails shows the reason', async () => {
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+    url === '/peers/p1/send-card' && init?.method === 'POST'
+      ? res({ ok: false, cardUpToDate: false, cardLastError: 'Connection refused' }, false, 502)
+      : res([{ ...TRUSTED, cardUpToDate: false, cardNextAttemptAt: null, cardLastError: null }]),
+  );
+  render(<Peers />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+
+  expect(await screen.findByText(/Could not send your card to December-B: Connection refused/)).toBeInTheDocument();
+});

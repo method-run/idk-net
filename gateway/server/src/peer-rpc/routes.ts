@@ -4,6 +4,7 @@ import { verifySignature } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { OWN_CARD_ERROR } from '../trust-store/invite.js';
+import { nudgeCardDelivery } from '../identity/broadcast-card.js';
 
 /**
  * Retrieve the raw request body captured by the custom content-type parser.
@@ -147,6 +148,10 @@ export async function registerPeerRpcRoutes(
       tlsFingerprint: card.tls_fingerprint ?? null,
       tlsCaCertPem: card.tls_ca ?? null,
     });
+
+    // The friend is online, and may now be at a new address: send them our card soon if
+    // they are waiting for a retry.
+    await nudgeCardDelivery(trustStoreDb, existing);
 
     return reply.status(200).send({ ok: true });
   });
