@@ -11,7 +11,7 @@ tags: [system/gateway]
 # Gateway
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 44% (166/376) · 17 deferred · 29 dropped
+◐ 44% (170/381) · 17 deferred · 29 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to or from your node goes through the gateway. It holds your identity and the list of people you trust. It checks each request from a friend's node, and it signs each request that your node sends. You manage it in the admin dashboard.
@@ -35,13 +35,13 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 - [Admin door](../docs/features/admin-door.md "admin-door"): The admin dashboard and the owner login get their own port, 8444, that only your home network can reach. ● 100% (3/3)
 - [Crypto](./server/src/crypto/README.md "crypto"): Holds the cryptographic building blocks of your node. It signs and checks requests, defines the contact card, and encrypts secrets at rest. · no tasks · 2 deferred
 - [Identity](./server/src/identity/README.md "identity"): Gives your node its own key pair and its name on the network. It also builds the contact card that you share with friends. ◐ 2% (1/48)
-- [Network helpers](./server/src/net/README.md "net"): Helps friends reach your node from a home internet connection. It finds your public address, keeps a Duck DNS name current, and makes safe outbound requests. ◐ 60% (29/48) · 3 deferred · 10 dropped
+- [Network helpers](./server/src/net/README.md "net"): Helps friends reach your node from a home internet connection. It finds your public address, keeps a Duck DNS name current, and makes safe outbound requests. ◐ 56% (29/51) · 3 deferred · 10 dropped
 - [Notifications](./server/src/notification/README.md "notifications"): Sends you an email when your node changes its public address. Then you know the new address and can check that the change was expected. ● 100% (1/1)
 - [Owner authentication](./server/src/auth/README.md "owner-auth"): Lets you, the owner, log in to your node with a password. It also lets services accept either your login or a trusted peer's signature. ◐ 37% (17/45) · 10 deferred · 6 dropped
 - [Peer RPC](./server/src/peer-rpc/README.md "peer-rpc"): Receives messages that other nodes send to your node: invitations, acceptances, and new contact cards. Each message must carry a valid signature. ◐ 46% (22/47) · 7 dropped
 - [Proxy](./server/src/proxy/README.md "proxy"): Carries requests between your services and your friends' services. It signs requests that go out and checks requests that come in. ◐ 7% (2/28)
 - [Service registry](./server/src/services/README.md "service-registry"): Keeps the list of services that your node offers. The gateway uses the list to send each request to the right service and to show your services in the app. ◐ 75% (6/8) · 1 deferred
-- [TLS certificates](./server/src/tls/README.md "tls"): Encrypts the traffic between your node, your friends' nodes, and your devices. The plan is for your node to run its own small certificate authority, so it needs no outside service. ◐ 57% (28/49) · 1 deferred
+- [TLS certificates](./server/src/tls/README.md "tls"): Encrypts the traffic between your node, your friends' nodes, and your devices. The plan is for your node to run its own small certificate authority, so it needs no outside service. ◐ 62% (32/51) · 1 deferred
 - [Trust store](./server/src/trust-store/README.md "trust-store"): Keeps the list of peers that you know, with their public keys and their status. Only trusted peers can use your services. ● 100% (9/9)
 - [Trusted devices](./server/src/device-rpc/README.md "trusted-devices"): Lets your phone manage your node and open your services when you are away from home. You enroll the phone one time at home, and it then signs each request. ◐ 63% (12/19) · 2 dropped
 <!-- idk-plans:children:end -->
