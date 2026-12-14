@@ -99,6 +99,9 @@ export const trustedDevices = pgTable('trusted_devices', {
   enrolledAt: timestamp('enrolled_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   lastSeenIp: text('last_seen_ip'),
+  // The SHA-256 fingerprint of the CA this device last said it trusts, after it reached
+  // the admin door. The CA panel compares it with the current CA during the overlap.
+  caConfirmedFingerprint: text('ca_confirmed_fingerprint'),
 });
 
 /**

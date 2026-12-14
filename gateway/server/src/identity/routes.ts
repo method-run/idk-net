@@ -10,6 +10,8 @@ import {
 import type { ConnectivityLoop } from './connectivity-loop.js';
 import { broadcastContactCard } from './broadcast-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
+import { getCaReplacementStatus } from './ca-status.js';
 import type { NotificationService } from '../notification/service.js';
 import { validateWebhookUrl } from '../net/url-safety.js';
 import { authenticateSession } from '../auth/middleware.js';
@@ -66,6 +68,8 @@ export interface IdentityRouteOptions {
   servingCert?: { refresh(): Promise<void> };
   /** Sends the old CA's copy of the new CA on the public door during the overlap, or stops. */
   caOverlap?: { sync(): Promise<void> };
+  /** Trusted devices, for the list of who has the new CA during the overlap. */
+  trustedDevicesDb?: TrustedDevicesDb;
 }
 
 // The overlap for Settings, without the copy itself.
@@ -190,6 +194,14 @@ export async function registerIdentityRoutes(
   // Null when there is no overlap.
   app.get('/identity/ca/overlap', async () => {
     return overlapForOwner(await identityService.getCaOverlap());
+  });
+
+  // During the overlap: each friend and trusted device, with or without the new CA. Null
+  // when there is no overlap.
+  app.get('/identity/ca/overlap/status', async () => {
+    if (!options.trustedDevicesDb) return null;
+
+    return getCaReplacementStatus({ identityService, trustStoreDb, trustedDevicesDb: options.trustedDevicesDb });
   });
 
   app.post('/identity/ca/overlap/extend', async (_request, reply) => {

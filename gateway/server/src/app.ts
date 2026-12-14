@@ -12,7 +12,7 @@ import type { ConnectivityLoop } from './identity/connectivity-loop.js';
 import type { NotificationService } from './notification/service.js';
 import { registerTrustStoreInternalRoutes, registerTrustStoreAdminRoutes } from './trust-store/routes.js';
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
-import { registerDeviceRpcRoutes } from './device-rpc/routes.js';
+import { registerDeviceRpcRoutes, registerCaCheckRoute } from './device-rpc/routes.js';
 import { registerDevicesRoutes } from './identity/devices-routes.js';
 import { registerServicesAdminRoutes } from './services/routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
@@ -313,6 +313,7 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
         lanIp: options.lanIp,
         servingCert: options.servingCert,
         caOverlap: options.caOverlap,
+        trustedDevicesDb: options.trustedDevicesDb,
       },
     );
   });
@@ -328,6 +329,15 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
     await registerDevicesRoutes(app, {
       trustedDevicesDb: options.trustedDevicesDb,
       enrollCodesDb: options.enrollCodesDb,
+    });
+  });
+
+  // The CA test: a trusted device's signed request reaches this door only when the device
+  // trusts the current CA, because this door sends only that CA's chain.
+  app.register(async function caCheckPlugin(app) {
+    await registerCaCheckRoute(app, {
+      trustedDevicesDb: options.trustedDevicesDb,
+      identityService: options.identityService,
     });
   });
 

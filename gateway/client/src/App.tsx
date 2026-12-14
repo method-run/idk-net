@@ -1,7 +1,8 @@
 import { Outlet, Link, useNavigate, useLocation } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAppContext } from './context.tsx';
 import { DeviceView } from './pages/DeviceView.tsx';
+import { checkInCa } from './lib/ca-check-in.ts';
 
 // Pages a logged-out visitor is allowed to land on directly.
 const PUBLIC_PATHS = new Set(['/', '/login', '/setup', '/enroll']);
@@ -26,6 +27,17 @@ export function App() {
       navigate({ to: '/login' });
     }
   }, [auth, deviceKey, navigate, location.pathname]);
+
+  // Once per start, a device runs the CA test at its own address, for the CA panel's list
+  // of who has the new CA during the overlap.
+  const checkedIn = useRef(false);
+
+  useEffect(() => {
+    if (!deviceKey || checkedIn.current) return;
+
+    checkedIn.current = true;
+    void checkInCa(deviceKey);
+  }, [deviceKey]);
 
   // On the road: this install holds a device key and has no password session.
   // Show the road screen instead of the dashboard or a password prompt. This comes

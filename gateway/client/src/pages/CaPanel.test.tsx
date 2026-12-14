@@ -179,3 +179,46 @@ test('the overlap can not be extended past the old CA', async () => {
 
   expect(await screen.findByRole('button', { name: 'Extend by 30 days' })).toBeDisabled();
 });
+
+// The overlap, with this list of who has the new CA.
+function answerOverlapStatus(status: unknown) {
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url === '/identity/ca') return res(P384);
+    if (url === '/identity/ca/overlap') return res(OVERLAP);
+    if (url === '/identity/ca/overlap/status') return res(status);
+    return res(null);
+  });
+}
+
+test('during the overlap, the panel lists each friend and device with or without the new CA', async () => {
+  answerOverlapStatus({
+    friends: [{ nickname: 'bob', hasNewCa: true }],
+    devices: [{ nickname: 'pixel', hasNewCa: false }],
+    everyone: false,
+  });
+  render(<CaPanel />);
+
+  expect(await screen.findByText('bob: has the new CA')).toBeInTheDocument();
+  expect(screen.getByText('pixel: not yet')).toBeInTheDocument();
+  expect(screen.queryByText(/Everyone has the new CA/)).toBeNull();
+});
+
+test('when everyone has the new CA, the panel offers to end the overlap; in the easy mode devices are not needed', async () => {
+  answerOverlapStatus({ friends: [{ nickname: 'bob', hasNewCa: true }], devices: null, everyone: true });
+  render(<CaPanel />);
+
+  expect(await screen.findByText('Everyone has the new CA. You can end the overlap now.')).toBeInTheDocument();
+  expect(screen.getByText("Devices: not needed. You use Let's Encrypt.")).toBeInTheDocument();
+});
+
+test('during the overlap, the dashboard notice says how many do not have the new CA yet', async () => {
+  answerOverlapStatus({
+    friends: [{ nickname: 'bob', hasNewCa: false }],
+    devices: [{ nickname: 'pixel', hasNewCa: false }],
+    everyone: false,
+  });
+  render(<CaNotice />);
+
+  expect(await screen.findByText(/2 friends and devices do not have the new CA yet/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'See the CA in Settings' })).toHaveAttribute('href', '/settings');
+});
