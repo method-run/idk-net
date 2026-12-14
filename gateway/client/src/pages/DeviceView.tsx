@@ -178,8 +178,8 @@ function NewCa({ gatewayUrl, keyPair, connected }: { gatewayUrl: string; keyPair
             → Install a certificate → CA certificate, and pick idknet-ca-new.crt from Downloads.
           </li>
           <li>
-            iPhone: open the file, then Settings → General → VPN &amp; Device Management to install it. Then turn on
-            full trust in Settings → General → About → Certificate Trust Settings.
+            iPhone or iPad: tap Allow, then open Settings → General → VPN &amp; Device Management and install the
+            profile. Then turn on full trust in Settings → General → About → Certificate Trust Settings.
           </li>
         </ul>
         <p>Then close this app fully and open it again.</p>
