@@ -31,11 +31,11 @@ The proxy only talks to friends that you trust. A request for any other node fai
 
 The `Host` header decides the direction. [idknet-host.ts](idknet-host.ts) `parseIdknetHost` reads `<hash>.idknet` or `<service>.<hash>.idknet` (a port is ignored; more labels mean "not .idknet").
 
-| Host | Direction | Module |
-|---|---|---|
-| `*.<peer hash>.idknet` | Outbound: sign and forward to the trusted peer. | [outbound.ts](outbound.ts) |
-| `<service>.<own hash>.idknet` | Inbound: verify and route to a local service. | [inbound.ts](inbound.ts) |
-| Other host, path `/<service>/…` | Service prefix proxy, dual auth. | `registerServiceProxies` in [app.ts](../app.ts) |
+| Host                            | Direction                                       | Module                                          |
+| ------------------------------- | ----------------------------------------------- | ----------------------------------------------- |
+| `*.<peer hash>.idknet`          | Outbound: sign and forward to the trusted peer. | [outbound.ts](outbound.ts)                      |
+| `<service>.<own hash>.idknet`   | Inbound: verify and route to a local service.   | [inbound.ts](inbound.ts)                        |
+| Other host, path `/<service>/…` | Service prefix proxy, dual auth.                | `registerServiceProxies` in [app.ts](../app.ts) |
 
 ```mermaid
 flowchart LR

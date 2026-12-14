@@ -65,12 +65,12 @@ It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, c
 
 **Routes** ([routes.ts](routes.ts)). All `/identity/*` routes need an owner session, except two open GETs:
 
-| Route | Purpose |
-|---|---|
-| `GET /identity` (open) | Nickname, public key, endpoint, contact card. The card is public. |
-| `GET /identity/ca-cert` (open) | Download the personal CA's public certificate as `idknet-ca.crt`, to install on a device one time. |
-| `PUT /identity/nickname` | Change the nickname. |
-| `PUT /identity/node-url` | Save the public endpoint (http or https only), then broadcast the card. |
+| Route                                                                                         | Purpose                                                                                                                              |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /identity` (open)                                                                        | Nickname, public key, endpoint, contact card. The card is public.                                                                    |
+| `GET /identity/ca-cert` (open)                                                                | Download the personal CA's public certificate as `idknet-ca.crt`, to install on a device one time.                                   |
+| `PUT /identity/nickname`                                                                      | Change the nickname.                                                                                                                 |
+| `PUT /identity/node-url`                                                                      | Save the public endpoint (http or https only), then broadcast the card.                                                              |
 | `/identity/duckdns`, `/identity/connectivity`, `/identity/webhook`, `/identity/notifications` | Reachability settings. See [Network helpers](../net/README.md "net") and [Notifications](../notification/README.md "notifications"). |
 
 On the peer listener, `GET /internal/identity` gives only the nickname, to services on the Docker network. It has the same caller check as the trust store's internal routes. The guestbook shows the name with it, also on the road.

@@ -11,13 +11,19 @@ parents:
   work: work-on-the-road
 kind: module
 aliases: [device RPC, device credential, enrollment code, device key, Trusted devices]
-tags: [system/gateway/trusted-devices, feature/setup/mobile-pwa/trusted-devices, concern/security/owner-auth/trusted-devices, work/work-on-the-road/trusted-devices]
+tags:
+  [
+    system/gateway/trusted-devices,
+    feature/setup/mobile-pwa/trusted-devices,
+    concern/security/owner-auth/trusted-devices,
+    work/work-on-the-road/trusted-devices,
+  ]
 ---
 
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 63% (12/19) · 2 dropped
+◐ 70% (14/20) · 2 dropped
 <!-- idk-plans:progress:end -->
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
@@ -49,17 +55,17 @@ It sends `x-device-signature` (hex, IEEE-P1363), `x-device-public-key` (JWK), an
 
 **Device RPC** runs on the peer listener (8443), with CORS for the app's origin:
 
-| Route | Action |
-|---|---|
-| `POST /device-rpc/login` | Sets a 7-day `idk_session` cookie with `scope: 'device'` (`SameSite=None; Secure`), and records last seen. The reply carries the node's name, public address, and contact card, for the road screen. |
-| `GET /device-rpc/services` | Lists the services, with the path to open each one on this door. |
-| `GET /device-rpc/ca` | Gives the current CA, the new CA if the owner prepared one, and the end of the overlap. The road screen offers the new CA as a file to install. |
-| `POST /device-rpc/peer-invite` | Invites a friend from a contact card: the node sends the invite to the friend's node, as the Peers page does (see [Trust store](../trust-store/README.md "trust-store")). |
-| `POST /device-rpc/logout` | Clears the device session cookie. |
+| Route                          | Action                                                                                                                                                                                               |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /device-rpc/login`       | Sets a 7-day `idk_session` cookie with `scope: 'device'` (`SameSite=None; Secure`), and records last seen. The reply carries the node's name, public address, and contact card, for the road screen. |
+| `GET /device-rpc/services`     | Lists the services, with the path to open each one on this door.                                                                                                                                     |
+| `GET /device-rpc/ca`           | Gives the current CA, the new CA if the owner prepared one, and the end of the overlap. The road screen offers the new CA as a file to install.                                                      |
+| `POST /device-rpc/peer-invite` | Invites a friend from a contact card: the node sends the invite to the friend's node, as the Peers page does (see [Trust store](../trust-store/README.md "trust-store")).                            |
+| `POST /device-rpc/logout`      | Clears the device session cookie.                                                                                                                                                                    |
 
 Each action route needs a freshly signed request. Sign-out does not, because an unsigned sign-out can only end a session. The [Proxy](../proxy/README.md "proxy") accepts the device session cookie for service traffic, the same as an admin session.
 
-**The CA test (planned).** After you [replace the personal CA](../tls/README.md "tls"), the node must know which devices trust the new CA. Page code can not see which CA the browser trusts, so the device makes a test request. The sign-in reply gives the phone your node's LAN address. The road screen sends a signed `POST /device-rpc/ca-check` to the admin door at that address. The admin door sends only the new CA's chain, so the request gets through only when the phone trusts the new CA. The node then checks the signature and records that this device trusts the current CA, and when. One request is both the test and the report, so a phone can not claim the CA without passing the test. The admin door allows only this one route from the app's origin (CORS). Chrome on Android may ask the first time for access to devices on the local network.
+**The CA test.** After you [replace the personal CA](../tls/README.md "tls"), the node must know which devices trust the new CA. Page code can not see which CA the browser trusts, so the device makes a test request. When the app starts, it sends a signed `POST /device-rpc/ca-check` to its own address, the admin door ([ca-check-in.ts](../../../client/src/lib/ca-check-in.ts), [routes.ts](routes.ts)). An app at another address, such as a Duck DNS admin name, would need the LAN address from the sign-in reply and a cross-site request. That is planned. The admin door sends only the new CA's chain, so the request gets through only when the phone trusts the new CA. The node then checks the signature and records that this device trusts the current CA. One request is both the test and the report, so a phone can not claim the CA without passing the test. Today the admin door sends no CORS headers for it, so only an app at the door's own address can call it. Chrome on Android may ask for access to devices on the local network once the cross-site request lands.
 
 Only a pass means something. A failed test looks the same as no network, a refused permission, or a phone that is not at home, so a device stays on "not yet" until it passes. A browser where you once clicked past the admin door's warning can pass without the CA, so the owner can also mark a device by hand.
 
@@ -98,11 +104,12 @@ Only a pass means something. A failed test looks the same as no network, a refus
   - [x] Enroll the device you are using from Settings, with "Trust this device" next to the code ([TrustedDevices.tsx](../../../client/src/pages/TrustedDevices.tsx))
   - [x] Revoke by removing the device, and offer "Enroll this phone again" on a refused phone's road screen ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
   - [x] Scan the enrollment QR code inside the app, so an installed app enrolls itself and not the browser ([EnrollDevice.tsx](../../../client/src/pages/EnrollDevice.tsx))
-- [ ] Let a device show that it trusts the node's current CA
-  - [ ] Put the node's LAN address, and the next CA during "Prepare", in the sign-in reply
-  - [ ] Answer a signed `POST /device-rpc/ca-check` on the admin door, from the app's origin only, and record the CA and the time for the device. Answer the preflight with `Access-Control-Allow-Private-Network: true`
+- [/] Let a device show that it trusts the node's current CA
+  - [ ] Put the node's LAN address, and the next CA during "Prepare", in the sign-in reply, for an app at another address
+  - [x] Answer a signed `POST /device-rpc/ca-check` on the admin door, from the app at the door's own address, and record the CA for the device
+  - [ ] Allow the CA test from an app at another address (CORS), and answer the preflight with `Access-Control-Allow-Private-Network: true`
   - [ ] Let the owner mark a device as "has the new CA" by hand, for a test that can not run
-  - [ ] Test that the route refuses an unsigned request, a removed device, and other origins
+  - [x] Test that the route refuses an unsigned request, a removed device, and other origins
 - [ ] End a removed device's session at once: the service proxy accepts a device session cookie until it runs out, without checking that the device is still enrolled
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost

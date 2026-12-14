@@ -44,11 +44,11 @@ Zoom in: [Address updates and gossip](../../../../docs/features/gossip.md "gossi
 
 [routes.ts](routes.ts) registers three `POST` routes on the peer listener. They need no session. Each route checks the signature itself with `verifySignature` ([Crypto](../crypto/README.md "crypto")), over the raw request body. A custom JSON content-type parser keeps the raw bytes, because parsing and re-serializing the JSON could change them and break the signature.
 
-| Route | Body | Signature checked against | Result |
-|---|---|---|---|
-| `/peer-rpc/invite` | `{contactCard, note?}` | `public_key` in the card | Validates the card. This node's own key: 400, because a node never befriends itself. New key: store as `pending_inbound` (200). Already `trusted`: 200 `{mutual: true}`. Other status: 409. |
-| `/peer-rpc/accept` | `{publicKey}` | `publicKey` in the body | Peer must exist (404) and be `invited` (400). Sets `trusted`. |
-| `/peer-rpc/contact-card-update` | `{contactCard}` | `public_key` in the card | Peer must exist (404) and be `trusted` or `invited` (403). `hash_domain` must equal the stored value (400). Updates nickname, endpoints, TLS fingerprint and CA. |
+| Route                           | Body                   | Signature checked against | Result                                                                                                                                                                                      |
+| ------------------------------- | ---------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/peer-rpc/invite`              | `{contactCard, note?}` | `public_key` in the card  | Validates the card. This node's own key: 400, because a node never befriends itself. New key: store as `pending_inbound` (200). Already `trusted`: 200 `{mutual: true}`. Other status: 409. |
+| `/peer-rpc/accept`              | `{publicKey}`          | `publicKey` in the body   | Peer must exist (404) and be `invited` (400). Sets `trusted`.                                                                                                                               |
+| `/peer-rpc/contact-card-update` | `{contactCard}`        | `public_key` in the card  | Peer must exist (404) and be `trusted` or `invited` (403). `hash_domain` must equal the stored value (400). Updates nickname, endpoints, TLS fingerprint and CA.                            |
 
 Bad signatures return 401 with the reason from `verifySignature`. Invalid cards return 400 with all validation errors.
 

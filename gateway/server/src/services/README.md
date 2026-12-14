@@ -29,14 +29,14 @@ A service that you add yourself does not get the trust that the guestbook gets. 
 
 **The table** (`db/services-db.ts`, `services` in `db/schema.ts`, migration 0016):
 
-| Column | Values |
-|---|---|
-| `name` | Unique, `^[a-z][a-z0-9-]{0,30}$`. It becomes the path prefix `/<name>/`. Gateway route names (`admin`, `auth`, `identity`, `peers`, `internal`, `peer-rpc`, `device-rpc`, `services`, `enroll`, `info`) are reserved. |
-| `tier` | `first-party`, `byo`, `managed` |
-| `upstream_url` | `http` or `https` URL of the service, for example `http://guestbook:3001` |
-| `exposure` | `path` (default) or `dedicated-port` |
-| `egress` | `none` (default), `peers`, `internet`. Recorded only; nothing enforces it yet. |
-| `enabled` | Boolean |
+| Column         | Values                                                                                                                                                                                                                |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`         | Unique, `^[a-z][a-z0-9-]{0,30}$`. It becomes the path prefix `/<name>/`. Gateway route names (`admin`, `auth`, `identity`, `peers`, `internal`, `peer-rpc`, `device-rpc`, `services`, `enroll`, `info`) are reserved. |
+| `tier`         | `first-party`, `byo`, `managed`                                                                                                                                                                                       |
+| `upstream_url` | `http` or `https` URL of the service, for example `http://guestbook:3001`                                                                                                                                             |
+| `exposure`     | `path` (default) or `dedicated-port`                                                                                                                                                                                  |
+| `egress`       | `none` (default), `peers`, `internet`. Recorded only; nothing enforces it yet.                                                                                                                                        |
+| `enabled`      | Boolean                                                                                                                                                                                                               |
 
 At boot, [index.ts](../index.ts) adds the guestbook row if it is missing (`GUESTBOOK_URL`, `first-party`, `path`). It then builds the service map (name → upstream URL) from the enabled rows. The [Proxy](../proxy/README.md "proxy") uses the map for the `/<name>/` prefix routes on both listeners and for inbound peer routing (`<name>.<own-hash>.idknet`). `GET /device-rpc/services` reads the same rows for the [Trusted devices](../device-rpc/README.md "trusted-devices") app.
 
@@ -52,10 +52,10 @@ At boot, [index.ts](../index.ts) adds the guestbook row if it is missing (`GUEST
 
 **Exposure modes.**
 
-| Mode | Works with a raw IP | Device cookie works | Use for |
-|---|---|---|---|
-| `path` | Yes | Yes (same origin) | Apps built for a path prefix, such as the guestbook |
-| `dedicated-port` | Yes | Yes. Cookies are scoped to the host, not the port. | Third-party apps that need the root path, such as [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon") |
+| Mode             | Works with a raw IP | Device cookie works                                | Use for                                                                                                                                      |
+| ---------------- | ------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path`           | Yes                 | Yes (same origin)                                  | Apps built for a path prefix, such as the guestbook                                                                                          |
+| `dedicated-port` | Yes                 | Yes. Cookies are scoped to the host, not the port. | Third-party apps that need the root path, such as [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon") |
 
 A third mode, host subdomains under Duck DNS, is a design idea only. The host-only cookie does not reach a subdomain.
 
@@ -78,15 +78,15 @@ A third mode, host subdomains under Duck DNS, is a design idea only. The host-on
 
 **Decentralization audit.**
 
-| Choice | Outside dependency | Verdict |
-|---|---|---|
-| Registry in the gateway database | None | Local state that the admin owns |
-| Dedicated-port door | None: raw IP, port, and personal CA | Works with no outside service |
-| Duck DNS subdomains and a Let's Encrypt wildcard | Free, admin opt-in | Optional only |
-| UPnP for extra ports | Local router, opt-in profile | Fine |
-| OIDC "sign in with your node" | Self-hosted on the node | Fine (later) |
-| Orchestrator sidecar | Local Docker socket | Fine (later). The gateway never holds the socket. |
-| Mastodon's need for a DNS name | Public DNS (Mastodon's own assumption) | A known limit, not a new central point |
+| Choice                                           | Outside dependency                     | Verdict                                           |
+| ------------------------------------------------ | -------------------------------------- | ------------------------------------------------- |
+| Registry in the gateway database                 | None                                   | Local state that the admin owns                   |
+| Dedicated-port door                              | None: raw IP, port, and personal CA    | Works with no outside service                     |
+| Duck DNS subdomains and a Let's Encrypt wildcard | Free, admin opt-in                     | Optional only                                     |
+| UPnP for extra ports                             | Local router, opt-in profile           | Fine                                              |
+| OIDC "sign in with your node"                    | Self-hosted on the node                | Fine (later)                                      |
+| Orchestrator sidecar                             | Local Docker socket                    | Fine (later). The gateway never holds the socket. |
+| Mastodon's need for a DNS name                   | Public DNS (Mastodon's own assumption) | A known limit, not a new central point            |
 
 </details>
 

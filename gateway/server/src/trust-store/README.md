@@ -70,17 +70,17 @@ Any peer can be removed (`DELETE`). After removal, you must exchange contact car
 
 [routes.ts](routes.ts) `registerTrustStoreAdminRoutes`, on the admin listener. Every route needs an owner session (`requireSessionJson`, see [Owner authentication](../auth/README.md "owner-auth")).
 
-| Route | Effect |
-|---|---|
-| `GET /peers` | List all peers, each with `cardUpToDate`: whether the peer confirmed your current contact card. |
+| Route                                | Effect                                                                                                                                                                                                                                                          |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /peers`                         | List all peers, each with `cardUpToDate`: whether the peer confirmed your current contact card.                                                                                                                                                                 |
 | `POST /peers` `{contactCard, note?}` | Validate the card ([Crypto](../crypto/README.md "crypto")), reject your own node's card (400) and a known public key (409), send a signed invite, store the peer with the result status. The road screen's invite runs the same steps ([invite.ts](invite.ts)). |
-| `PUT /peers/:id` | Change the local nickname or notes. |
-| `POST /peers/:id/accept` | `pending_inbound` → `trusted`, then send a signed accept to the peer (best effort). |
-| `POST /peers/:id/retry` | Resend the invite for `invite_failed` or `invited`. 502 if it fails again. |
-| `POST /peers/:id/block` | `trusted` or `pending_inbound` → `blocked`. |
-| `POST /peers/:id/unblock` | `blocked` → `trusted`. |
-| `POST /peers/:id/send-card` | Send your current card to a `trusted` peer now, outside the retry schedule. 502 with the error if the send fails. |
-| `DELETE /peers/:id` | Remove the peer. |
+| `PUT /peers/:id`                     | Change the local nickname or notes.                                                                                                                                                                                                                             |
+| `POST /peers/:id/accept`             | `pending_inbound` → `trusted`, then send a signed accept to the peer (best effort).                                                                                                                                                                             |
+| `POST /peers/:id/retry`              | Resend the invite for `invite_failed` or `invited`. 502 if it fails again.                                                                                                                                                                                      |
+| `POST /peers/:id/block`              | `trusted` or `pending_inbound` → `blocked`.                                                                                                                                                                                                                     |
+| `POST /peers/:id/unblock`            | `blocked` → `trusted`.                                                                                                                                                                                                                                          |
+| `POST /peers/:id/send-card`          | Send your current card to a `trusted` peer now, outside the retry schedule. 502 with the error if the send fails.                                                                                                                                               |
+| `DELETE /peers/:id`                  | Remove the peer.                                                                                                                                                                                                                                                |
 
 Outgoing invites and accepts are signed with the node's key ([Identity](../identity/README.md "identity")) and sent with `pinnedRequest` ([Network helpers](../net/README.md "net")), which pins the peer's CA, or its TLS fingerprint, from its card. The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
 
@@ -88,11 +88,11 @@ Outgoing invites and accepts are signed with the node's key ([Identity](../ident
 
 `registerTrustStoreInternalRoutes`, on the peer listener. Only callers on loopback or the Docker network may use them (see [Security](../../../../docs/concerns/security.md "security")). They need no other auth. Sibling services use them to look up peers.
 
-| Route | Returns |
-|---|---|
-| `GET /internal/peers/:publicKey` | `id`, `nickname`, `publicKey`, `status`; 404 if unknown. |
+| Route                               | Returns                                                                                                   |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `GET /internal/peers/:publicKey`    | `id`, `nickname`, `publicKey`, `status`; 404 if unknown.                                                  |
 | `GET /internal/resolve/:hashDomain` | `endpoint`, `publicKey`, `nickname` of a trusted peer; 403 if not trusted, 404 if unknown or no endpoint. |
-| `GET /internal/peers` | Nickname, hash domain and status of all trusted peers. |
+| `GET /internal/peers`               | Nickname, hash domain and status of all trusted peers.                                                    |
 
 </details>
 

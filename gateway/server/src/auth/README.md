@@ -58,13 +58,13 @@ sequenceDiagram
 
 [routes.ts](routes.ts):
 
-| Route | Auth | Effect |
-|---|---|---|
-| `GET /auth/status` | open | `{setup, loggedIn}`. A `scope` field for device sessions is planned; see [Trusted devices](../device-rpc/README.md "trusted-devices"). |
-| `POST /auth/setup` | open, once | Create the `owner` credential (password at least 8 characters), set the nickname, log in. 409 after the first time. See [First-boot setup](../../../../docs/features/first-boot-setup.md "first-boot-setup"). |
-| `POST /auth/login` | open | Check the password; set the session cookie. |
-| `PUT /auth/password` | session | Set a new password (at least 8 characters). |
-| `POST /auth/logout` | open | Clear the cookie. |
+| Route                | Auth       | Effect                                                                                                                                                                                                        |
+| -------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /auth/status`   | open       | `{setup, loggedIn}`. A `scope` field for device sessions is planned; see [Trusted devices](../device-rpc/README.md "trusted-devices").                                                                        |
+| `POST /auth/setup`   | open, once | Create the `owner` credential (password at least 8 characters), set the nickname, log in. 409 after the first time. See [First-boot setup](../../../../docs/features/first-boot-setup.md "first-boot-setup"). |
+| `POST /auth/login`   | open       | Check the password; set the session cookie.                                                                                                                                                                   |
+| `PUT /auth/password` | session    | Set a new password (at least 8 characters).                                                                                                                                                                   |
+| `POST /auth/logout`  | open       | Clear the cookie.                                                                                                                                                                                             |
 
 Passwords are hashed with argon2id ([password.ts](password.ts)). The session is a JWT (`{username}`, 7 days) in the `idk_session` cookie, with `httpOnly` and `SameSite=Lax`. The JWT secret is described on the [Security](../../../../docs/concerns/security.md "security") page.
 
