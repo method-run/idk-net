@@ -37,6 +37,8 @@ export interface TrustedDevicesDb {
    * enrollment works from anywhere.
    */
   findActiveByPublicKey(publicKeyJwk: string): Promise<TrustedDevice | null>;
+  /** True when the device with this id is still enrolled. The proxy checks it for each device session. */
+  isActive(id: string): Promise<boolean>;
   enroll(data: { nickname: string; publicKeyJwk: string }): Promise<TrustedDevice>;
   revoke(id: string): Promise<boolean>;
   remove(id: string): Promise<boolean>;
@@ -83,6 +85,16 @@ export function createTrustedDevicesDb(db: PostgresJsDatabase<typeof schema>): T
         .limit(1);
 
       return rows.length === 0 ? null : toDevice(rows[0]);
+    },
+
+    async isActive(id) {
+      const rows = await db
+        .select({ id: trustedDevices.id })
+        .from(trustedDevices)
+        .where(and(eq(trustedDevices.id, id), eq(trustedDevices.status, 'active')))
+        .limit(1);
+
+      return rows.length > 0;
     },
 
     async enroll(data) {

@@ -7,6 +7,8 @@ import { signRequest } from '../crypto/signing.js';
 import { generateKeyPairFromSeed, formatPublicKey } from '../crypto/keys.js';
 import type { TrustStoreDb, PeerStatus } from '../db/trust-store-db.js';
 
+// No trusted devices: these tests use peer signatures and password sessions.
+const NO_DEVICES = { isActive: async () => false };
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 function createMockTrustStoreDb(peers: Map<string, { nickname: string; status: PeerStatus }>): TrustStoreDb {
@@ -161,7 +163,7 @@ test('dual auth: valid signature from trusted peer passes through and sets __ver
   app.register(jwt, { secret: JWT_SECRET });
 
   app.after(() => {
-    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+    const middleware = createDualAuthMiddleware(app, trustStoreDb, NO_DEVICES);
 
     app.get('/protected', { preHandler: middleware }, async (request) => {
       return { peer: request.__verifiedPeer };
@@ -200,7 +202,7 @@ test('dual auth: valid signature from unknown peer returns 403', async () => {
   app.register(jwt, { secret: JWT_SECRET });
 
   app.after(() => {
-    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+    const middleware = createDualAuthMiddleware(app, trustStoreDb, NO_DEVICES);
 
     app.get('/protected', { preHandler: middleware }, async () => {
       return { data: 'secret' };
@@ -238,7 +240,7 @@ test('dual auth: valid signature from blocked peer returns 403', async () => {
   app.register(jwt, { secret: JWT_SECRET });
 
   app.after(() => {
-    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+    const middleware = createDualAuthMiddleware(app, trustStoreDb, NO_DEVICES);
 
     app.get('/protected', { preHandler: middleware }, async () => {
       return { data: 'secret' };
@@ -272,7 +274,7 @@ test('dual auth: invalid signature returns 401', async () => {
   app.register(jwt, { secret: JWT_SECRET });
 
   app.after(() => {
-    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+    const middleware = createDualAuthMiddleware(app, trustStoreDb, NO_DEVICES);
 
     app.get('/protected', { preHandler: middleware }, async () => {
       return { data: 'secret' };
@@ -303,7 +305,7 @@ test('dual auth: no signature headers falls back to JWT cookie', async () => {
   app.register(jwt, { secret: JWT_SECRET });
 
   app.after(() => {
-    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+    const middleware = createDualAuthMiddleware(app, trustStoreDb, NO_DEVICES);
 
     app.get('/protected', { preHandler: middleware }, async () => {
       return { data: 'secret' };
@@ -334,7 +336,7 @@ test('dual auth: no signature and no JWT redirects to /', async () => {
   app.register(jwt, { secret: JWT_SECRET });
 
   app.after(() => {
-    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+    const middleware = createDualAuthMiddleware(app, trustStoreDb, NO_DEVICES);
 
     app.get('/protected', { preHandler: middleware }, async () => {
       return { data: 'secret' };
@@ -372,7 +374,7 @@ test('dual auth: signed POST with stream body (proxy scenario) verifies and pres
       done(null, payload);
     });
 
-    const middleware = createDualAuthMiddleware(app, trustStoreDb);
+    const middleware = createDualAuthMiddleware(app, trustStoreDb, NO_DEVICES);
 
     app.post('/entries', { preHandler: middleware }, async (request) => {
       return { peer: request.__verifiedPeer, body: request.body };

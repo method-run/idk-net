@@ -65,6 +65,9 @@ function mockTrustedDevicesDb(device: TrustedDevice): TrustedDevicesDb {
     async recordSeen() {},
     async recordCaConfirmed() {},
     async recordDoorUse() {},
+    async isActive(id) {
+      return id === device.id && device.status === 'active';
+    },
   };
 }
 
@@ -306,6 +309,32 @@ test('the CA test refuses an unsigned request and a removed device', async () =>
   expect(fromRemoved.statusCode).toBe(401);
   expect(unsigned.statusCode).toBe(401);
   expect(recordCaConfirmed).not.toHaveBeenCalled();
+});
+
+test('after you remove a device, its session no longer reaches your services', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const device = enrolledDevice(jwk);
+  const app = buildApp(mockTrustedDevicesDb(device));
+  await app.ready();
+
+  const ts = Date.now();
+  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/login', ts, null);
+  const login = await app.inject({
+    method: 'POST',
+    url: '/device-rpc/login',
+    headers: signedHeaders(signature, jwk, ts),
+  });
+  const session = login.cookies.find((c) => c.name === 'idk_session')!.value;
+
+  const before = await app.inject({ method: 'GET', url: '/guestbook', cookies: { idk_session: session } });
+  device.status = 'revoked';
+  const after = await app.inject({ method: 'GET', url: '/guestbook', cookies: { idk_session: session } });
+
+  await app.close();
+
+  expect(before.statusCode).toBe(200);
+  // The proxy sends a refused session to the start page, as it does with no session.
+  expect(after.statusCode).toBe(302);
 });
 
 test('an action without a signature is refused', async () => {
