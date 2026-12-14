@@ -80,6 +80,7 @@ export interface AdminAppOptions {
   lanIp?: string | null;
   /** Signs a new personal-CA certificate when an address changes, and swaps it into the doors. */
   servingCert?: { refresh(): Promise<void> };
+  caOverlap?: { sync(): Promise<void> };
 }
 
 /**
@@ -307,7 +308,12 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
       options.trustStoreDb,
       options.connectivityLoop,
       options.notificationService,
-      { letsEncrypt: options.letsEncrypt, lanIp: options.lanIp, servingCert: options.servingCert },
+      {
+        letsEncrypt: options.letsEncrypt,
+        lanIp: options.lanIp,
+        servingCert: options.servingCert,
+        caOverlap: options.caOverlap,
+      },
     );
   });
 

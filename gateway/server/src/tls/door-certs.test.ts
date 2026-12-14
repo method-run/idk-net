@@ -62,7 +62,7 @@ function sameCert(a: string, b: string): boolean {
 
 test("with no Let's Encrypt certificate, every name gets the personal-CA certificate", async () => {
   const { caLeaf } = await makeCerts();
-  const port = await listen(createDoorCertificates(caLeaf).httpsOptions());
+  const port = await listen(createDoorCertificates(caLeaf).httpsOptions('public'));
 
   for (const name of [undefined, DUCK_NAME, HASH_NAME]) {
     expect(sameCert(await certFor(port, name), caLeaf.cert)).toBe(true);
@@ -73,7 +73,7 @@ test("a caller that asks for the Duck DNS name gets Let's Encrypt; no name and t
   const { caLeaf, le } = await makeCerts();
   const doors = createDoorCertificates(caLeaf);
   doors.setLetsEncrypt({ ...le, notAfter: new Date(Date.now() + 60 * DAY_MS) });
-  const port = await listen(doors.httpsOptions());
+  const port = await listen(doors.httpsOptions('public'));
 
   expect(sameCert(await certFor(port, DUCK_NAME), le.cert)).toBe(true);
   expect(sameCert(await certFor(port, DUCK_NAME.toUpperCase()), le.cert)).toBe(true);
@@ -86,7 +86,7 @@ test("an expired Let's Encrypt certificate is never sent", async () => {
   const { caLeaf, le } = await makeCerts();
   const doors = createDoorCertificates(caLeaf);
   doors.setLetsEncrypt({ ...le, notAfter: new Date(Date.now() - DAY_MS) });
-  const port = await listen(doors.httpsOptions());
+  const port = await listen(doors.httpsOptions('public'));
 
   expect(sameCert(await certFor(port, DUCK_NAME), caLeaf.cert)).toBe(true);
 });
@@ -94,7 +94,7 @@ test("an expired Let's Encrypt certificate is never sent", async () => {
 test("a renewed Let's Encrypt certificate reaches a running door, and the default stays the same", async () => {
   const { caLeaf, le } = await makeCerts();
   const doors = createDoorCertificates(caLeaf);
-  const port = await listen(doors.httpsOptions());
+  const port = await listen(doors.httpsOptions('public'));
   expect(sameCert(await certFor(port, DUCK_NAME), caLeaf.cert)).toBe(true);
 
   doors.setLetsEncrypt({ ...le, notAfter: new Date(Date.now() + 60 * DAY_MS) });
@@ -107,7 +107,7 @@ test("the door rules still hold when the door sends Let's Encrypt: a friend's hy
   const { caLeaf, le } = await makeCerts();
   const doors = createDoorCertificates(caLeaf);
   doors.setLetsEncrypt({ ...le, notAfter: new Date(Date.now() + 60 * DAY_MS) });
-  const port = await listen(doors.httpsOptions());
+  const port = await listen(doors.httpsOptions('public'));
 
   expect(sameCert(await certFor(port, DUCK_NAME, PEER_CLIENT_TLS_OPTIONS), le.cert)).toBe(true);
   await expect(certFor(port, DUCK_NAME, { maxVersion: 'TLSv1.2' })).rejects.toThrow();
@@ -118,8 +118,8 @@ test('a re-signed personal-CA certificate reaches a running door at once; the na
   const { caLeaf: newLeaf } = await makeCerts();
   const doors = createDoorCertificates(caLeaf);
   doors.setLetsEncrypt({ ...le, notAfter: new Date(Date.now() + 60 * DAY_MS) });
-  const port = await listen(doors.httpsOptions());
-  doors.attach(server!);
+  const port = await listen(doors.httpsOptions('public'));
+  doors.attach(server!, 'public');
 
   doors.setDefault(newLeaf);
 
@@ -128,7 +128,7 @@ test('a re-signed personal-CA certificate reaches a running door at once; the na
   expect(sameCert(await certFor(port, DUCK_NAME), le.cert)).toBe(true);
   await expect(certFor(port, undefined, { maxVersion: 'TLSv1.2' })).rejects.toThrow();
   // A door built after the swap starts with the new certificate.
-  expect(sameCert(doors.httpsOptions().cert, newLeaf.cert)).toBe(true);
+  expect(sameCert(doors.httpsOptions('public').cert, newLeaf.cert)).toBe(true);
 });
 
 test('a swap closes the idle connections of each door, so no browser keeps the old certificate', async () => {
@@ -136,7 +136,7 @@ test('a swap closes the idle connections of each door, so no browser keeps the o
   const { caLeaf: newLeaf } = await makeCerts();
   const doors = createDoorCertificates(caLeaf);
   const door = { setSecureContext: vi.fn(), closeIdleConnections: vi.fn() };
-  doors.attach(door);
+  doors.attach(door, 'public');
 
   doors.setDefault(newLeaf);
 

@@ -74,14 +74,38 @@ test('the dashboard notice stays hidden when the CA is fine', async () => {
 
 const NEXT = { keyType: 'P-384', notBefore: '2026-12-14T00:00:00Z', notAfter: '2036-12-12T00:00:00Z', warnings: [] };
 
-// Answer the CA panel's calls. `next` is the new CA, or null when there is none.
-function answerCa(next: unknown) {
-  let current = next;
+const OVERLAP = { endsAt: '2027-01-13T00:00:00Z', latestEnd: '2036-11-27T00:00:00Z' };
+const EXTENDED = { endsAt: '2027-02-12T00:00:00Z', latestEnd: '2036-11-27T00:00:00Z' };
+
+// Answer the CA panel's calls. `next` is the new CA and `overlap` the overlap, or null.
+// `trusted` says whether this browser still opens the page after a switch.
+function answerCa(next: unknown, overlap: unknown = null, trusted = true) {
+  let state = { next, overlap };
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+
+    if (url.startsWith('http')) {
+      if (!trusted) throw new TypeError('Failed to fetch');
+      return res(null);
+    }
+
     if (url === '/identity/ca') return res({ ...P384, keyType: 'P-256', warnings: ['old-key-type'] });
-    if (url === '/identity/ca/next' && init?.method === 'POST') return res((current = NEXT));
-    if (url === '/identity/ca/next' && init?.method === 'DELETE') return res({ ok: !(current = null) });
-    if (url === '/identity/ca/next') return res(current);
+    if (url === '/identity/ca/next' && method === 'POST') return res((state = { ...state, next: NEXT }).next);
+    if (url === '/identity/ca/next' && method === 'DELETE') {
+      state = { ...state, next: null };
+      return res({ ok: true });
+    }
+    if (url === '/identity/ca/next') return res(state.next);
+    if (url === '/identity/ca/switch') {
+      state = { next: null, overlap: OVERLAP };
+      return res(OVERLAP);
+    }
+    if (url === '/identity/ca/overlap/extend') return res((state = { ...state, overlap: EXTENDED }).overlap);
+    if (url === '/identity/ca/overlap' && method === 'DELETE') {
+      state = { ...state, overlap: null };
+      return res({ ok: true });
+    }
+    if (url === '/identity/ca/overlap') return res(state.overlap);
     return res(null);
   });
 }
@@ -109,4 +133,49 @@ test('the owner can cancel the new CA, after a confirm', async () => {
 
   expect(await screen.findByRole('button', { name: 'Prepare a new CA' })).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith('/identity/ca/next', { method: 'DELETE' });
+});
+
+test('the owner switches to the new CA, after a confirm, and the panel shows the overlap', async () => {
+  answerCa(NEXT);
+  vi.stubGlobal('confirm', () => true);
+  render(<CaPanel />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Switch to the new CA' }));
+
+  expect(await screen.findByText(/You switched to the new CA/)).toHaveTextContent(
+    new Date(OVERLAP.endsAt).toLocaleDateString(),
+  );
+  expect(fetchMock).toHaveBeenCalledWith('/identity/ca/switch', { method: 'POST' });
+  expect(screen.queryByText(/does not trust the new CA/)).toBeNull();
+});
+
+test('after the switch, a browser that does not trust the new CA is told to install it and reload', async () => {
+  answerCa(NEXT, null, false);
+  vi.stubGlobal('confirm', () => true);
+  render(<CaPanel />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Switch to the new CA' }));
+
+  expect(await screen.findByText(/This browser does not trust the new CA yet/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+});
+
+test('during the overlap, the owner can extend it by 30 days, or end it at once after a confirm', async () => {
+  answerCa(null, OVERLAP);
+  vi.stubGlobal('confirm', () => true);
+  render(<CaPanel />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Extend by 30 days' }));
+  expect(await screen.findByText(new RegExp(new Date(EXTENDED.endsAt).toLocaleDateString()))).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'End the overlap now' }));
+  expect(await screen.findByRole('button', { name: 'Prepare a new CA' })).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith('/identity/ca/overlap', { method: 'DELETE' });
+});
+
+test('the overlap can not be extended past the old CA', async () => {
+  answerCa(null, { endsAt: OVERLAP.latestEnd, latestEnd: OVERLAP.latestEnd });
+  render(<CaPanel />);
+
+  expect(await screen.findByRole('button', { name: 'Extend by 30 days' })).toBeDisabled();
 });

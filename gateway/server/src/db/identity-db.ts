@@ -133,6 +133,33 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       await db.delete(nodeCas).where(eq(nodeCas.role, 'next'));
     },
 
+    async getPreviousCa() {
+      const rows = await db.select().from(nodeCas).where(eq(nodeCas.role, 'previous')).limit(1);
+      return (rows[0] as StoredCa | undefined) ?? null;
+    },
+
+    async switchToNextCa(overlap) {
+      // One step: the old CA keeps its copy of the new CA and the end of the overlap.
+      await db.transaction(async (tx) => {
+        await tx
+          .update(nodeCas)
+          .set({ role: 'previous', crossSignedPem: overlap.crossSignedPem, overlapEndsAt: overlap.endsAt })
+          .where(eq(nodeCas.role, 'current'));
+        await tx.update(nodeCas).set({ role: 'current' }).where(eq(nodeCas.role, 'next'));
+      });
+    },
+
+    async setOverlap(overlap) {
+      await db
+        .update(nodeCas)
+        .set({ crossSignedPem: overlap.crossSignedPem, overlapEndsAt: overlap.endsAt })
+        .where(eq(nodeCas.role, 'previous'));
+    },
+
+    async deletePreviousCa() {
+      await db.delete(nodeCas).where(eq(nodeCas.role, 'previous'));
+    },
+
     async setDuckdnsConfig(data) {
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 

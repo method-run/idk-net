@@ -7,6 +7,10 @@
 // personal-CA certificate reaches both at once, with no restart. New connections get the
 // new certificate; open ones keep the old one until they reconnect.
 //
+// After the owner replaces the CA, the public door also sends the old CA's signed copy of
+// the new CA, so a friend or phone that trusts only the old CA still connects. The admin
+// door never sends it: a device at home that misses the new CA shows the problem at once.
+//
 // Node sends a certificate picked by name only when its key type matches the default's:
 // an RSA one picked next to an EC default is silently replaced by the default. The
 // personal-CA default is always EC, so Let's Encrypt certificates use EC keys too.
@@ -26,15 +30,20 @@ export interface LetsEncryptDoorCert extends DoorCert {
 
 export type DoorSniCallback = (servername: string, callback: (err: Error | null, ctx?: SecureContext) => void) => void;
 
+/** public: the door friends and phones on the road call. admin: the LAN-only door. */
+export type DoorKind = 'public' | 'admin';
+
 export interface DoorCertificates {
   /** Options for an HTTPS door: the personal-CA certificate as default, plus the name check. */
-  httpsOptions(): DoorCert & { SNICallback: DoorSniCallback };
+  httpsOptions(door: DoorKind): DoorCert & { SNICallback: DoorSniCallback };
+  /** During the overlap, the old CA's signed copy of the new CA, sent on the public door. Null ends it. */
+  setOverlapChain(crossSignedPem: string | null): void;
   /** Send this Let's Encrypt certificate to callers that ask for one of its names. Null stops it. */
   setLetsEncrypt(cert: LetsEncryptDoorCert | null): void;
   /** Swap the default, the personal-CA certificate, on every running door. The name check stays. */
   setDefault(cert: DoorCert): void;
-  /** Register a running door, so setDefault reaches it. */
-  attach(server: DoorServer): void;
+  /** Register a running door, so setDefault and setOverlapChain reach it. */
+  attach(server: DoorServer, door: DoorKind): void;
 }
 
 /** A running door: a TLS server, and for HTTPS, a way to close idle connections. */
@@ -55,7 +64,23 @@ interface LetsEncryptContext {
 export function createDoorCertificates(initialDefault: DoorCert): DoorCertificates {
   let defaultCert = initialDefault;
   let letsEncrypt: LetsEncryptContext | null = null;
-  const doors: DoorServer[] = [];
+  let overlapChain: string | null = null;
+  const doors: { server: DoorServer; kind: DoorKind }[] = [];
+
+  // The certificate a door sends by default: on the public door during the overlap, the
+  // leaf followed by the old CA's copy of the new CA.
+  const defaultFor = (kind: DoorKind): DoorCert =>
+    kind === 'public' && overlapChain
+      ? { cert: `${defaultCert.cert.trimEnd()}\n${overlapChain}`, key: defaultCert.key }
+      : defaultCert;
+
+  // setSecureContext builds a new context from these options only, so the door rules go
+  // in again. The door keeps its name check. Idle connections still carry the old
+  // certificate, so close them: the next call meets the new one at once, not minutes later.
+  const apply = (door: { server: DoorServer; kind: DoorKind }) => {
+    door.server.setSecureContext({ ...DOOR_TLS_OPTIONS, ...defaultFor(door.kind) });
+    door.server.closeIdleConnections?.();
+  };
 
   const pick: DoorSniCallback = (servername, callback) => {
     const le = letsEncrypt;
@@ -70,8 +95,16 @@ export function createDoorCertificates(initialDefault: DoorCert): DoorCertificat
   };
 
   return {
-    httpsOptions() {
-      return { ...defaultCert, SNICallback: pick };
+    httpsOptions(door) {
+      return { ...defaultFor(door), SNICallback: pick };
+    },
+
+    setOverlapChain(crossSignedPem) {
+      overlapChain = crossSignedPem;
+
+      for (const door of doors) {
+        if (door.kind === 'public') apply(door);
+      }
     },
 
     setLetsEncrypt(cert) {
@@ -87,18 +120,11 @@ export function createDoorCertificates(initialDefault: DoorCert): DoorCertificat
 
     setDefault(cert) {
       defaultCert = cert;
-
-      // setSecureContext builds a new context from these options only, so the door rules
-      // go in again. The door keeps its name check. Idle connections still carry the old
-      // certificate, so close them: the next call meets the new one at once, not minutes later.
-      for (const door of doors) {
-        door.setSecureContext({ ...DOOR_TLS_OPTIONS, cert: cert.cert, key: cert.key });
-        door.closeIdleConnections?.();
-      }
+      doors.forEach(apply);
     },
 
-    attach(server) {
-      doors.push(server);
+    attach(server, kind) {
+      doors.push({ server, kind });
     },
   };
 }

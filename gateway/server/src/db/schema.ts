@@ -142,7 +142,8 @@ export const services = pgTable('services', {
 /**
  * Stores the node's personal CAs. Exactly one has the role 'current': it signs the door
  * certificates, and the contact card carries it. At most one has the role 'next': the
- * owner made it to install on devices before the switch, and nothing uses it yet. The key is encrypted at rest with the
+ * owner made it to install on devices before the switch, and nothing uses it yet. At most
+ * one has the role 'previous': the old CA during the overlap after a switch. The key is encrypted at rest with the
  * same AEAD as the node's other private keys; the certificate is public. Key type and
  * dates are read from the certificate.
  * Used by the identity service (identity-db.ts) and the CA panel in Settings.
@@ -156,6 +157,9 @@ export const nodeCas = pgTable('node_cas', {
   keyEncrypted: text('key_encrypted').notNull(),
   keyIv: text('key_iv').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  // Only on the previous CA, during the overlap: its signed copy of the new CA, and the end.
+  crossSignedPem: text('cross_signed_pem'),
+  overlapEndsAt: timestamp('overlap_ends_at', { withTimezone: true }),
 });
 
 /**
