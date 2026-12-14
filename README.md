@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 42% (182/425) · 2 blocked · 29 deferred · 31 dropped
+◐ 43% (182/421) · 2 blocked · 29 deferred · 31 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,7 +28,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 44% (170/381) · 17 deferred · 29 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 45% (170/377) · 17 deferred · 29 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 12 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ● 100% (1/1)
@@ -59,7 +59,7 @@ Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL wit
 The same pages, arranged by what you can do and by cross-cutting concern.
 
 <!-- idk-plans:trees:start (generated) -->
-**Features** ◐ 38% (127/326) · 25 deferred · 29 dropped
+**Features** ◐ 39% (127/322) · 25 deferred · 29 dropped
 
 - Apps ○ 0% (0/21) · 12 deferred
   - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 12 deferred
@@ -75,8 +75,8 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
 - Safety ○ 0% (0/40)
   - [Backup and restore](./docs/features/backup-restore.md "backup-restore") ○ 0% (0/40)
-- Setup ◐ 48% (64/132) · 10 deferred · 12 dropped
-  - [First-boot setup](./docs/features/first-boot-setup.md "first-boot-setup") ◐ 38% (16/42) · 10 deferred · 6 dropped
+- Setup ◐ 50% (64/128) · 10 deferred · 12 dropped
+  - [First-boot setup](./docs/features/first-boot-setup.md "first-boot-setup") ◐ 42% (16/38) · 10 deferred · 6 dropped
   - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 53% (48/90) · 6 dropped
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 46% (7/15)
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 63% (12/19) · 2 dropped
