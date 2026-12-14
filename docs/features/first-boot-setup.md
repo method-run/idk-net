@@ -100,7 +100,7 @@ Zoom in: [Identity](../../gateway/server/src/identity/README.md "identity")
   - [ ] Offer "Easy: a free Duck DNS name and Let's Encrypt. Nothing to install" and "Private: your node's own certificate authority. You install it once on each device", and "Decide later", which keeps the private way
   - [ ] On the easy way, link to duckdns.org, ask for the two names and the token, and check that both names update
   - [ ] Show progress while the node gets the certificate
-  - [ ] Test `https://<home name>:8444` from the browser, then move there to set the password. When the test fails, explain the local DNS fix, or offer the private way
+  - [ ] Test `https://<admin name>:8444` from the browser, then move there to set the password. When the test fails, explain the local DNS fix, or offer the private way
 - [ ] Guide the owner through a setup wizard
   - [ ] Show a clean, simple wizard
   - [ ] Show progress ("step 1 of 5")

@@ -14,13 +14,13 @@ A node with Duck DNS names can use certificates from Let's Encrypt. Your browser
 
 You choose the way in first setup, and you can change it later in Settings. Neither way is chosen for you.
 
-**What you do on the easy way.** You make two names on duckdns.org, such as `alice` and `alice-home`, and paste them and your token into setup. Your node keeps `alice` at your public IP and `alice-home` at its LAN address. It gets one Let's Encrypt certificate for both names. At first setup, you click past one browser warning on the LAN address. After the certificate comes, the page moves you to `https://alice-home.duckdns.org:8444`, where you set your password. After that, no device shows a warning.
+**What you do on the easy way.** You make two names on duckdns.org, such as `alice` and `alice-admin`, and paste them and your token into setup. Your node keeps `alice` at your public IP and `alice-admin` at its LAN address. It gets one Let's Encrypt certificate for both names. At first setup, you click past one browser warning on the LAN address. After the certificate comes, the page moves you to `https://alice-admin.duckdns.org:8444`, where you set your password. After that, no device shows a warning.
 
 **What stays on the personal CA.** Your friends' nodes still pin your personal CA from your contact card. They call your Duck DNS name, but ask for `<hash>.idknet` by name, so your public door sends them the personal-CA certificate. You never install or see this CA. Traffic between friends then does not depend on Let's Encrypt or Duck DNS, and does not stop when a renewal fails. When you replace the CA, only friends' nodes move, and they move by themselves.
 
 **Where it can fail.**
 
-- Some routers refuse a public name that leads to a private address. So setup tests `alice-home` from your browser before it moves you there. When the test fails, setup explains the local DNS fix, or offers the private way.
+- Some routers refuse a public name that leads to a private address. So setup tests `alice-admin` from your browser before it moves you there. When the test fails, setup explains the local DNS fix, or offers the private way.
 - If renewal fails until the certificate runs out, browsers warn. The personal CA is always there as the fallback.
 - `.idknet` names in your own browser still need the personal CA, because Let's Encrypt can not sign them.
 

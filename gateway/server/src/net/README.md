@@ -18,10 +18,10 @@ tags: [system/gateway/net, feature/connect/network-connectivity/net, concern/rea
 # Network helpers
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 58% (28/48) · 3 deferred · 10 dropped
+◐ 60% (29/48) · 3 deferred · 10 dropped
 <!-- idk-plans:progress:end -->
 
-Most home internet connections change their public address from time to time. When the address changes, your friends cannot reach your node until they learn the new one. These helpers find your current public address and keep a Duck DNS name pointed at it. They also send an alert to your webhook when the address changes.
+Most home internet connections change their public address from time to time. When the address changes, your friends cannot reach your node until they learn the new one. These helpers find your current public address and keep a Duck DNS name pointed at it. They also send an alert to your webhook when the address changes. A second Duck DNS name, the admin name, can point at the node's LAN address.
 
 All of these helpers are optional. You can set a fixed public address yourself, and the node works with no outside service.
 
@@ -39,7 +39,7 @@ Zoom in: [Network connectivity](../../../../docs/features/network-connectivity.m
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Network connectivity](../../../../docs/features/network-connectivity.md "network-connectivity"): Keeps your node reachable from the internet when your home IP address changes. It also tells your friends' nodes your new address. ◐ 60% (28/46) · 2 deferred · 10 dropped
+- [Network connectivity](../../../../docs/features/network-connectivity.md "network-connectivity"): Keeps your node reachable from the internet when your home IP address changes. It also tells your friends' nodes your new address. ◐ 63% (29/46) · 2 deferred · 10 dropped
 <!-- idk-plans:children:end -->
 
 <details>
