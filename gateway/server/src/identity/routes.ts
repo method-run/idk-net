@@ -55,6 +55,8 @@ export interface IdentityRouteOptions {
   letsEncrypt?: { triggerNow(): Promise<void> };
   /** The host LAN IP from the sidecar, so the page can link to the LAN address. */
   lanIp?: string | null;
+  /** Signs a new personal-CA certificate for the doors when an address changes. */
+  servingCert?: { refresh(): Promise<void> };
 }
 
 /**
@@ -138,6 +140,12 @@ export async function registerIdentityRoutes(
     return { ok: true };
   });
 
+  // A saved address may add or drop a name in the doors' personal-CA certificate. Signing
+  // takes milliseconds, so the reply waits, and the next connection gets the new one.
+  const refreshServingCert = async () => {
+    await options.servingCert?.refresh();
+  };
+
   app.put('/identity/node-url', async (request, reply) => {
     const { nodeUrl } = request.body as { nodeUrl: string };
 
@@ -158,6 +166,7 @@ export async function registerIdentityRoutes(
     }
 
     await identityService.updateNodeUrl(trimmed);
+    await refreshServingCert();
     fireBroadcast();
 
     return { ok: true };
@@ -260,6 +269,7 @@ export async function registerIdentityRoutes(
       await connectivityLoop.triggerNow();
     }
 
+    await refreshServingCert();
     // Endpoint switched to the Duck DNS-derived URL — tell trusted peers.
     fireBroadcast();
     // In the easy mode, a new name needs a new certificate.
@@ -271,6 +281,8 @@ export async function registerIdentityRoutes(
   app.delete('/identity/duckdns', async () => {
     // Also puts the node back in the private mode, because the easy mode needs Duck DNS.
     await identityService.clearDuckdnsConfig();
+    // Drop the Duck DNS names from the doors' certificate at once.
+    await refreshServingCert();
     fireBroadcast();
     applyTrustMode();
     return { ok: true };

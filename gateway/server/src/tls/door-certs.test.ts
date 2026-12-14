@@ -112,3 +112,21 @@ test("the door rules still hold when the door sends Let's Encrypt: a friend's hy
   expect(sameCert(await certFor(port, DUCK_NAME, PEER_CLIENT_TLS_OPTIONS), le.cert)).toBe(true);
   await expect(certFor(port, DUCK_NAME, { maxVersion: 'TLSv1.2' })).rejects.toThrow();
 });
+
+test('a re-signed personal-CA certificate reaches a running door at once; the name check and the door rules stay', async () => {
+  const { caLeaf, le } = await makeCerts();
+  const { caLeaf: newLeaf } = await makeCerts();
+  const doors = createDoorCertificates(caLeaf);
+  doors.setLetsEncrypt({ ...le, notAfter: new Date(Date.now() + 60 * DAY_MS) });
+  const port = await listen(doors.httpsOptions());
+  doors.attach(server!);
+
+  doors.setDefault(newLeaf);
+
+  expect(sameCert(await certFor(port), newLeaf.cert)).toBe(true);
+  expect(sameCert(await certFor(port, HASH_NAME, PEER_CLIENT_TLS_OPTIONS), newLeaf.cert)).toBe(true);
+  expect(sameCert(await certFor(port, DUCK_NAME), le.cert)).toBe(true);
+  await expect(certFor(port, undefined, { maxVersion: 'TLSv1.2' })).rejects.toThrow();
+  // A door built after the swap starts with the new certificate.
+  expect(sameCert(doors.httpsOptions().cert, newLeaf.cert)).toBe(true);
+});

@@ -236,6 +236,7 @@ async function buildTestApp(opts?: {
   sendMail?: (() => Promise<void>) | undefined;
   letsEncrypt?: { triggerNow(): Promise<void> };
   lanIp?: string;
+  servingCert?: { refresh(): Promise<void> };
 }) {
   const app = Fastify();
   await app.register(cookie);
@@ -251,6 +252,7 @@ async function buildTestApp(opts?: {
     await registerIdentityRoutes(app, identityService, createMockTrustStoreDb(), undefined, notificationService, {
       letsEncrypt: opts?.letsEncrypt,
       lanIp: opts?.lanIp,
+      servingCert: opts?.servingCert,
     });
   });
   await app.ready();
@@ -547,6 +549,24 @@ test('PUT /identity/duckdns with Duck DNS set up and no token keeps the stored t
   expect(response.statusCode).toBe(200);
   expect(response.json().admin.hostname).toBe('mynode-admin');
   expect((await identityService.getDuckdnsConfig())?.token).toBe('abcdef01-2345-6789-abcd-ef0123456789');
+});
+
+test('saving an address or disconnecting Duck DNS signs the doors a new certificate before the reply', async () => {
+  const refresh = vi.fn(async () => {});
+  const app = await buildTestApp({ servingCert: { refresh } });
+  const token = app.jwt.sign({ username: 'owner' });
+  const send = (method: 'PUT' | 'DELETE', url: string, payload?: object) =>
+    app.inject({ method, url, cookies: { idk_session: token }, payload });
+
+  await send('PUT', '/identity/node-url', { nodeUrl: 'https://203.0.113.7:8443' });
+  expect(refresh).toHaveBeenCalledTimes(1);
+
+  await send('PUT', '/identity/duckdns', { hostname: 'mynode', token: 'abcdef01-2345-6789-abcd-ef0123456789' });
+  expect(refresh).toHaveBeenCalledTimes(2);
+
+  await send('DELETE', '/identity/duckdns');
+  expect(refresh).toHaveBeenCalledTimes(3);
+  await app.close();
 });
 
 test('DELETE /identity/duckdns clears config and status', async () => {

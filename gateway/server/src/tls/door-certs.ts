@@ -3,13 +3,15 @@
 // node) gets it. A caller that asks for a name on the Let's Encrypt certificate (a browser
 // on the Duck DNS name) gets that one instead, so it needs no CA installed.
 //
-// Both doors share one set, so a renewed Let's Encrypt certificate reaches both at once.
+// Both doors share one set, so a renewed Let's Encrypt certificate or a re-signed
+// personal-CA certificate reaches both at once, with no restart. New connections get the
+// new certificate; open ones keep the old one until they reconnect.
 //
 // Node sends a certificate picked by name only when its key type matches the default's:
 // an RSA one picked next to an EC default is silently replaced by the default. The
 // personal-CA default is always EC, so Let's Encrypt certificates use EC keys too.
 
-import { createSecureContext, type SecureContext } from 'node:tls';
+import { createSecureContext, type SecureContext, type Server as TlsServer } from 'node:tls';
 import { X509Certificate } from 'node:crypto';
 import { DOOR_TLS_OPTIONS } from './policy.js';
 
@@ -29,6 +31,10 @@ export interface DoorCertificates {
   httpsOptions(): DoorCert & { SNICallback: DoorSniCallback };
   /** Send this Let's Encrypt certificate to callers that ask for one of its names. Null stops it. */
   setLetsEncrypt(cert: LetsEncryptDoorCert | null): void;
+  /** Swap the default, the personal-CA certificate, on every running door. The name check stays. */
+  setDefault(cert: DoorCert): void;
+  /** Register a running door, so setDefault reaches it. */
+  attach(server: Pick<TlsServer, 'setSecureContext'>): void;
 }
 
 interface LetsEncryptContext {
@@ -43,8 +49,10 @@ interface LetsEncryptContext {
  *
  * @complexity O(1) per call, plus one name check against the Let's Encrypt certificate
  */
-export function createDoorCertificates(defaultCert: DoorCert): DoorCertificates {
+export function createDoorCertificates(initialDefault: DoorCert): DoorCertificates {
+  let defaultCert = initialDefault;
   let letsEncrypt: LetsEncryptContext | null = null;
+  const doors: Pick<TlsServer, 'setSecureContext'>[] = [];
 
   const pick: DoorSniCallback = (servername, callback) => {
     const le = letsEncrypt;
@@ -72,6 +80,20 @@ export function createDoorCertificates(defaultCert: DoorCert): DoorCertificates 
             context: createSecureContext({ ...DOOR_TLS_OPTIONS, cert: cert.cert, key: cert.key }),
           }
         : null;
+    },
+
+    setDefault(cert) {
+      defaultCert = cert;
+
+      // setSecureContext builds a new context from these options only, so the door rules
+      // go in again. The door keeps its name check.
+      for (const door of doors) {
+        door.setSecureContext({ ...DOOR_TLS_OPTIONS, cert: cert.cert, key: cert.key });
+      }
+    },
+
+    attach(server) {
+      doors.push(server);
     },
   };
 }

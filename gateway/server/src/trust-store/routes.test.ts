@@ -40,7 +40,9 @@ function createMockIdentityService(): IdentityService {
       return null;
     },
     async ensureCustomCa() {},
-    async ensureServingCert() {},
+    async ensureServingCert() {
+      return false;
+    },
     async getCustomCaCert() {
       return null;
     },
