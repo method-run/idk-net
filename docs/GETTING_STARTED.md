@@ -240,7 +240,7 @@ You'll come back to a fresh node with a new hash domain, and you'll need to re-p
 **"My server's local IP changed."** This happens when the router gives the server a new local IP, usually because it has no DHCP reservation. Reserve the new IP on the router, then:
 
 1. Point the router's port forward (8443) to the new IP.
-2. Restart the node with `docker compose up -d`, so its certificate covers the new IP. If you set `IDK_CERT_EXTRA_SANS` in `.env`, change it first. If you run the LAN sidecar, restart it too.
+2. Make the node's certificate cover the new IP. If you run the LAN sidecar, the node does this by itself within 5 minutes, with no restart. If you set `IDK_CERT_EXTRA_SANS` in `.env` instead, change it there, then restart the node with `docker compose up -d`.
 3. On each laptop and phone, open the dashboard at `https://<new local IP>:8444/admin/` and sign in. An app you installed from the old IP still works away from home, as the road screen. To use the new address away from home, enroll this device again from it, with "Trust this device".
 
 At home, an app from the old IP reaches the node through your public address. That works only if your router sends traffic for your own public address back into your network ("NAT loopback"). To check, run `curl -k https://<your public IP>:8443/` at home. You get a JSON "Route GET:/ not found" reply.

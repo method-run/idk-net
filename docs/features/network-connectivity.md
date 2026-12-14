@@ -21,7 +21,7 @@ tags: [system/gateway/net/network-connectivity, feature/connect/network-connecti
 # Network connectivity
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 63% (29/46) · 2 deferred · 10 dropped
+◐ 59% (29/49) · 2 deferred · 10 dropped
 <!-- idk-plans:progress:end -->
 
 Friends' nodes reach your node at an address on the internet. Most home internet connections change that address from time to time. Your node checks its public address every five minutes. When the address changes, your node updates its contact card and sends the new card to every trusted friend.
@@ -148,3 +148,7 @@ Your router must let friends' connections in. You can set up port forwarding on 
   - [x] Include the old and new endpoint ([connectivity-loop.ts](../../gateway/server/src/identity/connectivity-loop.ts))
   - [ ] Send at most one email per hour
   - [x] Log failed sends without crashing the node ([connectivity-loop.ts](../../gateway/server/src/identity/connectivity-loop.ts))
+- [ ] Alert the owner whenever a phone on the road must change its home address
+  - [ ] Send the email on the same events as the webhook: each change of the effective address, including Duck DNS on or off
+  - [ ] Run a connectivity check right after you disconnect Duck DNS, so the alert goes out at once, not up to 5 minutes later
+  - [ ] Say what to do: give the new address, and say that phones whose home address is the old one must paste the new one on the road screen. Tell "you turned off Duck DNS" apart from "Duck DNS stopped answering", because in the second case phones may still work

@@ -18,7 +18,7 @@ tags: [system/gateway/net, feature/connect/network-connectivity/net, concern/rea
 # Network helpers
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 60% (29/48) · 3 deferred · 10 dropped
+◐ 56% (29/51) · 3 deferred · 10 dropped
 <!-- idk-plans:progress:end -->
 
 Most home internet connections change their public address from time to time. When the address changes, your friends cannot reach your node until they learn the new one. These helpers find your current public address and keep a Duck DNS name pointed at it. They also send an alert to your webhook when the address changes. A second Duck DNS name, the admin name, can point at the node's LAN address.
@@ -39,7 +39,7 @@ Zoom in: [Network connectivity](../../../../docs/features/network-connectivity.m
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Network connectivity](../../../../docs/features/network-connectivity.md "network-connectivity"): Keeps your node reachable from the internet when your home IP address changes. It also tells your friends' nodes your new address. ◐ 63% (29/46) · 2 deferred · 10 dropped
+- [Network connectivity](../../../../docs/features/network-connectivity.md "network-connectivity"): Keeps your node reachable from the internet when your home IP address changes. It also tells your friends' nodes your new address. ◐ 59% (29/49) · 2 deferred · 10 dropped
 <!-- idk-plans:children:end -->
 
 <details>
@@ -55,7 +55,7 @@ The connectivity loop in [Identity](../identity/README.md "identity") calls thes
 | [webhook-sender.ts](webhook-sender.ts) | Posts `{v, address, kind, changed_at, previous?, test?}` to the admin's webhook when the effective address changes. |
 | [url-safety.ts](url-safety.ts) | Checks a webhook URL when it is saved and again when it fires. Blocks loopback, link-local, unspecified, and metadata hostnames. Allows RFC1918, because a webhook can target a LAN device. |
 | [ip-classify.ts](ip-classify.ts) | IPv6-aware address predicates. Each call site composes its own policy from them. |
-| [sidecar-lan-ip.ts](sidecar-lan-ip.ts) | Asks the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") for the host LAN IP at boot (`GET /lan-ip`), so it can go in the served certificate. Returns null on any error. |
+| [sidecar-lan-ip.ts](sidecar-lan-ip.ts) | Asks the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") for the host LAN IP (`GET /lan-ip`) at boot and at each connectivity check, so it can go in the served certificate and the admin name. Returns null on any error. |
 | [pinned-fetch.ts](pinned-fetch.ts) | HTTPS requests to a peer, pinned to the peer's CA (or, for old cards, to the leaf fingerprint). One TLS handshake for each request, no pooling, 10-second timeout, 64 KB response cap. See [TLS certificates](../tls/README.md "tls"). |
 
 **Endpoint priority.** The node advertises one endpoint. It uses the address that the admin saved first, then the Duck DNS name, then the detected IP. When the saved endpoint is an IPv4 literal and the detected IP differs, the loop rewrites the endpoint, sends the new contact card to peers, and emails the admin (see [Notifications](../notification/README.md "notifications")).
