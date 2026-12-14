@@ -101,6 +101,7 @@ export function createMockTrustedDevicesDb(): TrustedDevicesDb & { _devices: Tru
         enrolledAt: new Date(),
         lastSeenAt: null,
         lastSeenIp: null,
+        caConfirmedFingerprint: null,
       };
       devices.push(device);
       return device;
@@ -128,6 +129,11 @@ export function createMockTrustedDevicesDb(): TrustedDevicesDb & { _devices: Tru
         device.lastSeenAt = new Date();
         device.lastSeenIp = ip;
       }
+    },
+    async recordCaConfirmed(id, fingerprint) {
+      const device = devices.find((d) => d.id === id);
+
+      if (device) device.caConfirmedFingerprint = fingerprint;
     },
   };
 }

@@ -13,6 +13,8 @@ export interface TrustedDevice {
   enrolledAt: Date;
   lastSeenAt: Date | null;
   lastSeenIp: string | null;
+  /** The fingerprint of the CA this device last said it trusts, or null. */
+  caConfirmedFingerprint: string | null;
 }
 
 export interface TrustedDevicesDb {
@@ -27,6 +29,8 @@ export interface TrustedDevicesDb {
   revoke(id: string): Promise<boolean>;
   remove(id: string): Promise<boolean>;
   recordSeen(id: string, ip: string): Promise<void>;
+  /** Record that this device trusts the CA with this fingerprint. */
+  recordCaConfirmed(id: string, fingerprint: string): Promise<void>;
 }
 
 function toDevice(r: typeof trustedDevices.$inferSelect): TrustedDevice {
@@ -38,6 +42,7 @@ function toDevice(r: typeof trustedDevices.$inferSelect): TrustedDevice {
     enrolledAt: r.enrolledAt,
     lastSeenAt: r.lastSeenAt,
     lastSeenIp: r.lastSeenIp,
+    caConfirmedFingerprint: r.caConfirmedFingerprint,
   };
 }
 
@@ -99,6 +104,10 @@ export function createTrustedDevicesDb(db: PostgresJsDatabase<typeof schema>): T
           lastSeenIp: ip,
         })
         .where(eq(trustedDevices.id, id));
+    },
+
+    async recordCaConfirmed(id, fingerprint) {
+      await db.update(trustedDevices).set({ caConfirmedFingerprint: fingerprint }).where(eq(trustedDevices.id, id));
     },
   };
 }

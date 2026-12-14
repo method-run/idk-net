@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { X509Certificate } from 'node:crypto';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
@@ -271,6 +272,35 @@ async function readNodeSummary(
   } catch {
     return { nickname: null, publicAddress: null, contactCard: null };
   }
+}
+
+/**
+ * Register the CA test on the admin door: a trusted device sends a signed request here. The
+ * admin door sends only the current CA's chain, so the request arrives only when the device
+ * trusts the current CA. One request is both the test and the report. The node records the
+ * CA for the device, for the list of who has the new CA during the overlap. It sends no CORS
+ * headers, so only the app at this door's own address can call it.
+ *
+ * @complexity O(1) per request, plus one signature check
+ */
+export async function registerCaCheckRoute(
+  app: FastifyInstance,
+  options: { trustedDevicesDb: TrustedDevicesDb; identityService: IdentityService },
+): Promise<void> {
+  const { trustedDevicesDb, identityService } = options;
+
+  app.post('/device-rpc/ca-check', async (request, reply) => {
+    const verified = await verifyAndLookup(request, trustedDevicesDb);
+
+    if (!verified.ok) return reply.status(401).send({ error: verified.reason });
+
+    const caCertPem = await identityService.getCustomCaCert();
+
+    if (!caCertPem) return reply.status(404).send({ error: 'No personal CA on this node' });
+
+    await trustedDevicesDb.recordCaConfirmed(verified.device.id, new X509Certificate(caCertPem).fingerprint256);
+    return { ok: true };
+  });
 }
 
 export const _test = { DEVICE_SIGNATURE_HEADER, DEVICE_PUBLIC_KEY_HEADER, DEVICE_TIMESTAMP_HEADER };

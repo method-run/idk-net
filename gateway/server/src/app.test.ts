@@ -447,6 +447,26 @@ test('the HTTPS doors refuse TLS 1.2', async () => {
   expect(await connectToDoor({ maxVersion: 'TLSv1.2' })).not.toBe('TLSv1.2');
 });
 
+test('the admin door answers the CA test with no password session, and checks the device signature itself', async () => {
+  const app = buildAdminApp({
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb: createMockTrustedDevicesDb(),
+    enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
+    serviceMap: { guestbook: upstreamUrl },
+  });
+
+  const response = await app.inject({ method: 'POST', url: '/device-rpc/ca-check' });
+  await app.close();
+
+  expect(response.statusCode).toBe(401);
+  expect(response.json()).toEqual({ error: 'missing device signature headers' });
+});
+
 test('GET /identity/ca-cert returns 404 before a personal CA is generated', async () => {
   const app = buildAdminApp({
     staticDir: sharedStaticDir,

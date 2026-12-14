@@ -1170,6 +1170,7 @@ test('switching CAs and changing the overlap need a sign-in', async () => {
 
   expect((await app.inject({ method: 'POST', url: '/identity/ca/switch' })).statusCode).toBe(401);
   expect((await app.inject({ method: 'GET', url: '/identity/ca/overlap' })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'GET', url: '/identity/ca/overlap/status' })).statusCode).toBe(401);
   expect((await app.inject({ method: 'POST', url: '/identity/ca/overlap/extend' })).statusCode).toBe(401);
   expect((await app.inject({ method: 'DELETE', url: '/identity/ca/overlap' })).statusCode).toBe(401);
   await app.close();

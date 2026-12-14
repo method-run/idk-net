@@ -1,13 +1,14 @@
 import { test, expect, beforeAll, afterAll, vi } from 'vitest';
-import { webcrypto } from 'node:crypto';
+import { webcrypto, X509Certificate } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildPeerApp } from '../app.js';
 import { createIdentityService, type IdentityDb, type IdentityService } from '../identity/service.js';
 import { createMockTrustStoreDb, createMockServicesDb } from '../db/test-helpers.js';
 import type { TrustedDevice, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { deviceSigningString } from '../device-crypto/verify.js';
-import { _test as DEVICE_HEADERS } from './routes.js';
+import { _test as DEVICE_HEADERS, registerCaCheckRoute } from './routes.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
+import { generateCa } from '../tls/custom-ca.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 
 // The invite to a friend's node goes out through pinnedRequest. The mock stands in
@@ -60,6 +61,7 @@ function mockTrustedDevicesDb(device: TrustedDevice): TrustedDevicesDb {
       return true;
     },
     async recordSeen() {},
+    async recordCaConfirmed() {},
   };
 }
 
@@ -142,6 +144,7 @@ function enrolledDevice(jwk: string): TrustedDevice {
     enrolledAt: new Date(),
     lastSeenAt: null,
     lastSeenIp: null,
+    caConfirmedFingerprint: null,
   };
 }
 
@@ -234,6 +237,63 @@ test('GET /device-rpc/ca gives a trusted device the current CA, the new CA, and 
   expect(res.statusCode).toBe(200);
   expect(res.json()).toEqual({ current: 'CURRENT PEM', next: null, overlapEndsAt: endsAt.toISOString() });
   expect(unsigned.statusCode).toBe(401);
+});
+
+// The CA test lives on the admin door. A bare app with only that route stands in for it.
+async function buildCaCheckApp(devices: TrustedDevicesDb, caCertPem: string): Promise<FastifyInstance> {
+  const app = Fastify();
+  await registerCaCheckRoute(app, {
+    trustedDevicesDb: devices,
+    identityService: { getCustomCaCert: async () => caCertPem } as unknown as IdentityService,
+  });
+  await app.ready();
+  return app;
+}
+
+test('POST /device-rpc/ca-check on the admin door records the current CA for the signing device', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const devices = mockTrustedDevicesDb(enrolledDevice(jwk));
+  const recordCaConfirmed = vi.spyOn(devices, 'recordCaConfirmed');
+  const ca = await generateCa('alice personal CA');
+  const app = await buildCaCheckApp(devices, ca.certPem);
+
+  const ts = Date.now();
+  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/ca-check', ts, null);
+  const res = await app.inject({
+    method: 'POST',
+    url: '/device-rpc/ca-check',
+    headers: { ...signedHeaders(signature, jwk, ts), origin: 'https://evil.example' },
+  });
+
+  await app.close();
+
+  expect(res.statusCode).toBe(200);
+  expect(recordCaConfirmed).toHaveBeenCalledWith('dev-1', new X509Certificate(ca.certPem).fingerprint256);
+  // No CORS: a page at another address can not read the answer.
+  expect(res.headers['access-control-allow-origin']).toBeUndefined();
+});
+
+test('the CA test refuses an unsigned request and a removed device', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const removed = { ...enrolledDevice(jwk), status: 'revoked' as const };
+  const devices = mockTrustedDevicesDb(removed);
+  const recordCaConfirmed = vi.spyOn(devices, 'recordCaConfirmed');
+  const app = await buildCaCheckApp(devices, (await generateCa('alice personal CA')).certPem);
+
+  const ts = Date.now();
+  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/ca-check', ts, null);
+  const fromRemoved = await app.inject({
+    method: 'POST',
+    url: '/device-rpc/ca-check',
+    headers: signedHeaders(signature, jwk, ts),
+  });
+  const unsigned = await app.inject({ method: 'POST', url: '/device-rpc/ca-check' });
+
+  await app.close();
+
+  expect(fromRemoved.statusCode).toBe(401);
+  expect(unsigned.statusCode).toBe(401);
+  expect(recordCaConfirmed).not.toHaveBeenCalled();
 });
 
 test('an action without a signature is refused', async () => {
