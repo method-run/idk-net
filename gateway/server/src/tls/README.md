@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 74% (38/51) · 1 deferred
+◐ 72% (39/54) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -138,6 +138,9 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] Sign a cross-signed copy of the new CA with the old one, and send it on the public door only ([custom-ca.ts](custom-ca.ts), [door-certs.ts](door-certs.ts))
   - [x] End the overlap on its date, or at once from Settings: delete the old key and the cross-signed copy ([ca-overlap.ts](ca-overlap.ts))
   - [x] Extend the overlap with a new cross-signed copy, no later than the old CA's own end date
+  - [x] Offer the new CA on the road screen, to trusted devices only, so a phone that does not trust the admin door's new certificate yet can install it ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
+  - [ ] Test the road-screen download on an iPhone, which installs a CA profile only from Safari or a file, and change the steps if needed
+  - [ ] Give a device that is not a trusted device, such as a laptop browser, a way to get the new CA after the switch with no warning to click past
   - [ ] List friends and trusted devices with "has the new CA" or "not yet", and offer to end the overlap when everyone has it
   - [ ] Email the owner 3 days before the end when anyone is still on "not yet"
   - [x] Test over real TLS ([ca-overlap.test.ts](ca-overlap.test.ts)): during the overlap a caller with either CA, or both, connects to the public door, after the end only the new CA works, and the admin door never accepts the old CA. Check only that the call connects or fails, because the client does not report the path it checked
