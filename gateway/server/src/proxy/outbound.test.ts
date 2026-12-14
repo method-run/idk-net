@@ -22,6 +22,16 @@ beforeEach(() => {
     async getCustomCaCert() {
       return null;
     },
+    async prepareNextCa() {
+      throw new Error('not used');
+    },
+    async getNextCaInfo() {
+      return null;
+    },
+    async getNextCaCert() {
+      return null;
+    },
+    async cancelNextCa() {},
     async getCaInfo() {
       return null;
     },

@@ -51,6 +51,7 @@ function createMockDb(): IdentityDb {
     letsencryptLastError: string | null;
   } | null = null;
   let currentCa: StoredCa | null = null;
+  let nextCa: StoredCa | null = null;
   return {
     async getIdentity() {
       return stored;
@@ -100,6 +101,15 @@ function createMockDb(): IdentityDb {
     },
     async addCurrentCa(data) {
       currentCa = { id: 'ca-1', role: 'current' as const, ...data, createdAt: new Date() };
+    },
+    async getNextCa() {
+      return nextCa;
+    },
+    async addNextCa(data) {
+      nextCa = { id: 'ca-2', role: 'next' as const, ...data, createdAt: new Date() };
+    },
+    async deleteNextCa() {
+      nextCa = null;
     },
     async updateNickname(nickname: string) {
       if (stored) stored.nickname = nickname;
@@ -1074,6 +1084,41 @@ test('GET /identity/ca gives the CA key type, dates, and warnings to the owner',
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({ keyType: 'P-384', warnings: [] });
   expect(Date.parse(response.json().notAfter)).toBeGreaterThan(Date.now());
+});
+
+test('the owner prepares a new CA, anyone on the LAN can download it, and the owner can cancel it', async () => {
+  await identityService.ensureCustomCa();
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const owner = (method: 'GET' | 'POST' | 'DELETE', url: string) =>
+    app.inject({ method, url, cookies: { idk_session: token } });
+
+  expect((await owner('GET', '/identity/ca/next')).body).toBe('null');
+  expect((await app.inject({ method: 'GET', url: '/identity/ca-cert/next' })).statusCode).toBe(404);
+
+  const prepared = await owner('POST', '/identity/ca/next');
+  expect(prepared.statusCode).toBe(200);
+  expect(prepared.json()).toMatchObject({ keyType: 'P-384' });
+
+  // Public, like the current CA, so a phone can fetch it with no login.
+  const download = await app.inject({ method: 'GET', url: '/identity/ca-cert/next' });
+  expect(download.statusCode).toBe(200);
+  expect(download.headers['content-disposition']).toContain('idknet-ca-new.crt');
+  expect(download.body).toContain('BEGIN CERTIFICATE');
+  expect(download.body).not.toBe((await app.inject({ method: 'GET', url: '/identity/ca-cert' })).body);
+
+  expect((await owner('DELETE', '/identity/ca/next')).statusCode).toBe(200);
+  expect((await owner('GET', '/identity/ca/next')).body).toBe('null');
+  await app.close();
+});
+
+test('preparing or cancelling a new CA needs a sign-in', async () => {
+  const app = await buildTestApp();
+
+  expect((await app.inject({ method: 'GET', url: '/identity/ca/next' })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'POST', url: '/identity/ca/next' })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'DELETE', url: '/identity/ca/next' })).statusCode).toBe(401);
+  await app.close();
 });
 
 test('GET /identity/ca needs a sign-in, and says when there is no CA', async () => {

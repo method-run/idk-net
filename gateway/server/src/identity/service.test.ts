@@ -51,6 +51,7 @@ interface StoredIdentity {
 function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
   let stored: StoredIdentity | null = null;
   let currentCa: StoredCa | null = null;
+  let nextCa: StoredCa | null = null;
   return {
     get _stored() {
       return stored;
@@ -109,6 +110,15 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
     },
     async addCurrentCa(data) {
       currentCa = { id: 'ca-1', role: 'current' as const, ...data, createdAt: new Date() };
+    },
+    async getNextCa() {
+      return nextCa;
+    },
+    async addNextCa(data) {
+      nextCa = { id: 'ca-2', role: 'next' as const, ...data, createdAt: new Date() };
+    },
+    async deleteNextCa() {
+      nextCa = null;
     },
     async updateNodeUrl(nodeUrl: string) {
       if (stored) stored.nodeUrl = nodeUrl;
@@ -675,6 +685,40 @@ test('a new node gets a P-384 CA, and getCaInfo reports it with no warnings', as
   expect(info?.keyType).toBe('P-384');
   expect(info?.warnings).toEqual([]);
   expect(info!.notAfter.getTime()).toBeGreaterThan(Date.now());
+});
+
+test('prepareNextCa makes a P-384 CA with its own name, keeps the current CA and the card, and makes only one', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  const currentPem = await service.getCustomCaCert();
+  const cardBefore = (await service.getIdentity())!.contactCard;
+
+  const info = await service.prepareNextCa();
+  const nextPem = await service.getNextCaCert();
+
+  expect(info.keyType).toBe('P-384');
+  expect(nextPem).not.toBeNull();
+  expect(new X509Certificate(nextPem!).subject).not.toBe(new X509Certificate(currentPem!).subject);
+  expect(await service.getCustomCaCert()).toBe(currentPem);
+  expect((await service.getIdentity())!.contactCard).toEqual(cardBefore);
+  // A second call returns the same CA.
+  await service.prepareNextCa();
+  expect(await service.getNextCaCert()).toBe(nextPem);
+});
+
+test('cancelNextCa deletes the next CA and keeps the current one', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  const currentPem = await service.getCustomCaCert();
+  await service.prepareNextCa();
+
+  await service.cancelNextCa();
+
+  expect(await service.getNextCaInfo()).toBeNull();
+  expect(await service.getNextCaCert()).toBeNull();
+  expect(await service.getCustomCaCert()).toBe(currentPem);
 });
 
 test('getCaInfo is null before a CA exists', async () => {

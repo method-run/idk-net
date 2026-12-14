@@ -120,6 +120,19 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
       await db.insert(nodeCas).values({ role: 'current', ...data });
     },
 
+    async getNextCa() {
+      const rows = await db.select().from(nodeCas).where(eq(nodeCas.role, 'next')).limit(1);
+      return (rows[0] as StoredCa | undefined) ?? null;
+    },
+
+    async addNextCa(data) {
+      await db.insert(nodeCas).values({ role: 'next', ...data });
+    },
+
+    async deleteNextCa() {
+      await db.delete(nodeCas).where(eq(nodeCas.role, 'next'));
+    },
+
     async setDuckdnsConfig(data) {
       const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
 
