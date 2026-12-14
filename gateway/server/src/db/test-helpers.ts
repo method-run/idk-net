@@ -102,6 +102,8 @@ export function createMockTrustedDevicesDb(): TrustedDevicesDb & { _devices: Tru
         lastSeenAt: null,
         lastSeenIp: null,
         caConfirmedFingerprint: null,
+        adminDoor: null,
+        publicDoor: null,
       };
       devices.push(device);
       return device;
@@ -134,6 +136,11 @@ export function createMockTrustedDevicesDb(): TrustedDevicesDb & { _devices: Tru
       const device = devices.find((d) => d.id === id);
 
       if (device) device.caConfirmedFingerprint = fingerprint;
+    },
+    async recordDoorUse(id, door, use) {
+      const device = devices.find((d) => d.id === id);
+
+      if (device) device[door === 'admin' ? 'adminDoor' : 'publicDoor'] = use;
     },
   };
 }

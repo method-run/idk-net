@@ -5,6 +5,14 @@ import type * as schema from './schema.js';
 
 export type DeviceStatus = 'active' | 'revoked';
 
+/** The address a device used on a door, and whether the door sent it Let's Encrypt there. */
+export interface DoorUse {
+  name: string;
+  letsEncrypt: boolean;
+}
+
+export type DoorKind = 'admin' | 'public';
+
 export interface TrustedDevice {
   id: string;
   nickname: string;
@@ -15,6 +23,10 @@ export interface TrustedDevice {
   lastSeenIp: string | null;
   /** The fingerprint of the CA this device last said it trusts, or null. */
   caConfirmedFingerprint: string | null;
+  /** The address this device last used on the admin door: its app's own address. */
+  adminDoor: DoorUse | null;
+  /** The address this device last used on the public door: the road screen's. */
+  publicDoor: DoorUse | null;
 }
 
 export interface TrustedDevicesDb {
@@ -31,6 +43,8 @@ export interface TrustedDevicesDb {
   recordSeen(id: string, ip: string): Promise<void>;
   /** Record that this device trusts the CA with this fingerprint. */
   recordCaConfirmed(id: string, fingerprint: string): Promise<void>;
+  /** Record the address this device used on a door. */
+  recordDoorUse(id: string, door: DoorKind, use: DoorUse): Promise<void>;
 }
 
 function toDevice(r: typeof trustedDevices.$inferSelect): TrustedDevice {
@@ -43,6 +57,8 @@ function toDevice(r: typeof trustedDevices.$inferSelect): TrustedDevice {
     lastSeenAt: r.lastSeenAt,
     lastSeenIp: r.lastSeenIp,
     caConfirmedFingerprint: r.caConfirmedFingerprint,
+    adminDoor: r.adminDoorName ? { name: r.adminDoorName, letsEncrypt: r.adminDoorLetsEncrypt ?? false } : null,
+    publicDoor: r.publicDoorName ? { name: r.publicDoorName, letsEncrypt: r.publicDoorLetsEncrypt ?? false } : null,
   };
 }
 
@@ -108,6 +124,14 @@ export function createTrustedDevicesDb(db: PostgresJsDatabase<typeof schema>): T
 
     async recordCaConfirmed(id, fingerprint) {
       await db.update(trustedDevices).set({ caConfirmedFingerprint: fingerprint }).where(eq(trustedDevices.id, id));
+    },
+
+    async recordDoorUse(id, door, use) {
+      const set =
+        door === 'admin'
+          ? { adminDoorName: use.name, adminDoorLetsEncrypt: use.letsEncrypt }
+          : { publicDoorName: use.name, publicDoorLetsEncrypt: use.letsEncrypt };
+      await db.update(trustedDevices).set(set).where(eq(trustedDevices.id, id));
     },
   };
 }

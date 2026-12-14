@@ -1,12 +1,12 @@
 // Who has the new CA, during the overlap after the owner replaces the CA. A friend has it
 // when they confirmed the card the node sends now: it carries the new CA. A trusted device
-// has it when it reached the admin door and confirmed the current CA. In the easy mode,
-// devices use Let's Encrypt, so they are left out.
+// has it when its app passed the CA test on the admin door. A device that gets Let's
+// Encrypt on every door it uses does not need the personal CA at all.
 
 import { X509Certificate } from 'node:crypto';
 import type { IdentityService } from './service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
-import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
+import type { DoorUse, TrustedDevice, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { cardDigest } from './broadcast-card.js';
 
 export interface CaHolder {
@@ -14,17 +14,33 @@ export interface CaHolder {
   hasNewCa: boolean;
 }
 
+/**
+ * has-new-ca: the app passed the CA test with the current CA. not-yet: it uses the personal
+ * CA, or its app's address is not known yet, and it has not passed. not-tested: it uses the personal CA on the road, but its app gets
+ * Let's Encrypt at home, so it can not run the test. not-needed: its app gets Let's Encrypt,
+ * and so does the road screen, or the road screen has not been seen.
+ */
+export type DeviceCaState = 'has-new-ca' | 'not-yet' | 'not-tested' | 'not-needed';
+
+export interface DeviceCaRow {
+  nickname: string;
+  state: DeviceCaState;
+  /** The app's own address, on the admin door, or null when not seen yet. */
+  home: DoorUse | null;
+  /** The road screen's address, on the public door, or null when not seen yet. */
+  road: DoorUse | null;
+}
+
 export interface CaReplacementStatus {
   friends: CaHolder[];
-  /** Null in the easy mode: devices use Let's Encrypt, so they do not need the CA. */
-  devices: CaHolder[] | null;
-  /** True when every friend and every device listed has the new CA. */
+  devices: DeviceCaRow[];
+  /** True when every friend has the new CA, and every device has it or does not need it. */
   everyone: boolean;
 }
 
 /**
  * List each friend and trusted device as having the new CA or not, during the overlap.
- * Null when there is no overlap. Used by the CA panel in Settings and the Home notice.
+ * Null when there is no overlap. Used by the CA panel, the Home notice, and the reminder.
  *
  * @complexity O(f + d) for f friends and d devices
  */
@@ -48,13 +64,32 @@ export async function getCaReplacementStatus(deps: {
     .map((peer) => ({ nickname: peer.nickname, hasNewCa: peer.cardConfirmedDigest === digest }));
 
   const fingerprint = new X509Certificate(caCertPem).fingerprint256;
-  const devices =
-    (await identityService.getTrustMode()) === 'easy'
-      ? null
-      : (await trustedDevicesDb.list())
-          .filter((device) => device.status === 'active')
-          .map((device) => ({ nickname: device.nickname, hasNewCa: device.caConfirmedFingerprint === fingerprint }));
+  const devices = (await trustedDevicesDb.list())
+    .filter((device) => device.status === 'active')
+    .map((device) => ({
+      nickname: device.nickname,
+      state: _deviceCaState(device, fingerprint),
+      home: device.adminDoor,
+      road: device.publicDoor,
+    }));
 
-  const everyone = [...friends, ...(devices ?? [])].every((holder) => holder.hasNewCa);
+  const everyone =
+    friends.every((f) => f.hasNewCa) && devices.every((d) => d.state === 'has-new-ca' || d.state === 'not-needed');
   return { friends, devices, everyone };
 }
+
+// Until the app's own address is known, the device counts as one that uses the personal CA:
+// the app may sit at the LAN address, which always gets the personal CA.
+function _deviceCaState(
+  device: Pick<TrustedDevice, 'caConfirmedFingerprint' | 'adminDoor' | 'publicDoor'>,
+  fingerprint: string,
+): DeviceCaState {
+  if (device.caConfirmedFingerprint === fingerprint) return 'has-new-ca';
+
+  if (!device.adminDoor?.letsEncrypt) return 'not-yet';
+  if (device.publicDoor && !device.publicDoor.letsEncrypt) return 'not-tested';
+
+  return 'not-needed';
+}
+
+export const _test = { deviceCaState: _deviceCaState };

@@ -176,6 +176,13 @@
       "when": 1801000000000,
       "tag": "0024_ca_overlap_reminder",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1802000000000,
+      "tag": "0025_device_doors",
+      "breakpoints": true
     }
   ]
 }

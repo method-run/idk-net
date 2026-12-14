@@ -7,8 +7,10 @@ import { createMockTrustStoreDb, createMockServicesDb } from '../db/test-helpers
 import type { TrustedDevice, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { deviceSigningString } from '../device-crypto/verify.js';
 import { _test as DEVICE_HEADERS, registerCaCheckRoute } from './routes.js';
+
+const { doorUse } = DEVICE_HEADERS;
 import { computeHashDomain } from '../crypto/hash-domain.js';
-import { generateCa } from '../tls/custom-ca.js';
+import { generateCa, signLeaf } from '../tls/custom-ca.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 
 // The invite to a friend's node goes out through pinnedRequest. The mock stands in
@@ -62,6 +64,7 @@ function mockTrustedDevicesDb(device: TrustedDevice): TrustedDevicesDb {
     },
     async recordSeen() {},
     async recordCaConfirmed() {},
+    async recordDoorUse() {},
   };
 }
 
@@ -145,6 +148,8 @@ function enrolledDevice(jwk: string): TrustedDevice {
     lastSeenAt: null,
     lastSeenIp: null,
     caConfirmedFingerprint: null,
+    adminDoor: null,
+    publicDoor: null,
   };
 }
 
@@ -158,7 +163,9 @@ function signedHeaders(signature: string, jwk: string, ts: number): Record<strin
 
 test('a device away from home signs in over device RPC and reaches the guestbook through the peer door', async () => {
   const { privateKey, jwk } = await generateDeviceCredential();
-  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  const devices = mockTrustedDevicesDb(enrolledDevice(jwk));
+  const recordDoorUse = vi.spyOn(devices, 'recordDoorUse');
+  const app = buildApp(devices);
   await app.ready();
 
   // 1. Sign in: sign POST /device-rpc/login (no body) with the device key.
@@ -181,6 +188,9 @@ test('a device away from home signs in over device RPC and reaches the guestbook
     nickname: 'home-node',
     endpoints: ['https://node.example:8443'],
   });
+
+  // The road screen's address on the public door, for the CA panel's list.
+  expect(recordDoorUse).toHaveBeenCalledWith('dev-1', 'public', { name: 'localhost', letsEncrypt: false });
 
   const session = login.cookies.find((c) => c.name === 'idk_session');
   expect(session).toBeTruthy();
@@ -254,6 +264,7 @@ test('POST /device-rpc/ca-check on the admin door records the current CA for the
   const { privateKey, jwk } = await generateDeviceCredential();
   const devices = mockTrustedDevicesDb(enrolledDevice(jwk));
   const recordCaConfirmed = vi.spyOn(devices, 'recordCaConfirmed');
+  const recordDoorUse = vi.spyOn(devices, 'recordDoorUse');
   const ca = await generateCa('alice personal CA');
   const app = await buildCaCheckApp(devices, ca.certPem);
 
@@ -269,6 +280,7 @@ test('POST /device-rpc/ca-check on the admin door records the current CA for the
 
   expect(res.statusCode).toBe(200);
   expect(recordCaConfirmed).toHaveBeenCalledWith('dev-1', new X509Certificate(ca.certPem).fingerprint256);
+  expect(recordDoorUse).toHaveBeenCalledWith('dev-1', 'admin', { name: 'localhost', letsEncrypt: false });
   // No CORS: a page at another address can not read the answer.
   expect(res.headers['access-control-allow-origin']).toBeUndefined();
 });
@@ -475,4 +487,27 @@ test("an invite from the road that can not reach the friend's node is saved as f
 
   expect(res.statusCode).toBe(201);
   expect(res.json().status).toBe('invite_failed');
+});
+
+// The certificate the door sent decides it: Let's Encrypt when it is not signed by the personal CA.
+test("the node tells from the certificate it sent whether the device used Let's Encrypt at that address", async () => {
+  const ca = await generateCa('alice personal CA');
+  const other = await generateCa("Stand-in for Let's Encrypt");
+  const leaf = async (issuer: { certPem: string; keyPem: string }) =>
+    new X509Certificate(
+      (await signLeaf({ caCertPem: issuer.certPem, caKeyPem: issuer.keyPem, commonName: 'n', sans: ['n.example'] }))
+        .certPem,
+    );
+  const requestWith = (sent: X509Certificate | undefined, hostname: string) =>
+    ({ hostname, raw: { socket: { getX509Certificate: () => sent } } }) as never;
+
+  expect(doorUse(requestWith(await leaf(ca), '192.168.1.20'), ca.certPem)).toEqual({
+    name: '192.168.1.20',
+    letsEncrypt: false,
+  });
+  expect(doorUse(requestWith(await leaf(other), 'a.duckdns.org'), ca.certPem)).toEqual({
+    name: 'a.duckdns.org',
+    letsEncrypt: true,
+  });
+  expect(doorUse(requestWith(undefined, 'localhost'), ca.certPem)).toEqual({ name: 'localhost', letsEncrypt: false });
 });
