@@ -43,4 +43,4 @@ For local-only testing or environments where TLS termination is handled at a rev
 
 ## Cert rotation
 
-The node signs its door certificates with its personal CA. It signs a new one while it runs when the old one runs out soon or the node's addresses change, and both doors get it with no restart. The personal CA lasts 10 years. Replacing the personal CA from Settings is planned, with an overlap so friends and phones keep working while they move. See [TLS certificates](../gateway/server/src/tls/README.md "tls").
+The node signs its door certificates with its personal CA. It signs a new one while it runs when the old one runs out soon or the node's addresses change, and both doors get it with no restart. The personal CA lasts 10 years. You can replace the personal CA in Settings → Personal CA, with an overlap so friends and phones keep working while they move. See [TLS certificates](../gateway/server/src/tls/README.md "tls").
