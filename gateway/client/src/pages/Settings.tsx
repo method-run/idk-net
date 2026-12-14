@@ -4,7 +4,7 @@ import { useAppContext } from '../context.tsx';
 import { setGatewayUrl } from '../lib/gateway-url.ts';
 import { TrustedDevices } from './TrustedDevices.tsx';
 import { CaPanel } from './CaPanel.tsx';
-import { TrustModeSection, LeaveEasyWarning, AdminNameLink, type TrustStatus } from './TrustMode.tsx';
+import { TrustModeSection, LeaveEasyWarning, AdminNameLink, canOpen, type TrustStatus } from './TrustMode.tsx';
 
 interface Identity {
   nickname: string;
@@ -82,6 +82,31 @@ function parseNodeUrl(url: string | null): { host: string; port: string } {
 // How often Settings checks for the first certificate after you choose the easy way.
 const CERT_POLL_MS = 10_000;
 
+// Whether the Duck DNS name follows your public IP, or why the last update failed.
+function PublicNameStatus({ status }: { status: DuckdnsStatus }) {
+  const name = `${status.hostname}.duckdns.org`;
+
+  if (status.lastError) {
+    return (
+      <p role="alert">
+        <small>
+          {name}: {status.lastError}
+        </small>
+      </p>
+    );
+  }
+
+  return (
+    <p>
+      <small>
+        {status.lastSuccessAt
+          ? `${name} points at your public IP. Last update: ${new Date(status.lastSuccessAt).toLocaleString()}.`
+          : `${name} gets your public IP at the next check.`}
+      </small>
+    </p>
+  );
+}
+
 // Where the admin name points now, or why the last update failed.
 function AdminNameStatus({ admin }: { admin: NonNullable<DuckdnsStatus['admin']> }) {
   if (admin.lastError) {
@@ -112,6 +137,8 @@ export function Settings() {
   const [error, setError] = useState('');
   // Shown next to Save host, so the reason is in view where you clicked.
   const [hostError, setHostError] = useState('');
+  // A save gave the node a new certificate, and this browser no longer accepts it.
+  const [newCertificate, setNewCertificate] = useState(false);
 
   // Name
   const [nickname, setNickname] = useState('');
@@ -286,7 +313,19 @@ export function Settings() {
       }
     }
 
-    await rememberHomeAddress();
+    await afterAddressChange();
+  }
+
+  // A saved address can give the node a new certificate. A browser that clicked past the
+  // warning accepted only the old one, so its next call fails. Check, and say how to get back.
+  async function afterAddressChange() {
+    try {
+      await rememberHomeAddress();
+    } catch {
+      // The check below tells why.
+    }
+
+    if (!(await canOpen(window.location.origin))) setNewCertificate(true);
   }
 
   // Copy the node's public address into this browser's home address, so a trusted
@@ -321,6 +360,7 @@ export function Settings() {
     setDuckdnsAdminHostname('');
     setMode('static');
     loadTrustStatus();
+    await afterAddressChange();
   }
 
   async function handleSaveWebhook() {
@@ -476,9 +516,20 @@ export function Settings() {
 
         {mode === 'duckdns' && (
           <>
+            <p>
+              <small>
+                On{' '}
+                <a href="https://www.duckdns.org/" target="_blank" rel="noopener noreferrer">
+                  duckdns.org
+                </a>
+                , sign in and add a name for your node, such as alice. For the easy way, add a second name, such as
+                alice-admin. Copy your token from the top of that page.
+              </small>
+            </p>
             <label htmlFor="dd-host">Duck DNS hostname</label>
             <input id="dd-host" value={duckdnsHostname} onChange={(e) => setDuckdnsHostname(e.target.value)} />{' '}
             <small>.duckdns.org</small>
+            {duckdnsStatus && <PublicNameStatus status={duckdnsStatus} />}
             <br />
             <label htmlFor="dd-admin">Admin name (optional)</label>
             <input
@@ -540,6 +591,18 @@ export function Settings() {
 
         <button onClick={handleSaveHost}>Save host</button>
         {hostError && <p role="alert">{hostError}</p>}
+        <p>
+          <small>
+            Saving can give your node a new certificate. If this browser warned you about your node, reload the page
+            after you save, and accept the warning again.
+          </small>
+        </p>
+        {newCertificate && (
+          <div role="alert">
+            <p>Your node has a new certificate. Reload this page, and accept the browser&apos;s warning again.</p>
+            <button onClick={() => window.location.reload()}>Reload</button>
+          </div>
+        )}
       </section>
 
       {letsEncrypt && (

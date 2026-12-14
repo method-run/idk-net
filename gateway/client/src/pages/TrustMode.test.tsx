@@ -94,6 +94,29 @@ test('when the certificate covers the admin name, the page links to it on this p
   expect(screen.queryByText(/also covers/)).toBeNull();
 });
 
+test('when the certificate covers the admin name, the page tests it in this browser and says it works', async () => {
+  fetchMock.mockResolvedValue(res({}));
+  const status = { ...EASY, names: ['alice.duckdns.org', 'alice-admin.duckdns.org'] };
+  render(<TrustModeSection status={status} hasDuckdns adminName="alice-admin" onSaved={vi.fn()} location={AT_HOME} />);
+
+  expect(await screen.findByText('This browser opens it with no warning.')).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://alice-admin.duckdns.org:8444/identity',
+    expect.objectContaining({ mode: 'no-cors' }),
+  );
+});
+
+test('when this browser can not open the admin name, the page explains the router fix and can test again', async () => {
+  fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(res({}));
+  const status = { ...EASY, names: ['alice.duckdns.org', 'alice-admin.duckdns.org'] };
+  render(<TrustModeSection status={status} hasDuckdns adminName="alice-admin" onSaved={vi.fn()} location={AT_HOME} />);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(/allow duckdns\.org/);
+  await userEvent.click(screen.getByRole('button', { name: 'Test again' }));
+
+  expect(await screen.findByText('This browser opens it with no warning.')).toBeInTheDocument();
+});
+
 test('choosing private from the easy way warns first, offers the CA, and saves only on confirm', async () => {
   fetchMock.mockResolvedValue(res({}));
   const onSaved = vi.fn();
@@ -129,7 +152,10 @@ test('on a Duck DNS address, the warning says it stops working and links to the 
     'https://192.168.1.20:8444/admin/settings',
   );
   await waitFor(() =>
-    expect(fetchMock).toHaveBeenCalledWith('https://192.168.1.20:8444/identity', { mode: 'no-cors' }),
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://192.168.1.20:8444/identity',
+      expect.objectContaining({ mode: 'no-cors' }),
+    ),
   );
   expect(screen.queryByText(/does not trust your personal CA yet/)).toBeNull();
 });

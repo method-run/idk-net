@@ -1,5 +1,5 @@
 import 'reflect-metadata'; // must load before @peculiar/x509 (tsyringe) — see custom-ca.ts
-import { test, expect, afterEach } from 'vitest';
+import { test, expect, vi, afterEach } from 'vitest';
 import { createServer, type Server } from 'node:https';
 import { connect } from 'node:tls';
 import { X509Certificate } from 'node:crypto';
@@ -129,4 +129,17 @@ test('a re-signed personal-CA certificate reaches a running door at once; the na
   await expect(certFor(port, undefined, { maxVersion: 'TLSv1.2' })).rejects.toThrow();
   // A door built after the swap starts with the new certificate.
   expect(sameCert(doors.httpsOptions().cert, newLeaf.cert)).toBe(true);
+});
+
+test('a swap closes the idle connections of each door, so no browser keeps the old certificate', async () => {
+  const { caLeaf } = await makeCerts();
+  const { caLeaf: newLeaf } = await makeCerts();
+  const doors = createDoorCertificates(caLeaf);
+  const door = { setSecureContext: vi.fn(), closeIdleConnections: vi.fn() };
+  doors.attach(door);
+
+  doors.setDefault(newLeaf);
+
+  expect(door.setSecureContext).toHaveBeenCalledTimes(1);
+  expect(door.closeIdleConnections).toHaveBeenCalledTimes(1);
 });

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Settings } from './Settings.tsx';
 import { idbDelete, idbGet } from '../lib/idb.ts';
@@ -81,6 +81,14 @@ test('in the easy way, Disconnect Duck DNS warns first, and disconnects only on 
 
 const DUCKDNS = { hostname: 'mynode', lastCheckedAt: null, lastSuccessAt: null, lastError: null, admin: null };
 
+test('the Duck DNS fields come with the steps on duckdns.org, and the name shows that it follows the public IP', async () => {
+  answerPageLoads(PRIVATE, { ...DUCKDNS, lastSuccessAt: '2026-12-14T00:00:00.000Z' });
+  render(<Settings />);
+
+  expect(await screen.findByText(/mynode\.duckdns\.org points at your public IP/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'duckdns.org' })).toHaveAttribute('href', 'https://www.duckdns.org/');
+});
+
 test('shows the admin name and the LAN address it points at, or its last error', async () => {
   const admin = { hostname: 'mynode-admin', ip: '192.168.1.20', lastSuccessAt: null, lastError: null };
   answerPageLoads(PRIVATE, { ...DUCKDNS, admin });
@@ -141,6 +149,32 @@ test('Save host shows why the node refused the change, next to the button', asyn
   await userEvent.click(screen.getByRole('button', { name: 'Save host' }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('The admin name must differ from the Duck DNS hostname');
+});
+
+test('when a save gives the node a certificate this browser no longer accepts, Settings says to reload', async () => {
+  answerPageLoads(PRIVATE, DUCKDNS);
+  const answer = fetchMock.getMockImplementation()!;
+  // This browser clicked past the warning, so it refuses the new certificate.
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).startsWith(window.location.origin)) throw new TypeError('Failed to fetch');
+    return answer(input, init);
+  });
+  render(<Settings />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Save host' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your node has a new certificate. Reload this page');
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+});
+
+test('when this browser still accepts the certificate after a save, Settings shows no reload message', async () => {
+  answerPageLoads(PRIVATE, DUCKDNS);
+  render(<Settings />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Save host' }));
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${window.location.origin}/identity`, expect.anything()));
+  expect(screen.queryByText(/Your node has a new certificate/)).toBeNull();
 });
 
 test('has one address field, Host, and no separate home address', async () => {

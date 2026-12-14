@@ -558,14 +558,21 @@ test('saving an address or disconnecting Duck DNS signs the doors a new certific
   const send = (method: 'PUT' | 'DELETE', url: string, payload?: object) =>
     app.inject({ method, url, cookies: { idk_session: token }, payload });
 
-  await send('PUT', '/identity/node-url', { nodeUrl: 'https://203.0.113.7:8443' });
+  // Each reply also closes its connection, so the browser's next call meets the new certificate.
+  const saved = await send('PUT', '/identity/node-url', { nodeUrl: 'https://203.0.113.7:8443' });
   expect(refresh).toHaveBeenCalledTimes(1);
+  expect(saved.headers.connection).toBe('close');
 
-  await send('PUT', '/identity/duckdns', { hostname: 'mynode', token: 'abcdef01-2345-6789-abcd-ef0123456789' });
+  const duck = await send('PUT', '/identity/duckdns', {
+    hostname: 'mynode',
+    token: 'abcdef01-2345-6789-abcd-ef0123456789',
+  });
   expect(refresh).toHaveBeenCalledTimes(2);
+  expect(duck.headers.connection).toBe('close');
 
-  await send('DELETE', '/identity/duckdns');
+  const gone = await send('DELETE', '/identity/duckdns');
   expect(refresh).toHaveBeenCalledTimes(3);
+  expect(gone.headers.connection).toBe('close');
   await app.close();
 });
 

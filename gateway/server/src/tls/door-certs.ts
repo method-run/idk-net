@@ -34,8 +34,11 @@ export interface DoorCertificates {
   /** Swap the default, the personal-CA certificate, on every running door. The name check stays. */
   setDefault(cert: DoorCert): void;
   /** Register a running door, so setDefault reaches it. */
-  attach(server: Pick<TlsServer, 'setSecureContext'>): void;
+  attach(server: DoorServer): void;
 }
+
+/** A running door: a TLS server, and for HTTPS, a way to close idle connections. */
+export type DoorServer = Pick<TlsServer, 'setSecureContext'> & { closeIdleConnections?(): void };
 
 interface LetsEncryptContext {
   x509: X509Certificate;
@@ -52,7 +55,7 @@ interface LetsEncryptContext {
 export function createDoorCertificates(initialDefault: DoorCert): DoorCertificates {
   let defaultCert = initialDefault;
   let letsEncrypt: LetsEncryptContext | null = null;
-  const doors: Pick<TlsServer, 'setSecureContext'>[] = [];
+  const doors: DoorServer[] = [];
 
   const pick: DoorSniCallback = (servername, callback) => {
     const le = letsEncrypt;
@@ -86,9 +89,11 @@ export function createDoorCertificates(initialDefault: DoorCert): DoorCertificat
       defaultCert = cert;
 
       // setSecureContext builds a new context from these options only, so the door rules
-      // go in again. The door keeps its name check.
+      // go in again. The door keeps its name check. Idle connections still carry the old
+      // certificate, so close them: the next call meets the new one at once, not minutes later.
       for (const door of doors) {
         door.setSecureContext({ ...DOOR_TLS_OPTIONS, cert: cert.cert, key: cert.key });
+        door.closeIdleConnections?.();
       }
     },
 

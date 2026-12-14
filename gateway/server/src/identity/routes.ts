@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { TRUST_MODES, TrustModeError, type IdentityService, type TrustMode } from './service.js';
 import type { ConnectivityLoop } from './connectivity-loop.js';
 import { broadcastContactCard } from './broadcast-card.js';
@@ -141,9 +141,11 @@ export async function registerIdentityRoutes(
   });
 
   // A saved address may add or drop a name in the doors' personal-CA certificate. Signing
-  // takes milliseconds, so the reply waits, and the next connection gets the new one.
-  const refreshServingCert = async () => {
+  // takes milliseconds, so the reply waits, and the next connection gets the new one. The
+  // reply closes its connection, so the browser's next call meets the new certificate at once.
+  const refreshServingCert = async (reply: FastifyReply) => {
     await options.servingCert?.refresh();
+    reply.header('connection', 'close');
   };
 
   app.put('/identity/node-url', async (request, reply) => {
@@ -166,7 +168,7 @@ export async function registerIdentityRoutes(
     }
 
     await identityService.updateNodeUrl(trimmed);
-    await refreshServingCert();
+    await refreshServingCert(reply);
     fireBroadcast();
 
     return { ok: true };
@@ -269,7 +271,7 @@ export async function registerIdentityRoutes(
       await connectivityLoop.triggerNow();
     }
 
-    await refreshServingCert();
+    await refreshServingCert(reply);
     // Endpoint switched to the Duck DNS-derived URL — tell trusted peers.
     fireBroadcast();
     // In the easy mode, a new name needs a new certificate.
@@ -278,11 +280,11 @@ export async function registerIdentityRoutes(
     return identityService.getDuckdnsStatus();
   });
 
-  app.delete('/identity/duckdns', async () => {
+  app.delete('/identity/duckdns', async (_request, reply) => {
     // Also puts the node back in the private mode, because the easy mode needs Duck DNS.
     await identityService.clearDuckdnsConfig();
     // Drop the Duck DNS names from the doors' certificate at once.
-    await refreshServingCert();
+    await refreshServingCert(reply);
     fireBroadcast();
     applyTrustMode();
     return { ok: true };

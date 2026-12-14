@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 export type TrustModeName = 'easy' | 'private';
 
@@ -30,6 +30,68 @@ const DUCKDNS_SUFFIX = '.duckdns.org';
  */
 export function adminNameUrl(adminName: string, location: PageLocation = window.location): string {
   return `https://${adminName}${DUCKDNS_SUFFIX}${location.port ? `:${location.port}` : ''}/admin/`;
+}
+
+// The browser test gives up after this long, so a name that leads nowhere fails in time.
+const OPEN_TIMEOUT_MS = 8_000;
+
+/**
+ * Whether this browser can open the node at this origin: the name leads to the node, and
+ * the browser trusts its certificate. A no-cors request fails only when the connection fails.
+ *
+ * @complexity O(1) plus one HTTPS round-trip
+ */
+export async function canOpen(origin: string, timeoutMs = OPEN_TIMEOUT_MS): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    await fetch(`${origin}/identity`, { mode: 'no-cors', signal: controller.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Test the admin name in this browser, and explain the router fix when it fails. Some
+ * routers refuse a public name that leads to a home address.
+ */
+function AdminNameTest(props: { adminName: string; location?: PageLocation }) {
+  const url = adminNameUrl(props.adminName, props.location);
+  const origin = new URL(url).origin;
+  const [result, setResult] = useState<'testing' | 'ok' | 'failed'>('testing');
+
+  const run = useCallback(() => {
+    setResult('testing');
+    void canOpen(origin).then((ok) => setResult(ok ? 'ok' : 'failed'));
+  }, [origin]);
+
+  useEffect(run, [run]);
+
+  return (
+    <>
+      <p>
+        Try it: <AdminNameLink adminName={props.adminName} location={props.location} />
+      </p>
+      {result === 'testing' && <p role="status">Testing this name in this browser…</p>}
+      {result === 'ok' && <p role="status">This browser opens it with no warning.</p>}
+      {result === 'failed' && (
+        <div role="alert">
+          <p>This browser could not open it.</p>
+          <p>
+            Some routers refuse a public name that leads to a home address, to stop an attack called DNS rebinding. In
+            your router&apos;s settings, allow duckdns.org, or add the admin name to the router&apos;s own list of
+            names. A phone with private DNS turned on may open it anyway. Until then, use the LAN address, or the
+            private way.
+          </p>
+          <button onClick={run}>Test again</button>
+        </div>
+      )}
+    </>
+  );
 }
 
 /** A link that opens the admin page by the admin name in a new tab, to test that it works. */
@@ -78,11 +140,8 @@ export function LeaveEasyWarning(props: {
   useEffect(() => {
     if (!onDuckdns || !lanOrigin) return;
 
-    // A no-cors request fails only when the connection fails, as it does when this
-    // browser does not trust the certificate at the LAN address.
-    fetch(`${lanOrigin}/identity`, { mode: 'no-cors' })
-      .then(() => setLanTrusted(true))
-      .catch(() => setLanTrusted(false));
+    // Fails when this browser does not trust the certificate at the LAN address.
+    void canOpen(lanOrigin).then(setLanTrusted);
   }, [onDuckdns, lanOrigin]);
 
   return (
@@ -200,11 +259,7 @@ export function TrustModeSection(props: {
           {adminHost && status.hasCert && !adminCovered && !status.lastError && (
             <p>Getting a certificate that also covers {adminHost}. This takes a minute or two.</p>
           )}
-          {props.adminName && adminCovered && (
-            <p>
-              Try it: <AdminNameLink adminName={props.adminName} location={props.location} />
-            </p>
-          )}
+          {props.adminName && adminCovered && <AdminNameTest adminName={props.adminName} location={props.location} />}
           {status.lastAttemptAt && (
             <p>
               <small>Last attempt: {new Date(status.lastAttemptAt).toLocaleString()}</small>
