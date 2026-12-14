@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 62% (32/51) · 1 deferred
+◐ 64% (33/51) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -68,7 +68,7 @@ Set `GATEWAY_HTTPS_ENABLED=false` to run with HTTP only. Use this only for local
 
 You replace the personal CA in Settings, in two steps. You can replace it when its key type is old, when it runs out soon, or when its key leaked.
 
-**Three roles.** The node keeps its CAs in the `node_cas` table, each with a role. Only "current" exists today:
+**Three roles.** The node keeps its CAs in the `node_cas` table, each with a role. "current" and "next" exist today, at most one of each:
 
 | Role | What it does |
 |---|---|
@@ -132,8 +132,8 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] Show the CA's key type, start date, and end date in Settings
   - [x] Warn in Settings and on the dashboard when the key type is older than P-384, or the CA runs out within a year
   - [ ] In the easy mode, say "Devices: not needed. You use Let's Encrypt", and leave devices out of the overlap list
-- [ ] Replace the CA in two steps, with an overlap for the old one
-  - [ ] Prepare a next CA, offer its download, and let the owner cancel it
+- [/] Replace the CA in two steps, with an overlap for the old one
+  - [x] Prepare a next CA, offer its download, and let the owner cancel it ([CaPanel.tsx](../../../client/src/pages/CaPanel.tsx))
   - [ ] Switch: sign new leaves with the new CA, swap them into the running doors, and send the new card to every friend
   - [ ] Sign a cross-signed copy of the new CA with the old one, and send it on the public door only
   - [ ] End the overlap on its date, or at once from Settings: delete the old key and the cross-signed copy
