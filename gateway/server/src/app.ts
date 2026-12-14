@@ -4,7 +4,7 @@ import fastifyStatic from '@fastify/static';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerAuthRoutes, type AuthDb } from './auth/routes.js';
-import { createDualAuthMiddleware, authenticateSession } from './auth/middleware.js';
+import { createDualAuthMiddleware, authenticateLiveSession } from './auth/middleware.js';
 import { SESSION_COOKIE } from './constants.js';
 import { registerIdentityRoutes, registerIdentityInternalRoutes } from './identity/routes.js';
 import type { IdentityService } from './identity/service.js';
@@ -108,10 +108,11 @@ function registerServiceProxies(
   app: FastifyInstance,
   serviceMap: Record<string, string>,
   trustStoreDb: TrustStoreDb,
+  trustedDevicesDb: TrustedDevicesDb,
 ): void {
   for (const [name, upstream] of Object.entries(serviceMap)) {
     app.register(async function serviceProxy(app) {
-      const middleware = createDualAuthMiddleware(app, trustStoreDb);
+      const middleware = createDualAuthMiddleware(app, trustStoreDb, trustedDevicesDb);
 
       app.register(proxy, {
         upstream,
@@ -185,7 +186,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
     });
   });
 
-  registerServiceProxies(app, options.serviceMap, options.trustStoreDb);
+  registerServiceProxies(app, options.serviceMap, options.trustStoreDb, options.trustedDevicesDb);
 
   return app;
 }
@@ -195,6 +196,8 @@ export interface ServiceDoorOptions {
   upstream: string;
   /** Verifies the session cookie. The same secret as the admin door. */
   jwtSecret: string;
+  /** Checks that a trusted device's session still belongs to an enrolled device. */
+  trustedDevicesDb: Pick<TrustedDevicesDb, 'isActive'>;
   https?: TlsOptions;
 }
 
@@ -243,7 +246,7 @@ export function buildServiceDoorApp(options: ServiceDoorOptions): FastifyInstanc
     upstream: options.upstream,
     websocket: true,
     preHandler: async (request, reply) => {
-      if (!authenticateSession(app, request)) {
+      if (!(await authenticateLiveSession(app, request, options.trustedDevicesDb))) {
         return reply.status(401).send({ error: 'Authentication required' });
       }
 
@@ -351,7 +354,7 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
   // Service proxies are dual-served: the peer app handles peer-signed requests,
   // the admin app handles PWA session-authed requests for the admin to use
   // their own services from anywhere their PWA can reach this listener.
-  registerServiceProxies(app, options.serviceMap, options.trustStoreDb);
+  registerServiceProxies(app, options.serviceMap, options.trustStoreDb, options.trustedDevicesDb);
 
   return app;
 }

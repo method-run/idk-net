@@ -137,6 +137,9 @@ export function createMockTrustedDevicesDb(): TrustedDevicesDb & { _devices: Tru
 
       if (device) device.caConfirmedFingerprint = fingerprint;
     },
+    async isActive(id) {
+      return devices.some((d) => d.id === id && d.status === 'active');
+    },
     async recordDoorUse(id, door, use) {
       const device = devices.find((d) => d.id === id);
 

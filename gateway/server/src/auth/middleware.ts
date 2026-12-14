@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { Readable } from 'node:stream';
 import { verifySignature } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
+import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { collectBody } from '../proxy/body.js';
 import { SESSION_COOKIE } from '../constants.js';
 
@@ -57,6 +58,33 @@ export function authenticateSession(app: FastifyInstance, request: FastifyReques
 }
 
 /**
+ * Verify the session cookie, as authenticateSession does. For a trusted device's session,
+ * also check that the device is still enrolled, so removing a device ends its session at
+ * once, not when the cookie runs out. Used where device sessions reach your services: the
+ * service proxies and the service door.
+ *
+ * @complexity O(1) per request, plus one database read for a device session
+ */
+export async function authenticateLiveSession(
+  app: FastifyInstance,
+  request: FastifyRequest,
+  trustedDevicesDb: Pick<TrustedDevicesDb, 'isActive'>,
+): Promise<boolean> {
+  if (!authenticateSession(app, request)) return false;
+  if (request.user.scope !== 'device') return true;
+
+  const deviceId = request.user.deviceId;
+
+  if (!deviceId) return false;
+
+  try {
+    return await trustedDevicesDb.isActive(deviceId);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * onRequest hook requiring a valid session, REDIRECTING to / on failure.
  * For browser/SPA-facing routes where the SPA renders the login page.
  *
@@ -91,7 +119,11 @@ export function requireSessionJson(app: FastifyInstance) {
  *
  * @complexity O(n) where n is body length (for signature verification)
  */
-export function createDualAuthMiddleware(app: FastifyInstance, trustStoreDb: TrustStoreDb) {
+export function createDualAuthMiddleware(
+  app: FastifyInstance,
+  trustStoreDb: TrustStoreDb,
+  trustedDevicesDb: Pick<TrustedDevicesDb, 'isActive'>,
+) {
   return async function dualAuthMiddleware(request: FastifyRequest, reply: FastifyReply) {
     const signatureHeader = request.headers['x-idk-signature'] as string | undefined;
     const publicKeyHeader = request.headers['x-idk-publickey'] as string | undefined;
@@ -143,8 +175,8 @@ export function createDualAuthMiddleware(app: FastifyInstance, trustStoreDb: Tru
       return;
     }
 
-    // Fall back to JWT cookie auth
-    if (!authenticateSession(app, request)) {
+    // Fall back to the session cookie: a password session, or a trusted device that is still enrolled.
+    if (!(await authenticateLiveSession(app, request, trustedDevicesDb))) {
       return reply.redirect('/');
     }
   };
