@@ -14,6 +14,7 @@ code:
 aliases: ["Let's Encrypt"]
 tags: [system/gateway/tls/letsencrypt, concern/security/transport/letsencrypt, work/work-public-certificate/letsencrypt]
 ---
+
 # Let's Encrypt
 
 <!-- idk-plans:progress:start (generated) -->

@@ -51,15 +51,15 @@ Two ideas start here. The **hash domain** is your node's name on the network: a 
 }
 ```
 
-| Field | Purpose |
-|---|---|
-| `version` | 3 when the node has a TLS fingerprint, else 2. Versions 2 and 3 are accepted. |
-| `nickname` | Name shown in the UI. |
-| `public_key` | Ed25519 identity. Checks the peer's signatures. |
-| `hash_domain` | Must equal the value derived from `public_key`. Used for `.idknet` routing. |
-| `endpoints` | Where to reach the node. Every consumer uses `endpoints[0]` (`primaryEndpoint`). |
-| `tls_fingerprint` | v3 only: SHA-256 of the node's served TLS leaf, 64 lowercase hex. |
-| `tls_ca` | Optional, any version: the node's personal CA cert (PEM). Peers pin this when present. See [TLS certificates](../tls/README.md "tls"). |
+| Field             | Purpose                                                                                                                                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`         | 3 when the node has a TLS fingerprint, else 2. Versions 2 and 3 are accepted.                                                          |
+| `nickname`        | Name shown in the UI.                                                                                                                  |
+| `public_key`      | Ed25519 identity. Checks the peer's signatures.                                                                                        |
+| `hash_domain`     | Must equal the value derived from `public_key`. Used for `.idknet` routing.                                                            |
+| `endpoints`       | Where to reach the node. Every consumer uses `endpoints[0]` (`primaryEndpoint`).                                                       |
+| `tls_fingerprint` | v3 only: SHA-256 of the node's served TLS leaf, 64 lowercase hex.                                                                      |
+| `tls_ca`          | Optional, any version: the node's personal CA cert (PEM). Peers pin this when present. See [TLS certificates](../tls/README.md "tls"). |
 
 `validateContactCard` collects all errors (it does not stop at the first one). It checks:
 

@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 72% (39/54) · 1 deferred
+◐ 75% (41/54) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -70,11 +70,11 @@ You replace the personal CA in Settings, in two steps. You can replace it when i
 
 **Three roles.** The node keeps its CAs in the `node_cas` table, each with a role. At most one of each:
 
-| Role | What it does |
-|---|---|
-| current | Signs the certificates of both doors. Your contact card carries it. |
-| next | Made by "Prepare a new CA". You can download and install it, but nothing uses it yet. You can cancel it. |
-| previous | The old CA, during the overlap. It signs only a cross-signed copy of the current CA. |
+| Role     | What it does                                                                                             |
+| -------- | -------------------------------------------------------------------------------------------------------- |
+| current  | Signs the certificates of both doors. Your contact card carries it.                                      |
+| next     | Made by "Prepare a new CA". You can download and install it, but nothing uses it yet. You can cancel it. |
+| previous | The old CA, during the overlap. It signs only a cross-signed copy of the current CA.                     |
 
 **The steps.**
 
@@ -125,13 +125,13 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] Drop names the node no longer has, such as the Duck DNS names after you disconnect Duck DNS. Today the node re-signs only when the leaf misses a name, so an old name stays in it
   - [x] Swap the new leaf into the running doors without a restart, and keep the name check that picks Let's Encrypt ([door-certs.ts](door-certs.ts))
   - [ ] Keep leaves short (weeks, not 397 days) once the scheduled re-sign works
-- [/] Show the CA in Settings, and make new CAs with P-384
+- [x] Show the CA in Settings, and make new CAs with P-384
   - [x] Keep the node's CAs in a table with a role, and move the `custom_ca_*` columns into it, so an existing node keeps its CA
   - [x] Make new CAs and the leaves they sign with P-384, and sign with the curve and hash of the issuer's key, not a fixed P-256 and SHA-256
   - [x] Give each new CA its own name, with the year in it, and a subject key ID, and put the authority key ID in each leaf. Two CAs with the same name break the cross-signed path. Never give a CA a path length limit, because it breaks the cross-signed path too
   - [x] Show the CA's key type, start date, and end date in Settings
   - [x] Warn in Settings and on the dashboard when the key type is older than P-384, or the CA runs out within a year
-  - [ ] In the easy mode, say "Devices: not needed. You use Let's Encrypt", and leave devices out of the overlap list
+  - [x] In the easy mode, say "Devices: not needed. You use Let's Encrypt", and leave devices out of the overlap list
 - [/] Replace the CA in two steps, with an overlap for the old one
   - [x] Prepare a next CA, offer its download, and let the owner cancel it ([CaPanel.tsx](../../../client/src/pages/CaPanel.tsx))
   - [x] Switch: sign new leaves with the new CA, swap them into the running doors, and send the new card to every friend ([routes.ts](../identity/routes.ts))
@@ -141,7 +141,7 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] Offer the new CA on the road screen, to trusted devices only, so a phone that does not trust the admin door's new certificate yet can install it ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
   - [ ] Test the road-screen download on an iPhone, which installs a CA profile only from Safari or a file, and change the steps if needed
   - [ ] Give a device that is not a trusted device, such as a laptop browser, a way to get the new CA after the switch with no warning to click past
-  - [ ] List friends and trusted devices with "has the new CA" or "not yet", and offer to end the overlap when everyone has it
+  - [x] List friends and trusted devices with "has the new CA" or "not yet", and offer to end the overlap when everyone has it ([ca-status.ts](../identity/ca-status.ts))
   - [ ] Email the owner 3 days before the end when anyone is still on "not yet"
   - [x] Test over real TLS ([ca-overlap.test.ts](ca-overlap.test.ts)): during the overlap a caller with either CA, or both, connects to the public door, after the end only the new CA works, and the admin door never accepts the old CA. Check only that the call connects or fails, because the client does not report the path it checked
 - [>] Pin the resolved address against DNS rebinding on the peer connection path
