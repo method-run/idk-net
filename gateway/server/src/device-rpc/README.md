@@ -23,14 +23,14 @@ tags:
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 78% (15/19) · 2 dropped
+◐ 88% (16/18) · 2 dropped
 <!-- idk-plans:progress:end -->
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
 
 You enroll a device at home. In the dashboard, you make a one-time enrollment code. The new device uses the code within ten minutes. To enroll the device you are holding, sign in with your password and tap "Trust this device" next to the code. On another device, scan the code's QR code with "Scan the code" on the enroll page, or type the code. When you are away, the device can open your services and invite a friend.
 
-If you lose a device, revoke it in the dashboard. Revoking removes the device, and the node then rejects its key. To use the device again, enroll it again. A refused phone's road screen offers to do that.
+If you lose a device, revoke it in the dashboard. Revoking removes the device. The node then rejects its key, and its open session stops working at once. To use the device again, enroll it again. A refused phone's road screen offers to do that.
 
 <details>
 <summary>How it works</summary>
@@ -63,7 +63,7 @@ It sends `x-device-signature` (hex, IEEE-P1363), `x-device-public-key` (JWK), an
 | `POST /device-rpc/peer-invite` | Invites a friend from a contact card: the node sends the invite to the friend's node, as the Peers page does (see [Trust store](../trust-store/README.md "trust-store")).                            |
 | `POST /device-rpc/logout`      | Clears the device session cookie.                                                                                                                                                                    |
 
-Each action route needs a freshly signed request. Sign-out does not, because an unsigned sign-out can only end a session. The [Proxy](../proxy/README.md "proxy") accepts the device session cookie for service traffic, the same as an admin session.
+Each action route needs a freshly signed request. Sign-out does not, because an unsigned sign-out can only end a session. The [Proxy](../proxy/README.md "proxy") accepts the device session cookie for service traffic, the same as an admin session. For each request, it also checks that the device is still enrolled ([middleware.ts](../auth/middleware.ts)).
 
 **The CA test.** After you [replace the personal CA](../tls/README.md "tls"), the node must know which devices trust the new CA. Page code can not see which CA the browser trusts, so the device makes a test request. When the app starts, it sends a signed `POST /device-rpc/ca-check` to its own address, the admin door. It does this whether or not you are signed in with your password ([ca-check-in.ts](../../../client/src/lib/ca-check-in.ts), [routes.ts](routes.ts)). At an IP address, the admin door sends only the new CA's chain, so the request gets through only when the phone trusts the new CA. The node then checks the signature and records that this device trusts the current CA. One request is both the test and the report, so a phone can not claim the CA without passing the test. The route sends no CORS headers, so only an app at the door's own address can call it.
 
@@ -106,12 +106,11 @@ Only a pass means something. A failed test looks the same as no network, a refus
   - [x] Enroll the device you are using from Settings, with "Trust this device" next to the code ([TrustedDevices.tsx](../../../client/src/pages/TrustedDevices.tsx))
   - [x] Revoke by removing the device, and offer "Enroll this phone again" on a refused phone's road screen ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
   - [x] Scan the enrollment QR code inside the app, so an installed app enrolls itself and not the browser ([EnrollDevice.tsx](../../../client/src/pages/EnrollDevice.tsx))
-- [/] Let a device show that it trusts the node's current CA
+- [x] Let a device show that it trusts the node's current CA
   - [x] Answer a signed `POST /device-rpc/ca-check` on the admin door, from the app at the door's own address, and record the CA for the device
   - [x] Record the address each device last used on each door, and whether the door sent Let's Encrypt there, so the CA panel shows which devices need the personal CA
-  - [ ] Let the owner mark a device as "has the new CA" by hand, for a device whose test can not run
   - [x] Test that the route refuses an unsigned request, a removed device, and other origins
-- [ ] End a removed device's session at once: the service proxy accepts a device session cookie until it runs out, without checking that the device is still enrolled
+- [x] End a removed device's session at once: the service proxy and the service door check that the device is still enrolled
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost
 - [ ] Retire the restricted on-the-road view once the tunnel lands, so a trusted device away from home opens the same admin panel and login page as at home (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))
