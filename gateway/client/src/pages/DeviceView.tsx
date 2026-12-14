@@ -99,6 +99,7 @@ export function DeviceView({
         )}
       </header>
       <main>
+        <NewCa gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
         <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
         <InviteFriend keyPair={keyPair} resolveUrl={resolveUrl} myCard={myCard} />
         {myCard && <MyContactCard card={myCard} />}
@@ -106,6 +107,84 @@ export function DeviceView({
         <ThisDevice key={gatewayUrl} defaultUrl={defaultGatewayUrl} onSaved={() => setSignInRound((n) => n + 1)} />
       </main>
     </>
+  );
+}
+
+interface NodeCas {
+  current: string | null;
+  next: string | null;
+  overlapEndsAt: string | null;
+}
+
+// Save a CA certificate as a file, so the phone can install it from its settings.
+function saveCaFile(pem: string) {
+  const url = URL.createObjectURL(new Blob([pem], { type: 'application/x-x509-ca-cert' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'idknet-ca-new.crt';
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Get your node's new CA on this phone. Shown when the owner has prepared a new CA, or
+ * switched to one and the old CA still works during the overlap. The call goes to the
+ * public door, which this phone can still reach with the old CA.
+ */
+function NewCa({ gatewayUrl, keyPair, connected }: { gatewayUrl: string; keyPair: CryptoKeyPair; connected: boolean }) {
+  const [cas, setCas] = useState<NodeCas | null>(null);
+
+  useEffect(() => {
+    if (!connected) return;
+
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const res = await deviceFetch(gatewayUrl, keyPair, 'GET', '/device-rpc/ca', null);
+        if (res.ok && !cancelled) setCas((await res.json()) as NodeCas);
+      } catch {
+        // No offer when the node does not answer.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [gatewayUrl, keyPair, connected]);
+
+  // Before the switch: the prepared CA. During the overlap: the CA now in use.
+  const pem = cas?.next ?? (cas?.overlapEndsAt ? cas.current : null);
+
+  if (!pem) return null;
+
+  return (
+    <section>
+      <h2>Your node&apos;s new CA</h2>
+      {cas?.next ? (
+        <p>Your node has a new CA ready. Install it on this phone before the switch.</p>
+      ) : (
+        <p>
+          Your node switched to a new CA. If you have not yet, install it on this phone before{' '}
+          {new Date(cas!.overlapEndsAt!).toLocaleDateString()}. After that, this phone needs it to reach your node.
+        </p>
+      )}
+      <button onClick={() => saveCaFile(pem)}>Download the new CA</button>
+      <details>
+        <summary>How to install it</summary>
+        <ul>
+          <li>
+            Android: open Settings → Security &amp; privacy → More security &amp; privacy → Encryption &amp; credentials
+            → Install a certificate → CA certificate, and pick idknet-ca-new.crt from Downloads.
+          </li>
+          <li>
+            iPhone: open the file, then Settings → General → VPN &amp; Device Management to install it. Then turn on
+            full trust in Settings → General → About → Certificate Trust Settings.
+          </li>
+        </ul>
+        <p>Then close this app fully and open it again.</p>
+      </details>
+    </section>
   );
 }
 

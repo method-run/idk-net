@@ -95,12 +95,13 @@ afterAll(async () => {
   await upstream.close();
 });
 
-function buildApp(trustedDevicesDb: TrustedDevicesDb): FastifyInstance {
+function buildApp(trustedDevicesDb: TrustedDevicesDb, identity: Partial<IdentityService> = {}): FastifyInstance {
   return buildPeerApp({
     identityService: {
       ...createIdentityService({ db: stubIdentityDb, encryptionSecret: JWT_SECRET }),
       // The stub db holds no node key. The friend's node is a mock, so any headers do.
       signRequest: async () => ({}) as Awaited<ReturnType<IdentityService['signRequest']>>,
+      ...identity,
     },
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb,
@@ -211,6 +212,28 @@ test('GET /device-rpc/services lists the services with their same-door paths', a
 
   expect(res.statusCode).toBe(200);
   expect(res.json()).toEqual({ services: [{ name: 'guestbook', path: '/guestbook/' }] });
+});
+
+test('GET /device-rpc/ca gives a trusted device the current CA, the new CA, and the end of the overlap', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const endsAt = new Date('2027-01-12T00:00:00Z');
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)), {
+    getCustomCaCert: async () => 'CURRENT PEM',
+    getNextCaCert: async () => null,
+    getCaOverlap: async () => ({ endsAt, latestEnd: endsAt, crossSignedPem: 'COPY' }),
+  });
+  await app.ready();
+
+  const ts = Date.now();
+  const signature = await signDeviceRequest(privateKey, 'GET', '/device-rpc/ca', ts, null);
+  const res = await app.inject({ method: 'GET', url: '/device-rpc/ca', headers: signedHeaders(signature, jwk, ts) });
+  const unsigned = await app.inject({ method: 'GET', url: '/device-rpc/ca' });
+
+  await app.close();
+
+  expect(res.statusCode).toBe(200);
+  expect(res.json()).toEqual({ current: 'CURRENT PEM', next: null, overlapEndsAt: endsAt.toISOString() });
+  expect(unsigned.statusCode).toBe(401);
 });
 
 test('an action without a signature is refused', async () => {
