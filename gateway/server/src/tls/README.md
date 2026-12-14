@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 79% (43/54) · 1 deferred
+◐ 81% (43/53) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -78,14 +78,14 @@ You replace the personal CA in Settings, in two steps. You can replace it when i
 
 **The steps.**
 
-1. **Prepare.** The node makes a P-384 CA with the role "next". You install it on your computers and phones. A device can trust both CAs at once, so this breaks nothing.
+1. **Prepare.** The node makes a P-384 CA with the role "next". You install it on your computers and phones. A device can trust both CAs at once, so this breaks nothing. Install the new CA on each browser you use before you switch. If you forget one, click past the warning once, sign in, and download it from Settings → Personal CA.
 2. **Switch.** The current CA becomes "previous", and "next" becomes current. The node signs new door certificates with the new CA, swaps them into the running doors, and sends your new card to every friend (see [Address updates and gossip](../../../../docs/features/gossip.md "gossip")).
 3. **Overlap.** The old CA signs a copy of the new CA, which runs out when the overlap ends. The public door sends its certificate with this cross-signed copy. A caller that trusts only the old CA follows the chain to the old CA. A caller that trusts the new CA stops at the new CA. The admin door sends the new chain only, so a browser or phone at home that misses the new CA shows it at once, while you are at home to fix it.
 4. **End.** The node deletes the old CA key and the cross-signed copy. The public door then sends the new chain only.
 
 The two CAs must have different names, or the chain checks fail. Each new CA has the year in its name.
 
-The overlap lasts 30 days. You can end it early or extend it. An extension signs a new cross-signed copy, and it can not go past the old CA's own end date. The panel lists your friends and trusted devices, each with "has the new CA" or "not yet". A friend has it when they confirm your new card. A phone has it when it passes the test on the admin door (see [Trusted devices](../device-rpc/README.md "trusted-devices")). When everyone has it, the panel and the dashboard offer to end the overlap. If you set up email, the node emails you 3 days before the end when anyone is still on "not yet".
+The overlap lasts 30 days. You can end it early or extend it. An extension signs a new cross-signed copy, and it can not go past the old CA's own end date. The panel lists your friends and trusted devices, each with "has the new CA" or "not yet". A friend has it when they confirm your new card. A phone has it when it passes the test on the admin door. A phone whose app and road screen get Let's Encrypt shows "not needed" (see [Trusted devices](../device-rpc/README.md "trusted-devices")). When everyone has it, the panel and the dashboard offer to end the overlap. If you set up email, the node emails you 3 days before the end when anyone is still on "not yet".
 
 A friend's node that is offline past the end can not reach your public door. But your node's sends go to the friend's own door, under the friend's CA, so your new card still reaches them when they come back.
 
@@ -131,8 +131,8 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] Give each new CA its own name, with the year in it, and a subject key ID, and put the authority key ID in each leaf. Two CAs with the same name break the cross-signed path. Never give a CA a path length limit, because it breaks the cross-signed path too
   - [x] Show the CA's key type, start date, and end date in Settings
   - [x] Warn in Settings and on the dashboard when the key type is older than P-384, or the CA runs out within a year
-  - [x] In the easy mode, say "Devices: not needed. You use Let's Encrypt", and leave devices out of the overlap list
-- [/] Replace the CA in two steps, with an overlap for the old one
+  - [x] In the easy mode, show a device as "not needed" only when its app and its road screen get Let's Encrypt, because a door sends the CA leaf to an IP address in every mode
+- [x] Replace the CA in two steps, with an overlap for the old one
   - [x] Prepare a next CA, offer its download, and let the owner cancel it ([CaPanel.tsx](../../../client/src/pages/CaPanel.tsx))
   - [x] Switch: sign new leaves with the new CA, swap them into the running doors, and send the new card to every friend ([routes.ts](../identity/routes.ts))
   - [x] Sign a cross-signed copy of the new CA with the old one, and send it on the public door only ([custom-ca.ts](custom-ca.ts), [door-certs.ts](door-certs.ts))
@@ -140,7 +140,6 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] Extend the overlap with a new cross-signed copy, no later than the old CA's own end date
   - [x] Offer the new CA on the road screen, to trusted devices only, so a phone that does not trust the admin door's new certificate yet can install it ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
   - [x] Test the road-screen download on an iPhone or iPad, which installs a CA only as a profile, and change the steps if needed (tested on iPadOS 26.5: iOS offers the file as a profile)
-  - [ ] Give a device that is not a trusted device, such as a laptop browser, a way to get the new CA after the switch with no warning to click past
   - [x] List friends and trusted devices with "has the new CA" or "not yet", and offer to end the overlap when everyone has it ([ca-status.ts](../identity/ca-status.ts))
   - [x] Email the owner 3 days before the end when anyone is still on "not yet", once for each end date ([ca-reminder.ts](../identity/ca-reminder.ts))
   - [x] Test over real TLS ([ca-overlap.test.ts](ca-overlap.test.ts)): during the overlap a caller with either CA, or both, connects to the public door, after the end only the new CA works, and the admin door never accepts the old CA. Check only that the call connects or fails, because the client does not report the path it checked

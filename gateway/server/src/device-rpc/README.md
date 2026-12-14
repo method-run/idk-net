@@ -23,7 +23,7 @@ tags:
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 70% (14/20) · 2 dropped
+◐ 78% (15/19) · 2 dropped
 <!-- idk-plans:progress:end -->
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
@@ -65,7 +65,9 @@ It sends `x-device-signature` (hex, IEEE-P1363), `x-device-public-key` (JWK), an
 
 Each action route needs a freshly signed request. Sign-out does not, because an unsigned sign-out can only end a session. The [Proxy](../proxy/README.md "proxy") accepts the device session cookie for service traffic, the same as an admin session.
 
-**The CA test.** After you [replace the personal CA](../tls/README.md "tls"), the node must know which devices trust the new CA. Page code can not see which CA the browser trusts, so the device makes a test request. When the app starts, it sends a signed `POST /device-rpc/ca-check` to its own address, the admin door. It does this whether or not you are signed in with your password ([ca-check-in.ts](../../../client/src/lib/ca-check-in.ts), [routes.ts](routes.ts)). An app at another address, such as a Duck DNS admin name, would need the LAN address from the sign-in reply and a cross-site request. That is planned. The admin door sends only the new CA's chain, so the request gets through only when the phone trusts the new CA. The node then checks the signature and records that this device trusts the current CA. One request is both the test and the report, so a phone can not claim the CA without passing the test. Today the admin door sends no CORS headers for it, so only an app at the door's own address can call it. Chrome on Android may ask for access to devices on the local network once the cross-site request lands.
+**The CA test.** After you [replace the personal CA](../tls/README.md "tls"), the node must know which devices trust the new CA. Page code can not see which CA the browser trusts, so the device makes a test request. When the app starts, it sends a signed `POST /device-rpc/ca-check` to its own address, the admin door. It does this whether or not you are signed in with your password ([ca-check-in.ts](../../../client/src/lib/ca-check-in.ts), [routes.ts](routes.ts)). At an IP address, the admin door sends only the new CA's chain, so the request gets through only when the phone trusts the new CA. The node then checks the signature and records that this device trusts the current CA. One request is both the test and the report, so a phone can not claim the CA without passing the test. The route sends no CORS headers, so only an app at the door's own address can call it.
+
+**Which address each device uses.** Each app install is its own trusted device, at the address you installed it from. The node records the address each device last used on each door: the app's own address, from the CA test, and the road screen's address, from the sign-in on the public door. It also records whether the door sent Let's Encrypt there: the certificate it sent is not signed by the personal CA. A door sends Let's Encrypt only for a Duck DNS name in the easy mode. At an IP address, or in the private mode, a device uses the personal CA. So the CA panel shows each device as "has the new CA", "not yet", "needs the new CA, not tested" (its app gets Let's Encrypt, so it can not run the test, but the road screen uses the personal CA), or "not needed, uses Let's Encrypt". Until the node knows the app's own address, a device counts as "not yet".
 
 Only a pass means something. A failed test looks the same as no network, a refused permission, or a phone that is not at home, so a device stays on "not yet" until it passes. A browser where you once clicked past the admin door's warning can pass without the CA, so the owner can also mark a device by hand.
 
@@ -105,10 +107,9 @@ Only a pass means something. A failed test looks the same as no network, a refus
   - [x] Revoke by removing the device, and offer "Enroll this phone again" on a refused phone's road screen ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
   - [x] Scan the enrollment QR code inside the app, so an installed app enrolls itself and not the browser ([EnrollDevice.tsx](../../../client/src/pages/EnrollDevice.tsx))
 - [/] Let a device show that it trusts the node's current CA
-  - [ ] Put the node's LAN address, and the next CA during "Prepare", in the sign-in reply, for an app at another address
   - [x] Answer a signed `POST /device-rpc/ca-check` on the admin door, from the app at the door's own address, and record the CA for the device
-  - [ ] Allow the CA test from an app at another address (CORS), and answer the preflight with `Access-Control-Allow-Private-Network: true`
-  - [ ] Let the owner mark a device as "has the new CA" by hand, for a test that can not run
+  - [x] Record the address each device last used on each door, and whether the door sent Let's Encrypt there, so the CA panel shows which devices need the personal CA
+  - [ ] Let the owner mark a device as "has the new CA" by hand, for a device whose test can not run
   - [x] Test that the route refuses an unsigned request, a removed device, and other origins
 - [ ] End a removed device's session at once: the service proxy accepts a device session cookie until it runs out, without checking that the device is still enrolled
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
