@@ -1,5 +1,6 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Server as HttpsServer } from 'node:https';
 import { buildPeerApp, buildAdminApp } from './app.js';
 import { createDbClient } from './db/client.js';
 import { createAuthDb } from './db/auth-db.js';
@@ -16,10 +17,11 @@ import { runMigrations } from './db/migrate.js';
 import { computeHashDomain } from './crypto/hash-domain.js';
 import { primaryEndpoint } from './crypto/contact-card.js';
 import { startConnectivityLoop } from './identity/connectivity-loop.js';
-import { startCardDeliveryLoop } from './identity/broadcast-card.js';
+import { startCardDeliveryLoop, broadcastContactCard } from './identity/broadcast-card.js';
 import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
 import { createDoorCertificates } from './tls/door-certs.js';
 import { startRenewalLoop } from './tls/renewal.js';
+import { createServingCertRefresher } from './tls/serving-cert-refresh.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -91,7 +93,7 @@ async function main() {
     encryptionSecret: ENCRYPTION_SECRET,
     nodeUrl: NODE_URL,
     httpsPort: HTTPS_PORT,
-    certExtraSans: sidecarLanIp ? [...envCertSans, sidecarLanIp] : envCertSans,
+    certExtraSans: envCertSans,
   });
   const notificationService = createNotificationService({
     db: notificationDb,
@@ -110,7 +112,7 @@ async function main() {
   // secure context on the LAN — the thing a PWA + crypto.subtle require. Falls back to
   // the self-signed cert when no CA exists; LE (when configured) still wins at the
   // listener wiring below.
-  await identityService.ensureServingCert();
+  await identityService.ensureServingCert({ lanIp: sidecarLanIp });
 
   const identity = await identityService.getIdentity();
   const ownHashDomain = identity ? computeHashDomain(identity.publicKey) : '';
@@ -141,17 +143,45 @@ async function main() {
     silent: () => {},
   };
 
+  // Both doors send the personal-CA certificate by default. In the easy trust mode, a
+  // caller that asks for the Duck DNS name gets the stored Let's Encrypt certificate
+  // instead, so a browser that never installed your CA trusts the door. Friends' nodes
+  // ask for <hash>.idknet, so they keep getting the certificate they pin.
+  const doorCerts = tls ? createDoorCertificates({ cert: tls.certPem, key: tls.keyPem }) : null;
+  const storedLe = doorCerts ? await identityService.getLetsEncryptCert() : null;
+
+  if (doorCerts && storedLe && (await identityService.getTrustMode()) === 'easy') {
+    doorCerts.setLetsEncrypt({ cert: storedLe.certPem, key: storedLe.keyPem, notAfter: storedLe.notAfter });
+  }
+
   // The admin name follows the LAN address, so each check asks the sidecar again. Without
   // a sidecar, the node uses the LAN address the owner put in IDK_CERT_EXTRA_SANS.
   const sidecarUrl = process.env.IDK_SIDECAR_URL;
-  const getLanIp = async () => (sidecarUrl ? await fetchSidecarLanIp(sidecarUrl) : null) ?? configuredLanIp;
-  const connectivityLoop = startConnectivityLoop(
-    identityService,
-    trustStoreDb,
-    bootLogger as any,
+  const getSidecarLanIp = sidecarUrl ? () => fetchSidecarLanIp(sidecarUrl) : undefined;
+  const getLanIp = async () => (await getSidecarLanIp?.()) ?? configuredLanIp;
+
+  // After each connectivity check, and when Settings change an address, sign a new
+  // personal-CA certificate if one is due and give it to both doors, with no restart.
+  const servingCert = doorCerts
+    ? createServingCertRefresher({
+        identityService,
+        getSidecarLanIp,
+        initialSidecarLanIp: sidecarLanIp,
+        setDoorDefault: (cert) => doorCerts.setDefault(cert),
+        // The contact card carries the leaf's fingerprint for older friends' nodes.
+        onResigned: () => {
+          broadcastContactCard(identityService, trustStoreDb, bootLogger as any).catch((err) => {
+            bootLogger.error({ err }, 'tls: sending the card after a new certificate failed');
+          });
+        },
+        log: bootLogger as any,
+      })
+    : null;
+  const connectivityLoop = startConnectivityLoop(identityService, trustStoreDb, bootLogger as any, {
     notificationService,
     getLanIp,
-  );
+    afterCheck: servingCert ? () => servingCert.refresh() : undefined,
+  });
   const cardDeliveryLoop = startCardDeliveryLoop({ identityService, trustStoreDb, log: bootLogger as any });
 
   // The services table is the list of services your node offers. The guestbook row is
@@ -176,17 +206,6 @@ async function main() {
     allowedInternalCidrs: INTERNAL_CIDRS,
     jwtSecret: JWT_SECRET,
   };
-  // Both doors send the personal-CA certificate by default. In the easy trust mode, a
-  // caller that asks for the Duck DNS name gets the stored Let's Encrypt certificate
-  // instead, so a browser that never installed your CA trusts the door. Friends' nodes
-  // ask for <hash>.idknet, so they keep getting the certificate they pin.
-  const doorCerts = tls ? createDoorCertificates({ cert: tls.certPem, key: tls.keyPem }) : null;
-  const storedLe = doorCerts ? await identityService.getLetsEncryptCert() : null;
-
-  if (doorCerts && storedLe && (await identityService.getTrustMode()) === 'easy') {
-    doorCerts.setLetsEncrypt({ cert: storedLe.certPem, key: storedLe.keyPem, notAfter: storedLe.notAfter });
-  }
-
   // The Let's Encrypt check runs at boot, once a day, and at once when Settings change the
   // trust mode or the Duck DNS name. In the private mode it only keeps Let's Encrypt off.
   const renewalLoop = doorCerts
@@ -210,12 +229,18 @@ async function main() {
     connectivityLoop,
     notificationService,
     letsEncrypt: renewalLoop ?? undefined,
+    servingCert: servingCert ?? undefined,
     lanIp: sidecarLanIp ?? configuredLanIp,
   };
 
   const httpPeerApp = buildPeerApp(peerOptions);
   const httpsPeerApp = doorCerts ? buildPeerApp({ ...peerOptions, https: doorCerts.httpsOptions() }) : null;
   const httpsAdminApp = doorCerts ? buildAdminApp({ ...adminOptions, https: doorCerts.httpsOptions() }) : null;
+
+  // So a new personal-CA certificate reaches both running doors. Fastify types its server
+  // as plain HTTP, but these doors are HTTPS servers.
+  if (doorCerts && httpsPeerApp) doorCerts.attach(httpsPeerApp.server as unknown as HttpsServer);
+  if (doorCerts && httpsAdminApp) doorCerts.attach(httpsAdminApp.server as unknown as HttpsServer);
 
   // Close the DB once when the first listener (httpPeerApp) shuts down — all
   // listeners share the same connection pool.

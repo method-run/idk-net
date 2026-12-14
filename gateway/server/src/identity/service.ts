@@ -6,6 +6,8 @@ import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
 import { generateCa, signLeaf, describeCa, type CaCurve } from '../tls/custom-ca.js';
 import { X509Certificate } from 'node:crypto';
+import { isIP } from 'node:net';
+import { ipv6ToBytes } from '../net/ip-classify.js';
 
 /**
  * How devices trust the node. 'private': only the personal CA, which each device installs.
@@ -193,11 +195,15 @@ export interface IdentityService {
   /**
    * Replace the served cert with a CA-signed leaf (when a CA exists) so a device that
    * trusts the CA gets a valid secure context — the thing a PWA + crypto.subtle require.
-   * Idempotent: a no-op once the served cert is already a fresh CA-leaf covering the
-   * node's addresses; keeps the self-signed fallback when no CA exists yet. Called at
-   * boot after ensureCustomCa.
+   * Signs a new leaf when the current one misses one of the node's addresses, has one the
+   * node no longer has, or runs out soon; else a no-op. Keeps the self-signed fallback
+   * when no CA exists yet. Called at boot, and after an address may have changed.
+   * Returns true when it signed a new leaf, so the caller can swap it into the doors.
    */
-  ensureServingCert(): Promise<void>;
+  ensureServingCert(options?: {
+    /** The host's LAN address now. Null or left out: no LAN address in the leaf. */
+    lanIp?: string | null;
+  }): Promise<boolean>;
   getDuckdnsConfig(): Promise<DuckdnsConfig | null>;
   getDuckdnsStatus(): Promise<DuckdnsStatus | null>;
   setDuckdnsConfig(config: DuckdnsConfig): Promise<void>;
@@ -281,11 +287,36 @@ function _duckdnsStatus(row: IdentityRow): DuckdnsStatus | null {
   };
 }
 
+// One SAN in a form that compares equal however it is written: Node prints an IPv6
+// address in the certificate in a longer form than the one the node has.
+function _sanKey(value: string): string {
+  const version = isIP(value);
+
+  if (version === 6) return `ip:${ipv6ToBytes(value.toLowerCase())?.join('.')}`;
+  if (version === 4) return `ip:${value}`;
+
+  return `dns:${value.toLowerCase()}`;
+}
+
+// The SANs of a certificate, from Node's "DNS:a, IP Address:b" text.
+function _certSanKeys(cert: X509Certificate): Set<string> {
+  const keys = new Set<string>();
+
+  for (const entry of (cert.subjectAltName ?? '').split(', ')) {
+    const value = entry.replace(/^(DNS|IP Address):/, '');
+
+    if (value) keys.add(_sanKey(value));
+  }
+
+  return keys;
+}
+
 /**
- * Whether the currently-served cert is a CA-signed leaf that still covers the addresses
- * we want to serve and isn't near expiry — i.e. no re-sign needed. Returns false for the
+ * Whether the currently-served cert is a CA-signed leaf with exactly the addresses we want
+ * to serve, and isn't near expiry — i.e. no re-sign needed. Returns false for the
  * self-signed fallback (its signature won't verify against the CA), an expired/expiring
- * leaf, or missing SANs. Lets ensureServingCert stay idempotent across boots.
+ * leaf, a missing SAN, or an extra one, such as a Duck DNS name after a disconnect. Lets
+ * ensureServingCert stay idempotent.
  *
  * @complexity O(n) in the SAN count
  */
@@ -299,8 +330,10 @@ function _servingCertIsFresh(certPem: string, caCertPem: string, sans: string[])
 
     if (new Date(cert.validTo).getTime() < Date.now() + LEAF_RENEW_MARGIN_MS) return false;
 
-    const san = cert.subjectAltName ?? '';
-    return sans.every((s) => san.includes(s));
+    const have = _certSanKeys(cert);
+    const want = new Set(sans.map(_sanKey));
+
+    return have.size === want.size && [...want].every((key) => have.has(key));
   } catch {
     return false;
   }
@@ -454,13 +487,13 @@ export function createIdentityService(options: {
       return describeCaForOwner(ca.certPem, new Date());
     },
 
-    async ensureServingCert() {
+    async ensureServingCert(ensureOptions) {
       const row = await db.getIdentity();
       const ca = await db.getCurrentCa();
 
       if (!row || !ca) {
         // No CA yet — keep serving the self-signed fallback ensureIdentity backfilled.
-        return;
+        return false;
       }
 
       const sans = ['localhost', '127.0.0.1'];
@@ -482,6 +515,7 @@ export function createIdentityService(options: {
       if (row.connectivityLastDetectedIp) sans.push(row.connectivityLastDetectedIp);
 
       sans.push(...certExtraSans);
+      if (ensureOptions?.lanIp) sans.push(ensureOptions.lanIp);
 
       // M1.1 — the node's own .idknet names, so a device that resolves .idknet (home LAN
       // DNS / WireGuard tunnel) reaches services natively under this same trusted leaf: the
@@ -492,10 +526,10 @@ export function createIdentityService(options: {
         sans.push(`${row.hashDomain}.idknet`, `*.${row.hashDomain}.idknet`);
       }
 
-      // Idempotent: only re-sign when the served cert isn't already a CA-leaf covering
+      // Idempotent: only re-sign when the served cert isn't already a CA-leaf with exactly
       // these addresses and comfortably unexpired.
       if (row.tlsCertPem && _servingCertIsFresh(row.tlsCertPem, ca.certPem, sans)) {
-        return;
+        return false;
       }
 
       const caKeyBytes = decryptPrivateKey({ encrypted: ca.keyEncrypted, iv: ca.keyIv }, encryptionSecret);
@@ -515,6 +549,8 @@ export function createIdentityService(options: {
         tlsKeyIv: iv,
         tlsFingerprint: computeCertFingerprint(leaf.certPem),
       });
+
+      return true;
     },
 
     async updateNickname(nickname: string) {

@@ -15,6 +15,14 @@ const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 /** Ask for the host's LAN address now. Returns null when it is not known. */
 export type LanIpSource = () => Promise<string | null>;
 
+export interface ConnectivityLoopOptions {
+  notificationService?: NotificationService;
+  /** Where the admin name gets the LAN address. Without it, the admin name records an error. */
+  getLanIp?: LanIpSource;
+  /** Runs after each check, when the addresses may have changed. Must not throw. */
+  afterCheck?: () => Promise<void>;
+}
+
 export interface ConnectivityLoop {
   /**
    * Run a refresh now, outside of the regular schedule. The synchronous parts
@@ -49,9 +57,10 @@ async function refreshOnce(
   identityService: IdentityService,
   trustStoreDb: TrustStoreDb,
   log: FastifyBaseLogger,
-  notificationService?: NotificationService,
-  getLanIp?: LanIpSource,
+  options: ConnectivityLoopOptions,
 ): Promise<void> {
+  const { notificationService, getLanIp } = options;
+
   // Step 1: detect public IP. Failure is non-fatal — log and continue with
   // the rest of the tick so a temporary outage of public-IP providers doesn't
   // block Duck DNS or the broadcast paths.
@@ -78,6 +87,9 @@ async function refreshOnce(
 
   // Step 3: auto-update stored nodeUrl + broadcast (IP-literal endpoint case).
   await maybeAutoUpdateAndBroadcast(identityService, trustStoreDb, log, notificationService, duckdnsConfig, detectedIp);
+
+  // Step 3b: the addresses may have changed, so the doors' certificate may need them.
+  await options.afterCheck?.();
 
   // Step 4: fire admin webhook on effective-address change. Dispatched without
   // awaiting so a slow webhook can't block admin Settings UI actions that
@@ -276,24 +288,22 @@ export function startConnectivityLoop(
   identityService: IdentityService,
   trustStoreDb: TrustStoreDb,
   log: FastifyBaseLogger,
-  notificationService?: NotificationService,
-  /** Where the admin name gets the LAN address. Without it, the admin name records an error. */
-  getLanIp?: LanIpSource,
+  options: ConnectivityLoopOptions = {},
 ): ConnectivityLoop {
   // Don't block boot on the initial tick; just log unexpected failures.
-  refreshOnce(identityService, trustStoreDb, log, notificationService, getLanIp).catch((err) => {
+  refreshOnce(identityService, trustStoreDb, log, options).catch((err) => {
     log.error({ err }, 'connectivity: initial refresh threw unexpectedly');
   });
 
   const interval = setInterval(() => {
-    refreshOnce(identityService, trustStoreDb, log, notificationService, getLanIp).catch((err) => {
+    refreshOnce(identityService, trustStoreDb, log, options).catch((err) => {
       log.error({ err }, 'connectivity: scheduled refresh threw unexpectedly');
     });
   }, CONNECTIVITY_REFRESH_MS);
 
   return {
     async triggerNow() {
-      await refreshOnce(identityService, trustStoreDb, log, notificationService, getLanIp);
+      await refreshOnce(identityService, trustStoreDb, log, options);
     },
     stop() {
       clearInterval(interval);

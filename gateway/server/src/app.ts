@@ -78,6 +78,8 @@ export interface AdminAppOptions {
   letsEncrypt?: { triggerNow(): Promise<void> };
   /** The host LAN IP from the sidecar, so Settings can link to the LAN address. */
   lanIp?: string | null;
+  /** Signs a new personal-CA certificate when an address changes, and swaps it into the doors. */
+  servingCert?: { refresh(): Promise<void> };
 }
 
 /**
@@ -305,7 +307,7 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
       options.trustStoreDb,
       options.connectivityLoop,
       options.notificationService,
-      { letsEncrypt: options.letsEncrypt, lanIp: options.lanIp },
+      { letsEncrypt: options.letsEncrypt, lanIp: options.lanIp, servingCert: options.servingCert },
     );
   });
 

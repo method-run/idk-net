@@ -413,6 +413,34 @@ test('ensureServingCert is idempotent — no re-sign when the leaf is already fr
   expect((await service.getTlsCert())!.fingerprint).toBe(first);
 });
 
+test('ensureServingCert says whether it signed a new leaf, and follows the LAN address it is given', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+
+  expect(await service.ensureServingCert({ lanIp: '192.168.1.20' })).toBe(true);
+  expect(await service.ensureServingCert({ lanIp: '192.168.1.20' })).toBe(false);
+  expect(await service.ensureServingCert({ lanIp: '192.168.1.21' })).toBe(true);
+
+  const san = new X509Certificate((await service.getTlsCert())!.certPem).subjectAltName ?? '';
+  expect(san).toContain('IP Address:192.168.1.21');
+  expect(san).not.toContain('IP Address:192.168.1.20');
+});
+
+test('ensureServingCert drops the Duck DNS names after you disconnect Duck DNS', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  await service.setDuckdnsConfig({ hostname: 'mynode', adminHostname: 'mynode-admin', token: 'abc-123' });
+  await service.ensureServingCert();
+  expect(new X509Certificate((await service.getTlsCert())!.certPem).subjectAltName).toContain('mynode-admin');
+
+  await service.clearDuckdnsConfig();
+
+  expect(await service.ensureServingCert()).toBe(true);
+  expect(new X509Certificate((await service.getTlsCert())!.certPem).subjectAltName).not.toContain('duckdns.org');
+});
+
 test('ensureServingCert includes operator-supplied extra SANs (e.g. the host LAN IP)', async () => {
   const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET, certExtraSans: ['192.168.1.50'] });
   await service.ensureIdentity();
@@ -429,15 +457,39 @@ test('_servingCertIsFresh: the self-signed fallback is not fresh (issuer ≠ CA)
   expect(_test.servingCertIsFresh(certPem, ca.certPem, ['localhost'])).toBe(false);
 });
 
-test('_servingCertIsFresh: a CA-leaf covering the desired SANs is fresh', async () => {
+test('_servingCertIsFresh: a CA-leaf with exactly the desired SANs is fresh, in any order or IPv6 form', async () => {
   const ca = await generateCa('test CA');
   const leaf = await signLeaf({
     caCertPem: ca.certPem,
     caKeyPem: ca.keyPem,
     commonName: 'node',
-    sans: ['localhost', '127.0.0.1', '10.0.0.5'],
+    sans: ['localhost', '127.0.0.1', '10.0.0.5', 'fd00::1'],
   });
-  expect(_test.servingCertIsFresh(leaf.certPem, ca.certPem, ['localhost', '10.0.0.5'])).toBe(true);
+  expect(
+    _test.servingCertIsFresh(leaf.certPem, ca.certPem, ['fd00:0:0:0:0:0:0:1', '10.0.0.5', '127.0.0.1', 'LOCALHOST']),
+  ).toBe(true);
+});
+
+test('_servingCertIsFresh: a CA-leaf with a SAN the node no longer has is not fresh (drops the old name)', async () => {
+  const ca = await generateCa('test CA');
+  const leaf = await signLeaf({
+    caCertPem: ca.certPem,
+    caKeyPem: ca.keyPem,
+    commonName: 'node',
+    sans: ['localhost', 'alice.duckdns.org'],
+  });
+  expect(_test.servingCertIsFresh(leaf.certPem, ca.certPem, ['localhost'])).toBe(false);
+});
+
+test('_servingCertIsFresh: one address is not taken for a longer one that starts with it', async () => {
+  const ca = await generateCa('test CA');
+  const leaf = await signLeaf({
+    caCertPem: ca.certPem,
+    caKeyPem: ca.keyPem,
+    commonName: 'node',
+    sans: ['192.168.1.20'],
+  });
+  expect(_test.servingCertIsFresh(leaf.certPem, ca.certPem, ['192.168.1.2'])).toBe(false);
 });
 
 test('_servingCertIsFresh: a CA-leaf missing a desired SAN is not fresh (triggers re-sign)', async () => {
