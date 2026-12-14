@@ -163,6 +163,8 @@ export const nodeCas = pgTable('node_cas', {
   // Only on the previous CA, during the overlap: its signed copy of the new CA, and the end.
   crossSignedPem: text('cross_signed_pem'),
   overlapEndsAt: timestamp('overlap_ends_at', { withTimezone: true }),
+  // Only on the previous CA: when the node emailed the owner that the overlap ends soon.
+  overlapRemindedAt: timestamp('overlap_reminded_at', { withTimezone: true }),
 });
 
 /**

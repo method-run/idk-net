@@ -37,6 +37,8 @@ export interface StoredCa {
   crossSignedPem?: string | null;
   /** Only on the previous CA: when the overlap ends. */
   overlapEndsAt?: Date | null;
+  /** Only on the previous CA: when the node emailed the owner that the overlap ends soon. */
+  overlapRemindedAt?: Date | null;
 }
 
 /** The overlap after a switch: the public door still lets in callers that trust only the old CA. */
@@ -46,6 +48,8 @@ export interface CaOverlap {
   latestEnd: Date;
   /** The old CA's signed copy of the new CA, sent on the public door. */
   crossSignedPem: string;
+  /** When the node emailed the owner that this overlap ends soon. An extension clears it. */
+  remindedAt: Date | null;
 }
 
 /** Thrown when a step of replacing the CA does not fit the current state, such as a switch with no new CA. */
@@ -132,8 +136,10 @@ export interface IdentityDb {
   getPreviousCa(): Promise<StoredCa | null>;
   /** In one step: the current CA becomes previous, with the overlap; the next CA becomes current. */
   switchToNextCa(overlap: { crossSignedPem: string; endsAt: Date }): Promise<void>;
-  /** Store a new copy and end for the overlap. */
+  /** Store a new copy and end for the overlap, and clear the reminder. */
   setOverlap(overlap: { crossSignedPem: string; endsAt: Date }): Promise<void>;
+  /** Record when the node emailed the owner that the overlap ends soon. */
+  setOverlapReminded(at: Date): Promise<void>;
   /** Delete the old CA, its key, and its copy. */
   deletePreviousCa(): Promise<void>;
   setDuckdnsConfig(data: {
@@ -249,6 +255,8 @@ export interface IdentityService {
   extendCaOverlap(): Promise<CaOverlap>;
   /** End the overlap: delete the old CA's key and its copy. */
   endCaOverlap(): Promise<void>;
+  /** Record that the owner got the email that the overlap ends soon. */
+  markCaOverlapReminded(): Promise<void>;
   /**
    * Replace the served cert with a CA-signed leaf (when a CA exists) so a device that
    * trusts the CA gets a valid secure context — the thing a PWA + crypto.subtle require.
@@ -582,7 +590,7 @@ export function createIdentityService(options: {
 
       if (!previous?.crossSignedPem) return null;
 
-      return describeOverlap(previous.certPem, previous.crossSignedPem);
+      return describeOverlap(previous.certPem, previous.crossSignedPem, previous.overlapRemindedAt ?? null);
     },
 
     async extendCaOverlap() {
@@ -599,6 +607,10 @@ export function createIdentityService(options: {
 
     async endCaOverlap() {
       await db.deletePreviousCa();
+    },
+
+    async markCaOverlapReminded() {
+      await db.setOverlapReminded(new Date());
     },
 
     async getCustomCaCert() {
@@ -961,11 +973,12 @@ function describeCaForOwner(certPem: string, now: Date): CaInfo {
 const CA_OVERLAP_MS = 30 * 24 * 60 * 60 * 1000;
 
 // The overlap as the copy says: it ends with the copy, and no later than the old CA.
-function describeOverlap(oldCaCertPem: string, crossSignedPem: string): CaOverlap {
+function describeOverlap(oldCaCertPem: string, crossSignedPem: string, remindedAt: Date | null = null): CaOverlap {
   return {
     endsAt: new Date(new X509Certificate(crossSignedPem).validTo),
     latestEnd: new Date(new X509Certificate(oldCaCertPem).validTo),
     crossSignedPem,
+    remindedAt,
   };
 }
 

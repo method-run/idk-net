@@ -169,6 +169,13 @@
       "when": 1800000000000,
       "tag": "0023_device_ca_confirmed",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1801000000000,
+      "tag": "0024_ca_overlap_reminder",
+      "breakpoints": true
     }
   ]
 }

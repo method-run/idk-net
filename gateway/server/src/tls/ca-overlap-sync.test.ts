@@ -1,11 +1,15 @@
 import { test, expect, vi } from 'vitest';
 import { createCaOverlapSync } from './ca-overlap.js';
+import type { CaOverlap } from '../identity/service.js';
 
 const DAY_MS = 86_400_000;
 const log = { info: vi.fn(), error: vi.fn() };
 
-function setup(overlap: { endsAt: Date; latestEnd: Date; crossSignedPem: string } | null) {
-  const identityService = { getCaOverlap: vi.fn(async () => overlap), endCaOverlap: vi.fn(async () => {}) };
+function setup(overlap: Omit<CaOverlap, 'remindedAt'> | null) {
+  const identityService = {
+    getCaOverlap: vi.fn(async (): Promise<CaOverlap | null> => overlap && { ...overlap, remindedAt: null }),
+    endCaOverlap: vi.fn(async () => {}),
+  };
   const setOverlapChain = vi.fn();
   return { identityService, setOverlapChain, sync: createCaOverlapSync({ identityService, setOverlapChain, log }) };
 }

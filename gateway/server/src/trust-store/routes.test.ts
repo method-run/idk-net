@@ -66,6 +66,7 @@ function createMockIdentityService(): IdentityService {
       throw new Error('not used');
     },
     async endCaOverlap() {},
+    async markCaOverlapReminded() {},
     async getCaInfo() {
       return null;
     },

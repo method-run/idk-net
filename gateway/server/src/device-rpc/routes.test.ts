@@ -223,7 +223,7 @@ test('GET /device-rpc/ca gives a trusted device the current CA, the new CA, and 
   const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)), {
     getCustomCaCert: async () => 'CURRENT PEM',
     getNextCaCert: async () => null,
-    getCaOverlap: async () => ({ endsAt, latestEnd: endsAt, crossSignedPem: 'COPY' }),
+    getCaOverlap: async () => ({ endsAt, latestEnd: endsAt, crossSignedPem: 'COPY', remindedAt: null }),
   });
   await app.ready();
 
