@@ -48,6 +48,7 @@ const PRIVATE = {
   trustMode: 'private',
   lanIp: '192.168.1.20',
   hasCert: false,
+  names: [],
   notAfter: null,
   lastAttemptAt: null,
   lastError: null,
@@ -76,6 +77,70 @@ test('in the easy way, Disconnect Duck DNS warns first, and disconnects only on 
   await userEvent.click(screen.getByRole('button', { name: 'Disconnect Duck DNS' }));
 
   expect(fetchMock).toHaveBeenCalledWith('/identity/duckdns', { method: 'DELETE' });
+});
+
+const DUCKDNS = { hostname: 'mynode', lastCheckedAt: null, lastSuccessAt: null, lastError: null, admin: null };
+
+test('shows the admin name and the LAN address it points at, or its last error', async () => {
+  const admin = { hostname: 'mynode-admin', ip: '192.168.1.20', lastSuccessAt: null, lastError: null };
+  answerPageLoads(PRIVATE, { ...DUCKDNS, admin });
+  const { unmount } = render(<Settings />);
+
+  expect(await screen.findByLabelText('Admin name (optional)')).toHaveValue('mynode-admin');
+  expect(screen.getByText(/mynode-admin\.duckdns\.org points at 192\.168\.1\.20\./)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /^https:\/\/mynode-admin\.duckdns\.org/ })).toHaveAttribute(
+    'target',
+    '_blank',
+  );
+  unmount();
+
+  answerPageLoads(PRIVATE, { ...DUCKDNS, admin: { ...admin, lastError: 'Duck DNS replied: KO' } });
+  render(<Settings />);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('mynode-admin.duckdns.org: Duck DNS replied: KO');
+});
+
+test('Save host sends the admin name with the Duck DNS name and token', async () => {
+  answerPageLoads(PRIVATE, DUCKDNS);
+  render(<Settings />);
+
+  await userEvent.type(await screen.findByLabelText('Admin name (optional)'), 'mynode-admin');
+  await userEvent.type(screen.getByLabelText('Duck DNS token'), 'abcdef01-2345');
+  await userEvent.click(screen.getByRole('button', { name: 'Save host' }));
+
+  const put = fetchMock.mock.calls.find(([url, init]) => url === '/identity/duckdns' && init?.method === 'PUT');
+  expect(JSON.parse(put![1].body)).toEqual({
+    hostname: 'mynode',
+    adminHostname: 'mynode-admin',
+    token: 'abcdef01-2345',
+  });
+});
+
+test('with Duck DNS set up, Save host can leave the token empty, and the node keeps the stored one', async () => {
+  answerPageLoads(PRIVATE, DUCKDNS);
+  render(<Settings />);
+
+  await userEvent.type(await screen.findByLabelText('Admin name (optional)'), 'mynode-admin');
+  await userEvent.click(screen.getByRole('button', { name: 'Save host' }));
+
+  const put = fetchMock.mock.calls.find(([url, init]) => url === '/identity/duckdns' && init?.method === 'PUT');
+  expect(JSON.parse(put![1].body)).toEqual({ hostname: 'mynode', adminHostname: 'mynode-admin' });
+});
+
+test('Save host shows why the node refused the change, next to the button', async () => {
+  answerPageLoads(PRIVATE, DUCKDNS);
+  const answer = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === '/identity/duckdns' && init?.method === 'PUT'
+      ? res({ error: 'The admin name must differ from the Duck DNS hostname' }, false, 400)
+      : answer(input, init),
+  );
+  render(<Settings />);
+
+  await userEvent.type(await screen.findByLabelText('Admin name (optional)'), 'mynode');
+  await userEvent.click(screen.getByRole('button', { name: 'Save host' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('The admin name must differ from the Duck DNS hostname');
 });
 
 test('has one address field, Host, and no separate home address', async () => {

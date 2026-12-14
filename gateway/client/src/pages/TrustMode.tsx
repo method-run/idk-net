@@ -7,6 +7,8 @@ export interface TrustStatus {
   /** The host LAN IP from the sidecar, or null when the node does not know it. */
   lanIp: string | null;
   hasCert: boolean;
+  /** The names the stored certificate covers. */
+  names: string[];
   notAfter: string | null;
   lastAttemptAt: string | null;
   lastError: string | null;
@@ -19,6 +21,27 @@ export interface PageLocation {
 }
 
 const DUCKDNS_SUFFIX = '.duckdns.org';
+
+/**
+ * The admin page by the admin name, on the port this page uses. Settings opens on the admin
+ * door, so its port is the admin door's port.
+ *
+ * @complexity O(1)
+ */
+export function adminNameUrl(adminName: string, location: PageLocation = window.location): string {
+  return `https://${adminName}${DUCKDNS_SUFFIX}${location.port ? `:${location.port}` : ''}/admin/`;
+}
+
+/** A link that opens the admin page by the admin name in a new tab, to test that it works. */
+export function AdminNameLink(props: { adminName: string; location?: PageLocation }) {
+  const url = adminNameUrl(props.adminName, props.location);
+
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer">
+      {url}
+    </a>
+  );
+}
 
 /** Save the trust mode on the node. The node applies it at once, with no restart. */
 export async function saveTrustMode(mode: TrustModeName): Promise<{ ok: boolean; error?: string }> {
@@ -98,10 +121,14 @@ export function LeaveEasyWarning(props: {
 export function TrustModeSection(props: {
   status: TrustStatus;
   hasDuckdns: boolean;
+  /** The admin name without `.duckdns.org`, when one is set. */
+  adminName?: string | null;
   onSaved: () => void;
   location?: PageLocation;
 }) {
   const { status } = props;
+  const adminHost = props.adminName ? `${props.adminName}${DUCKDNS_SUFFIX}` : null;
+  const adminCovered = adminHost !== null && status.names.includes(adminHost);
   const [leaving, setLeaving] = useState(false);
   const [justTurnedOn, setJustTurnedOn] = useState(false);
   const [error, setError] = useState('');
@@ -167,9 +194,17 @@ export function TrustModeSection(props: {
         <>
           <p>
             {status.hasCert && status.notAfter
-              ? `Certificate valid until ${new Date(status.notAfter).toLocaleDateString()}.`
+              ? `Certificate for ${status.names.join(' and ')}, valid until ${new Date(status.notAfter).toLocaleDateString()}.`
               : 'No certificate yet.'}
           </p>
+          {adminHost && status.hasCert && !adminCovered && !status.lastError && (
+            <p>Getting a certificate that also covers {adminHost}. This takes a minute or two.</p>
+          )}
+          {props.adminName && adminCovered && (
+            <p>
+              Try it: <AdminNameLink adminName={props.adminName} location={props.location} />
+            </p>
+          )}
           {status.lastAttemptAt && (
             <p>
               <small>Last attempt: {new Date(status.lastAttemptAt).toLocaleString()}</small>

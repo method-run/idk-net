@@ -35,6 +35,10 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         duckdnsLastCheckedAt: rows[0].duckdnsLastCheckedAt,
         duckdnsLastSuccessAt: rows[0].duckdnsLastSuccessAt,
         duckdnsLastError: rows[0].duckdnsLastError,
+        duckdnsAdminHostname: rows[0].duckdnsAdminHostname,
+        duckdnsAdminIp: rows[0].duckdnsAdminIp,
+        duckdnsAdminLastSuccessAt: rows[0].duckdnsAdminLastSuccessAt,
+        duckdnsAdminLastError: rows[0].duckdnsAdminLastError,
         connectivityLastCheckedAt: rows[0].connectivityLastCheckedAt,
         connectivityLastDetectedIp: rows[0].connectivityLastDetectedIp,
         webhookUrlEncrypted: rows[0].webhookUrlEncrypted,
@@ -126,6 +130,11 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
             duckdnsHostname: data.hostname,
             duckdnsTokenEncrypted: data.tokenEncrypted,
             duckdnsTokenIv: data.tokenIv,
+            duckdnsAdminHostname: data.adminHostname,
+            // The next update fills these in for the admin name as it is now.
+            duckdnsAdminIp: null,
+            duckdnsAdminLastSuccessAt: null,
+            duckdnsAdminLastError: null,
           })
           .where(eq(nodeIdentity.id, rows[0].id));
       }
@@ -144,6 +153,10 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
             duckdnsLastCheckedAt: null,
             duckdnsLastSuccessAt: null,
             duckdnsLastError: null,
+            duckdnsAdminHostname: null,
+            duckdnsAdminIp: null,
+            duckdnsAdminLastSuccessAt: null,
+            duckdnsAdminLastError: null,
             // The easy mode needs a Duck DNS name.
             trustMode: 'private',
           })
@@ -161,6 +174,21 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
             duckdnsLastCheckedAt: data.checkedAt,
             duckdnsLastSuccessAt: data.successAt ?? undefined,
             duckdnsLastError: data.error ?? null,
+          })
+          .where(eq(nodeIdentity.id, rows[0].id));
+      }
+    },
+
+    async recordDuckdnsAdminCheck(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db
+          .update(nodeIdentity)
+          .set({
+            duckdnsAdminIp: data.ip ?? undefined,
+            duckdnsAdminLastSuccessAt: data.successAt ?? undefined,
+            duckdnsAdminLastError: data.error ?? null,
           })
           .where(eq(nodeIdentity.id, rows[0].id));
       }

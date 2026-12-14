@@ -57,6 +57,10 @@ export interface IdentityDb {
     duckdnsLastCheckedAt: Date | null;
     duckdnsLastSuccessAt: Date | null;
     duckdnsLastError: string | null;
+    duckdnsAdminHostname: string | null;
+    duckdnsAdminIp: string | null;
+    duckdnsAdminLastSuccessAt: Date | null;
+    duckdnsAdminLastError: string | null;
     connectivityLastCheckedAt: Date | null;
     connectivityLastDetectedIp: string | null;
     webhookUrlEncrypted: string | null;
@@ -96,9 +100,15 @@ export interface IdentityDb {
   getCurrentCa(): Promise<StoredCa | null>;
   /** Store a new CA as the current one. Only for a node that has none yet. */
   addCurrentCa(data: { certPem: string; keyEncrypted: string; keyIv: string }): Promise<void>;
-  setDuckdnsConfig(data: { hostname: string; tokenEncrypted: string; tokenIv: string }): Promise<void>;
+  setDuckdnsConfig(data: {
+    hostname: string;
+    adminHostname: string | null;
+    tokenEncrypted: string;
+    tokenIv: string;
+  }): Promise<void>;
   clearDuckdnsConfig(): Promise<void>;
   recordDuckdnsCheck(data: { checkedAt: Date; successAt?: Date; error?: string }): Promise<void>;
+  recordDuckdnsAdminCheck(data: { ip?: string; successAt?: Date; error?: string }): Promise<void>;
   recordConnectivityCheck(data: { checkedAt: Date; detectedIp?: string }): Promise<void>;
   setWebhookConfig(data: { urlEncrypted: string; urlIv: string }): Promise<void>;
   clearWebhookConfig(): Promise<void>;
@@ -131,7 +141,17 @@ export interface TlsMaterial {
 
 export interface DuckdnsConfig {
   hostname: string;
+  /** The admin name: a second Duck DNS name, kept at the node's LAN address. Null when not set. */
+  adminHostname?: string | null;
   token: string;
+}
+
+export interface DuckdnsAdminStatus {
+  hostname: string;
+  /** The LAN address the admin name points at after the last good update. */
+  ip: string | null;
+  lastSuccessAt: Date | null;
+  lastError: string | null;
 }
 
 export interface DuckdnsStatus {
@@ -139,6 +159,7 @@ export interface DuckdnsStatus {
   lastCheckedAt: Date | null;
   lastSuccessAt: Date | null;
   lastError: string | null;
+  admin: DuckdnsAdminStatus | null;
 }
 
 export interface ConnectivityState {
@@ -182,6 +203,8 @@ export interface IdentityService {
   setDuckdnsConfig(config: DuckdnsConfig): Promise<void>;
   clearDuckdnsConfig(): Promise<void>;
   recordDuckdnsCheck(result: { success: boolean; error?: string }): Promise<void>;
+  /** Record an update of the admin name: the LAN address it now points at, or the error. */
+  recordDuckdnsAdminCheck(result: { success: boolean; ip?: string; error?: string }): Promise<void>;
   getConnectivityState(): Promise<ConnectivityState | null>;
   recordConnectivityCheck(result: { detectedIp?: string }): Promise<void>;
   getWebhookState(): Promise<WebhookState>;
@@ -199,6 +222,8 @@ export interface IdentityService {
   /** Admin-facing status (no secrets) — when did we last try, what was the error. */
   getLetsEncryptStatus(): Promise<{
     hasCert: boolean;
+    /** The names the stored certificate covers, so Settings can say when one is missing. */
+    names: string[];
     notAfter: Date | null;
     lastAttemptAt: Date | null;
     lastError: string | null;
@@ -223,6 +248,38 @@ const TLS_CERT_VALIDITY_DAYS = 365 * 5;
 
 // Re-sign the served CA-leaf when it's within this window of expiry.
 const LEAF_RENEW_MARGIN_MS = 30 * 24 * 60 * 60 * 1000;
+
+// The DNS names in a certificate, from its subject alternative names.
+function _dnsNames(certPem: string): string[] {
+  const san = new X509Certificate(certPem).subjectAltName ?? '';
+
+  return san
+    .split(', ')
+    .filter((entry) => entry.startsWith('DNS:'))
+    .map((entry) => entry.slice('DNS:'.length));
+}
+
+type IdentityRow = NonNullable<Awaited<ReturnType<IdentityDb['getIdentity']>>>;
+
+// The Duck DNS status the Settings page shows, with the admin name when one is set.
+function _duckdnsStatus(row: IdentityRow): DuckdnsStatus | null {
+  if (!row.duckdnsHostname) return null;
+
+  return {
+    hostname: row.duckdnsHostname,
+    lastCheckedAt: row.duckdnsLastCheckedAt,
+    lastSuccessAt: row.duckdnsLastSuccessAt,
+    lastError: row.duckdnsLastError,
+    admin: row.duckdnsAdminHostname
+      ? {
+          hostname: row.duckdnsAdminHostname,
+          ip: row.duckdnsAdminIp,
+          lastSuccessAt: row.duckdnsAdminLastSuccessAt,
+          lastError: row.duckdnsAdminLastError,
+        }
+      : null,
+  };
+}
 
 /**
  * Whether the currently-served cert is a CA-signed leaf that still covers the addresses
@@ -421,6 +478,7 @@ export function createIdentityService(options: {
       pushHost(nodeUrl);
 
       if (row.duckdnsHostname) sans.push(`${row.duckdnsHostname}.duckdns.org`);
+      if (row.duckdnsAdminHostname) sans.push(`${row.duckdnsAdminHostname}.duckdns.org`);
       if (row.connectivityLastDetectedIp) sans.push(row.connectivityLastDetectedIp);
 
       sans.push(...certExtraSans);
@@ -481,6 +539,7 @@ export function createIdentityService(options: {
 
       return {
         hostname: row.duckdnsHostname,
+        adminHostname: row.duckdnsAdminHostname,
         token: Buffer.from(tokenBytes).toString('utf-8'),
       };
     },
@@ -488,14 +547,7 @@ export function createIdentityService(options: {
     async getDuckdnsStatus() {
       const row = await db.getIdentity();
 
-      if (!row || !row.duckdnsHostname) return null;
-
-      return {
-        hostname: row.duckdnsHostname,
-        lastCheckedAt: row.duckdnsLastCheckedAt,
-        lastSuccessAt: row.duckdnsLastSuccessAt,
-        lastError: row.duckdnsLastError,
-      };
+      return row ? _duckdnsStatus(row) : null;
     },
 
     async setDuckdnsConfig(config) {
@@ -503,6 +555,7 @@ export function createIdentityService(options: {
 
       await db.setDuckdnsConfig({
         hostname: config.hostname,
+        adminHostname: config.adminHostname ?? null,
         tokenEncrypted: encrypted,
         tokenIv: iv,
       });
@@ -527,24 +580,23 @@ export function createIdentityService(options: {
       });
     },
 
+    async recordDuckdnsAdminCheck(result) {
+      await db.recordDuckdnsAdminCheck({
+        ip: result.success ? result.ip : undefined,
+        successAt: result.success ? new Date() : undefined,
+        error: result.success ? undefined : result.error,
+      });
+    },
+
     async getConnectivityState() {
       const row = await db.getIdentity();
 
       if (!row) return null;
 
-      const duckdns: DuckdnsStatus | null = row.duckdnsHostname
-        ? {
-            hostname: row.duckdnsHostname,
-            lastCheckedAt: row.duckdnsLastCheckedAt,
-            lastSuccessAt: row.duckdnsLastSuccessAt,
-            lastError: row.duckdnsLastError,
-          }
-        : null;
-
       return {
         lastCheckedAt: row.connectivityLastCheckedAt,
         lastDetectedIp: row.connectivityLastDetectedIp,
-        duckdns,
+        duckdns: _duckdnsStatus(row),
       };
     },
 
@@ -657,11 +709,12 @@ export function createIdentityService(options: {
       const row = await db.getIdentity();
 
       if (!row) {
-        return { hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null };
+        return { hasCert: false, names: [], notAfter: null, lastAttemptAt: null, lastError: null };
       }
 
       return {
         hasCert: row.letsencryptCertPem !== null,
+        names: row.letsencryptCertPem ? _dnsNames(row.letsencryptCertPem) : [],
         notAfter: row.letsencryptNotAfter,
         lastAttemptAt: row.letsencryptLastAttemptAt,
         lastError: row.letsencryptLastError,

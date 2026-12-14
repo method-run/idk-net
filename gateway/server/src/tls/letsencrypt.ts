@@ -34,8 +34,8 @@ export interface Dns01Solver {
 }
 
 export interface ObtainCertOptions {
-  /** Fully-qualified domain to issue for. Single-cert; SANs not yet wired. */
-  hostname: string;
+  /** Fully-qualified names to put in one certificate. The first is the common name. */
+  hostnames: string[];
   /** Pluggable DNS-01 challenge handler. */
   solver: Dns01Solver;
   /**
@@ -133,7 +133,8 @@ export async function obtainCertificate(options: ObtainCertOptions): Promise<Obt
   });
 
   const certKey = await acme.crypto.createPrivateEcdsaKey(CERT_KEY_CURVE);
-  const [keyBuf, csrBuf] = await acme.crypto.createCsr({ commonName: options.hostname }, certKey);
+  const [commonName] = options.hostnames;
+  const [keyBuf, csrBuf] = await acme.crypto.createCsr({ commonName, altNames: options.hostnames }, certKey);
 
   const cert = await client.auto({
     csr: csrBuf,
@@ -176,7 +177,8 @@ export async function obtainCertificate(options: ObtainCertOptions): Promise<Obt
  * @complexity O(1)
  */
 export function createDuckdnsDns01Solver(config: {
-  hostname: string;
+  /** The Duck DNS names the token may set records on, without `.duckdns.org`. */
+  hostnames: string[];
   token: string;
   propagationDelayMs?: number;
   /** Override for testing; defaults to the real Duck DNS endpoint. */
@@ -186,15 +188,25 @@ export function createDuckdnsDns01Solver(config: {
   // enough that Let's Encrypt's verifier sees the record consistently.
   const DEFAULT_PROPAGATION_MS = 60_000;
 
+  // ACME asks for `<name>.duckdns.org`; the Duck DNS API takes `<name>`. Refuse any other
+  // name, so a bad order can not make the node write records it was not asked to.
+  const duckdnsName = (domain: string): string => {
+    const name = domain.toLowerCase().replace(/\.duckdns\.org$/, '');
+
+    if (!config.hostnames.includes(name)) {
+      throw new Error(`Not one of your Duck DNS names: ${domain}`);
+    }
+
+    return name;
+  };
+
   return {
     propagationDelayMs: config.propagationDelayMs ?? DEFAULT_PROPAGATION_MS,
-    async setRecord(_domain, keyAuthorization) {
-      // Duck DNS only manages ONE hostname per token, and the TXT record is
-      // always placed at _acme-challenge.<hostname>.duckdns.org — the API
-      // doesn't take a subdomain. So we ignore the domain ACME passed in and
-      // use the admin's configured Duck DNS hostname.
+    async setRecord(domain, keyAuthorization) {
+      // Each Duck DNS name has its own TXT record, and Duck DNS answers it for
+      // _acme-challenge.<name>.duckdns.org too. So the proof for each name goes on that name.
       const result = await setDuckdnsTxt({
-        hostname: config.hostname,
+        hostname: duckdnsName(domain),
         token: config.token,
         value: keyAuthorization,
         baseUrl: config.baseUrl,
@@ -204,9 +216,9 @@ export function createDuckdnsDns01Solver(config: {
         throw new Error(`Duck DNS TXT update failed: ${result.status}`);
       }
     },
-    async removeRecord() {
+    async removeRecord(domain) {
       await clearDuckdnsTxt({
-        hostname: config.hostname,
+        hostname: duckdnsName(domain),
         token: config.token,
         baseUrl: config.baseUrl,
       });

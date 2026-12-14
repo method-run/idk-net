@@ -12,6 +12,9 @@ import { CONNECTIVITY_REFRESH_MS } from './connectivity-loop-constants.js';
 
 const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
+/** Ask for the host's LAN address now. Returns null when it is not known. */
+export type LanIpSource = () => Promise<string | null>;
+
 export interface ConnectivityLoop {
   /**
    * Run a refresh now, outside of the regular schedule. The synchronous parts
@@ -47,6 +50,7 @@ async function refreshOnce(
   trustStoreDb: TrustStoreDb,
   log: FastifyBaseLogger,
   notificationService?: NotificationService,
+  getLanIp?: LanIpSource,
 ): Promise<void> {
   // Step 1: detect public IP. Failure is non-fatal — log and continue with
   // the rest of the tick so a temporary outage of public-IP providers doesn't
@@ -70,6 +74,7 @@ async function refreshOnce(
   // Step 2: Duck DNS update if admin opted into it.
   const duckdnsConfig = await identityService.getDuckdnsConfig();
   const duckdnsResult = await maybeUpdateDuckdns(identityService, log, duckdnsConfig);
+  await maybeUpdateDuckdnsAdmin(identityService, log, duckdnsConfig, getLanIp);
 
   // Step 3: auto-update stored nodeUrl + broadcast (IP-literal endpoint case).
   await maybeAutoUpdateAndBroadcast(identityService, trustStoreDb, log, notificationService, duckdnsConfig, detectedIp);
@@ -130,6 +135,52 @@ async function maybeUpdateDuckdns(
     await identityService.recordDuckdnsCheck({ success: false, error: message });
 
     return { hostname: duckdnsConfig.hostname, lastSuccessAt: await readPriorDuckdnsSuccess(identityService) };
+  }
+}
+
+/**
+ * Point the admin name at the host's LAN address, when a admin name is set. Asks for the LAN
+ * address at each check, so the name follows the address when the router gives a new one.
+ * Records the address or the error for the Settings page. Never throws.
+ *
+ * @complexity O(1) plus one round-trip each to the LAN sidecar and Duck DNS
+ */
+async function maybeUpdateDuckdnsAdmin(
+  identityService: IdentityService,
+  log: FastifyBaseLogger,
+  duckdnsConfig: { adminHostname?: string | null; token: string } | null,
+  getLanIp: LanIpSource | undefined,
+): Promise<void> {
+  const hostname = duckdnsConfig?.adminHostname;
+
+  if (!duckdnsConfig || !hostname) return;
+
+  try {
+    const ip = getLanIp ? await getLanIp() : null;
+
+    if (!ip) {
+      await identityService.recordDuckdnsAdminCheck({
+        success: false,
+        error:
+          'The node does not know its LAN address. Run the LAN sidecar, or put the address in IDK_CERT_EXTRA_SANS.',
+      });
+      return;
+    }
+
+    const result = await updateDuckdnsRecord({ hostname, token: duckdnsConfig.token, ip });
+
+    if (result.ok) {
+      log.info({ hostname, ip }, 'connectivity: Duck DNS admin name update succeeded');
+      await identityService.recordDuckdnsAdminCheck({ success: true, ip });
+      return;
+    }
+
+    log.warn({ hostname, status: result.status }, 'connectivity: Duck DNS admin name update returned non-OK');
+    await identityService.recordDuckdnsAdminCheck({ success: false, error: `Duck DNS replied: ${result.status}` });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn({ hostname, err: message }, 'connectivity: Duck DNS admin name update failed');
+    await identityService.recordDuckdnsAdminCheck({ success: false, error: message });
   }
 }
 
@@ -226,24 +277,29 @@ export function startConnectivityLoop(
   trustStoreDb: TrustStoreDb,
   log: FastifyBaseLogger,
   notificationService?: NotificationService,
+  /** Where the admin name gets the LAN address. Without it, the admin name records an error. */
+  getLanIp?: LanIpSource,
 ): ConnectivityLoop {
   // Don't block boot on the initial tick; just log unexpected failures.
-  refreshOnce(identityService, trustStoreDb, log, notificationService).catch((err) => {
+  refreshOnce(identityService, trustStoreDb, log, notificationService, getLanIp).catch((err) => {
     log.error({ err }, 'connectivity: initial refresh threw unexpectedly');
   });
 
   const interval = setInterval(() => {
-    refreshOnce(identityService, trustStoreDb, log, notificationService).catch((err) => {
+    refreshOnce(identityService, trustStoreDb, log, notificationService, getLanIp).catch((err) => {
       log.error({ err }, 'connectivity: scheduled refresh threw unexpectedly');
     });
   }, CONNECTIVITY_REFRESH_MS);
 
   return {
     async triggerNow() {
-      await refreshOnce(identityService, trustStoreDb, log, notificationService);
+      await refreshOnce(identityService, trustStoreDb, log, notificationService, getLanIp);
     },
     stop() {
       clearInterval(interval);
     },
   };
 }
+
+// Implementation details exposed for unit testing
+export const _test = { maybeUpdateDuckdnsAdmin };

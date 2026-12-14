@@ -208,14 +208,21 @@ export async function registerIdentityRoutes(
   });
 
   app.put('/identity/duckdns', async (request, reply) => {
-    const { hostname, token } = request.body as { hostname?: string; token?: string };
+    const { hostname, adminHostname, token } = request.body as {
+      hostname?: string;
+      adminHostname?: string | null;
+      token?: string;
+    };
 
-    if (!hostname?.trim() || !token?.trim()) {
+    // With Duck DNS already set up, an empty token keeps the stored one, so the owner can
+    // change a name without pasting the token again.
+    const trimmedToken = token?.trim() || (await identityService.getDuckdnsConfig())?.token;
+
+    if (!hostname?.trim() || !trimmedToken) {
       return reply.status(400).send({ error: 'Both hostname and token are required' });
     }
 
     const trimmedHostname = hostname.trim().toLowerCase();
-    const trimmedToken = token.trim();
 
     if (!DUCKDNS_HOSTNAME_PATTERN.test(trimmedHostname)) {
       return reply.status(400).send({
@@ -227,7 +234,25 @@ export async function registerIdentityRoutes(
       return reply.status(400).send({ error: 'Token looks malformed (expected hex/dash characters)' });
     }
 
-    await identityService.setDuckdnsConfig({ hostname: trimmedHostname, token: trimmedToken });
+    // The admin name is optional. It points at the LAN address, so it must differ from the
+    // name that points at the public IP.
+    const trimmedAdmin = adminHostname?.trim().toLowerCase() || null;
+
+    if (trimmedAdmin && !DUCKDNS_HOSTNAME_PATTERN.test(trimmedAdmin)) {
+      return reply.status(400).send({
+        error: 'Admin name must be 1-63 chars of lowercase letters, digits, or hyphens (no leading/trailing hyphen)',
+      });
+    }
+
+    if (trimmedAdmin === trimmedHostname) {
+      return reply.status(400).send({ error: 'The admin name must differ from the Duck DNS hostname' });
+    }
+
+    await identityService.setDuckdnsConfig({
+      hostname: trimmedHostname,
+      adminHostname: trimmedAdmin,
+      token: trimmedToken,
+    });
 
     // Kick off an immediate refresh so the admin sees fast feedback rather than
     // waiting up to 5 minutes for the next scheduled tick.

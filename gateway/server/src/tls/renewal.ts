@@ -3,8 +3,8 @@
 // Wraps obtainCertificate + IdentityService + a scheduled loop. Each check:
 //   1. In the private mode, tells the doors to stop sending Let's Encrypt.
 //   2. In the easy mode, hands the stored certificate to the doors, then gets a new one
-//      when it is missing, expiring within RENEWAL_THRESHOLD_DAYS, RSA, or for another
-//      Duck DNS name.
+//      when it is missing, expiring within RENEWAL_THRESHOLD_DAYS, RSA, or does not cover
+//      both Duck DNS names (the name and the admin name).
 //   3. Records success (clears lastError) or the failure string for the owner to see.
 //
 // Runs at boot, once a day, and at once when the owner changes the trust mode or the Duck
@@ -71,9 +71,12 @@ function hasEcKey(certPem: string): boolean {
   return new X509Certificate(certPem).publicKey.asymmetricKeyType === 'ec';
 }
 
-// After the owner changes the Duck DNS name, the stored certificate is for the old name.
-function coversName(certPem: string, hostname: string): boolean {
-  return new X509Certificate(certPem).checkHost(hostname) !== undefined;
+// After the owner changes a Duck DNS name, or adds the admin name, the stored certificate
+// does not cover every name.
+function coversNames(certPem: string, hostnames: string[]): boolean {
+  const x509 = new X509Certificate(certPem);
+
+  return hostnames.every((hostname) => x509.checkHost(hostname) !== undefined);
 }
 
 /**
@@ -101,28 +104,30 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
       existing ? { cert: existing.certPem, key: existing.keyPem, notAfter: existing.notAfter } : null,
     );
 
-    const hostname = `${duckdnsConfig.hostname}.duckdns.org`;
+    // One certificate covers the Duck DNS name and the admin name, when one is set.
+    const names = [duckdnsConfig.hostname, ...(duckdnsConfig.adminHostname ? [duckdnsConfig.adminHostname] : [])];
+    const hostnames = names.map((name) => `${name}.duckdns.org`);
 
     if (
       existing &&
       !needsRenewal(existing.notAfter, new Date()) &&
       hasEcKey(existing.certPem) &&
-      coversName(existing.certPem, hostname)
+      coversNames(existing.certPem, hostnames)
     ) {
       return { renewed: false };
     }
 
-    log.info({ hostname: duckdnsConfig.hostname }, 'letsencrypt: obtaining/renewing cert');
+    log.info({ hostnames }, 'letsencrypt: obtaining/renewing cert');
 
     const solver =
       config.solverOverride ??
       createDuckdnsDns01Solver({
-        hostname: duckdnsConfig.hostname,
+        hostnames: names,
         token: duckdnsConfig.token,
       });
 
     const result = await obtainCertificate({
-      hostname,
+      hostnames,
       solver,
       accountKeyPem: existing?.accountKeyPem,
       acmeClientFactory: config.acmeClientFactory,

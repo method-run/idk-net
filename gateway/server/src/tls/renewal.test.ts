@@ -82,6 +82,7 @@ function createMockIdentityService(opts: {
   /** Defaults to easy, the mode in which the node uses Let's Encrypt. */
   trustMode?: 'easy' | 'private';
   duckdnsHostname?: string;
+  duckdnsAdminHostname?: string;
   duckdnsToken?: string;
   existingLeCert?: {
     certPem: string;
@@ -109,7 +110,11 @@ function createMockIdentityService(opts: {
     async getDuckdnsConfig() {
       if (!opts.duckdnsHostname) return null;
 
-      return { hostname: opts.duckdnsHostname, token: opts.duckdnsToken ?? 'fake-token' };
+      return {
+        hostname: opts.duckdnsHostname,
+        adminHostname: opts.duckdnsAdminHostname ?? null,
+        token: opts.duckdnsToken ?? 'fake-token',
+      };
     },
     async getLetsEncryptCert() {
       return opts.existingLeCert ?? null;
@@ -365,5 +370,38 @@ describe('tryRenewOnce', () => {
     });
 
     expect(result.renewed).toBe(true);
+  });
+
+  it('with a admin name, renews a certificate for the Duck DNS name only, and asks for both names', async () => {
+    const acme = (await import('acme-client')).default;
+    const old = await generateSelfSignedCert({ commonName: 'mynode.duckdns.org', validityDays: 90 });
+    const { certPem } = await generateSelfSignedCert({ commonName: 'test', validityDays: 90 });
+    const mock = createMockIdentityService({
+      duckdnsHostname: 'mynode',
+      duckdnsAdminHostname: 'mynode-admin',
+      existingLeCert: {
+        certPem: old.certPem,
+        keyPem: old.keyPem,
+        accountKeyPem: 'a',
+        notAfter: new Date(Date.now() + 80 * 86_400_000),
+      },
+    });
+    const noopSolver = { setRecord: async () => {}, removeRecord: async () => {}, propagationDelayMs: 0 };
+    let csr: Buffer | string | undefined;
+
+    const result = await tryRenewOnce({
+      identityService: mock.service,
+      log: SILENT_LOG,
+      acmeClientFactory: () => ({
+        async auto(args) {
+          csr = args.csr;
+          return certPem;
+        },
+      }),
+      solverOverride: noopSolver,
+    });
+
+    expect(result.renewed).toBe(true);
+    expect(acme.crypto.readCsrDomains(csr!).altNames).toEqual(['mynode.duckdns.org', 'mynode-admin.duckdns.org']);
   });
 });

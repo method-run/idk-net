@@ -53,6 +53,7 @@ beforeEach(() => {
     async setDuckdnsConfig() {},
     async clearDuckdnsConfig() {},
     async recordDuckdnsCheck() {},
+    async recordDuckdnsAdminCheck() {},
     async getConnectivityState() {
       return null;
     },
@@ -70,7 +71,7 @@ beforeEach(() => {
       return null;
     },
     async getLetsEncryptStatus() {
-      return { hasCert: false, notAfter: null, lastAttemptAt: null, lastError: null };
+      return { hasCert: false, names: [], notAfter: null, lastAttemptAt: null, lastError: null };
     },
     async saveLetsEncryptCert() {},
     async clearLetsEncryptCert() {},

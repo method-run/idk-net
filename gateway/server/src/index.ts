@@ -10,7 +10,7 @@ import { createTrustedDevicesDb } from './db/trusted-devices-db.js';
 import { createEnrollCodesDb } from './db/enroll-codes-db.js';
 import { createServicesDb } from './db/services-db.js';
 import { createIdentityService } from './identity/service.js';
-import { fetchSidecarLanIp } from './net/sidecar-lan-ip.js';
+import { fetchSidecarLanIp, firstPrivateIpv4 } from './net/sidecar-lan-ip.js';
 import { createNotificationService } from './notification/service.js';
 import { runMigrations } from './db/migrate.js';
 import { computeHashDomain } from './crypto/hash-domain.js';
@@ -76,6 +76,7 @@ async function main() {
       .map((s) => s.trim())
       .filter(Boolean) ?? [];
   const sidecarLanIp = process.env.IDK_SIDECAR_URL ? await fetchSidecarLanIp(process.env.IDK_SIDECAR_URL) : null;
+  const configuredLanIp = firstPrivateIpv4(envCertSans);
 
   if (process.env.IDK_SIDECAR_URL) {
     console.log(
@@ -140,7 +141,17 @@ async function main() {
     silent: () => {},
   };
 
-  const connectivityLoop = startConnectivityLoop(identityService, trustStoreDb, bootLogger as any, notificationService);
+  // The admin name follows the LAN address, so each check asks the sidecar again. Without
+  // a sidecar, the node uses the LAN address the owner put in IDK_CERT_EXTRA_SANS.
+  const sidecarUrl = process.env.IDK_SIDECAR_URL;
+  const getLanIp = async () => (sidecarUrl ? await fetchSidecarLanIp(sidecarUrl) : null) ?? configuredLanIp;
+  const connectivityLoop = startConnectivityLoop(
+    identityService,
+    trustStoreDb,
+    bootLogger as any,
+    notificationService,
+    getLanIp,
+  );
   const cardDeliveryLoop = startCardDeliveryLoop({ identityService, trustStoreDb, log: bootLogger as any });
 
   // The services table is the list of services your node offers. The guestbook row is
@@ -199,7 +210,7 @@ async function main() {
     connectivityLoop,
     notificationService,
     letsEncrypt: renewalLoop ?? undefined,
-    lanIp: sidecarLanIp,
+    lanIp: sidecarLanIp ?? configuredLanIp,
   };
 
   const httpPeerApp = buildPeerApp(peerOptions);

@@ -41,6 +41,12 @@ export const nodeIdentity = pgTable('node_identity', {
   duckdnsLastCheckedAt: timestamp('duckdns_last_checked_at', { withTimezone: true }),
   duckdnsLastSuccessAt: timestamp('duckdns_last_success_at', { withTimezone: true }),
   duckdnsLastError: text('duckdns_last_error'),
+  // The admin name: a second Duck DNS name, same token, kept at the node's LAN address so
+  // devices at home open the admin door by a name that Let's Encrypt can sign.
+  duckdnsAdminHostname: text('duckdns_admin_hostname'),
+  duckdnsAdminIp: text('duckdns_admin_ip'),
+  duckdnsAdminLastSuccessAt: timestamp('duckdns_admin_last_success_at', { withTimezone: true }),
+  duckdnsAdminLastError: text('duckdns_admin_last_error'),
   // Connectivity-check state: most recent attempt + most recent detected public IP.
   connectivityLastCheckedAt: timestamp('connectivity_last_checked_at', { withTimezone: true }),
   connectivityLastDetectedIp: text('connectivity_last_detected_ip'),

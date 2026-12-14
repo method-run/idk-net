@@ -59,7 +59,7 @@ describe('obtainCertificate', () => {
     };
 
     const result = await obtainCertificate({
-      hostname: 'mynode.duckdns.org',
+      hostnames: ['mynode.duckdns.org'],
       solver,
       acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
@@ -86,7 +86,7 @@ describe('obtainCertificate', () => {
     };
 
     await obtainCertificate({
-      hostname: 'mynode.duckdns.org',
+      hostnames: ['mynode.duckdns.org'],
       solver,
       acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
@@ -108,7 +108,7 @@ describe('obtainCertificate', () => {
     };
 
     const result = await obtainCertificate({
-      hostname: 'mynode.duckdns.org',
+      hostnames: ['mynode.duckdns.org'],
       solver,
       accountKeyPem,
       acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
@@ -126,7 +126,7 @@ describe('obtainCertificate', () => {
 
     await expect(
       obtainCertificate({
-        hostname: 'mynode.duckdns.org',
+        hostnames: ['mynode.duckdns.org'],
         solver,
         acmeClientFactory: () =>
           createFakeAcmeClient({
@@ -148,13 +148,35 @@ describe('obtainCertificate', () => {
     };
 
     await obtainCertificate({
-      hostname: 'mynode.duckdns.org',
+      hostnames: ['mynode.duckdns.org'],
       solver,
       acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
 
     const elapsed = Date.now() - start;
     expect(elapsed).toBeGreaterThanOrEqual(50);
+  });
+
+  it('asks for one certificate for every name, with the first as the common name', async () => {
+    const acme = (await import('acme-client')).default;
+    const fakeCert = await generateFakeCertPem();
+    let csr: Buffer | string | undefined;
+    const solver: Dns01Solver = { propagationDelayMs: 0, async setRecord() {}, async removeRecord() {} };
+
+    await obtainCertificate({
+      hostnames: ['mynode.duckdns.org', 'mynode-admin.duckdns.org'],
+      solver,
+      acmeClientFactory: () => ({
+        async auto(args) {
+          csr = args.csr;
+          return fakeCert;
+        },
+      }),
+    });
+
+    const domains = acme.crypto.readCsrDomains(csr!);
+    expect(domains.commonName).toBe('mynode.duckdns.org');
+    expect(domains.altNames).toEqual(['mynode.duckdns.org', 'mynode-admin.duckdns.org']);
   });
 
   it('swallows solver.removeRecord failures (cleanup is best-effort)', async () => {
@@ -169,7 +191,7 @@ describe('obtainCertificate', () => {
 
     // Should NOT throw despite the cleanup failure.
     const result = await obtainCertificate({
-      hostname: 'mynode.duckdns.org',
+      hostnames: ['mynode.duckdns.org'],
       solver,
       acmeClientFactory: () => createFakeAcmeClient({ hostname: 'mynode.duckdns.org', certPem: fakeCert }),
     });
@@ -194,7 +216,7 @@ describe('createDuckdnsDns01Solver', () => {
     const baseUrl = `http://127.0.0.1:${addr.port}/update`;
 
     const solver = createDuckdnsDns01Solver({
-      hostname: 'mynode',
+      hostnames: ['mynode'],
       token: 'abc-123',
       propagationDelayMs: 0,
       baseUrl,
@@ -215,6 +237,34 @@ describe('createDuckdnsDns01Solver', () => {
     expect(clearUrl.searchParams.get('clear')).toBe('true');
   });
 
+  it('sets the proof record on the name that ACME asks about, and refuses other names', async () => {
+    const { createServer } = await import('node:http');
+    const domains: (string | null)[] = [];
+    const server = createServer((req, res) => {
+      domains.push(new URL(`http://localhost${req.url}`).searchParams.get('domains'));
+      res.end('OK\n');
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const addr = server.address();
+
+    if (!addr || typeof addr === 'string') throw new Error('bad listen');
+
+    const solver = createDuckdnsDns01Solver({
+      hostnames: ['mynode', 'mynode-admin'],
+      token: 'abc-123',
+      propagationDelayMs: 0,
+      baseUrl: `http://127.0.0.1:${addr.port}/update`,
+    });
+
+    await solver.setRecord('mynode-admin.duckdns.org', 'a');
+    await solver.removeRecord('mynode-admin.duckdns.org', 'a');
+    await solver.setRecord('mynode.duckdns.org', 'b');
+    await expect(solver.setRecord('someone-else.duckdns.org', 'c')).rejects.toThrow(/Not one of your Duck DNS names/);
+    server.close();
+
+    expect(domains).toEqual(['mynode-admin', 'mynode-admin', 'mynode']);
+  });
+
   it('throws on Duck DNS KO from setRecord', async () => {
     const { createServer } = await import('node:http');
     const server = createServer((_req, res) => {
@@ -226,7 +276,7 @@ describe('createDuckdnsDns01Solver', () => {
     if (!addr || typeof addr === 'string') throw new Error('bad listen');
 
     const solver = createDuckdnsDns01Solver({
-      hostname: 'mynode',
+      hostnames: ['mynode'],
       token: 'bad-token',
       propagationDelayMs: 0,
       baseUrl: `http://127.0.0.1:${addr.port}/update`,
