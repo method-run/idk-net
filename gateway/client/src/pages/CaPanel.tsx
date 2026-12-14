@@ -59,9 +59,79 @@ export function CaPanel() {
           <p>
             <a href="/identity/ca-cert">Download the CA</a>
           </p>
+          <NextCa />
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * Replace the CA, step 1: prepare a new CA and install it on each device. Nothing uses it
+ * yet, so this breaks nothing. The owner can cancel it.
+ */
+function NextCa() {
+  // Undefined while loading; null when there is no new CA.
+  const [next, setNext] = useState<CaInfo | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetch('/identity/ca/next')
+      .then(async (r) => setNext(r.ok ? ((await r.json()) as CaInfo | null) : null))
+      .catch(() => setNext(null));
+  }, []);
+
+  async function change(method: 'POST' | 'DELETE') {
+    setBusy(true);
+    setError('');
+    const res = await fetch('/identity/ca/next', { method }).catch(() => null);
+    setBusy(false);
+
+    if (!res?.ok) {
+      setError(method === 'POST' ? 'Could not prepare a new CA.' : 'Could not cancel the new CA.');
+      return;
+    }
+
+    setNext(method === 'POST' ? ((await res.json()) as CaInfo) : null);
+  }
+
+  if (next === undefined) return null;
+
+  return (
+    <div role="group" aria-label="Replace the CA">
+      <h4>Replace the CA</h4>
+      {next === null ? (
+        <>
+          <p>
+            Prepare a new P-384 CA, and install it on each computer and phone. Nothing uses it yet, so your devices and
+            friends keep working.
+          </p>
+          <button onClick={() => void change('POST')} disabled={busy}>
+            {busy ? 'Preparing…' : 'Prepare a new CA'}
+          </button>
+        </>
+      ) : (
+        <>
+          <p>
+            New CA: {next.keyType}, ends {new Date(next.notAfter).toLocaleDateString()}. Install it on each computer and
+            phone, next to the current CA. Both work until you switch.
+          </p>
+          <p>
+            <a href="/identity/ca-cert/next">Download the new CA</a>
+          </p>
+          <button
+            onClick={() => {
+              if (window.confirm('Cancel the new CA? Devices that installed it can remove it.')) void change('DELETE');
+            }}
+            disabled={busy}
+          >
+            Cancel the new CA
+          </button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
   );
 }
 

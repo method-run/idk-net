@@ -89,7 +89,10 @@ export async function registerIdentityRoutes(
     // installed on devices, so any LAN device may fetch it).
     const path = request.url.split('?')[0];
 
-    if (request.method === 'GET' && (path === '/identity' || path === '/identity/ca-cert')) {
+    if (
+      request.method === 'GET' &&
+      (path === '/identity' || path === '/identity/ca-cert' || path === '/identity/ca-cert/next')
+    ) {
       return;
     }
 
@@ -126,6 +129,35 @@ export async function registerIdentityRoutes(
     }
 
     return info;
+  });
+
+  // Replace the CA, step 1: a new CA to install on each device before the switch. The
+  // certificate is public, like the current one, so a phone can fetch it with no login.
+  app.get('/identity/ca-cert/next', async (_request, reply) => {
+    const caCertPem = await identityService.getNextCaCert();
+
+    if (!caCertPem) {
+      return reply.status(404).send({ error: 'No new CA has been prepared on this node' });
+    }
+
+    return reply
+      .header('content-type', 'application/x-pem-file')
+      .header('content-disposition', 'attachment; filename="idknet-ca-new.crt"')
+      .send(caCertPem);
+  });
+
+  // Null when there is no new CA.
+  app.get('/identity/ca/next', async () => {
+    return identityService.getNextCaInfo();
+  });
+
+  app.post('/identity/ca/next', async () => {
+    return identityService.prepareNextCa();
+  });
+
+  app.delete('/identity/ca/next', async () => {
+    await identityService.cancelNextCa();
+    return { ok: true };
   });
 
   app.put('/identity/nickname', async (request, reply) => {

@@ -39,6 +39,7 @@ function createMockDb() {
 function createMockIdentityDb(): IdentityDb {
   let stored: any = null;
   let currentCa: StoredCa | null = null;
+  let nextCa: StoredCa | null = null;
   return {
     async getIdentity() {
       return stored;
@@ -96,6 +97,15 @@ function createMockIdentityDb(): IdentityDb {
     },
     async addCurrentCa(data) {
       currentCa = { id: 'ca-1', role: 'current' as const, ...data, createdAt: new Date() };
+    },
+    async getNextCa() {
+      return nextCa;
+    },
+    async addNextCa(data) {
+      nextCa = { id: 'ca-2', role: 'next' as const, ...data, createdAt: new Date() };
+    },
+    async deleteNextCa() {
+      nextCa = null;
     },
     async setDuckdnsConfig() {},
     async clearDuckdnsConfig() {},

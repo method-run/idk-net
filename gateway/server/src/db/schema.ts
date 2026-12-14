@@ -141,12 +141,13 @@ export const services = pgTable('services', {
 
 /**
  * Stores the node's personal CAs. Exactly one has the role 'current': it signs the door
- * certificates, and the contact card carries it. The key is encrypted at rest with the
+ * certificates, and the contact card carries it. At most one has the role 'next': the
+ * owner made it to install on devices before the switch, and nothing uses it yet. The key is encrypted at rest with the
  * same AEAD as the node's other private keys; the certificate is public. Key type and
  * dates are read from the certificate.
  * Used by the identity service (identity-db.ts) and the CA panel in Settings.
  *
- * @complexity O(1) per query (one current row, enforced by a partial unique index)
+ * @complexity O(1) per query (one row per role, enforced by partial unique indexes)
  */
 export const nodeCas = pgTable('node_cas', {
   id: uuid('id').primaryKey().defaultRandom(),

@@ -24,7 +24,8 @@ export class TrustModeError extends Error {}
 /** A personal CA as stored: the certificate is public, the key is encrypted at rest. */
 export interface StoredCa {
   id: string;
-  role: 'current';
+  /** current: signs the doors' certificates. next: made by "Prepare a new CA", and not in use yet. */
+  role: 'current' | 'next';
   certPem: string;
   keyEncrypted: string;
   keyIv: string;
@@ -102,6 +103,12 @@ export interface IdentityDb {
   getCurrentCa(): Promise<StoredCa | null>;
   /** Store a new CA as the current one. Only for a node that has none yet. */
   addCurrentCa(data: { certPem: string; keyEncrypted: string; keyIv: string }): Promise<void>;
+  /** The CA that "Prepare a new CA" made, or null when there is none. */
+  getNextCa(): Promise<StoredCa | null>;
+  /** Store a CA as the next one. Only when there is none yet. */
+  addNextCa(data: { certPem: string; keyEncrypted: string; keyIv: string }): Promise<void>;
+  /** Delete the next CA and its key. */
+  deleteNextCa(): Promise<void>;
   setDuckdnsConfig(data: {
     hostname: string;
     adminHostname: string | null;
@@ -192,6 +199,17 @@ export interface IdentityService {
   setTrustMode(mode: TrustMode): Promise<void>;
   /** The current CA's key type, dates, and warnings, for the CA panel in Settings. */
   getCaInfo(): Promise<CaInfo | null>;
+  /**
+   * Make a new P-384 CA with the role "next", so the owner can install it on each device
+   * before the switch. Nothing uses it yet. When one exists, returns it and makes no other.
+   */
+  prepareNextCa(): Promise<CaInfo>;
+  /** The next CA's key type and dates, or null when there is none. */
+  getNextCaInfo(): Promise<CaInfo | null>;
+  /** The next CA's public certificate (PEM) for download and install, or null when there is none. */
+  getNextCaCert(): Promise<string | null>;
+  /** Delete the next CA and its key. Changes nothing in use. */
+  cancelNextCa(): Promise<void>;
   /**
    * Replace the served cert with a CA-signed leaf (when a CA exists) so a device that
    * trusts the CA gets a valid secure context — the thing a PWA + crypto.subtle require.
@@ -357,6 +375,14 @@ export function createIdentityService(options: {
 }): IdentityService {
   const { db, encryptionSecret, nodeUrl, httpsPort, certExtraSans = [] } = options;
 
+  // Make a personal CA, named after the node. Only the key is secret; the certificate is
+  // public (downloadable). The key is encrypted at rest like the node's other private keys.
+  const makeStoredCa = async (nickname: string) => {
+    const ca = await generateCa(`${nickname} personal CA`);
+    const { encrypted, iv } = encryptPrivateKey(Buffer.from(ca.keyPem, 'utf-8'), encryptionSecret);
+    return { certPem: ca.certPem, keyEncrypted: encrypted, keyIv: iv };
+  };
+
   return {
     async ensureIdentity() {
       const existing = await db.getIdentity();
@@ -456,11 +482,34 @@ export function createIdentityService(options: {
 
       if (await db.getCurrentCa()) return; // a node keeps its CA until the owner replaces it
 
-      const ca = await generateCa(`${row.nickname} personal CA`);
-      // Only the CA private key is secret; the cert is public (downloadable). Encrypt
-      // the key at rest with the same AEAD as the node's other private keys.
-      const { encrypted, iv } = encryptPrivateKey(Buffer.from(ca.keyPem, 'utf-8'), encryptionSecret);
-      await db.addCurrentCa({ certPem: ca.certPem, keyEncrypted: encrypted, keyIv: iv });
+      await db.addCurrentCa(await makeStoredCa(row.nickname));
+    },
+
+    async prepareNextCa() {
+      const existing = await db.getNextCa();
+
+      if (existing) return describeCaForOwner(existing.certPem, new Date());
+
+      const row = await db.getIdentity();
+
+      if (!row) throw new Error('prepareNextCa called before ensureIdentity — no node identity exists');
+
+      const ca = await makeStoredCa(row.nickname);
+      await db.addNextCa(ca);
+      return describeCaForOwner(ca.certPem, new Date());
+    },
+
+    async getNextCaInfo() {
+      const ca = await db.getNextCa();
+      return ca ? describeCaForOwner(ca.certPem, new Date()) : null;
+    },
+
+    async getNextCaCert() {
+      return (await db.getNextCa())?.certPem ?? null;
+    },
+
+    async cancelNextCa() {
+      await db.deleteNextCa();
     },
 
     async getCustomCaCert() {

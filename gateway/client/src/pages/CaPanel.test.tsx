@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
 vi.mock('@tanstack/react-router', () => ({
@@ -13,6 +14,8 @@ const fetchMock = vi.fn();
 
 beforeEach(() => {
   fetchMock.mockReset();
+  // Any other call, such as the new CA, finds nothing.
+  fetchMock.mockResolvedValue(res(null));
   vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -67,4 +70,43 @@ test('the dashboard notice stays hidden when the CA is fine', async () => {
 
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/identity/ca'));
   expect(container).toBeEmptyDOMElement();
+});
+
+const NEXT = { keyType: 'P-384', notBefore: '2026-12-14T00:00:00Z', notAfter: '2036-12-12T00:00:00Z', warnings: [] };
+
+// Answer the CA panel's calls. `next` is the new CA, or null when there is none.
+function answerCa(next: unknown) {
+  let current = next;
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url === '/identity/ca') return res({ ...P384, keyType: 'P-256', warnings: ['old-key-type'] });
+    if (url === '/identity/ca/next' && init?.method === 'POST') return res((current = NEXT));
+    if (url === '/identity/ca/next' && init?.method === 'DELETE') return res({ ok: !(current = null) });
+    if (url === '/identity/ca/next') return res(current);
+    return res(null);
+  });
+}
+
+test('the owner prepares a new CA, and the panel offers its download', async () => {
+  answerCa(null);
+  render(<CaPanel />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Prepare a new CA' }));
+
+  expect(await screen.findByRole('link', { name: 'Download the new CA' })).toHaveAttribute(
+    'href',
+    '/identity/ca-cert/next',
+  );
+  expect(screen.getByText(/Both work until you switch/)).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith('/identity/ca/next', { method: 'POST' });
+});
+
+test('the owner can cancel the new CA, after a confirm', async () => {
+  answerCa(NEXT);
+  vi.stubGlobal('confirm', () => true);
+  render(<CaPanel />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Cancel the new CA' }));
+
+  expect(await screen.findByRole('button', { name: 'Prepare a new CA' })).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith('/identity/ca/next', { method: 'DELETE' });
 });
