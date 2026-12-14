@@ -21,6 +21,8 @@ import { startCardDeliveryLoop, broadcastContactCard } from './identity/broadcas
 import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
 import { createDoorCertificates } from './tls/door-certs.js';
 import { createCaOverlapSync } from './tls/ca-overlap.js';
+import { remindAboutCaOverlap } from './identity/ca-reminder.js';
+import { getCaReplacementStatus } from './identity/ca-status.js';
 import { startRenewalLoop } from './tls/renewal.js';
 import { createServingCertRefresher } from './tls/serving-cert-refresh.js';
 
@@ -194,6 +196,12 @@ async function main() {
     afterCheck: async () => {
       await servingCert?.refresh();
       await caOverlap?.sync();
+      await remindAboutCaOverlap({
+        identityService,
+        notificationService,
+        getStatus: () => getCaReplacementStatus({ identityService, trustStoreDb, trustedDevicesDb }),
+        log: bootLogger as any,
+      });
     },
   });
   const cardDeliveryLoop = startCardDeliveryLoop({ identityService, trustStoreDb, log: bootLogger as any });

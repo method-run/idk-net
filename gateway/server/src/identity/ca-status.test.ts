@@ -9,7 +9,12 @@ import type { TrustStorePeer } from '../db/trust-store-db.js';
 import type { TrustedDevice } from '../db/trusted-devices-db.js';
 
 const CARD = { version: 3, nickname: 'alice', public_key: 'pk', hash_domain: 'abcd1234', endpoints: [] };
-const OVERLAP = { endsAt: new Date('2027-01-12'), latestEnd: new Date('2036-11-27'), crossSignedPem: 'COPY' };
+const OVERLAP = {
+  endsAt: new Date('2027-01-12'),
+  latestEnd: new Date('2036-11-27'),
+  crossSignedPem: 'COPY',
+  remindedAt: null,
+};
 
 async function setup(opts: { overlap?: typeof OVERLAP | null; mode?: TrustMode } = {}) {
   const ca = await generateCa('alice personal CA');

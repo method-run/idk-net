@@ -136,7 +136,15 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
     },
     async setOverlap(overlap) {
       if (previousCa)
-        previousCa = { ...previousCa, crossSignedPem: overlap.crossSignedPem, overlapEndsAt: overlap.endsAt };
+        previousCa = {
+          ...previousCa,
+          crossSignedPem: overlap.crossSignedPem,
+          overlapEndsAt: overlap.endsAt,
+          overlapRemindedAt: null,
+        };
+    },
+    async setOverlapReminded(at) {
+      if (previousCa) previousCa = { ...previousCa, overlapRemindedAt: at };
     },
     async deletePreviousCa() {
       previousCa = null;
@@ -798,6 +806,21 @@ test('extendCaOverlap adds 30 days with a new copy, and endCaOverlap deletes the
 
   expect(await service.getCaOverlap()).toBeNull();
   await expect(service.extendCaOverlap()).rejects.toThrow(CaStepError);
+});
+
+test('the reminder for the end of the overlap is stored, and an extension clears it for the new end', async () => {
+  const { service } = await serviceWithNextCa();
+  await service.switchToNextCa();
+
+  expect((await service.getCaOverlap())?.remindedAt).toBeNull();
+
+  await service.markCaOverlapReminded();
+
+  expect((await service.getCaOverlap())?.remindedAt).toBeInstanceOf(Date);
+
+  await service.extendCaOverlap();
+
+  expect((await service.getCaOverlap())?.remindedAt).toBeNull();
 });
 
 test('getCaInfo is null before a CA exists', async () => {

@@ -123,7 +123,15 @@ function createMockIdentityDb(): IdentityDb {
     },
     async setOverlap(overlap) {
       if (previousCa)
-        previousCa = { ...previousCa, crossSignedPem: overlap.crossSignedPem, overlapEndsAt: overlap.endsAt };
+        previousCa = {
+          ...previousCa,
+          crossSignedPem: overlap.crossSignedPem,
+          overlapEndsAt: overlap.endsAt,
+          overlapRemindedAt: null,
+        };
+    },
+    async setOverlapReminded(at) {
+      if (previousCa) previousCa = { ...previousCa, overlapRemindedAt: at };
     },
     async deletePreviousCa() {
       previousCa = null;

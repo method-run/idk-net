@@ -152,8 +152,12 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
     async setOverlap(overlap) {
       await db
         .update(nodeCas)
-        .set({ crossSignedPem: overlap.crossSignedPem, overlapEndsAt: overlap.endsAt })
+        .set({ crossSignedPem: overlap.crossSignedPem, overlapEndsAt: overlap.endsAt, overlapRemindedAt: null })
         .where(eq(nodeCas.role, 'previous'));
+    },
+
+    async setOverlapReminded(at) {
+      await db.update(nodeCas).set({ overlapRemindedAt: at }).where(eq(nodeCas.role, 'previous'));
     },
 
     async deletePreviousCa() {
