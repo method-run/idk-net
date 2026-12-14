@@ -25,6 +25,10 @@ interface StoredIdentity {
   duckdnsLastCheckedAt: Date | null;
   duckdnsLastSuccessAt: Date | null;
   duckdnsLastError: string | null;
+  duckdnsAdminHostname: string | null;
+  duckdnsAdminIp: string | null;
+  duckdnsAdminLastSuccessAt: Date | null;
+  duckdnsAdminLastError: string | null;
   connectivityLastCheckedAt: Date | null;
   connectivityLastDetectedIp: string | null;
   webhookUrlEncrypted: string | null;
@@ -71,6 +75,10 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
         duckdnsLastCheckedAt: null,
         duckdnsLastSuccessAt: null,
         duckdnsLastError: null,
+        duckdnsAdminHostname: null,
+        duckdnsAdminIp: null,
+        duckdnsAdminLastSuccessAt: null,
+        duckdnsAdminLastError: null,
         connectivityLastCheckedAt: null,
         connectivityLastDetectedIp: null,
         webhookUrlEncrypted: null,
@@ -121,6 +129,10 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
         stored.duckdnsHostname = data.hostname;
         stored.duckdnsTokenEncrypted = data.tokenEncrypted;
         stored.duckdnsTokenIv = data.tokenIv;
+        stored.duckdnsAdminHostname = data.adminHostname;
+        stored.duckdnsAdminIp = null;
+        stored.duckdnsAdminLastSuccessAt = null;
+        stored.duckdnsAdminLastError = null;
       }
     },
     async clearDuckdnsConfig() {
@@ -132,6 +144,10 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
         stored.duckdnsLastCheckedAt = null;
         stored.duckdnsLastSuccessAt = null;
         stored.duckdnsLastError = null;
+        stored.duckdnsAdminHostname = null;
+        stored.duckdnsAdminIp = null;
+        stored.duckdnsAdminLastSuccessAt = null;
+        stored.duckdnsAdminLastError = null;
       }
     },
     async recordDuckdnsCheck(data) {
@@ -139,6 +155,13 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
         stored.duckdnsLastCheckedAt = data.checkedAt;
         if (data.successAt !== undefined) stored.duckdnsLastSuccessAt = data.successAt;
         stored.duckdnsLastError = data.error ?? null;
+      }
+    },
+    async recordDuckdnsAdminCheck(data) {
+      if (stored) {
+        if (data.ip !== undefined) stored.duckdnsAdminIp = data.ip;
+        if (data.successAt !== undefined) stored.duckdnsAdminLastSuccessAt = data.successAt;
+        stored.duckdnsAdminLastError = data.error ?? null;
       }
     },
     async recordConnectivityCheck(data) {
@@ -475,7 +498,34 @@ test('setDuckdnsConfig encrypts the token at rest and getDuckdnsConfig roundtrip
 
   // Round-trip recovers the original.
   const config = await service.getDuckdnsConfig();
-  expect(config).toEqual({ hostname: 'mynode', token: 'super-secret-token-123' });
+  expect(config).toEqual({ hostname: 'mynode', adminHostname: null, token: 'super-secret-token-123' });
+});
+
+test('the admin name is stored with Duck DNS, shows its LAN address after an update, and goes with a disconnect', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+
+  await service.setDuckdnsConfig({ hostname: 'mynode', adminHostname: 'mynode-admin', token: 'abc-123' });
+  expect((await service.getDuckdnsConfig())?.adminHostname).toBe('mynode-admin');
+  expect((await service.getDuckdnsStatus())?.admin).toEqual({
+    hostname: 'mynode-admin',
+    ip: null,
+    lastSuccessAt: null,
+    lastError: null,
+  });
+
+  await service.recordDuckdnsAdminCheck({ success: false, error: 'KO' });
+  expect((await service.getDuckdnsStatus())?.admin?.lastError).toBe('KO');
+
+  await service.recordDuckdnsAdminCheck({ success: true, ip: '192.168.1.20' });
+  const admin = (await service.getDuckdnsStatus())?.admin;
+  expect(admin?.ip).toBe('192.168.1.20');
+  expect(admin?.lastError).toBeNull();
+  expect(admin?.lastSuccessAt).toBeInstanceOf(Date);
+
+  await service.clearDuckdnsConfig();
+  expect(await service.getDuckdnsStatus()).toBeNull();
+  expect(mockDb._stored.duckdnsAdminHostname).toBeNull();
 });
 
 test('getDuckdnsConfig returns null when no config is stored', async () => {
@@ -644,4 +694,21 @@ test('disconnecting Duck DNS puts the node back in the private trust mode', asyn
   await service.clearDuckdnsConfig();
 
   expect(await service.getTrustMode()).toBe('private');
+});
+
+test("the Let's Encrypt status lists the names the stored certificate covers", async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  const ca = await generateCa('test');
+  const leaf = await signLeaf({
+    caCertPem: ca.certPem,
+    caKeyPem: ca.keyPem,
+    commonName: 'mynode.duckdns.org',
+    sans: ['mynode.duckdns.org', 'mynode-admin.duckdns.org', '192.168.1.20'],
+  });
+
+  // The mock database does not store certificates, so put one in place.
+  mockDb._stored!.letsencryptCertPem = leaf.certPem;
+
+  expect((await service.getLetsEncryptStatus()).names).toEqual(['mynode.duckdns.org', 'mynode-admin.duckdns.org']);
 });

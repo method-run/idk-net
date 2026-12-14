@@ -28,6 +28,10 @@ function createMockDb(): IdentityDb {
     duckdnsLastCheckedAt: Date | null;
     duckdnsLastSuccessAt: Date | null;
     duckdnsLastError: string | null;
+    duckdnsAdminHostname: string | null;
+    duckdnsAdminIp: string | null;
+    duckdnsAdminLastSuccessAt: Date | null;
+    duckdnsAdminLastError: string | null;
     connectivityLastCheckedAt: Date | null;
     connectivityLastDetectedIp: string | null;
     webhookUrlEncrypted: string | null;
@@ -65,6 +69,10 @@ function createMockDb(): IdentityDb {
         duckdnsLastCheckedAt: null,
         duckdnsLastSuccessAt: null,
         duckdnsLastError: null,
+        duckdnsAdminHostname: null,
+        duckdnsAdminIp: null,
+        duckdnsAdminLastSuccessAt: null,
+        duckdnsAdminLastError: null,
         connectivityLastCheckedAt: null,
         connectivityLastDetectedIp: null,
         webhookUrlEncrypted: null,
@@ -115,6 +123,10 @@ function createMockDb(): IdentityDb {
         stored.duckdnsHostname = data.hostname;
         stored.duckdnsTokenEncrypted = data.tokenEncrypted;
         stored.duckdnsTokenIv = data.tokenIv;
+        stored.duckdnsAdminHostname = data.adminHostname;
+        stored.duckdnsAdminIp = null;
+        stored.duckdnsAdminLastSuccessAt = null;
+        stored.duckdnsAdminLastError = null;
       }
     },
     async clearDuckdnsConfig() {
@@ -126,6 +138,10 @@ function createMockDb(): IdentityDb {
         stored.duckdnsLastCheckedAt = null;
         stored.duckdnsLastSuccessAt = null;
         stored.duckdnsLastError = null;
+        stored.duckdnsAdminHostname = null;
+        stored.duckdnsAdminIp = null;
+        stored.duckdnsAdminLastSuccessAt = null;
+        stored.duckdnsAdminLastError = null;
       }
     },
     async recordDuckdnsCheck(data) {
@@ -133,6 +149,13 @@ function createMockDb(): IdentityDb {
         stored.duckdnsLastCheckedAt = data.checkedAt;
         if (data.successAt !== undefined) stored.duckdnsLastSuccessAt = data.successAt;
         stored.duckdnsLastError = data.error ?? null;
+      }
+    },
+    async recordDuckdnsAdminCheck(data) {
+      if (stored) {
+        if (data.ip !== undefined) stored.duckdnsAdminIp = data.ip;
+        if (data.successAt !== undefined) stored.duckdnsAdminLastSuccessAt = data.successAt;
+        stored.duckdnsAdminLastError = data.error ?? null;
       }
     },
     async recordConnectivityCheck(data) {
@@ -435,6 +458,41 @@ test('PUT /identity/duckdns saves hostname and (encrypted) token', async () => {
   expect(JSON.stringify(status)).not.toContain('abcdef01');
 });
 
+test('PUT /identity/duckdns saves the admin name, and shows it in the status', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/identity/duckdns',
+    cookies: { idk_session: token },
+    payload: { hostname: 'mynode', adminHostname: ' MyNode-Admin ', token: 'abcdef01-2345-6789-abcd-ef0123456789' },
+  });
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json().admin.hostname).toBe('mynode-admin');
+});
+
+test('PUT /identity/duckdns refuses a admin name that is malformed or the same as the hostname', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const put = (adminHostname: string) =>
+    app.inject({
+      method: 'PUT',
+      url: '/identity/duckdns',
+      cookies: { idk_session: token },
+      payload: { hostname: 'mynode', adminHostname, token: 'abcdef01-2345-6789-abcd-ef0123456789' },
+    });
+
+  const malformed = await put('-bad');
+  const same = await put('mynode');
+  await app.close();
+
+  expect(malformed.statusCode).toBe(400);
+  expect(malformed.json().error).toMatch(/admin name/i);
+  expect(same.statusCode).toBe(400);
+  expect(same.json().error).toMatch(/must differ/);
+});
+
 test('PUT /identity/duckdns rejects malformed hostname', async () => {
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
@@ -474,6 +532,21 @@ test('PUT /identity/duckdns rejects when fields are missing', async () => {
   });
   await app.close();
   expect(response.statusCode).toBe(400);
+});
+
+test('PUT /identity/duckdns with Duck DNS set up and no token keeps the stored token', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const put = (payload: object) =>
+    app.inject({ method: 'PUT', url: '/identity/duckdns', cookies: { idk_session: token }, payload });
+
+  await put({ hostname: 'mynode', token: 'abcdef01-2345-6789-abcd-ef0123456789' });
+  const response = await put({ hostname: 'mynode', adminHostname: 'mynode-admin' });
+  await app.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(response.json().admin.hostname).toBe('mynode-admin');
+  expect((await identityService.getDuckdnsConfig())?.token).toBe('abcdef01-2345-6789-abcd-ef0123456789');
 });
 
 test('DELETE /identity/duckdns clears config and status', async () => {
@@ -851,6 +924,7 @@ test('GET /identity/letsencrypt gives the trust mode, the LAN IP, and the certif
     trustMode: 'private',
     lanIp: '192.168.1.20',
     hasCert: false,
+    names: [],
     notAfter: null,
     lastAttemptAt: null,
     lastError: null,

@@ -4,7 +4,7 @@ import { useAppContext } from '../context.tsx';
 import { setGatewayUrl } from '../lib/gateway-url.ts';
 import { TrustedDevices } from './TrustedDevices.tsx';
 import { CaPanel } from './CaPanel.tsx';
-import { TrustModeSection, LeaveEasyWarning, type TrustStatus } from './TrustMode.tsx';
+import { TrustModeSection, LeaveEasyWarning, AdminNameLink, type TrustStatus } from './TrustMode.tsx';
 
 interface Identity {
   nickname: string;
@@ -18,6 +18,7 @@ interface DuckdnsStatus {
   lastCheckedAt: string | null;
   lastSuccessAt: string | null;
   lastError: string | null;
+  admin: { hostname: string; ip: string | null; lastSuccessAt: string | null; lastError: string | null } | null;
 }
 
 interface NotificationConfig {
@@ -81,10 +82,36 @@ function parseNodeUrl(url: string | null): { host: string; port: string } {
 // How often Settings checks for the first certificate after you choose the easy way.
 const CERT_POLL_MS = 10_000;
 
+// Where the admin name points now, or why the last update failed.
+function AdminNameStatus({ admin }: { admin: NonNullable<DuckdnsStatus['admin']> }) {
+  if (admin.lastError) {
+    return (
+      <p role="alert">
+        <small>
+          {admin.hostname}.duckdns.org: {admin.lastError}
+        </small>
+      </p>
+    );
+  }
+
+  return (
+    <p>
+      <small>
+        {admin.ip
+          ? `${admin.hostname}.duckdns.org points at ${admin.ip}.`
+          : `${admin.hostname}.duckdns.org gets your LAN address at the next check.`}{' '}
+        Open it: <AdminNameLink adminName={admin.hostname} />
+      </small>
+    </p>
+  );
+}
+
 export function Settings() {
   const { refreshIdentity } = useAppContext();
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [error, setError] = useState('');
+  // Shown next to Save host, so the reason is in view where you clicked.
+  const [hostError, setHostError] = useState('');
 
   // Name
   const [nickname, setNickname] = useState('');
@@ -92,6 +119,7 @@ export function Settings() {
   // Host
   const [mode, setMode] = useState<'duckdns' | 'static'>('static');
   const [duckdnsHostname, setDuckdnsHostname] = useState('');
+  const [duckdnsAdminHostname, setDuckdnsAdminHostname] = useState('');
   const [duckdnsToken, setDuckdnsToken] = useState('');
   const [duckdnsStatus, setDuckdnsStatus] = useState<DuckdnsStatus | null>(null);
   const [staticIp, setStaticIp] = useState('');
@@ -136,6 +164,7 @@ export function Settings() {
         if (s) {
           setDuckdnsStatus(s);
           setDuckdnsHostname(s.hostname);
+          setDuckdnsAdminHostname(s.admin?.hostname ?? '');
           setMode('duckdns');
         }
       });
@@ -162,8 +191,12 @@ export function Settings() {
       });
   }, []);
 
-  // While the easy way waits for its first certificate, check again every few seconds.
-  const waitingForCert = letsEncrypt?.trustMode === 'easy' && !letsEncrypt.hasCert;
+  // While the easy way waits for a certificate, or for one that covers the admin name,
+  // check again every few seconds.
+  const adminName = duckdnsStatus?.admin?.hostname ?? null;
+  const waitingForCert =
+    letsEncrypt?.trustMode === 'easy' &&
+    (!letsEncrypt.hasCert || (adminName !== null && !letsEncrypt.names.includes(`${adminName}.duckdns.org`)));
 
   useEffect(() => {
     if (!waitingForCert) return;
@@ -211,22 +244,28 @@ export function Settings() {
   }
 
   async function handleSaveHost() {
-    setError('');
+    setHostError('');
 
     if (mode === 'duckdns') {
-      if (!duckdnsHostname.trim() || !duckdnsToken.trim()) {
-        setError('Duck DNS hostname and token required');
+      // With Duck DNS set up, an empty token keeps the stored one.
+      if (!duckdnsHostname.trim() || (!duckdnsStatus && !duckdnsToken.trim())) {
+        setHostError('Duck DNS hostname and token required');
         return;
       }
 
       const res = await fetch('/identity/duckdns', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hostname: duckdnsHostname.trim(), token: duckdnsToken.trim() }),
+        body: JSON.stringify({
+          hostname: duckdnsHostname.trim(),
+          adminHostname: duckdnsAdminHostname.trim() || null,
+          token: duckdnsToken.trim() || undefined,
+        }),
       });
 
       if (!res.ok) {
-        setError('Failed to save Duck DNS');
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setHostError(body?.error ?? 'Failed to save Duck DNS');
         return;
       }
 
@@ -242,7 +281,7 @@ export function Settings() {
       });
 
       if (!res.ok) {
-        setError('Failed to save host');
+        setHostError('Failed to save host');
         return;
       }
     }
@@ -279,6 +318,7 @@ export function Settings() {
     setConfirmingDisconnect(false);
     setDuckdnsStatus(null);
     setDuckdnsHostname('');
+    setDuckdnsAdminHostname('');
     setMode('static');
     loadTrustStatus();
   }
@@ -440,6 +480,20 @@ export function Settings() {
             <input id="dd-host" value={duckdnsHostname} onChange={(e) => setDuckdnsHostname(e.target.value)} />{' '}
             <small>.duckdns.org</small>
             <br />
+            <label htmlFor="dd-admin">Admin name (optional)</label>
+            <input
+              id="dd-admin"
+              value={duckdnsAdminHostname}
+              onChange={(e) => setDuckdnsAdminHostname(e.target.value)}
+            />{' '}
+            <small>.duckdns.org</small>
+            <p>
+              <small>
+                A second Duck DNS name, with the same token. Your node keeps it at its LAN address. Use it to open this
+                admin page at home. In the easy way, one certificate covers both names.
+              </small>
+            </p>
+            {duckdnsStatus?.admin && <AdminNameStatus admin={duckdnsStatus.admin} />}
             <label htmlFor="dd-token">Duck DNS token</label>
             <input
               id="dd-token"
@@ -485,9 +539,17 @@ export function Settings() {
         </p>
 
         <button onClick={handleSaveHost}>Save host</button>
+        {hostError && <p role="alert">{hostError}</p>}
       </section>
 
-      {letsEncrypt && <TrustModeSection status={letsEncrypt} hasDuckdns={!!duckdnsStatus} onSaved={loadTrustStatus} />}
+      {letsEncrypt && (
+        <TrustModeSection
+          status={letsEncrypt}
+          hasDuckdns={!!duckdnsStatus}
+          adminName={adminName}
+          onSaved={loadTrustStatus}
+        />
+      )}
 
       <CaPanel />
 

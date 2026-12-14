@@ -23,11 +23,18 @@ const PRIVATE: TrustStatus = {
   trustMode: 'private',
   lanIp: '192.168.1.20',
   hasCert: false,
+  names: [],
   notAfter: null,
   lastAttemptAt: null,
   lastError: null,
 };
-const EASY: TrustStatus = { ...PRIVATE, trustMode: 'easy', hasCert: true, notAfter: '2027-03-01T00:00:00.000Z' };
+const EASY: TrustStatus = {
+  ...PRIVATE,
+  trustMode: 'easy',
+  hasCert: true,
+  names: ['alice.duckdns.org'],
+  notAfter: '2027-03-01T00:00:00.000Z',
+};
 const AT_HOME = { hostname: '192.168.1.20', port: '8444' };
 const ON_DUCK = { hostname: 'alice.duckdns.org', port: '8444' };
 
@@ -65,8 +72,26 @@ test('in the easy way, the page shows when the certificate runs out, and the las
     />,
   );
 
-  expect(screen.getByText(/^Certificate valid until /)).toBeInTheDocument();
+  expect(screen.getByText(/^Certificate for alice\.duckdns\.org, valid until /)).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('The last attempt failed: Duck DNS refused the TXT record');
+});
+
+test('while the certificate does not cover the admin name yet, the page says it is on its way', () => {
+  render(<TrustModeSection status={EASY} hasDuckdns adminName="alice-admin" onSaved={vi.fn()} location={AT_HOME} />);
+
+  expect(screen.getByText(/also covers alice-admin\.duckdns\.org/)).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /alice-admin/ })).toBeNull();
+});
+
+test('when the certificate covers the admin name, the page links to it on this port, in a new tab', () => {
+  const status = { ...EASY, names: ['alice.duckdns.org', 'alice-admin.duckdns.org'] };
+  render(<TrustModeSection status={status} hasDuckdns adminName="alice-admin" onSaved={vi.fn()} location={AT_HOME} />);
+
+  const link = screen.getByRole('link', { name: 'https://alice-admin.duckdns.org:8444/admin/' });
+  expect(link).toHaveAttribute('href', 'https://alice-admin.duckdns.org:8444/admin/');
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(screen.getByText(/^Certificate for alice\.duckdns\.org and alice-admin\.duckdns\.org/)).toBeInTheDocument();
+  expect(screen.queryByText(/also covers/)).toBeNull();
 });
 
 test('choosing private from the easy way warns first, offers the CA, and saves only on confirm', async () => {

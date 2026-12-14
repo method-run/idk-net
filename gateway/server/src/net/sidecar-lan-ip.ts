@@ -28,3 +28,17 @@ export async function fetchSidecarLanIp(sidecarUrl: string, timeoutMs = 3000): P
     return null;
   }
 }
+
+// The private IPv4 ranges a home router hands out (RFC 1918).
+const PRIVATE_IPV4 = [/^10\./, /^172\.(1[6-9]|2\d|3[01])\./, /^192\.168\./];
+
+/**
+ * The first private IPv4 address among the certificate names the owner set by hand
+ * (`IDK_CERT_EXTRA_SANS`). A node without the LAN sidecar uses it as its LAN address, as
+ * `.env.example` suggests. Returns null when there is none.
+ *
+ * @complexity O(n) in the name count
+ */
+export function firstPrivateIpv4(names: string[]): string | null {
+  return names.find((name) => isIP(name) === 4 && PRIVATE_IPV4.some((range) => range.test(name))) ?? null;
+}
