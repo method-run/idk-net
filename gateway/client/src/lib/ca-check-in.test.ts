@@ -7,7 +7,6 @@ import { checkInCa } from './ca-check-in.ts';
 import { deviceFetch } from './device-rpc.ts';
 
 const key = {} as CryptoKeyPair;
-const AT_HOME = { origin: 'https://192.168.1.20:8444', hostname: '192.168.1.20' };
 
 beforeEach(() => {
   vi.mocked(deviceFetch).mockReset();
@@ -16,17 +15,20 @@ beforeEach(() => {
 test('the app sends the signed CA test to its own address, the admin door', async () => {
   vi.mocked(deviceFetch).mockResolvedValue({ ok: true } as Response);
 
-  expect(await checkInCa(key, AT_HOME)).toBe(true);
-  expect(deviceFetch).toHaveBeenCalledWith(AT_HOME.origin, key, 'POST', '/device-rpc/ca-check', null);
+  expect(await checkInCa(key, 'https://192.168.1.20:8444')).toBe(true);
+  expect(deviceFetch).toHaveBeenCalledWith('https://192.168.1.20:8444', key, 'POST', '/device-rpc/ca-check', null);
+});
+
+test('at a Duck DNS address the app sends the test too, so the node learns it uses Let’s Encrypt', async () => {
+  vi.mocked(deviceFetch).mockResolvedValue({ ok: true } as Response);
+
+  await checkInCa(key, 'https://a.duckdns.org:8444');
+
+  expect(deviceFetch).toHaveBeenCalledWith('https://a.duckdns.org:8444', key, 'POST', '/device-rpc/ca-check', null);
 });
 
 test('when the request can not get through, as on the road or without the CA, the test fails quietly', async () => {
   vi.mocked(deviceFetch).mockRejectedValue(new TypeError('Failed to fetch'));
 
-  expect(await checkInCa(key, AT_HOME)).toBe(false);
-});
-
-test('on a Duck DNS address, Let’s Encrypt makes the page trusted, so the app skips the test', async () => {
-  expect(await checkInCa(key, { origin: 'https://a.duckdns.org:8444', hostname: 'a.duckdns.org' })).toBe(false);
-  expect(deviceFetch).not.toHaveBeenCalled();
+  expect(await checkInCa(key, 'https://192.168.1.20:8444')).toBe(false);
 });

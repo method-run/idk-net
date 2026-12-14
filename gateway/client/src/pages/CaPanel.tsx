@@ -65,14 +65,70 @@ interface CaHolder {
   hasNewCa: boolean;
 }
 
+interface DoorUse {
+  name: string;
+  letsEncrypt: boolean;
+}
+
+type DeviceCaState = 'has-new-ca' | 'not-yet' | 'not-tested' | 'not-needed';
+
+interface DeviceCaRow {
+  nickname: string;
+  state: DeviceCaState;
+  /** The app's own address, or null when not seen yet. */
+  home: DoorUse | null;
+  /** The road screen's address, or null when not seen yet. */
+  road: DoorUse | null;
+}
+
 interface ReplacementStatus {
   friends: CaHolder[];
-  /** Null in the easy mode. */
-  devices: CaHolder[] | null;
+  devices: DeviceCaRow[];
   everyone: boolean;
 }
 
-// One list of friends or devices, each with or without the new CA.
+const DEVICE_STATE_TEXT: Record<DeviceCaState, string> = {
+  'has-new-ca': 'has the new CA',
+  'not-yet': 'not yet',
+  'not-tested': 'needs the new CA, not tested',
+  'not-needed': "not needed, uses Let's Encrypt",
+};
+
+// A device needs attention while it is on one of these.
+const WAITING_STATES: DeviceCaState[] = ['not-yet', 'not-tested'];
+
+// Each device, with its state and the addresses it used at home and on the road.
+function DeviceRows({ devices }: { devices: DeviceCaRow[] }) {
+  return (
+    <>
+      <h5>Your devices</h5>
+      {devices.length === 0 ? (
+        <p>None.</p>
+      ) : (
+        <ul>
+          {devices.map((d) => {
+            const seen = [d.home && `home: ${d.home.name}`, d.road && `road: ${d.road.name}`].filter(Boolean);
+
+            return (
+              <li key={d.nickname}>
+                {d.nickname}: {DEVICE_STATE_TEXT[d.state]}
+                {seen.length > 0 && <small> ({seen.join(', ')})</small>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p>
+        <small>
+          A device has the new CA once its app opens at home. An app at a Duck DNS address gets Let&apos;s Encrypt, so
+          it can not run the test.
+        </small>
+      </p>
+    </>
+  );
+}
+
+// The list of friends, each with or without the new CA.
 function Holders({ title, holders }: { title: string; holders: CaHolder[] }) {
   return (
     <>
@@ -104,16 +160,7 @@ function OverlapStatus() {
   return (
     <div role="group" aria-label="Who has the new CA">
       <Holders title="Friends" holders={status.friends} />
-      {status.devices ? (
-        <>
-          <Holders title="Your devices" holders={status.devices} />
-          <p>
-            <small>A device has the new CA once its app opens at home, on this page&apos;s address.</small>
-          </p>
-        </>
-      ) : (
-        <p>Devices: not needed. You use Let&apos;s Encrypt.</p>
-      )}
+      <DeviceRows devices={status.devices} />
       {status.everyone && <p role="status">Everyone has the new CA. You can end the overlap now.</p>}
     </div>
   );
@@ -277,7 +324,10 @@ export function CaNotice() {
   const [info] = useLoad<CaInfo>('/identity/ca');
   const [overlap] = useLoad<Overlap>('/identity/ca/overlap');
   const [status] = useLoad<ReplacementStatus>('/identity/ca/overlap/status');
-  const waiting = status ? [...status.friends, ...(status.devices ?? [])].filter((h) => !h.hasNewCa).length : 0;
+  const waiting = status
+    ? status.friends.filter((f) => !f.hasNewCa).length +
+      status.devices.filter((d) => WAITING_STATES.includes(d.state)).length
+    : 0;
 
   if ((!info || info.warnings.length === 0) && !overlap) return null;
 

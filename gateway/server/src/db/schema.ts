@@ -102,6 +102,12 @@ export const trustedDevices = pgTable('trusted_devices', {
   // The SHA-256 fingerprint of the CA this device last said it trusts, after it reached
   // the admin door. The CA panel compares it with the current CA during the overlap.
   caConfirmedFingerprint: text('ca_confirmed_fingerprint'),
+  // The address this device last used on each door, and whether the door sent it Let's
+  // Encrypt there. A device that uses the personal CA on either door needs the new CA.
+  adminDoorName: text('admin_door_name'),
+  adminDoorLetsEncrypt: boolean('admin_door_lets_encrypt'),
+  publicDoorName: text('public_door_name'),
+  publicDoorLetsEncrypt: boolean('public_door_lets_encrypt'),
 });
 
 /**

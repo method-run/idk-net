@@ -190,31 +190,51 @@ function answerOverlapStatus(status: unknown) {
   });
 }
 
-test('during the overlap, the panel lists each friend and device with or without the new CA', async () => {
+const LAN = { name: '192.168.1.20', letsEncrypt: false };
+const PUBLIC_IP = { name: '203.0.113.5', letsEncrypt: false };
+const DUCK = { name: 'a.duckdns.org', letsEncrypt: true };
+
+test('during the overlap, the panel lists each friend and device, with the addresses each device used', async () => {
   answerOverlapStatus({
     friends: [{ nickname: 'bob', hasNewCa: true }],
-    devices: [{ nickname: 'pixel', hasNewCa: false }],
+    devices: [
+      { nickname: 'pixel', state: 'not-yet', home: LAN, road: null },
+      { nickname: 'pad', state: 'not-tested', home: DUCK, road: PUBLIC_IP },
+      { nickname: 'laptop', state: 'not-needed', home: DUCK, road: null },
+    ],
     everyone: false,
   });
   render(<CaPanel />);
 
   expect(await screen.findByText('bob: has the new CA')).toBeInTheDocument();
-  expect(screen.getByText('pixel: not yet')).toBeInTheDocument();
+  expect(screen.getByText(/^pixel: not yet/)).toHaveTextContent('pixel: not yet (home: 192.168.1.20)');
+  expect(screen.getByText(/^pad:/)).toHaveTextContent(
+    'pad: needs the new CA, not tested (home: a.duckdns.org, road: 203.0.113.5)',
+  );
+  expect(screen.getByText(/^laptop:/)).toHaveTextContent(
+    "laptop: not needed, uses Let's Encrypt (home: a.duckdns.org)",
+  );
   expect(screen.queryByText(/Everyone has the new CA/)).toBeNull();
 });
 
-test('when everyone has the new CA, the panel offers to end the overlap; in the easy mode devices are not needed', async () => {
-  answerOverlapStatus({ friends: [{ nickname: 'bob', hasNewCa: true }], devices: null, everyone: true });
+test('when everyone has the new CA, the panel offers to end the overlap', async () => {
+  answerOverlapStatus({
+    friends: [{ nickname: 'bob', hasNewCa: true }],
+    devices: [{ nickname: 'laptop', state: 'not-needed', home: DUCK, road: null }],
+    everyone: true,
+  });
   render(<CaPanel />);
 
   expect(await screen.findByText('Everyone has the new CA. You can end the overlap now.')).toBeInTheDocument();
-  expect(screen.getByText("Devices: not needed. You use Let's Encrypt.")).toBeInTheDocument();
 });
 
-test('during the overlap, the dashboard notice says how many do not have the new CA yet', async () => {
+test('during the overlap, the dashboard notice counts who does not have the new CA, but not devices that do not need it', async () => {
   answerOverlapStatus({
     friends: [{ nickname: 'bob', hasNewCa: false }],
-    devices: [{ nickname: 'pixel', hasNewCa: false }],
+    devices: [
+      { nickname: 'pixel', state: 'not-tested', home: DUCK, road: PUBLIC_IP },
+      { nickname: 'laptop', state: 'not-needed', home: DUCK, road: null },
+    ],
     everyone: false,
   });
   render(<CaNotice />);

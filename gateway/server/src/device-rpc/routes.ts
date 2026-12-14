@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { X509Certificate } from 'node:crypto';
-import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
+import type { TLSSocket } from 'node:tls';
+import type { DoorUse, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { ServicesDb } from '../db/services-db.js';
@@ -103,6 +104,11 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
     });
 
     await trustedDevicesDb.recordSeen(verified.device.id, request.ip);
+    await trustedDevicesDb.recordDoorUse(
+      verified.device.id,
+      'public',
+      _doorUse(request, await identityService.getCustomCaCert()),
+    );
 
     return {
       ok: true,
@@ -275,11 +281,11 @@ async function readNodeSummary(
 }
 
 /**
- * Register the CA test on the admin door: a trusted device sends a signed request here. The
- * admin door sends only the current CA's chain, so the request arrives only when the device
- * trusts the current CA. One request is both the test and the report. The node records the
- * CA for the device, for the list of who has the new CA during the overlap. It sends no CORS
- * headers, so only the app at this door's own address can call it.
+ * Register the CA test on the admin door: a trusted device's app sends a signed request here,
+ * at its own address. The node records that address. Over the personal CA, the admin door
+ * sends only the current CA's chain, so the request arrives only when the device trusts the
+ * current CA, and the node records the CA too. Over Let's Encrypt it proves nothing about the
+ * CA. The route sends no CORS headers, so only the app at this door's own address can call it.
  *
  * @complexity O(1) per request, plus one signature check
  */
@@ -298,9 +304,31 @@ export async function registerCaCheckRoute(
 
     if (!caCertPem) return reply.status(404).send({ error: 'No personal CA on this node' });
 
-    await trustedDevicesDb.recordCaConfirmed(verified.device.id, new X509Certificate(caCertPem).fingerprint256);
-    return { ok: true };
+    const use = _doorUse(request, caCertPem);
+    await trustedDevicesDb.recordDoorUse(verified.device.id, 'admin', use);
+
+    // Over Let's Encrypt, the request proves nothing about the personal CA.
+    if (!use.letsEncrypt) {
+      await trustedDevicesDb.recordCaConfirmed(verified.device.id, new X509Certificate(caCertPem).fingerprint256);
+    }
+
+    return { ok: true, letsEncrypt: use.letsEncrypt };
   });
 }
 
-export const _test = { DEVICE_SIGNATURE_HEADER, DEVICE_PUBLIC_KEY_HEADER, DEVICE_TIMESTAMP_HEADER };
+/**
+ * The address the device used on this door, and whether the door sent it Let's Encrypt:
+ * the certificate the door sent is not signed by the personal CA. A door sends Let's
+ * Encrypt only for a Duck DNS name in the easy mode, and the personal CA for every other
+ * name and for an IP address. Without TLS, as in tests, the answer is the personal CA.
+ *
+ * @complexity O(1) (one signature check)
+ */
+function _doorUse(request: FastifyRequest, caCertPem: string | null): DoorUse {
+  const sent = (request.raw.socket as Partial<TLSSocket>).getX509Certificate?.();
+  const letsEncrypt = Boolean(sent && caCertPem && !sent.checkIssued(new X509Certificate(caCertPem)));
+
+  return { name: request.hostname, letsEncrypt };
+}
+
+export const _test = { DEVICE_SIGNATURE_HEADER, DEVICE_PUBLIC_KEY_HEADER, DEVICE_TIMESTAMP_HEADER, doorUse: _doorUse };

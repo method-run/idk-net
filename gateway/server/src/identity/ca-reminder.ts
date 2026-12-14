@@ -58,7 +58,9 @@ function _reminderEmail(endsAt: Date, status: CaReplacementStatus): { subject: s
   const end = endsAt.toUTCString();
   const notYet = [
     ...status.friends.filter((f) => !f.hasNewCa).map((f) => `- Friend: ${f.nickname}`),
-    ...(status.devices ?? []).filter((d) => !d.hasNewCa).map((d) => `- Device: ${d.nickname}`),
+    ...status.devices
+      .filter((d) => d.state === 'not-yet' || d.state === 'not-tested')
+      .map((d) => `- Device: ${d.nickname}${d.state === 'not-tested' ? ' (its app can not run the CA test)' : ''}`),
   ];
 
   return {

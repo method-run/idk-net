@@ -11,7 +11,11 @@ const NOT_YET: CaReplacementStatus = {
     { nickname: 'bob', hasNewCa: true },
     { nickname: 'carol', hasNewCa: false },
   ],
-  devices: [{ nickname: 'tablet', hasNewCa: false }],
+  devices: [
+    { nickname: 'tablet', state: 'not-yet', home: null, road: null },
+    { nickname: 'pad', state: 'not-tested', home: null, road: null },
+    { nickname: 'laptop', state: 'not-needed', home: null, road: null },
+  ],
   everyone: false,
 };
 
@@ -95,7 +99,8 @@ test('the email names the end, each friend and device on "not yet", and how to e
   const email = reminderEmail(new Date('2027-03-14T00:00:00Z'), NOT_YET);
 
   expect(email.subject).toBe('[idk-net] Your old CA stops working on Sun, 14 Mar 2027 00:00:00 GMT');
-  expect(email.text).toContain('- Friend: carol\n- Device: tablet');
+  expect(email.text).toContain('- Friend: carol\n- Device: tablet\n- Device: pad (its app can not run the CA test)');
   expect(email.text).not.toContain('bob');
+  expect(email.text).not.toContain('laptop');
   expect(email.text).toContain('"Extend by 30 days"');
 });
