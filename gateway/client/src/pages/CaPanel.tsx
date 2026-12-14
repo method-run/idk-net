@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link } from '@tanstack/react-router';
+import { canOpen } from './TrustMode.tsx';
 
 type CaWarning = 'old-key-type' | 'ends-soon';
 
@@ -15,26 +16,14 @@ const WARNING_TEXT: Record<CaWarning, string> = {
   'ends-soon': 'This CA ends within a year. Replace it before then, or your devices and friends stop trusting it.',
 };
 
-// Undefined while loading; null when the node has no CA.
-function useCaInfo(): CaInfo | null | undefined {
-  const [info, setInfo] = useState<CaInfo | null | undefined>(undefined);
-
-  useEffect(() => {
-    fetch('/identity/ca')
-      .then(async (r) => setInfo(r.ok ? ((await r.json()) as CaInfo) : null))
-      .catch(() => setInfo(null));
-  }, []);
-
-  return info;
-}
-
 /**
  * The Personal CA section in Settings. It shows the CA's key type, when it starts and ends,
  * and a warning when the CA has an older key type or ends within a year. Your devices
  * trust your node through this CA, and friends' nodes pin it from your contact card.
  */
 export function CaPanel() {
-  const info = useCaInfo();
+  // Null when the node has no CA. Reloaded after a switch.
+  const [info, , reload] = useLoad<CaInfo>('/identity/ca');
 
   return (
     <section>
@@ -59,55 +48,142 @@ export function CaPanel() {
           <p>
             <a href="/identity/ca-cert">Download the CA</a>
           </p>
-          <NextCa />
+          <ReplaceCa onSwitched={reload} />
         </>
       )}
     </section>
   );
 }
 
+interface Overlap {
+  endsAt: string;
+  latestEnd: string;
+}
+
+// Undefined while loading; null when there is none.
+function useLoad<T>(url: string): [T | null | undefined, (value: T | null) => void, () => void] {
+  const [value, setValue] = useState<T | null | undefined>(undefined);
+  const load = useCallback(() => {
+    fetch(url)
+      .then(async (r) => setValue(r.ok ? ((await r.json()) as T | null) : null))
+      .catch(() => setValue(null));
+  }, [url]);
+
+  useEffect(load, [load]);
+  return [value, setValue, load];
+}
+
 /**
- * Replace the CA, step 1: prepare a new CA and install it on each device. Nothing uses it
- * yet, so this breaks nothing. The owner can cancel it.
+ * Replace the CA: prepare a new CA and install it on each device, then switch. After the
+ * switch, the public door also lets in callers that trust only the old CA, until the overlap
+ * ends. The owner can extend the overlap, or end it at once.
  */
-function NextCa() {
-  // Undefined while loading; null when there is no new CA.
-  const [next, setNext] = useState<CaInfo | null | undefined>(undefined);
+function ReplaceCa(props: { onSwitched: () => void }) {
+  const [next, setNext] = useLoad<CaInfo>('/identity/ca/next');
+  const [overlap, setOverlap] = useLoad<Overlap>('/identity/ca/overlap');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // After the switch, this browser may not trust the new CA yet.
+  const [needsNewCa, setNeedsNewCa] = useState(false);
 
-  useEffect(() => {
-    fetch('/identity/ca/next')
-      .then(async (r) => setNext(r.ok ? ((await r.json()) as CaInfo | null) : null))
-      .catch(() => setNext(null));
-  }, []);
-
-  async function change(method: 'POST' | 'DELETE') {
+  // Call a route; on success, hand its answer on. On failure, show the node's reason.
+  async function call<T>(method: 'POST' | 'DELETE', url: string, failure: string): Promise<T | undefined> {
     setBusy(true);
     setError('');
-    const res = await fetch('/identity/ca/next', { method }).catch(() => null);
+    const res = await fetch(url, { method }).catch(() => null);
     setBusy(false);
 
     if (!res?.ok) {
-      setError(method === 'POST' ? 'Could not prepare a new CA.' : 'Could not cancel the new CA.');
-      return;
+      const body = (await res?.json().catch(() => null)) as { error?: string } | null;
+      setError(body?.error ?? failure);
+      return undefined;
     }
 
-    setNext(method === 'POST' ? ((await res.json()) as CaInfo) : null);
+    return (await res.json()) as T;
   }
 
-  if (next === undefined) return null;
+  async function prepare() {
+    const info = await call<CaInfo>('POST', '/identity/ca/next', 'Could not prepare a new CA.');
+
+    if (info) setNext(info);
+  }
+
+  async function cancel() {
+    if (!window.confirm('Cancel the new CA? Devices that installed it can remove it.')) return;
+    if (await call('DELETE', '/identity/ca/next', 'Could not cancel the new CA.')) setNext(null);
+  }
+
+  async function switchCa() {
+    const ok = window.confirm(
+      'Switch to the new CA? Your friends get your new card at once. For 30 days, the public door also lets in ' +
+        'friends and phones that have only the old CA. At home, every device needs the new CA.',
+    );
+
+    if (!ok) return;
+
+    const result = await call<Overlap>('POST', '/identity/ca/switch', 'Could not switch to the new CA.');
+
+    if (!result) return;
+
+    setNext(null);
+    setOverlap(result);
+    props.onSwitched();
+
+    if (!(await canOpen(window.location.origin))) setNeedsNewCa(true);
+  }
+
+  async function extend() {
+    const result = await call<Overlap>('POST', '/identity/ca/overlap/extend', 'Could not extend the overlap.');
+
+    if (result) setOverlap(result);
+  }
+
+  async function end() {
+    const ok = window.confirm(
+      'End the overlap now? The old CA key is deleted. Friends and phones that have only the old CA can no ' +
+        'longer reach your node.',
+    );
+
+    if (ok && (await call('DELETE', '/identity/ca/overlap', 'Could not end the overlap.'))) setOverlap(null);
+  }
+
+  if (next === undefined || overlap === undefined) return null;
 
   return (
     <div role="group" aria-label="Replace the CA">
       <h4>Replace the CA</h4>
-      {next === null ? (
+      {needsNewCa && (
+        <div role="alert">
+          <p>
+            This browser does not trust the new CA yet. Reload the page and accept the warning, download the CA, and
+            install it. Then reload again.
+          </p>
+          <button onClick={() => window.location.reload()}>Reload</button>
+        </div>
+      )}
+      {overlap ? (
+        <>
+          <p>
+            You switched to the new CA. Until {new Date(overlap.endsAt).toLocaleDateString()}, the public door also lets
+            in friends and phones that have only the old CA. After that, the node deletes the old CA key.
+          </p>
+          <button
+            onClick={() => void extend()}
+            disabled={busy || Date.parse(overlap.endsAt) >= Date.parse(overlap.latestEnd)}
+          >
+            Extend by 30 days
+          </button>{' '}
+          <button onClick={() => void end()} disabled={busy}>
+            End the overlap now
+          </button>
+        </>
+      ) : next === null ? (
         <>
           <p>
             Prepare a new P-384 CA, and install it on each computer and phone. Nothing uses it yet, so your devices and
             friends keep working.
           </p>
-          <button onClick={() => void change('POST')} disabled={busy}>
+          <button onClick={() => void prepare()} disabled={busy}>
             {busy ? 'Preparing…' : 'Prepare a new CA'}
           </button>
         </>
@@ -120,12 +196,10 @@ function NextCa() {
           <p>
             <a href="/identity/ca-cert/next">Download the new CA</a>
           </p>
-          <button
-            onClick={() => {
-              if (window.confirm('Cancel the new CA? Devices that installed it can remove it.')) void change('DELETE');
-            }}
-            disabled={busy}
-          >
+          <button onClick={() => void switchCa()} disabled={busy}>
+            Switch to the new CA
+          </button>{' '}
+          <button onClick={() => void cancel()} disabled={busy}>
             Cancel the new CA
           </button>
         </>
@@ -140,7 +214,7 @@ function NextCa() {
  * It shows nothing when the CA is fine.
  */
 export function CaNotice() {
-  const info = useCaInfo();
+  const [info] = useLoad<CaInfo>('/identity/ca');
 
   if (!info || info.warnings.length === 0) return null;
 

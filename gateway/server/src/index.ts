@@ -20,6 +20,7 @@ import { startConnectivityLoop } from './identity/connectivity-loop.js';
 import { startCardDeliveryLoop, broadcastContactCard } from './identity/broadcast-card.js';
 import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
 import { createDoorCertificates } from './tls/door-certs.js';
+import { createCaOverlapSync } from './tls/ca-overlap.js';
 import { startRenewalLoop } from './tls/renewal.js';
 import { createServingCertRefresher } from './tls/serving-cert-refresh.js';
 
@@ -177,10 +178,23 @@ async function main() {
         log: bootLogger as any,
       })
     : null;
+  // After a switch to a new CA, the public door sends the old CA's copy of it until the
+  // overlap ends. Each check also ends an overlap whose date has passed.
+  const caOverlap = doorCerts
+    ? createCaOverlapSync({
+        identityService,
+        setOverlapChain: (pem) => doorCerts.setOverlapChain(pem),
+        log: bootLogger as any,
+      })
+    : null;
+  await caOverlap?.sync();
   const connectivityLoop = startConnectivityLoop(identityService, trustStoreDb, bootLogger as any, {
     notificationService,
     getLanIp,
-    afterCheck: servingCert ? () => servingCert.refresh() : undefined,
+    afterCheck: async () => {
+      await servingCert?.refresh();
+      await caOverlap?.sync();
+    },
   });
   const cardDeliveryLoop = startCardDeliveryLoop({ identityService, trustStoreDb, log: bootLogger as any });
 
@@ -230,17 +244,18 @@ async function main() {
     notificationService,
     letsEncrypt: renewalLoop ?? undefined,
     servingCert: servingCert ?? undefined,
+    caOverlap: caOverlap ?? undefined,
     lanIp: sidecarLanIp ?? configuredLanIp,
   };
 
   const httpPeerApp = buildPeerApp(peerOptions);
-  const httpsPeerApp = doorCerts ? buildPeerApp({ ...peerOptions, https: doorCerts.httpsOptions() }) : null;
-  const httpsAdminApp = doorCerts ? buildAdminApp({ ...adminOptions, https: doorCerts.httpsOptions() }) : null;
+  const httpsPeerApp = doorCerts ? buildPeerApp({ ...peerOptions, https: doorCerts.httpsOptions('public') }) : null;
+  const httpsAdminApp = doorCerts ? buildAdminApp({ ...adminOptions, https: doorCerts.httpsOptions('admin') }) : null;
 
   // So a new personal-CA certificate reaches both running doors. Fastify types its server
   // as plain HTTP, but these doors are HTTPS servers.
-  if (doorCerts && httpsPeerApp) doorCerts.attach(httpsPeerApp.server as unknown as HttpsServer);
-  if (doorCerts && httpsAdminApp) doorCerts.attach(httpsAdminApp.server as unknown as HttpsServer);
+  if (doorCerts && httpsPeerApp) doorCerts.attach(httpsPeerApp.server as unknown as HttpsServer, 'public');
+  if (doorCerts && httpsAdminApp) doorCerts.attach(httpsAdminApp.server as unknown as HttpsServer, 'admin');
 
   // Close the DB once when the first listener (httpPeerApp) shuts down — all
   // listeners share the same connection pool.

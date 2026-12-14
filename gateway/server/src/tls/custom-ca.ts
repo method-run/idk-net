@@ -74,11 +74,12 @@ async function exportKeyPem(privateKey: CryptoKey): Promise<string> {
  *
  * @complexity O(1) plus keypair generation
  */
-export async function generateCa(commonName: string): Promise<CertKeyPair> {
-  const keys = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: NEW_CA_CURVE }, true, [
-    'sign',
-    'verify',
-  ]);
+export async function generateCa(
+  commonName: string,
+  /** Only tests pass P-256, to stand in for an older CA. */
+  curve: CaCurve = NEW_CA_CURVE,
+): Promise<CertKeyPair> {
+  const keys = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: curve }, true, ['sign', 'verify']);
   const notBefore = new Date();
   const notAfter = new Date(notBefore.getTime() + CA_VALIDITY_DAYS * MS_PER_DAY);
   const name = `${commonName} ${notBefore.getUTCFullYear()} ${randomHex(CA_NAME_CODE_BYTES)}`;
@@ -88,7 +89,7 @@ export async function generateCa(commonName: string): Promise<CertKeyPair> {
     name: `CN=${name}`,
     notBefore,
     notAfter,
-    signingAlgorithm: { name: 'ECDSA', hash: HASH_FOR_CURVE[NEW_CA_CURVE] },
+    signingAlgorithm: { name: 'ECDSA', hash: HASH_FOR_CURVE[curve] },
     keys,
     extensions: [
       // cA=true, critical. Never set a pathLen: it would break a cross-signed chain when
@@ -178,4 +179,53 @@ export async function signLeaf(options: {
   });
 
   return { certPem: cert.toString('pem'), keyPem: await exportKeyPem(leafKeys.privateKey) };
+}
+
+/**
+ * Sign a copy of a new CA with the old CA, for the overlap after the owner replaces the CA.
+ * The copy has the new CA's name and key, so a leaf signed by the new CA chains through it
+ * to the old CA. A caller that trusts only the old CA still connects. It ends when the
+ * overlap ends, and never after the old CA. Used by the switch, and to extend the overlap.
+ *
+ * @complexity O(1) plus one signature
+ */
+export async function crossSignCa(options: {
+  newCaCertPem: string;
+  oldCaCertPem: string;
+  oldCaKeyPem: string;
+  /** Capped at the old CA's own end date. */
+  notAfter: Date;
+}): Promise<string> {
+  const newCa = new x509.X509Certificate(options.newCaCertPem);
+  const oldCa = new x509.X509Certificate(options.oldCaCertPem);
+  const curve = curveOf(oldCa);
+  const oldKey = await webcrypto.subtle.importKey(
+    'pkcs8',
+    pemToDer(options.oldCaKeyPem),
+    { name: 'ECDSA', namedCurve: curve },
+    false,
+    ['sign'],
+  );
+  const notAfter = new Date(Math.min(options.notAfter.getTime(), oldCa.notAfter.getTime()));
+  const newKeyId = newCa.getExtension(x509.SubjectKeyIdentifierExtension);
+
+  const cert = await x509.X509CertificateGenerator.create({
+    serialNumber: randomSerial(),
+    subject: newCa.subject,
+    issuer: oldCa.subject,
+    notBefore: new Date(),
+    notAfter,
+    signingAlgorithm: { name: 'ECDSA', hash: HASH_FOR_CURVE[curve] },
+    publicKey: newCa.publicKey,
+    signingKey: oldKey,
+    extensions: [
+      // The same rules as the new CA itself: a CA, with no path length limit.
+      new x509.BasicConstraintsExtension(true, undefined, true),
+      new x509.KeyUsagesExtension(x509.KeyUsageFlags.keyCertSign | x509.KeyUsageFlags.cRLSign, true),
+      ...(newKeyId ? [newKeyId] : []),
+      ...(await authorityKeyId(oldCa)),
+    ],
+  });
+
+  return cert.toString('pem');
 }

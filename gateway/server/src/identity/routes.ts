@@ -1,5 +1,12 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { TRUST_MODES, TrustModeError, type IdentityService, type TrustMode } from './service.js';
+import {
+  TRUST_MODES,
+  TrustModeError,
+  CaStepError,
+  type CaOverlap,
+  type IdentityService,
+  type TrustMode,
+} from './service.js';
 import type { ConnectivityLoop } from './connectivity-loop.js';
 import { broadcastContactCard } from './broadcast-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
@@ -57,6 +64,13 @@ export interface IdentityRouteOptions {
   lanIp?: string | null;
   /** Signs a new personal-CA certificate for the doors when an address changes. */
   servingCert?: { refresh(): Promise<void> };
+  /** Sends the old CA's copy of the new CA on the public door during the overlap, or stops. */
+  caOverlap?: { sync(): Promise<void> };
+}
+
+// The overlap for Settings, without the copy itself.
+function overlapForOwner(overlap: CaOverlap | null) {
+  return overlap && { endsAt: overlap.endsAt, latestEnd: overlap.latestEnd };
 }
 
 /**
@@ -151,13 +165,60 @@ export async function registerIdentityRoutes(
     return identityService.getNextCaInfo();
   });
 
-  app.post('/identity/ca/next', async () => {
-    return identityService.prepareNextCa();
-  });
-
   app.delete('/identity/ca/next', async () => {
     await identityService.cancelNextCa();
     return { ok: true };
+  });
+
+  // Replace the CA, step 2: switch. The new CA signs the doors' certificate, friends get the
+  // new card, and the public door sends the old CA's copy of the new CA during the overlap.
+  app.post('/identity/ca/switch', async (_request, reply) => {
+    try {
+      const overlap = await identityService.switchToNextCa();
+      // The current leaf is signed by the old CA, so this always signs a new one. The node
+      // then sends friends its card, which now carries the new CA, and they take it at once.
+      await refreshServingCert(reply);
+      await options.caOverlap?.sync();
+      return overlapForOwner(overlap);
+    } catch (err) {
+      if (err instanceof CaStepError) return reply.status(409).send({ error: err.message });
+
+      throw err;
+    }
+  });
+
+  // Null when there is no overlap.
+  app.get('/identity/ca/overlap', async () => {
+    return overlapForOwner(await identityService.getCaOverlap());
+  });
+
+  app.post('/identity/ca/overlap/extend', async (_request, reply) => {
+    try {
+      const overlap = await identityService.extendCaOverlap();
+      await options.caOverlap?.sync();
+      return overlapForOwner(overlap);
+    } catch (err) {
+      if (err instanceof CaStepError) return reply.status(409).send({ error: err.message });
+
+      throw err;
+    }
+  });
+
+  // End the overlap at once: the old CA key and its copy are deleted.
+  app.delete('/identity/ca/overlap', async () => {
+    await identityService.endCaOverlap();
+    await options.caOverlap?.sync();
+    return { ok: true };
+  });
+
+  app.post('/identity/ca/next', async (_request, reply) => {
+    try {
+      return await identityService.prepareNextCa();
+    } catch (err) {
+      if (err instanceof CaStepError) return reply.status(409).send({ error: err.message });
+
+      throw err;
+    }
   });
 
   app.put('/identity/nickname', async (request, reply) => {

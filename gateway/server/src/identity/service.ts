@@ -4,7 +4,7 @@ import { createContactCard, type ContactCard } from '../crypto/contact-card.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
-import { generateCa, signLeaf, describeCa, type CaCurve } from '../tls/custom-ca.js';
+import { generateCa, signLeaf, describeCa, crossSignCa, type CaCurve } from '../tls/custom-ca.js';
 import { X509Certificate } from 'node:crypto';
 import { isIP } from 'node:net';
 import { ipv6ToBytes } from '../net/ip-classify.js';
@@ -24,13 +24,32 @@ export class TrustModeError extends Error {}
 /** A personal CA as stored: the certificate is public, the key is encrypted at rest. */
 export interface StoredCa {
   id: string;
-  /** current: signs the doors' certificates. next: made by "Prepare a new CA", and not in use yet. */
-  role: 'current' | 'next';
+  /**
+   * current: signs the doors' certificates. next: made by "Prepare a new CA", and not in use
+   * yet. previous: the old CA during the overlap after a switch.
+   */
+  role: 'current' | 'next' | 'previous';
   certPem: string;
   keyEncrypted: string;
   keyIv: string;
   createdAt: Date;
+  /** Only on the previous CA: its signed copy of the new CA. */
+  crossSignedPem?: string | null;
+  /** Only on the previous CA: when the overlap ends. */
+  overlapEndsAt?: Date | null;
 }
+
+/** The overlap after a switch: the public door still lets in callers that trust only the old CA. */
+export interface CaOverlap {
+  endsAt: Date;
+  /** The latest end an extension can reach: the old CA's own end. */
+  latestEnd: Date;
+  /** The old CA's signed copy of the new CA, sent on the public door. */
+  crossSignedPem: string;
+}
+
+/** Thrown when a step of replacing the CA does not fit the current state, such as a switch with no new CA. */
+export class CaStepError extends Error {}
 
 /** Why the CA panel asks the owner to replace the CA. */
 export type CaWarning = 'old-key-type' | 'ends-soon';
@@ -109,6 +128,14 @@ export interface IdentityDb {
   addNextCa(data: { certPem: string; keyEncrypted: string; keyIv: string }): Promise<void>;
   /** Delete the next CA and its key. */
   deleteNextCa(): Promise<void>;
+  /** The old CA during the overlap, or null when there is none. */
+  getPreviousCa(): Promise<StoredCa | null>;
+  /** In one step: the current CA becomes previous, with the overlap; the next CA becomes current. */
+  switchToNextCa(overlap: { crossSignedPem: string; endsAt: Date }): Promise<void>;
+  /** Store a new copy and end for the overlap. */
+  setOverlap(overlap: { crossSignedPem: string; endsAt: Date }): Promise<void>;
+  /** Delete the old CA, its key, and its copy. */
+  deletePreviousCa(): Promise<void>;
   setDuckdnsConfig(data: {
     hostname: string;
     adminHostname: string | null;
@@ -210,6 +237,18 @@ export interface IdentityService {
   getNextCaCert(): Promise<string | null>;
   /** Delete the next CA and its key. Changes nothing in use. */
   cancelNextCa(): Promise<void>;
+  /**
+   * Switch to the next CA: it becomes current, and the old CA signs a copy of it for the
+   * overlap. The caller then re-signs the doors' certificate and sends the copy on the public
+   * door. Throws a CaStepError with no next CA, or during an overlap.
+   */
+  switchToNextCa(): Promise<CaOverlap>;
+  /** The overlap, or null when there is none. */
+  getCaOverlap(): Promise<CaOverlap | null>;
+  /** Move the end of the overlap later, with a new copy, but never past the old CA's end. */
+  extendCaOverlap(): Promise<CaOverlap>;
+  /** End the overlap: delete the old CA's key and its copy. */
+  endCaOverlap(): Promise<void>;
   /**
    * Replace the served cert with a CA-signed leaf (when a CA exists) so a device that
    * trusts the CA gets a valid secure context — the thing a PWA + crypto.subtle require.
@@ -375,6 +414,17 @@ export function createIdentityService(options: {
 }): IdentityService {
   const { db, encryptionSecret, nodeUrl, httpsPort, certExtraSans = [] } = options;
 
+  // The old CA's signed copy of the new CA. Its end is capped at the old CA's own end.
+  const crossSignWith = async (oldCa: StoredCa, newCaCertPem: string, endsAt: Date) => {
+    const oldKey = decryptPrivateKey({ encrypted: oldCa.keyEncrypted, iv: oldCa.keyIv }, encryptionSecret);
+    return crossSignCa({
+      newCaCertPem,
+      oldCaCertPem: oldCa.certPem,
+      oldCaKeyPem: Buffer.from(oldKey).toString('utf-8'),
+      notAfter: endsAt,
+    });
+  };
+
   // Make a personal CA, named after the node. Only the key is secret; the certificate is
   // public (downloadable). The key is encrypted at rest like the node's other private keys.
   const makeStoredCa = async (nickname: string) => {
@@ -486,6 +536,8 @@ export function createIdentityService(options: {
     },
 
     async prepareNextCa() {
+      if (await db.getPreviousCa()) throw new CaStepError('End the overlap before you prepare another new CA.');
+
       const existing = await db.getNextCa();
 
       if (existing) return describeCaForOwner(existing.certPem, new Date());
@@ -510,6 +562,43 @@ export function createIdentityService(options: {
 
     async cancelNextCa() {
       await db.deleteNextCa();
+    },
+
+    async switchToNextCa() {
+      const [current, next] = [await db.getCurrentCa(), await db.getNextCa()];
+
+      if (!next) throw new CaStepError('Prepare a new CA first.');
+      if (!current) throw new CaStepError('The node has no current CA.');
+      if (await db.getPreviousCa()) throw new CaStepError('End the overlap before you switch again.');
+
+      const crossSignedPem = await crossSignWith(current, next.certPem, new Date(Date.now() + CA_OVERLAP_MS));
+      const overlap = describeOverlap(current.certPem, crossSignedPem);
+      await db.switchToNextCa({ crossSignedPem, endsAt: overlap.endsAt });
+      return overlap;
+    },
+
+    async getCaOverlap() {
+      const previous = await db.getPreviousCa();
+
+      if (!previous?.crossSignedPem) return null;
+
+      return describeOverlap(previous.certPem, previous.crossSignedPem);
+    },
+
+    async extendCaOverlap() {
+      const [previous, current] = [await db.getPreviousCa(), await db.getCurrentCa()];
+
+      if (!previous?.overlapEndsAt || !current) throw new CaStepError('There is no overlap to extend.');
+
+      const from = Math.max(previous.overlapEndsAt.getTime(), Date.now());
+      const crossSignedPem = await crossSignWith(previous, current.certPem, new Date(from + CA_OVERLAP_MS));
+      const overlap = describeOverlap(previous.certPem, crossSignedPem);
+      await db.setOverlap({ crossSignedPem, endsAt: overlap.endsAt });
+      return overlap;
+    },
+
+    async endCaOverlap() {
+      await db.deletePreviousCa();
     },
 
     async getCustomCaCert() {
@@ -866,6 +955,18 @@ function describeCaForOwner(certPem: string, now: Date): CaInfo {
   if (notAfter.getTime() - now.getTime() < CA_ENDS_SOON_MS) warnings.push('ends-soon');
 
   return { keyType, notBefore, notAfter, warnings };
+}
+
+// The overlap after a switch, and each extension. The owner can end it early.
+const CA_OVERLAP_MS = 30 * 24 * 60 * 60 * 1000;
+
+// The overlap as the copy says: it ends with the copy, and no later than the old CA.
+function describeOverlap(oldCaCertPem: string, crossSignedPem: string): CaOverlap {
+  return {
+    endsAt: new Date(new X509Certificate(crossSignedPem).validTo),
+    latestEnd: new Date(new X509Certificate(oldCaCertPem).validTo),
+    crossSignedPem,
+  };
 }
 
 export const _test = { servingCertIsFresh: _servingCertIsFresh, describeCaForOwner };

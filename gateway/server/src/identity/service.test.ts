@@ -1,5 +1,5 @@
 import { test, expect, beforeEach } from 'vitest';
-import { createIdentityService, type IdentityDb, type StoredCa, _test } from './service.js';
+import { createIdentityService, CaStepError, type IdentityDb, type StoredCa, _test } from './service.js';
 import { verifySignature } from '../crypto/verification.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { generateCa, signLeaf } from '../tls/custom-ca.js';
@@ -52,6 +52,7 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
   let stored: StoredIdentity | null = null;
   let currentCa: StoredCa | null = null;
   let nextCa: StoredCa | null = null;
+  let previousCa: StoredCa | null = null;
   return {
     get _stored() {
       return stored;
@@ -119,6 +120,26 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
     },
     async deleteNextCa() {
       nextCa = null;
+    },
+    async getPreviousCa() {
+      return previousCa;
+    },
+    async switchToNextCa(overlap) {
+      previousCa = {
+        ...currentCa!,
+        role: 'previous' as const,
+        crossSignedPem: overlap.crossSignedPem,
+        overlapEndsAt: overlap.endsAt,
+      };
+      currentCa = { ...nextCa!, role: 'current' as const };
+      nextCa = null;
+    },
+    async setOverlap(overlap) {
+      if (previousCa)
+        previousCa = { ...previousCa, crossSignedPem: overlap.crossSignedPem, overlapEndsAt: overlap.endsAt };
+    },
+    async deletePreviousCa() {
+      previousCa = null;
     },
     async updateNodeUrl(nodeUrl: string) {
       if (stored) stored.nodeUrl = nodeUrl;
@@ -719,6 +740,64 @@ test('cancelNextCa deletes the next CA and keeps the current one', async () => {
   expect(await service.getNextCaInfo()).toBeNull();
   expect(await service.getNextCaCert()).toBeNull();
   expect(await service.getCustomCaCert()).toBe(currentPem);
+});
+
+async function serviceWithNextCa() {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  const oldPem = (await service.getCustomCaCert())!;
+  await service.prepareNextCa();
+  const newPem = (await service.getNextCaCert())!;
+  return { service, oldPem, newPem };
+}
+
+test('switchToNextCa makes the new CA current, puts it on the card, and signs a 30-day copy with the old CA', async () => {
+  const { service, oldPem, newPem } = await serviceWithNextCa();
+
+  const overlap = await service.switchToNextCa();
+
+  expect(await service.getCustomCaCert()).toBe(newPem);
+  expect(await service.getNextCaCert()).toBeNull();
+  expect((await service.getIdentity())!.contactCard.tls_ca).toBe(newPem);
+  const copy = new X509Certificate(overlap.crossSignedPem);
+  expect(copy.subject).toBe(new X509Certificate(newPem).subject);
+  expect(copy.verify(new X509Certificate(oldPem).publicKey)).toBe(true);
+  const days = (overlap.endsAt.getTime() - Date.now()) / 86_400_000;
+  expect(days).toBeGreaterThan(29.9);
+  expect(days).toBeLessThanOrEqual(30);
+  expect(await service.getCaOverlap()).toEqual(overlap);
+});
+
+test('the switch needs a new CA, and a second switch or a new CA waits for the overlap to end', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  await expect(service.switchToNextCa()).rejects.toThrow(CaStepError);
+
+  await service.prepareNextCa();
+  await service.switchToNextCa();
+
+  await expect(service.prepareNextCa()).rejects.toThrow(CaStepError);
+  await service.endCaOverlap();
+  await service.prepareNextCa();
+  expect(await service.getNextCaInfo()).not.toBeNull();
+});
+
+test('extendCaOverlap adds 30 days with a new copy, and endCaOverlap deletes the old CA', async () => {
+  const { service } = await serviceWithNextCa();
+  const first = await service.switchToNextCa();
+
+  const extended = await service.extendCaOverlap();
+
+  expect(extended.endsAt.getTime() - first.endsAt.getTime()).toBeGreaterThan(29.9 * 86_400_000);
+  expect(extended.crossSignedPem).not.toBe(first.crossSignedPem);
+  expect(extended.endsAt.getTime()).toBeLessThanOrEqual(extended.latestEnd.getTime());
+
+  await service.endCaOverlap();
+
+  expect(await service.getCaOverlap()).toBeNull();
+  await expect(service.extendCaOverlap()).rejects.toThrow(CaStepError);
 });
 
 test('getCaInfo is null before a CA exists', async () => {

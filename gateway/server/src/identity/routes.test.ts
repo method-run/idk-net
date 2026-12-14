@@ -52,6 +52,7 @@ function createMockDb(): IdentityDb {
   } | null = null;
   let currentCa: StoredCa | null = null;
   let nextCa: StoredCa | null = null;
+  let previousCa: StoredCa | null = null;
   return {
     async getIdentity() {
       return stored;
@@ -110,6 +111,26 @@ function createMockDb(): IdentityDb {
     },
     async deleteNextCa() {
       nextCa = null;
+    },
+    async getPreviousCa() {
+      return previousCa;
+    },
+    async switchToNextCa(overlap) {
+      previousCa = {
+        ...currentCa!,
+        role: 'previous' as const,
+        crossSignedPem: overlap.crossSignedPem,
+        overlapEndsAt: overlap.endsAt,
+      };
+      currentCa = { ...nextCa!, role: 'current' as const };
+      nextCa = null;
+    },
+    async setOverlap(overlap) {
+      if (previousCa)
+        previousCa = { ...previousCa, crossSignedPem: overlap.crossSignedPem, overlapEndsAt: overlap.endsAt };
+    },
+    async deletePreviousCa() {
+      previousCa = null;
     },
     async updateNickname(nickname: string) {
       if (stored) stored.nickname = nickname;
@@ -247,6 +268,7 @@ async function buildTestApp(opts?: {
   letsEncrypt?: { triggerNow(): Promise<void> };
   lanIp?: string;
   servingCert?: { refresh(): Promise<void> };
+  caOverlap?: { sync(): Promise<void> };
 }) {
   const app = Fastify();
   await app.register(cookie);
@@ -263,6 +285,7 @@ async function buildTestApp(opts?: {
       letsEncrypt: opts?.letsEncrypt,
       lanIp: opts?.lanIp,
       servingCert: opts?.servingCert,
+      caOverlap: opts?.caOverlap,
     });
   });
   await app.ready();
@@ -1109,6 +1132,46 @@ test('the owner prepares a new CA, anyone on the LAN can download it, and the ow
 
   expect((await owner('DELETE', '/identity/ca/next')).statusCode).toBe(200);
   expect((await owner('GET', '/identity/ca/next')).body).toBe('null');
+  await app.close();
+});
+
+test('the owner switches to the new CA, then extends and ends the overlap; the doors follow each step', async () => {
+  await identityService.ensureCustomCa();
+  const refresh = vi.fn(async () => {});
+  const sync = vi.fn(async () => {});
+  const app = await buildTestApp({ servingCert: { refresh }, caOverlap: { sync } });
+  const token = app.jwt.sign({ username: 'owner' });
+  const owner = (method: 'GET' | 'POST' | 'DELETE', url: string) =>
+    app.inject({ method, url, cookies: { idk_session: token } });
+
+  expect((await owner('POST', '/identity/ca/switch')).statusCode).toBe(409);
+  await owner('POST', '/identity/ca/next');
+
+  const switched = await owner('POST', '/identity/ca/switch');
+  expect(switched.statusCode).toBe(200);
+  expect(Object.keys(switched.json()).sort()).toEqual(['endsAt', 'latestEnd']);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(sync).toHaveBeenCalledTimes(1);
+  expect(switched.headers.connection).toBe('close');
+  expect((await owner('GET', '/identity/ca/overlap')).json().endsAt).toBe(switched.json().endsAt);
+
+  const extended = await owner('POST', '/identity/ca/overlap/extend');
+  expect(Date.parse(extended.json().endsAt)).toBeGreaterThan(Date.parse(switched.json().endsAt));
+  expect(sync).toHaveBeenCalledTimes(2);
+
+  expect((await owner('DELETE', '/identity/ca/overlap')).statusCode).toBe(200);
+  expect(sync).toHaveBeenCalledTimes(3);
+  expect((await owner('GET', '/identity/ca/overlap')).body).toBe('null');
+  await app.close();
+});
+
+test('switching CAs and changing the overlap need a sign-in', async () => {
+  const app = await buildTestApp();
+
+  expect((await app.inject({ method: 'POST', url: '/identity/ca/switch' })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'GET', url: '/identity/ca/overlap' })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'POST', url: '/identity/ca/overlap/extend' })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'DELETE', url: '/identity/ca/overlap' })).statusCode).toBe(401);
   await app.close();
 });
 

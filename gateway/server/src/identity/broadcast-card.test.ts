@@ -67,6 +67,16 @@ function makeIdentityService(): IdentityService {
       return null;
     },
     async cancelNextCa() {},
+    async switchToNextCa() {
+      throw new Error('not used');
+    },
+    async getCaOverlap() {
+      return null;
+    },
+    async extendCaOverlap() {
+      throw new Error('not used');
+    },
+    async endCaOverlap() {},
     async getCaInfo() {
       return null;
     },

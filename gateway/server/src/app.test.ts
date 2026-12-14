@@ -40,6 +40,7 @@ function createMockIdentityDb(): IdentityDb {
   let stored: any = null;
   let currentCa: StoredCa | null = null;
   let nextCa: StoredCa | null = null;
+  let previousCa: StoredCa | null = null;
   return {
     async getIdentity() {
       return stored;
@@ -106,6 +107,26 @@ function createMockIdentityDb(): IdentityDb {
     },
     async deleteNextCa() {
       nextCa = null;
+    },
+    async getPreviousCa() {
+      return previousCa;
+    },
+    async switchToNextCa(overlap) {
+      previousCa = {
+        ...currentCa!,
+        role: 'previous' as const,
+        crossSignedPem: overlap.crossSignedPem,
+        overlapEndsAt: overlap.endsAt,
+      };
+      currentCa = { ...nextCa!, role: 'current' as const };
+      nextCa = null;
+    },
+    async setOverlap(overlap) {
+      if (previousCa)
+        previousCa = { ...previousCa, crossSignedPem: overlap.crossSignedPem, overlapEndsAt: overlap.endsAt };
+    },
+    async deletePreviousCa() {
+      previousCa = null;
     },
     async setDuckdnsConfig() {},
     async clearDuckdnsConfig() {},
