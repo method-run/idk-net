@@ -310,3 +310,41 @@ test("a refused invite shows the node's reason", async () => {
     await screen.findByText('Couldn’t send the invite: Peer with this public key already exists.'),
   ).toBeInTheDocument();
 });
+
+// Answer the road screen's calls, with these CAs for /device-rpc/ca.
+function answerWithCas(cas: { current: string | null; next: string | null; overlapEndsAt: string | null }) {
+  vi.mocked(deviceFetch).mockImplementation(async (_url, _key, _method, path) => {
+    const body = path === '/device-rpc/ca' ? cas : SERVICES;
+    return { ok: true, status: 200, json: async () => body } as unknown as Response;
+  });
+}
+
+test('during the overlap, the road screen offers the new CA as a file, with the end date', async () => {
+  answerWithCas({ current: 'NEW PEM', next: null, overlapEndsAt: '2027-01-12T00:00:00Z' });
+  const createObjectURL = vi.fn(() => 'blob:ca');
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+  render(<DeviceView keyPair={dummyKey} nodeNickname="Home" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByText(/Your node switched to a new CA/)).toHaveTextContent(
+    new Date('2027-01-12T00:00:00Z').toLocaleDateString(),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Download the new CA' }));
+
+  const blob = (createObjectURL.mock.calls[0] as unknown[])[0] as Blob;
+  expect(await blob.text()).toBe('NEW PEM');
+});
+
+test('before the switch, the road screen offers the prepared CA', async () => {
+  answerWithCas({ current: 'OLD PEM', next: 'NEXT PEM', overlapEndsAt: null });
+  render(<DeviceView keyPair={dummyKey} nodeNickname="Home" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByText(/Your node has a new CA ready/)).toBeInTheDocument();
+});
+
+test('with no new CA and no overlap, the road screen offers nothing', async () => {
+  answerWithCas({ current: 'PEM', next: null, overlapEndsAt: null });
+  render(<DeviceView keyPair={dummyKey} nodeNickname="Home" defaultGatewayUrl={GATEWAY} />);
+
+  await waitFor(() => expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'GET', '/device-rpc/ca', null));
+  expect(screen.queryByRole('button', { name: 'Download the new CA' })).toBeNull();
+});

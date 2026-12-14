@@ -152,6 +152,20 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
     };
   });
 
+  // Action: get your node's CAs, so a phone away from home, or one that does not trust the
+  // admin door's new certificate yet, can install the new CA. The public door still accepts
+  // the old CA during the overlap, so the phone reaches this with no warning. The CAs are
+  // public, but only your trusted devices get them here, as with every road action.
+  app.get('/device-rpc/ca', async () => {
+    const [current, next, overlap] = await Promise.all([
+      identityService.getCustomCaCert(),
+      identityService.getNextCaCert(),
+      identityService.getCaOverlap(),
+    ]);
+
+    return { current, next, overlapEndsAt: overlap?.endsAt ?? null };
+  });
+
   // Action: invite a friend's node as a peer. The body is the friend's contact
   // card and an optional note, the same shape as POST /peers on the admin door.
   app.post('/device-rpc/peer-invite', async (request, reply) => {
