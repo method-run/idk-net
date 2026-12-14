@@ -21,7 +21,7 @@ tags: [system/gateway/net/network-connectivity, feature/connect/network-connecti
 # Network connectivity
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 60% (28/46) · 2 deferred · 10 dropped
+◐ 63% (29/46) · 2 deferred · 10 dropped
 <!-- idk-plans:progress:end -->
 
 Friends' nodes reach your node at an address on the internet. Most home internet connections change that address from time to time. Your node checks its public address every five minutes. When the address changes, your node updates its contact card and sends the new card to every trusted friend.
@@ -36,7 +36,7 @@ Your router must let friends' connections in. You can set up port forwarding on 
 **The connectivity loop.** [connectivity-loop.ts](../../gateway/server/src/identity/connectivity-loop.ts) runs one tick at boot (without blocking boot) and then every 5 minutes ([connectivity-loop-constants.ts](../../gateway/server/src/identity/connectivity-loop-constants.ts)). The five-minute cadence is polite to Duck DNS and the public-IP providers, which rate-limit aggressive callers. Each tick:
 
 1. **Detect the public IP.** [public-ip.ts](../../gateway/server/src/net/public-ip.ts) asks ipify, icanhazip, and ifconfig.me in order, 5 s timeout each. It returns the first IP that two providers agree on, or the one answer it got (marked unconfirmed). It rejects private or reserved addresses ([ip-classify.ts](../../gateway/server/src/net/ip-classify.ts)), so a lying provider cannot make the node advertise `127.0.0.1` or `169.254.169.254`. Failure is non-fatal: the tick logs it and goes on. The result and time are stored (`connectivity_last_detected_ip`, `connectivity_last_checked_at`).
-2. **Update Duck DNS** if the owner configured it ([duckdns.ts](../../gateway/server/src/net/duckdns.ts)). The token is encrypted at rest. Success and errors are recorded for the UI.
+2. **Update Duck DNS** if the owner configured it ([duckdns.ts](../../gateway/server/src/net/duckdns.ts)). The token is encrypted at rest. Success and errors are recorded for the UI. When the owner also set a admin name, the tick asks the [LAN sidecar](../../services/lan-sidecar/README.md "lan-sidecar") for the LAN address and points the admin name at it. Without a sidecar, it uses the first private IPv4 address in `IDK_CERT_EXTRA_SANS`. So the admin name follows the LAN address when the router gives a new one. Settings shows where the admin name points, or the last error.
 3. **Auto-update an IP-literal endpoint.** Only when Duck DNS is off and the contact-card endpoint is an IPv4 literal that differs from the detected IP. The tick rewrites the host (keeps scheme, port, path), saves it, sends the signed card to every trusted peer ([broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts), `POST /peer-rpc/contact-card-update`, 8 s per peer, with retries until each peer confirms), and emails the owner the old and new endpoint through the [Notifications](../../gateway/server/src/notification/README.md "notifications") service. A hostname endpoint is never rewritten.
 4. **Fire the admin webhook** when the *effective address* changes ([effective-address.ts](../../gateway/server/src/identity/effective-address.ts), [webhook-tick.ts](../../gateway/server/src/identity/webhook-tick.ts)). The effective address is the Duck DNS name while Duck DNS succeeded within two ticks, else the detected IP. The two-tick window stops one failed Duck DNS call from flapping the address. The webhook is not awaited, so a slow receiver cannot stall the "Check now" button.
 
@@ -94,14 +94,14 @@ Your router must let friends' connections in. You can set up port forwarding on 
   - [ ] Keep the last 10 address changes for debugging
   - [x] Avoid flapping: check at most every 5 minutes and keep Duck DNS for two ticks after one failure ([effective-address.ts](../../gateway/server/src/identity/effective-address.ts))
   - [x] Call the owner's webhook when the effective address changes ([webhook-tick.ts](../../gateway/server/src/identity/webhook-tick.ts))
-- [/] Keep the contact card's endpoint current
+- [x] Keep the contact card's endpoint current
   - [x] Put the detected public IP in an IP-literal endpoint ([connectivity-loop.ts](../../gateway/server/src/identity/connectivity-loop.ts))
   - [-] Put `idk-net.local` in the contact card (mDNS dropped)
   - [x] Keep the gateway port in the endpoint ([connectivity-loop.ts](../../gateway/server/src/identity/connectivity-loop.ts))
   - [x] Show a QR code built from the current card on Home ([Home.tsx](../../gateway/client/src/pages/Home.tsx))
   - [x] Send the signed card to every trusted peer when the endpoint changes ([broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts))
   - [x] Keep a Duck DNS name pointed at the current IP ([duckdns.ts](../../gateway/server/src/net/duckdns.ts))
-  - [ ] Keep a second Duck DNS name, the home name, at the node's LAN address from the [LAN sidecar](../../services/lan-sidecar/README.md "lan-sidecar"), and update it when that address changes (see [No-install path](../work/public-certificate.md "work-public-certificate"))
+  - [x] Keep a second Duck DNS name, the admin name, at the node's LAN address from the [LAN sidecar](../../services/lan-sidecar/README.md "lan-sidecar"), and update it when that address changes (see [No-install path](../work/public-certificate.md "work-public-certificate")) ([connectivity-loop.ts](../../gateway/server/src/identity/connectivity-loop.ts))
 - [-] Announce the node on the LAN with mDNS (replaced by Duck DNS and LAN-IP certificates)
   - [-] Resolve `idk-net.local` to the node's LAN IP
   - [-] Work with the macOS and Linux mDNS stacks

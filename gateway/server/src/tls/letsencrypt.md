@@ -1,7 +1,7 @@
 ---
 id: letsencrypt
 title: Let's Encrypt
-summary: The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name. The node proves the name with a DNS record.
+summary: The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name and the admin name. The node proves each name with a DNS record.
 parent: tls
 parents:
   concern: security.transport
@@ -17,14 +17,14 @@ tags: [system/gateway/tls/letsencrypt, concern/security/transport/letsencrypt, w
 # Let's Encrypt
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 88% (15/17)
+◐ 69% (16/23)
 <!-- idk-plans:progress:end -->
 
 If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Your browser trusts Let's Encrypt already, so a door you open by the Duck DNS name shows no warning and needs no install step. Both doors send it only to a caller that asks for the Duck DNS name. See [No-install path](../../../../docs/work/public-certificate.md "work-public-certificate"). The node proves that it owns the name by writing a DNS record through Duck DNS, because most home routers do not let the usual proof over port 80 in.
 
-**The trust mode.** Settings has a choice, "How devices trust your node". Private is the default: each device installs your personal CA, and the doors never send Let's Encrypt. Easy needs a Duck DNS name: the node gets a Let's Encrypt certificate, with no email address, and the doors send it. Disconnecting Duck DNS puts the node back in private. A change applies at once, with no restart. Leaving easy shows a warning first, with the CA download. When you use the page by its Duck DNS name, the warning links to the LAN address, and says if this browser does not trust your personal CA yet.
+**The trust mode.** Settings has a choice, "How devices trust your node". Private is the default: each device installs your personal CA, and the doors never send Let's Encrypt. Easy needs a Duck DNS name: the node gets a Let's Encrypt certificate, with no email address, and the doors send it. When you also set a admin name, one certificate covers both names, and the node writes a proof record on each name. Disconnecting Duck DNS puts the node back in private. A change applies at once, with no restart. Leaving easy shows a warning first, with the CA download. When you use the page by its Duck DNS name, the warning links to the LAN address, and says if this browser does not trust your personal CA yet.
 
-**Renewal.** In the easy mode, the node checks at boot, once a day, and at once when you change the trust mode or the Duck DNS name ([renewal.ts](renewal.ts)). It gets a new certificate when the stored one is missing, runs out within 30 days, has an RSA key, or is for another name. The Settings page shows when the certificate runs out, when the node last tried, and what went wrong, so you can see why the door still warns. A node in the private mode uses the personal certificate authority only; see [TLS certificates](./README.md "tls").
+**Renewal.** In the easy mode, the node checks at boot, once a day, and at once when you change the trust mode or the Duck DNS name ([renewal.ts](renewal.ts)). It gets a new certificate when the stored one is missing, runs out within 30 days, has an RSA key, or does not cover the Duck DNS name and the admin name. The Settings page shows which names the certificate covers, when it runs out, when the node last tried, and what went wrong, so you can see why the door still warns. When the certificate covers the admin name, Settings links to the admin page by that name, so you can test it in a new tab. A node in the private mode uses the personal certificate authority only; see [TLS certificates](./README.md "tls").
 
 ## Tasks
 
@@ -43,10 +43,18 @@ If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Y
   - [x] Do this on the admin door first, then on the public door, after friends' nodes ask for `<hash>.idknet` (see [TLS certificates](./README.md "tls")), because an older node asks for the Duck DNS name and its pin then fails
   - [x] Decide whether to accept that the name a node asks for travels in clear text, so an observer on the path sees which node a friend calls. Accepted: the IP address already shows which node a friend calls. The name adds only a label that stays the same when the IP changes
   - [ ] Test which certificate a caller gets on each door, in each mode, with no name, with each Duck DNS name, and with `<hash>.idknet`
-- [/] Turn on the easy way from Settings, with no email address
+- [x] Turn on the easy way from Settings, with no email address
   - [x] Store a trust mode, easy or private, with private as the default. The doors send Let's Encrypt only in the easy mode
   - [x] Make the Let's Encrypt account without an email address, and drop `IDK_LETSENCRYPT_EMAIL`. Run renewal in the easy mode
   - [x] Get the certificate as soon as you save a Duck DNS name or turn on the easy way, with no restart
-  - [ ] Get one certificate for both Duck DNS names, with a DNS proof record for each name
+  - [x] Get one certificate for both Duck DNS names, with a DNS proof record for each name ([renewal.ts](renewal.ts), [letsencrypt.ts](letsencrypt.ts))
   - [x] Switch from easy to private in Settings: warn that each device must install the CA, offer the download, then stop sending Let's Encrypt
   - [x] When you disconnect Duck DNS or switch to private while you use the page by a Duck DNS name, say that this address stops working, and link to the LAN address. If this browser does not trust the personal CA yet, offer its download first
+- [ ] Leave the easy way at once, or after a grace period, as you choose
+  - [ ] "Stop now": re-sign the personal-CA leaf without the Duck DNS names (see [TLS certificates](./README.md "tls")), and clear the address of both Duck DNS names (`clear=true`) before the node forgets the token. The names stay yours on duckdns.org, but lead nowhere, so no device reaches the node through them
+  - [ ] "Keep the names for a while": keep the Duck DNS names, the Let's Encrypt certificate, and the leaf for a number of days that you set, then stop as above. Show which trusted devices still use the names, like the overlap when you replace the CA
+- [ ] Stop a click-through to a stranger's server on the admin name (HSTS)
+  - [ ] In the easy mode, send `Strict-Transport-Security` on the admin name only, with a short time at first. A browser that opened the admin name with a valid certificate then shows no "Proceed" button when another server answers at that LAN address, such as in a coffee shop. The public name gets no HSTS, so on the road a broken certificate never locks you out. At home, the LAN IP is always the way back, because HSTS never applies to an IP address
+  - [ ] Before the node leaves the easy mode, send `max-age=0` on the admin name while its certificate is still valid, so browsers forget the note
+  - [ ] In the leave-easy warning, list the trusted devices that have not shown that they trust the personal CA (see the CA test in [Trusted devices](../device-rpc/README.md "trusted-devices"))
+  - [ ] Email you or call your webhook when renewal fails, long before the certificate runs out

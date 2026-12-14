@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 64% (27/42) · 1 deferred
+◐ 57% (28/49) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -26,7 +26,7 @@ Your friends' nodes do not install your personal CA. Each friend's node keeps a 
 If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md "letsencrypt") instead. It needs Duck DNS. It is optional, and the node works fully without it.
 
 <!-- idk-plans:children:start (generated) -->
-- [Let's Encrypt](./letsencrypt.md "letsencrypt"): The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name. The node proves the name with a DNS record. ◐ 88% (15/17)
+- [Let's Encrypt](./letsencrypt.md "letsencrypt"): The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name and the admin name. The node proves each name with a DNS record. ◐ 69% (16/23)
 <!-- idk-plans:children:end -->
 
 <details>
@@ -44,7 +44,7 @@ If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md
 
 - `localhost` and `127.0.0.1`
 - the host of the saved `nodeUrl` and of the `NODE_URL` setting
-- `<hostname>.duckdns.org`, when Duck DNS is set up
+- `<hostname>.duckdns.org`, when Duck DNS is set up, and the admin name, when one is set
 - the last detected public IP
 - `IDK_CERT_EXTRA_SANS`, plus the host LAN IP that the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") reports (`IDK_SIDECAR_URL`)
 - `<hash>.idknet` and `*.<hash>.idknet`, so a device that resolves `.idknet` reaches each service under the same trusted leaf. The wildcard covers only this node's hash, never `*.idknet`.
@@ -122,6 +122,7 @@ A friend's node that is offline past the end can not reach your public door. But
 - [ ] Re-sign the leaf while the node runs, not only at boot, so a phone keeps trusting it after an IP change
   - [ ] Check on a schedule whether the leaf misses an address or runs out soon, and sign a new one
   - [ ] Re-sign the leaf as soon as you save a new address in Settings, not only on the schedule
+  - [ ] Drop names the node no longer has, such as the Duck DNS names after you disconnect Duck DNS. Today the node re-signs only when the leaf misses a name, so an old name stays in it
   - [ ] Swap the new leaf into the running doors without a restart, and keep the name check that picks Let's Encrypt
   - [ ] Keep leaves short (weeks, not 397 days) once the scheduled re-sign works
 - [/] Show the CA in Settings, and make new CAs with P-384
