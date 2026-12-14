@@ -19,9 +19,14 @@ vi.mock('./lib/device-key.ts', () => ({
   getDeviceKey: vi.fn(),
 }));
 
+vi.mock('./lib/ca-check-in.ts', () => ({
+  checkInCa: vi.fn(async () => true),
+}));
+
 import { App } from './App.tsx';
 import { AppProvider } from './context.tsx';
 import { getDeviceKey } from './lib/device-key.ts';
+import { checkInCa } from './lib/ca-check-in.ts';
 
 const fetchMock = vi.fn();
 const dummyKey = {} as CryptoKeyPair;
@@ -29,6 +34,7 @@ const dummyKey = {} as CryptoKeyPair;
 beforeEach(() => {
   fetchMock.mockReset();
   vi.mocked(getDeviceKey).mockReset();
+  vi.mocked(checkInCa).mockClear();
   vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -81,4 +87,27 @@ test('when the home address does not answer, the app stops waiting after a few s
 
   vi.useRealTimers();
   expect(await screen.findByText('Road screen')).toBeInTheDocument();
+});
+
+test('a device signed in with the password still runs the CA test once', async () => {
+  fetchMock.mockImplementation(async (path: string) =>
+    String(path).includes('/auth/status')
+      ? new Response(JSON.stringify({ setup: true, loggedIn: true }))
+      : new Response(JSON.stringify({ nickname: 'alice', publicKey: 'pk' })),
+  );
+  vi.mocked(getDeviceKey).mockResolvedValue(dummyKey);
+  renderApp();
+
+  await vi.waitFor(() => expect(checkInCa).toHaveBeenCalledWith(dummyKey));
+  expect(screen.queryByText('Road screen')).not.toBeInTheDocument();
+  expect(checkInCa).toHaveBeenCalledOnce();
+});
+
+test('an install with no device key runs no CA test', async () => {
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  vi.mocked(getDeviceKey).mockResolvedValue(null);
+  renderApp();
+
+  await screen.findByRole('alert');
+  expect(checkInCa).not.toHaveBeenCalled();
 });
