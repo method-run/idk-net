@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 77% (42/54) · 1 deferred
+◐ 79% (43/54) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -139,7 +139,7 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] End the overlap on its date, or at once from Settings: delete the old key and the cross-signed copy ([ca-overlap.ts](ca-overlap.ts))
   - [x] Extend the overlap with a new cross-signed copy, no later than the old CA's own end date
   - [x] Offer the new CA on the road screen, to trusted devices only, so a phone that does not trust the admin door's new certificate yet can install it ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
-  - [ ] Test the road-screen download on an iPhone, which installs a CA profile only from Safari or a file, and change the steps if needed
+  - [x] Test the road-screen download on an iPhone or iPad, which installs a CA only as a profile, and change the steps if needed (tested on iPadOS 26.5: iOS offers the file as a profile)
   - [ ] Give a device that is not a trusted device, such as a laptop browser, a way to get the new CA after the switch with no warning to click past
   - [x] List friends and trusted devices with "has the new CA" or "not yet", and offer to end the overlap when everyone has it ([ca-status.ts](../identity/ca-status.ts))
   - [x] Email the owner 3 days before the end when anyone is still on "not yet", once for each end date ([ca-reminder.ts](../identity/ca-reminder.ts))
