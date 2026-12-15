@@ -18,7 +18,7 @@ tags: [system/services/mastodon, feature/apps/mastodon, work/work-federated-apps
 # Federated apps (Mastodon-style social)
 
 <!-- idk-plans:progress:start (generated) -->
-○ 0% (0/20) · 12 deferred
+○ 0% (0/20) · 13 deferred
 <!-- idk-plans:progress:end -->
 
 This page is the plan for hosting social apps that use ActivityPub on your node. Today the node hosts one service, the guestbook. GoToSocial is the reference app, but the design works for any app (Mastodon, PeerTube, Lemmy, or your own server). Each app keeps its permanent identity at your node's `<hash>.idknet` name.
@@ -62,7 +62,33 @@ Both apps run **unmodified** and unaware of idk-net. Each installable app has it
 ### Identity and certificates
 
 - The federation identity is the single-label apex **`<hash>.idknet`**. It comes from the node's Ed25519 key, so it is permanent and independent of IP. Handles look like `acct:owner@<hash>.idknet`; WebFinger, actor, inbox, and outbox all live under it. The instance's domain setting (`GTS_HOST`, Mastodon `LOCAL_DOMAIN`) is `<hash>.idknet`.
-- Federation TLS uses the node's planned personal CA (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")). The internal egress listener serves a `*.idknet` wildcard leaf signed by that CA; the instance trusts the node CA (`GET /identity/ca-cert`, installed into the container's trust store). No public CA. Today peers pin each other's self-signed leaf fingerprints for the node-to-node hop; with the CA they pin the CA instead.
+- Federation TLS uses the node's personal CA (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")). The internal egress listener serves a leaf for each trusted friend, `<friendhash>.idknet` and `*.<friendhash>.idknet`, signed by that CA, and the instance trusts the personal CA (`GET /identity/ca-cert`, installed into the container's trust store). Use per-friend leaves, not one `*.idknet` leaf: a wildcard covers one label, so `*.idknet` does not cover `social.<friendhash>.idknet`. The egress listener signs a friend's leaf only for a trusted friend, and drops it when the friend is blocked or removed. Do not confuse the two node CAs: friends' gateways pin the ML-DSA-87 `node_ca` from the card; containers and your devices trust the P-384 personal CA.
+
+### Browsing a friend's app through your node (planned, after M4)
+
+Some links in an app take your browser to a friend's instance, not your own. Your devices can not reach a friend's node: its door takes only signed node requests, and your devices do not resolve or trust its names. The plan: your node relays these requests.
+
+1. Your device's DNS (tunnel or LAN) answers every `.idknet` name with your own node.
+2. The owner listener answers `social.<friendhash>.idknet` with a per-friend leaf from your personal CA, the same leaf the egress listener uses.
+3. Your gateway relays the request to the friend's node as a signed node call, pinned to the friend's `node_ca`.
+4. The friend's app sees your node as a logged-out visitor. Links need no rewriting, because the URL stays the friend's real name.
+
+How often each app needs it:
+
+- **PeerTube: always.** The player loads a friend's video, its playlists, and its tracker from the friend's instance. Redundancy (mirroring) does not remove this; PeerTube says redundancy is not a failover system.
+- **Mastodon: rarely.** It serves a friend's media from its own cache or its own `media_proxy` URL, and downloads again when the cache is gone. Only "open original page" links go out.
+- **GoToSocial: rarely.** It caches a friend's media and fetches it again on demand.
+- **Lemmy: one setting.** `image_mode: ProxyAllImages` routes a friend's images through your instance.
+
+Rules and traps:
+
+- **Read only.** Relay only GET, HEAD, and OPTIONS from a browser. Send no cookies, and drop `set-cookie`. You do not sign in to a friend's app through your node.
+- **Owner listener only.** Never serve a friend's leaf on the public door. The owner listener has no login, so any device on your LAN could use the relay: one more reason for read only.
+- **Never relay `node.<friendhash>.idknet`.** That name is for gateway-to-gateway calls.
+- **The relay today buffers.** It caps a response at 10 MB, gives up after 30 s, and forwards only `Host`, the signatures, and `Content-Type`. Video needs streaming, no total timeout (an idle timeout instead), and pass-through of `Range` (with `206`, `Content-Range`, `Accept-Ranges` back), `If-None-Match`/`ETag`, `If-Modified-Since`, `Accept`, and `Origin`. Build the streaming relay once, for the egress listener and the browser relay (F3, F6).
+- **Video players repeat requests.** A player sends the same GET twice in one second, so the replay guard drops the second (F5).
+- **No WebSockets.** The relay has no upgrade path. The PeerTube tracker is a WebSocket on the friend's instance, so viewer-to-viewer sharing fails and the player falls back to plain HTTP. Keep it that way: turn P2P off in PeerTube, because WebRTC between viewers goes around both nodes and shows each viewer's IP.
+- **What the friend sees:** your node, never your device or its IP. The friend's rules for your node apply (see D12).
 
 ### Federation routing
 
@@ -82,7 +108,7 @@ Each is a defect in today's path, checked against the code.
 - **F2 — Wildcard vs label count.** `parseIdknetHost` accepts 1 or 2 labels; the inbound router requires a service label. A `*.idknet` leaf covers only one label, and our own instance checks SANs fully. Fix: bind federation to the apex `<hash>.idknet` and route the apex to a configured federation upstream. Service subdomains keep working for peers because the peer hop pins the certificate and ignores SANs. The planned owner routing decision on [Owner access](./owner-access.md "owner-access") reserves the apex for this.
 - **F3 — The relay drops what signatures need.** Outbound sends only `Host`, the idk-net signed headers, and `Content-Type`; inbound forwards `x-peer-*` and `Content-Type` and lets `fetch()` rewrite `Host`. Request bodies are collected as UTF-8 strings ([proxy/body.ts](../../gateway/server/src/proxy/body.ts)). Fix: a federation-transparent relay that keeps `Host = <hash>.idknet`, passes `Signature`, `Date`, `Digest`, `Accept`, `Content-Type`, `User-Agent` verbatim, forwards the raw body byte-intact, adds `X-Forwarded-Proto: https`, and still strips `idk_session` and hop-by-hop headers. Use a raw `http.request`, not `fetch`, inbound.
 - **F4 — Never through the dual-auth path proxy.** `createDualAuthMiddleware` ([auth/middleware.ts](../../gateway/server/src/auth/middleware.ts)) re-parses and re-serializes JSON bodies, which breaks `Digest`, and `/<name>/` paths break root URLs. Fix: a guard so a federation Host never falls into the `/<svc>/` path.
-- **F5 — Replay collision.** Ed25519 signatures are deterministic, and the signed payload is still `ts:method:path:bodyHash` (`createSignaturePayload` in [crypto/signing.ts](../../gateway/server/src/crypto/signing.ts)). The replay guard reserves the whole signature string ([crypto/verification.ts](../../gateway/server/src/crypto/verification.ts)). Two identical deliveries in the same second (AP fan-out) collide, and the second is dropped. Fix: a random nonce in the signed payload (or sub-second plus nonce keys in the guard). This changes the node-to-node signing contract; scope it carefully.
+- **F5 — Replay collision.** Ed25519 signatures are deterministic, and the signed payload is still `ts:method:path:bodyHash` (`createSignaturePayload` in [crypto/signing.ts](../../gateway/server/src/crypto/signing.ts)). The replay guard reserves the whole signature string ([crypto/verification.ts](../../gateway/server/src/crypto/verification.ts)). Two identical deliveries in the same second (AP fan-out) collide, and the second is dropped. Fix: a random nonce in the signed payload (or sub-second plus nonce keys in the guard). This changes the node-to-node signing contract; scope it carefully. Video players hit it too, with repeated GETs (see "Browsing a friend's app"). A cheaper fix to check first: since card version 4, every request also carries an ML-DSA-87 signature, and Node signs ML-DSA with fresh randomness, so two identical requests get different ML-DSA signatures. Keying the replay guard on `X-IDK-Signature-PQ` instead of the Ed25519 signature may fix the collision with no change to the signed payload. Check that ML-DSA is strongly unforgeable (an attacker can not make a second valid signature from a seen one) before relying on it.
 - **F6 — Buffering and size caps.** Outbound caps peer responses at 10 MB and buffers; request bodies are capped at 1 MB; the inbound response from the local service is buffered with **no cap** (`arrayBuffer()` in inbound.ts), a hostile-peer OOM risk on a Pi. Media can exceed 10 MB. Fix: stream both ways for federation; meanwhile add an inbound cap and timeout.
 - **F7 — The app's own SSRF guard.** Mastodon and GoToSocial refuse RFC1918 targets, and `.idknet` resolves to `10.10.0.10`. Fix: turn the guard off (`ALLOW_ACCESS_TO_HIDDEN_SERVICE=true` on Mastodon, the equivalent on GoToSocial) **only** under `internal: true` / `egress: peers`. Keep it on under `egress: internet`, or that grant becomes host-LAN SSRF.
 
@@ -100,7 +126,7 @@ Today the Docker network is one flat `idknet` bridge (`10.10.0.0/24`) with NAT a
 | Egress | `internal: true` networks, gateway-only egress listener, trusted-peer relay, source and service gating | Reaches peers' social surface only |
 | Credentials | No shared `JWT_SECRET`, identity, or CA keys; door strips `idk_session` | Instance cannot mint or steal idk-net sessions |
 | Data plane | Per-service networks, DB creds off defaults, subnets outside `INTERNAL_CIDRS` | Instance cannot reach the gateway DB or `/internal/*` |
-| Federation TLS | Node-CA `*.idknet` leaf; peer hop CA-pinned | No public CA; MITM blocked |
+| Federation TLS | Personal-CA leaf per trusted friend; peer hop pinned to the friend's `node_ca` | No public CA; MITM blocked |
 | Two signing layers | Ed25519 trust gate; RSA HTTP-Sig app identity; byte-transparent relay | Neither layer forges the other |
 | SSRF guard | Off only under `egress: peers` | No host-LAN SSRF |
 
@@ -170,7 +196,7 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
     - [ ] Keep the apex out of the dual-auth path proxy (F4) and cap inbound sizes (F6)
     - [ ] Turn the harness green against the real relay
   - [ ] Lock egress to peers only (M4.3)
-    - [ ] Serve a `*.idknet` leaf on an internal `:443` egress listener (F1)
+    - [ ] Serve a per-friend leaf (`<friendhash>.idknet`, `*.<friendhash>.idknet`) on an internal `:443` egress listener (F1)
     - [ ] Gate signing by source and target service, rate-limit per source, and audit-log signed relays
     - [ ] Put each service on `internal: true` networks and set the SSRF posture (F7) **[H]**
   - [ ] Route the apex federation identity (M4.4, F2)
@@ -189,6 +215,7 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
 - [>] Reach apps from a plain browser with no tunnel through origin rewriting, a media proxy, or a bundled client (R-a/R-b)
 - [>] Offer full Mastodon behind a resource gate
 - [>] Stream federation traffic in both directions (full F6)
+- [>] Browse friends' apps through your node: a read-only relay with per-friend leaves on the owner listener; PeerTube needs it (see "Browsing a friend's app")
 - [>] Sign in to hosted apps with your node (OIDC), removing the double login
 - [>] Let native Mastodon apps in through a loudly warned per-service `access_public` opt-in
 - [>] Use the F5 nonce in all node-to-node signing

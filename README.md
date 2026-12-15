@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 53% (255/478) · 2 blocked · 29 deferred · 43 dropped
+◐ 53% (255/478) · 2 blocked · 30 deferred · 43 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -30,7 +30,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
 - [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 54% (234/426) · 17 deferred · 41 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
-- [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 12 deferred · 1 dropped
+- [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 13 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ● 100% (1/1)
 - [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 69% (18/26) · 2 blocked · 1 dropped
 - [Glossary](./docs/glossary.md "glossary"): The words that idk-net uses in its own way, and the pictures we use to explain them. Other pages link here with a small [?] after a word.
@@ -59,10 +59,10 @@ Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL wit
 The same pages, arranged by what you can do and by cross-cutting concern.
 
 <!-- idk-plans:trees:start (generated) -->
-**Features** ◐ 45% (159/349) · 25 deferred · 38 dropped
+**Features** ◐ 45% (159/349) · 26 deferred · 38 dropped
 
-- Apps ○ 0% (0/21) · 12 deferred
-  - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 12 deferred
+- Apps ○ 0% (0/21) · 13 deferred
+  - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 13 deferred
   - [Guestbook](./services/guestbook/README.md "guestbook") ○ 0% (0/1)
 - Connect ◐ 52% (82/155) · 3 deferred · 21 dropped
   - [Add a friend](./docs/features/add-a-friend.md "add-a-friend") ◐ 90% (28/31) · 4 dropped
@@ -110,7 +110,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Notifications](./gateway/server/src/notification/README.md "notifications") ● 100% (1/1)
   - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
 
-**Workstreams** ◐ 60% (120/200) · 14 deferred · 13 dropped
+**Workstreams** ◐ 60% (120/200) · 15 deferred · 13 dropped
 
 - [Admin on its own door](./docs/work/admin-door.md "work-admin-door") ● 100% (3/3)
   - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
@@ -126,8 +126,8 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Service registry](./gateway/server/src/services/README.md "service-registry") ◐ 75% (6/8) · 1 deferred
 - [Reach your own apps by name](./docs/work/owner-access.md "work-owner-access") ◐ 8% (2/25)
   - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
-- [Federated apps](./docs/work/federated-apps.md "work-federated-apps") ○ 0% (0/20) · 12 deferred
-  - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 12 deferred
+- [Federated apps](./docs/work/federated-apps.md "work-federated-apps") ○ 0% (0/20) · 13 deferred
+  - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 13 deferred
 <!-- idk-plans:trees:end -->
 
 ## Quick Start (Local)
