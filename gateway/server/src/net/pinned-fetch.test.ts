@@ -3,7 +3,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { generateSelfSignedCert } from '../crypto/tls-cert.js';
 import { pinnedRequest } from './pinned-fetch.js';
-import { generateNodeCa } from '../tls/node-ca.js';
+import { generateNodeCa, signNodeLeaf } from '../tls/node-ca.js';
 import { DOOR_TLS_OPTIONS } from '../tls/policy.js';
 
 test('pinnedRequest sends body and returns response over HTTP', async () => {
@@ -148,18 +148,28 @@ async function callDoor(
   }
 }
 
-const node = generateNodeCa('abcd1234.idknet', 'friend');
+const node = generateNodeCa('node.abcd1234.idknet', 'friend');
 const leaf = { cert: node.leaf.certPem, key: node.leaf.keyPem };
 
-test("a call pinned to a friend's node CA asks for <hash>.idknet and accepts the node leaf", async () => {
+test("a call pinned to a friend's node CA asks for node.<hash>.idknet and accepts the node leaf", async () => {
   expect(await callDoor(leaf, { nodeCaPem: node.ca.certPem, hashDomain: 'abcd1234' })).toEqual({
     result: 200,
-    name: 'abcd1234.idknet',
+    name: 'node.abcd1234.idknet',
   });
 });
 
+test('a call pinned to a node CA refuses a leaf for the bare <hash>.idknet, the name kept for browsers', async () => {
+  const bare = signNodeLeaf(node.ca, 'abcd1234.idknet');
+  const { result } = await callDoor(
+    { cert: bare.certPem, key: bare.keyPem },
+    { nodeCaPem: node.ca.certPem, hashDomain: 'abcd1234' },
+  );
+
+  expect(result).not.toBe(200);
+});
+
 test('a call pinned to a node CA refuses a leaf from another node CA', async () => {
-  const other = generateNodeCa('abcd1234.idknet', 'mallory');
+  const other = generateNodeCa('node.abcd1234.idknet', 'mallory');
   const { result } = await callDoor(
     { cert: other.leaf.certPem, key: other.leaf.keyPem },
     {

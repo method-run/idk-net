@@ -2,7 +2,8 @@ import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
 import { encryptPrivateKey, decryptPrivateKey } from '../crypto/encryption.js';
 import { createContactCard, signCard, type ContactCard, type SignedCard } from '../crypto/contact-card.js';
 import { computeNodeCode, formatCodeText, generateMldsaKeyPair } from '../crypto/node-code.js';
-import { generateNodeCa } from '../tls/node-ca.js';
+import { generateNodeCa, nodeLeafIsFor, signNodeLeaf } from '../tls/node-ca.js';
+import { nodeLeafName } from '../proxy/idknet-host.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
@@ -199,7 +200,7 @@ export interface PublicIdentity {
   codeText: string;
 }
 
-/** The node-to-node TLS chain: the leaf the doors send for `<hash>.idknet`, and its CA. */
+/** The node-to-node TLS chain: the leaf the doors send for `node.<hash>.idknet`, and its CA. */
 export interface NodeTlsMaterial {
   /** The `.idknet` name the leaf is for. */
   servername: string;
@@ -341,7 +342,7 @@ export interface IdentityService {
   signRequest(method: string, path: string, body: string | null): Promise<SignedHeaders>;
   /** The contact card, signed with both node keys, for a friend's node. */
   getSignedCard(): Promise<SignedCard>;
-  /** The leaf and key that the doors send to friends' nodes for `<hash>.idknet`. */
+  /** The leaf and key that the doors send to friends' nodes for `node.<hash>.idknet`. */
   getNodeTls(): Promise<NodeTlsMaterial | null>;
 }
 
@@ -525,7 +526,7 @@ export function createIdentityService(options: {
 
       if (withKeys && !withKeys.mldsaPublicKey) {
         const mldsa = generateMldsaKeyPair();
-        const nodeCa = generateNodeCa(`${withKeys.hashDomain}.idknet`, withKeys.nickname);
+        const nodeCa = generateNodeCa(nodeLeafName(withKeys.hashDomain), withKeys.nickname);
         const seal = (bytes: Uint8Array) => encryptPrivateKey(bytes, encryptionSecret);
         const mldsaKey = seal(mldsa.privateKeyDer);
         const caKey = seal(Buffer.from(nodeCa.ca.keyPem, 'utf-8'));
@@ -539,6 +540,39 @@ export function createIdentityService(options: {
           nodeCaKeyEncrypted: caKey.encrypted,
           nodeCaKeyIv: caKey.iv,
           nodeLeafCertPem: nodeCa.leaf.certPem,
+          nodeLeafKeyEncrypted: leafKey.encrypted,
+          nodeLeafKeyIv: leafKey.iv,
+        });
+      }
+
+      // A node made when the leaf was for the bare `<hash>.idknet` gets a new leaf for
+      // `node.<hash>.idknet`, signed by the same node CA, so friends' pins still hold.
+      const stored = await db.getIdentity();
+
+      if (
+        stored?.mldsaPublicKey &&
+        stored.nodeCaCertPem &&
+        stored.nodeCaKeyEncrypted &&
+        stored.nodeCaKeyIv &&
+        stored.nodeLeafCertPem &&
+        stored.mldsaPrivateKeyEncrypted &&
+        stored.mldsaKeyIv &&
+        !nodeLeafIsFor(stored.nodeLeafCertPem, nodeLeafName(stored.hashDomain))
+      ) {
+        const caKeyPem = Buffer.from(
+          decryptPrivateKey({ encrypted: stored.nodeCaKeyEncrypted, iv: stored.nodeCaKeyIv }, encryptionSecret),
+        ).toString('utf-8');
+        const leaf = signNodeLeaf({ certPem: stored.nodeCaCertPem, keyPem: caKeyPem }, nodeLeafName(stored.hashDomain));
+        const leafKey = encryptPrivateKey(Buffer.from(leaf.keyPem, 'utf-8'), encryptionSecret);
+
+        await db.setPostQuantumIdentity({
+          mldsaPublicKey: stored.mldsaPublicKey,
+          mldsaPrivateKeyEncrypted: stored.mldsaPrivateKeyEncrypted,
+          mldsaKeyIv: stored.mldsaKeyIv,
+          nodeCaCertPem: stored.nodeCaCertPem,
+          nodeCaKeyEncrypted: stored.nodeCaKeyEncrypted,
+          nodeCaKeyIv: stored.nodeCaKeyIv,
+          nodeLeafCertPem: leaf.certPem,
           nodeLeafKeyEncrypted: leafKey.encrypted,
           nodeLeafKeyIv: leafKey.iv,
         });
@@ -1051,7 +1085,7 @@ export function createIdentityService(options: {
       );
 
       return {
-        servername: `${row.hashDomain}.idknet`,
+        servername: nodeLeafName(row.hashDomain),
         certPem: row.nodeLeafCertPem,
         keyPem: Buffer.from(keyBytes).toString('utf-8'),
       };

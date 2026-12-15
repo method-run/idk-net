@@ -79,7 +79,7 @@ export const nodeIdentity = pgTable('node_identity', {
   letsencryptLastAttemptAt: timestamp('letsencrypt_last_attempt_at', { withTimezone: true }),
   letsencryptLastError: text('letsencrypt_last_error'),
   // The post-quantum half of the node's identity. The ML-DSA-87 key signs beside the
-  // Ed25519 key. The node CA (ML-DSA-87) signs a leaf for `<hash>.idknet`, which the doors
+  // Ed25519 key. The node CA (ML-DSA-87) signs a leaf for `node.<hash>.idknet`, which the doors
   // send only to friends' nodes. Private keys are encrypted at rest with the same AEAD.
   mldsaPublicKey: text('mldsa_public_key'),
   mldsaPrivateKeyEncrypted: text('mldsa_private_key_encrypted'),

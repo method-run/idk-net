@@ -3,6 +3,7 @@ import { createIdentityService, CaStepError, type IdentityDb, type StoredCa, _te
 import { verifySignature } from '../crypto/verification.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { generateCa, signLeaf } from '../tls/custom-ca.js';
+import { generateNodeCa } from '../tls/node-ca.js';
 import { generateSelfSignedCert } from '../crypto/tls-cert.js';
 import { X509Certificate } from 'node:crypto';
 import { openSignedCard } from '../crypto/contact-card.js';
@@ -612,14 +613,38 @@ test('getSignedCard opens with the node code, and signRequest signs with both ke
   expect(check.valid).toBe(true);
 });
 
-test('getNodeTls gives the node leaf for <hash>.idknet', async () => {
+test('getNodeTls gives the node leaf for node.<hash>.idknet', async () => {
   const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
   await service.ensureIdentity();
   const tls = await service.getNodeTls();
 
-  expect(tls!.servername).toBe(`${mockDb._stored.hashDomain}.idknet`);
+  expect(tls!.servername).toBe(`node.${mockDb._stored.hashDomain}.idknet`);
+  expect(new X509Certificate(tls!.certPem).subjectAltName).toBe(`DNS:node.${mockDb._stored.hashDomain}.idknet`);
   expect(tls!.certPem).toBe(mockDb._stored.nodeLeafCertPem);
   expect(tls!.keyPem).toContain('PRIVATE KEY');
+});
+
+test('ensureIdentity gives a leaf for an old name a new leaf for node.<hash>.idknet, under the same node CA', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  const caCert = mockDb._stored.nodeCaCertPem!;
+  const mldsaKey = mockDb._stored.mldsaPublicKey;
+
+  // A node made when the leaf was for the bare `<hash>.idknet`.
+  mockDb._stored.nodeLeafCertPem = generateNodeCa(`${mockDb._stored.hashDomain}.idknet`, 'x').leaf.certPem;
+
+  await service.ensureIdentity();
+  const leaf = new X509Certificate(mockDb._stored.nodeLeafCertPem!);
+
+  expect(leaf.subjectAltName).toBe(`DNS:node.${mockDb._stored.hashDomain}.idknet`);
+  expect(leaf.checkIssued(new X509Certificate(caCert))).toBe(true);
+  expect(mockDb._stored.nodeCaCertPem).toBe(caCert);
+  expect(mockDb._stored.mldsaPublicKey).toBe(mldsaKey);
+
+  // A second boot keeps the leaf.
+  const renamed = mockDb._stored.nodeLeafCertPem;
+  await service.ensureIdentity();
+  expect(mockDb._stored.nodeLeafCertPem).toBe(renamed);
 });
 
 test('setDuckdnsConfig encrypts the token at rest and getDuckdnsConfig roundtrips it', async () => {

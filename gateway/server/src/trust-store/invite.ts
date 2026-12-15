@@ -29,7 +29,7 @@ interface SignedPeerRpcOptions {
   body: string;
   /** The friend's node CA (PEM). The call trusts only it. */
   nodeCaPem: string;
-  /** The friend's hash domain: the call asks for `<hash>.idknet` by name. */
+  /** The friend's hash domain: the call asks for `node.<hash>.idknet` by name. */
   hashDomain: string;
   log: FastifyBaseLogger;
 }

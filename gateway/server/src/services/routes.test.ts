@@ -200,4 +200,6 @@ test('the name check accepts safe names and refuses reserved and malformed ones'
   expect(_test.NAME_PATTERN.test('2fast')).toBe(false); // It must start with a letter.
   expect(_test.NAME_PATTERN.test('has/slash')).toBe(false);
   expect(_test.RESERVED_NAMES.has('device-rpc')).toBe(true);
+  // node.<hash>.idknet is the name for calls between nodes.
+  expect(_test.RESERVED_NAMES.has('node')).toBe(true);
 });

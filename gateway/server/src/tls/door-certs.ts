@@ -1,6 +1,6 @@
 // Which certificate a door sends. The personal-CA certificate is the default, so a caller
 // that asks for no name (a browser on an IP address) gets it. A friend's node asks for
-// `<hash>.idknet`, and gets the node leaf (ML-DSA-87), which chains to the node CA in this
+// `node.<hash>.idknet`, and gets the node leaf (ML-DSA-87), which chains to the node CA in this
 // node's card. A caller that asks for a name on the Let's Encrypt certificate (a browser
 // on the Duck DNS name) gets that one, so it needs no CA installed.
 //
@@ -30,7 +30,7 @@ export interface LetsEncryptDoorCert extends DoorCert {
   notAfter: Date;
 }
 
-/** The node leaf, and the one name it is for: `<hash>.idknet`. */
+/** The node leaf, and the one name it is for: `node.<hash>.idknet`. */
 export interface NodeLeafDoorCert extends DoorCert {
   servername: string;
 }
@@ -45,7 +45,7 @@ export interface DoorCertificates {
   httpsOptions(door: DoorKind): DoorCert & { SNICallback: DoorSniCallback };
   /** During the overlap, the old CA's signed copy of the new CA, sent on the public door. Null ends it. */
   setOverlapChain(crossSignedPem: string | null): void;
-  /** Send the node leaf to friends' nodes that ask for `<hash>.idknet`. */
+  /** Send the node leaf to friends' nodes that ask for `node.<hash>.idknet`. */
   setNodeLeaf(cert: NodeLeafDoorCert): void;
   /** Send this Let's Encrypt certificate to callers that ask for one of its names. Null stops it. */
   setLetsEncrypt(cert: LetsEncryptDoorCert | null): void;

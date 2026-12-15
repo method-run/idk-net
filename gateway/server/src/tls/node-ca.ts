@@ -1,5 +1,5 @@
 // The node CA: a post-quantum (ML-DSA-87) CA and leaf that the doors send only to friends'
-// nodes, which ask for `<hash>.idknet` by name. Browsers can not use ML-DSA certificates,
+// nodes, which ask for `node.<hash>.idknet` by name. Browsers can not use ML-DSA certificates,
 // so they keep the P-384 personal CA (custom-ca.ts). Friends pin this CA from the card.
 //
 // @peculiar/x509 2.x can not sign with ML-DSA, and 3.x clashes with the 1.x copy that
@@ -20,7 +20,15 @@ import {
   Validity,
   Version,
 } from '@peculiar/asn1-x509';
-import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
+import {
+  X509Certificate,
+  createHash,
+  createPrivateKey,
+  generateKeyPairSync,
+  randomBytes,
+  sign,
+  type KeyObject,
+} from 'node:crypto';
 import type { CertKeyPair } from './custom-ca.js';
 
 // id-ml-dsa-87 (NIST CSOR). The algorithm identifier has no parameters.
@@ -29,30 +37,28 @@ const ML_DSA_87_KEY_TYPE = 'ml-dsa-87';
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const SERIAL_NUMBER_BYTES = 16;
 // Friends pin the CA, and the node re-signs nothing on its own, so the CA and the leaf
-// last as long as the personal CA does. The leaf holds only the `.idknet` name, which
+// last as long as the personal CA does. The leaf holds only `node.<hash>.idknet`, which
 // never changes.
 const NODE_CERT_VALIDITY_DAYS = 3650;
 
 /**
- * Make a new node CA and its leaf for `<hash>.idknet`, both ML-DSA-87.
+ * Make a new node CA and its leaf for `node.<hash>.idknet`, both ML-DSA-87.
  * The doors send the leaf to friends' nodes; the card carries the CA for them to pin.
  * Used once per node, when the node first needs a node CA.
  *
  * @complexity O(1) plus two ML-DSA key generations and two signatures
  */
 export function generateNodeCa(
-  /** The node's `.idknet` name, such as "3f8a1c2b.idknet". */
-  idknetName: string,
+  /** The leaf's name, such as "node.3f8a1c2b.idknet" (see nodeLeafName). */
+  leafName: string,
   /** Names the CA, so the owner can tell it apart from the personal CA. */
   nickname: string,
 ): { ca: CertKeyPair; leaf: CertKeyPair } {
   const now = new Date();
   const notAfter = new Date(now.getTime() + NODE_CERT_VALIDITY_DAYS * MS_PER_DAY);
   const caKeys = generateKeyPairSync(ML_DSA_87_KEY_TYPE);
-  const leafKeys = generateKeyPairSync(ML_DSA_87_KEY_TYPE);
   const caName = new x509.Name(`CN=${escapeCn(nickname)} node CA`).toArrayBuffer();
   const caSpki = caKeys.publicKey.export({ type: 'spki', format: 'der' });
-  const leafSpki = leafKeys.publicKey.export({ type: 'spki', format: 'der' });
 
   const caCert = buildCertificate({
     subject: caName,
@@ -67,27 +73,51 @@ export function generateNodeCa(
       new x509.KeyUsagesExtension(x509.KeyUsageFlags.keyCertSign | x509.KeyUsageFlags.cRLSign, true),
     ],
   });
+  const ca = { certPem: caCert, keyPem: exportKeyPem(caKeys.privateKey) };
+
+  return { ca, leaf: signNodeLeaf(ca, leafName) };
+}
+
+/**
+ * Make a new leaf for `leafName` under an existing node CA, with a new ML-DSA-87 key.
+ * The CA stays the same, so friends who pin it from the card need nothing new.
+ * Used by generateNodeCa, and at boot when the stored leaf is for an old name.
+ *
+ * @complexity O(1) plus one ML-DSA key generation and one signature
+ */
+export function signNodeLeaf(ca: CertKeyPair, leafName: string): CertKeyPair {
+  const caCert = new X509Certificate(ca.certPem);
+  const caDer = AsnConvert.parse(caCert.raw, Certificate);
+  const leafKeys = generateKeyPairSync(ML_DSA_87_KEY_TYPE);
+  const now = new Date();
 
   const leafCert = buildCertificate({
-    subject: new x509.Name(`CN=${idknetName}`).toArrayBuffer(),
-    issuer: caName,
-    spki: leafSpki,
-    issuerSpki: caSpki,
-    signer: caKeys.privateKey,
+    subject: new x509.Name(`CN=${leafName}`).toArrayBuffer(),
+    issuer: AsnConvert.serialize(caDer.tbsCertificate.subject),
+    spki: leafKeys.publicKey.export({ type: 'spki', format: 'der' }),
+    issuerSpki: caCert.publicKey.export({ type: 'spki', format: 'der' }),
+    signer: createPrivateKey(ca.keyPem),
     notBefore: now,
-    notAfter,
+    notAfter: new Date(caCert.validTo),
     extensions: [
       new x509.BasicConstraintsExtension(false, undefined, true),
       new x509.KeyUsagesExtension(x509.KeyUsageFlags.digitalSignature, true),
       new x509.ExtendedKeyUsageExtension([x509.ExtendedKeyUsage.serverAuth], false),
-      new x509.SubjectAlternativeNameExtension([{ type: 'dns', value: idknetName }], false),
+      new x509.SubjectAlternativeNameExtension([{ type: 'dns', value: leafName }], false),
     ],
   });
 
-  return {
-    ca: { certPem: caCert, keyPem: exportKeyPem(caKeys.privateKey) },
-    leaf: { certPem: leafCert, keyPem: exportKeyPem(leafKeys.privateKey) },
-  };
+  return { certPem: leafCert, keyPem: exportKeyPem(leafKeys.privateKey) };
+}
+
+/**
+ * Check that a node leaf is for exactly `leafName`.
+ * Used at boot to find a leaf made for an older name.
+ *
+ * @complexity O(1)
+ */
+export function nodeLeafIsFor(leafPem: string, leafName: string): boolean {
+  return new X509Certificate(leafPem).subjectAltName === `DNS:${leafName}`;
 }
 
 interface CertificateParts {

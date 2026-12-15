@@ -431,6 +431,28 @@ test('a caller from outside gets the same 403 for a stranger, so it can not lear
   expect(response.statusCode).toBe(403);
 });
 
+test('the relay never calls node.<friend hash>.idknet, the name kept for calls between nodes', async () => {
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:1'],
+    status: 'trusted',
+  });
+
+  const app = await buildTestApp('99999999');
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/peer-rpc/card',
+    headers: { host: 'node.abcd1234.idknet' },
+    remoteAddress: '10.10.0.5',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(404);
+});
+
 test('returns 502 when peer not found', async () => {
   const app = await buildTestApp('99999999');
 
@@ -471,7 +493,7 @@ test('does not proxy own hash domain', async () => {
 });
 
 test("outbound proxy calls a friend over HTTPS, pinned to the friend's node CA", async () => {
-  const node = generateNodeCa('abcd1234.idknet', 'bob');
+  const node = generateNodeCa('node.abcd1234.idknet', 'bob');
   const { server, port, waitForRequest } = await createHttpsCaptureServer(node.leaf.certPem, node.leaf.keyPem);
 
   await mockDb.addPeer({
@@ -498,12 +520,12 @@ test("outbound proxy calls a friend over HTTPS, pinned to the friend's node CA",
   expect(response.statusCode).toBe(200);
   expect(captured.url).toBe('/some/path');
   // The friend's node is asked for by its .idknet name, at its usual address.
-  expect(captured.servername).toBe('abcd1234.idknet');
+  expect(captured.servername).toBe('node.abcd1234.idknet');
 });
 
 test("outbound proxy returns 502 when the door's leaf does not chain to the friend's node CA", async () => {
-  const served = generateNodeCa('abcd1234.idknet', 'mallory');
-  const pinned = generateNodeCa('abcd1234.idknet', 'bob');
+  const served = generateNodeCa('node.abcd1234.idknet', 'mallory');
+  const pinned = generateNodeCa('node.abcd1234.idknet', 'bob');
   const { server, port } = await createHttpsCaptureServer(served.leaf.certPem, served.leaf.keyPem);
 
   await mockDb.addPeer({
