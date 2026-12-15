@@ -197,3 +197,21 @@ test('the warning names the trusted devices that have not shown that they trust 
   rerender(<LeaveEasyWarning {...props} devicesWithoutCa={[]} />);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
+
+test('before you disconnect Duck DNS, the warning names the devices whose road screen uses the name', () => {
+  render(
+    <LeaveEasyWarning
+      lanIp={null}
+      location={AT_HOME}
+      devicesOnDuckdns={['DoomPhone']}
+      confirmLabel="Disconnect Duck DNS"
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'These trusted devices find your node on the road by your Duck DNS name: DoomPhone.',
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent('paste your node');
+});

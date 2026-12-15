@@ -999,6 +999,7 @@ test('GET /identity/letsencrypt gives the trust mode, the LAN IP, and the certif
     lastAttemptAt: null,
     lastError: null,
     devicesWithoutCa: [],
+    devicesOnDuckdns: [],
   });
 });
 
@@ -1035,6 +1036,22 @@ test('GET /identity/letsencrypt lists the devices without the personal CA, in th
   expect((await get()).devicesWithoutCa).toEqual(['tablet']);
 
   await app.close();
+});
+
+test('GET /identity/letsencrypt lists the devices whose road screen signs in at a Duck DNS name, in either mode', async () => {
+  const trustedDevicesDb = createMockTrustedDevicesDb();
+  const phone = await trustedDevicesDb.enroll({ nickname: 'phone', publicKeyJwk: '{"k":"phone"}' });
+  const tablet = await trustedDevicesDb.enroll({ nickname: 'tablet', publicKeyJwk: '{"k":"tablet"}' });
+  await trustedDevicesDb.enroll({ nickname: 'laptop', publicKeyJwk: '{"k":"laptop"}' });
+  await trustedDevicesDb.recordDoorUse(phone.id, 'public', { name: 'mynode.duckdns.org', letsEncrypt: true });
+  await trustedDevicesDb.recordDoorUse(tablet.id, 'public', { name: '203.0.113.5', letsEncrypt: false });
+  const app = await buildTestApp({ trustedDevicesDb });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({ method: 'GET', url: '/identity/letsencrypt', cookies: { idk_session: token } });
+
+  await app.close();
+  expect(response.json().devicesOnDuckdns).toEqual(['phone']);
 });
 
 test('PUT /identity/trust-mode refuses the easy mode without a Duck DNS name', async () => {

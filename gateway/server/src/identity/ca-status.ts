@@ -9,6 +9,8 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { DoorUse, TrustedDevice, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { cardDigest } from './broadcast-card.js';
 
+const DUCKDNS_SUFFIX = '.duckdns.org';
+
 export interface CaHolder {
   nickname: string;
   hasNewCa: boolean;
@@ -95,6 +97,21 @@ export async function listDevicesWithoutCa(deps: {
   const fingerprint = new X509Certificate(caCertPem).fingerprint256;
   return (await deps.trustedDevicesDb.list())
     .filter((device) => device.status === 'active' && device.caConfirmedFingerprint !== fingerprint)
+    .map((device) => device.nickname);
+}
+
+/**
+ * The nicknames of the active trusted devices whose road screen last signed in at a Duck
+ * DNS name. When the owner disconnects Duck DNS, that name stops leading to the node, so
+ * each of these devices needs the new address pasted on its road screen. Used by Settings.
+ *
+ * @complexity O(d) for d devices
+ */
+export async function listDevicesOnDuckdns(deps: {
+  trustedDevicesDb: Pick<TrustedDevicesDb, 'list'>;
+}): Promise<string[]> {
+  return (await deps.trustedDevicesDb.list())
+    .filter((device) => device.status === 'active' && device.publicDoor?.name.endsWith(DUCKDNS_SUFFIX))
     .map((device) => device.nickname);
 }
 

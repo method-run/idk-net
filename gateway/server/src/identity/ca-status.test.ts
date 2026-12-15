@@ -3,7 +3,7 @@ import { test, expect } from 'vitest';
 import { X509Certificate } from 'node:crypto';
 import { generateCa } from '../tls/custom-ca.js';
 import { cardDigest } from './broadcast-card.js';
-import { getCaReplacementStatus, listDevicesWithoutCa, _test } from './ca-status.js';
+import { getCaReplacementStatus, listDevicesOnDuckdns, listDevicesWithoutCa, _test } from './ca-status.js';
 import type { IdentityService } from './service.js';
 import type { TrustStorePeer } from '../db/trust-store-db.js';
 import type { DoorUse, TrustedDevice } from '../db/trusted-devices-db.js';
@@ -139,4 +139,21 @@ test('the devices without the personal CA are the active ones that have not pass
   });
 
   expect(names).toEqual(['tablet', 'laptop']);
+});
+
+test('the devices on a Duck DNS name are the active ones whose road screen last signed in there', async () => {
+  const { device } = await setup({ overlap: null });
+
+  const names = await listDevicesOnDuckdns({
+    trustedDevicesDb: {
+      list: async () => [
+        device('pixel', null, { road: { name: 'alice.duckdns.org', letsEncrypt: true } }),
+        device('tablet', null, { road: PUBLIC_IP }),
+        device('laptop', null, { home: DUCK }),
+        device('old', null, { road: { name: 'alice.duckdns.org', letsEncrypt: true } }, 'revoked'),
+      ],
+    },
+  });
+
+  expect(names).toEqual(['pixel']);
 });
