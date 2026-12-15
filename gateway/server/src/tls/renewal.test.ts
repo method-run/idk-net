@@ -92,16 +92,21 @@ function createMockIdentityService(opts: {
   } | null;
   /** The error stored by the last check, or null when it worked or there was none. */
   previousError?: string | null;
+  /** The owner's webhook URL, or none. */
+  webhookUrl?: string;
 }): {
   service: IdentityService;
   savedCert?: { certPem: string; keyPem: string; accountKeyPem: string; notAfter: Date };
   recordedError?: string;
+  webhookFires: { error: string | null }[];
 } {
   const result: {
     service: IdentityService;
     savedCert?: { certPem: string; keyPem: string; accountKeyPem: string; notAfter: Date };
     recordedError?: string;
+    webhookFires: { error: string | null }[];
   } = {
+    webhookFires: [],
     service: {} as any,
   };
 
@@ -129,6 +134,12 @@ function createMockIdentityService(opts: {
     },
     async getLetsEncryptStatus() {
       return { lastError: opts.previousError ?? null };
+    },
+    async getWebhookState() {
+      return { url: opts.webhookUrl ?? null };
+    },
+    async recordWebhookFire(data: { error: string | null }) {
+      result.webhookFires.push(data);
     },
   } as any;
 
@@ -411,48 +422,78 @@ describe('tryRenewOnce', () => {
   });
 });
 
-describe('the email when renewal fails', () => {
+describe('the email and the webhook when renewal fails', () => {
   const DAY_MS = 86_400_000;
 
-  async function failRenewal(opts: { previousError?: string | null; hasCert?: boolean }) {
+  async function failRenewal(opts: {
+    previousError?: string | null;
+    hasCert?: boolean;
+    webhookUrl?: string | null;
+    webhookOk?: boolean;
+  }) {
     const { certPem } = await generateSelfSignedCert({ commonName: 'test', validityDays: 90 });
+    const notAfter = new Date(Date.now() + 20 * DAY_MS);
     const mock = createMockIdentityService({
       duckdnsHostname: 'mynode',
       previousError: opts.previousError,
-      existingLeCert:
-        opts.hasCert === false
-          ? null
-          : { certPem, keyPem: 'k', accountKeyPem: 'a', notAfter: new Date(Date.now() + 20 * DAY_MS) },
+      webhookUrl: opts.webhookUrl === null ? undefined : (opts.webhookUrl ?? 'https://hooks.example.com/x'),
+      existingLeCert: opts.hasCert === false ? null : { certPem, keyPem: 'k', accountKeyPem: 'a', notAfter },
     });
     const sendEmail = vi.fn(async () => ({ ok: true }));
+    const sendWebhook = vi.fn(async () =>
+      opts.webhookOk === false ? { ok: false, error: 'Webhook returned 500 Server Error' } : { ok: true, status: 200 },
+    );
 
     await tryRenewOnce({
       identityService: mock.service,
       notificationService: { sendEmail },
+      sendWebhook,
       log: SILENT_LOG,
       acmeClientFactory: fakeAcmeClientFactory('', new Error('Rate limited')),
     });
 
-    return { sendEmail, mock };
+    return { sendEmail, sendWebhook, mock, notAfter };
   }
 
-  it('emails the owner once when the renewal of a stored certificate starts to fail', async () => {
-    const { sendEmail, mock } = await failRenewal({});
+  it('emails the owner and calls the webhook once when the renewal of a stored certificate starts to fail', async () => {
+    const { sendEmail, sendWebhook, mock, notAfter } = await failRenewal({});
 
     expect(sendEmail).toHaveBeenCalledOnce();
+    expect(sendWebhook).toHaveBeenCalledWith({
+      url: 'https://hooks.example.com/x',
+      notAfter,
+      error: expect.stringMatching(/Rate limited/),
+    });
+    expect(mock.webhookFires).toEqual([{ error: null }]);
     expect(mock.recordedError).toMatch(/Rate limited/);
   });
 
-  it('sends nothing for a later failure in the same run, so a daily retry is not a daily email', async () => {
-    const { sendEmail } = await failRenewal({ previousError: 'Rate limited' });
+  it('sends nothing for a later failure in the same run, so a daily retry is not a daily alert', async () => {
+    const { sendEmail, sendWebhook } = await failRenewal({ previousError: 'Rate limited' });
 
     expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendWebhook).not.toHaveBeenCalled();
   });
 
   it('sends nothing when the first certificate fails, because the owner sees that in Settings', async () => {
-    const { sendEmail } = await failRenewal({ hasCert: false });
+    const { sendEmail, sendWebhook } = await failRenewal({ hasCert: false });
 
     expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendWebhook).not.toHaveBeenCalled();
+  });
+
+  it('with no webhook set up, only emails', async () => {
+    const { sendEmail, sendWebhook, mock } = await failRenewal({ webhookUrl: null });
+
+    expect(sendEmail).toHaveBeenCalledOnce();
+    expect(sendWebhook).not.toHaveBeenCalled();
+    expect(mock.webhookFires).toEqual([]);
+  });
+
+  it('records a failed webhook call, so Settings shows the error', async () => {
+    const { mock } = await failRenewal({ webhookOk: false });
+
+    expect(mock.webhookFires).toEqual([{ error: 'Webhook returned 500 Server Error' }]);
   });
 
   it('the email says until when the current certificate works, the error, and what to check', () => {

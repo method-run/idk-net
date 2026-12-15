@@ -1,21 +1,32 @@
 import type { EffectiveAddress, StoredEffectiveAddress } from '../identity/effective-address.js';
 import { validateWebhookUrl } from './url-safety.js';
 
-/** Payload version. Bump when the JSON shape changes incompatibly. */
-export const WEBHOOK_PAYLOAD_VERSION = 1;
+/** Payload version. Bump when the JSON shape changes incompatibly. 2 added `event`. */
+export const WEBHOOK_PAYLOAD_VERSION = 2;
 
 /**
- * JSON payload posted to the admin's webhook URL on effective-address change.
+ * JSON payload posted to the admin's webhook URL when the effective address changes.
  * `test: true` distinguishes admin-triggered test fires from real events so
  * receivers can route or ignore tests without parsing other fields.
  */
 export interface WebhookPayload {
   v: typeof WEBHOOK_PAYLOAD_VERSION;
+  event: 'address_changed';
   address: string;
   kind: EffectiveAddress['kind'];
   changed_at: string;
   previous?: { address: string; kind: string };
   test?: true;
+}
+
+/** JSON payload posted when the renewal of a stored Let's Encrypt certificate starts to fail. */
+export interface RenewalFailedPayload {
+  v: typeof WEBHOOK_PAYLOAD_VERSION;
+  event: 'letsencrypt_renewal_failed';
+  /** When the current certificate stops working. */
+  not_after: string;
+  error: string;
+  failed_at: string;
 }
 
 export interface SendWebhookInput {
@@ -79,6 +90,7 @@ export async function sendAddressChangeWebhook(
 
   const payload: WebhookPayload = {
     v: WEBHOOK_PAYLOAD_VERSION,
+    event: 'address_changed',
     address: input.current.address,
     kind: input.current.kind,
     changed_at: (input.changedAt ?? new Date()).toISOString(),
@@ -92,11 +104,56 @@ export async function sendAddressChangeWebhook(
     payload.test = true;
   }
 
+  return _postWebhook(validation.url.toString(), payload, fetcher);
+}
+
+export interface SendRenewalFailedInput {
+  url: string;
+  notAfter: Date;
+  error: string;
+  /** Injected for tests; defaults to now() in prod. */
+  failedAt?: Date;
+}
+
+/**
+ * POST a renewal-failure payload to the admin-configured URL, with the same URL checks
+ * as the address-change webhook. Used by the Let's Encrypt renewal loop when the renewal
+ * of a stored certificate starts to fail.
+ *
+ * @complexity O(1) plus the network round-trip
+ */
+export async function sendRenewalFailedWebhook(
+  input: SendRenewalFailedInput,
+  fetcher: WebhookFetcher = defaultFetcher,
+): Promise<SendWebhookResult> {
+  const validation = validateWebhookUrl(input.url);
+
+  if (!validation.ok) {
+    return { ok: false, error: `Refusing to fire: ${validation.reason}` };
+  }
+
+  const payload: RenewalFailedPayload = {
+    v: WEBHOOK_PAYLOAD_VERSION,
+    event: 'letsencrypt_renewal_failed',
+    not_after: input.notAfter.toISOString(),
+    error: input.error,
+    failed_at: (input.failedAt ?? new Date()).toISOString(),
+  };
+
+  return _postWebhook(validation.url.toString(), payload, fetcher);
+}
+
+// POST one payload with a timeout, and turn every failure into a result. Never throws.
+async function _postWebhook(
+  url: string,
+  payload: WebhookPayload | RenewalFailedPayload,
+  fetcher: WebhookFetcher,
+): Promise<SendWebhookResult> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), WEBHOOK_TIMEOUT_MS);
 
   try {
-    const response = await fetcher(validation.url.toString(), {
+    const response = await fetcher(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
       body: JSON.stringify(payload),

@@ -6,7 +6,8 @@
 //      when it is missing, expiring within RENEWAL_THRESHOLD_DAYS, RSA, or does not cover
 //      both Duck DNS names (the name and the admin name).
 //   3. Records success (clears lastError) or the failure string for the owner to see. When
-//      a renewal of a stored certificate starts to fail, it emails the owner once.
+//      a renewal of a stored certificate starts to fail, it emails the owner and calls the
+//      owner's webhook, once.
 //
 // Runs at boot, once a day, and at once when the owner changes the trust mode or the Duck
 // DNS name. Used by the gateway entry point, which passes setLetsEncryptCert so both doors get
@@ -18,6 +19,11 @@ import type { IdentityService } from '../identity/service.js';
 import { obtainCertificate, createDuckdnsDns01Solver, type AcmeClientFactory } from './letsencrypt.js';
 import type { LetsEncryptDoorCert } from './door-certs.js';
 import type { NotificationService } from '../notification/service.js';
+import {
+  sendRenewalFailedWebhook,
+  type SendRenewalFailedInput,
+  type SendWebhookResult,
+} from '../net/webhook-sender.js';
 
 // Renew when the cert has fewer than this many days left. Lets Encrypt certs
 // are 90 days; 30 days of slack gives ample retry time if a renewal fails.
@@ -40,6 +46,8 @@ export interface RenewalLoopConfig {
   log: FastifyBaseLogger;
   /** Emails the owner when a renewal starts to fail. Without email set up, the send fails quietly. */
   notificationService?: Pick<NotificationService, 'sendEmail'>;
+  /** Calls the owner's webhook when a renewal starts to fail. Inject in tests; defaults to the real sender. */
+  sendWebhook?: (input: SendRenewalFailedInput) => Promise<SendWebhookResult>;
   /** Inject in tests; defaults to the real acme-client. */
   acmeClientFactory?: AcmeClientFactory;
   /** Override the ACME directory URL (production by default). */
@@ -154,7 +162,7 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     log.warn({ err: message }, 'letsencrypt: renewal failed');
-    await emailFirstFailure(config, existing, message);
+    await alertFirstFailure(config, existing, message);
     await identityService.recordLetsEncryptError(message);
 
     return { renewed: false, error: message };
@@ -162,28 +170,59 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
 }
 
 /**
- * Email the owner when the renewal of a stored certificate starts to fail: the stored error
- * is still empty, because a saved certificate clears it. Later failures in the same run send
- * nothing, so a daily retry does not send a daily email. A failed first issue sends nothing,
- * because the owner is in Settings then and sees the error. Never throws.
+ * Email the owner and call the owner's webhook when the renewal of a stored certificate
+ * starts to fail: the stored error is still empty, because a saved certificate clears it.
+ * Later failures in the same run send nothing, so a daily retry does not send a daily
+ * alert. A failed first issue sends nothing, because the owner is in Settings then and
+ * sees the error. Never throws.
  *
- * @complexity O(1) plus one email
+ * @complexity O(1) plus one email and one webhook call
  */
-async function emailFirstFailure(
+async function alertFirstFailure(
   config: RenewalLoopConfig,
   existing: { notAfter: Date } | null,
   error: string,
 ): Promise<void> {
-  if (!existing || !config.notificationService) return;
+  if (!existing) return;
 
   try {
     if ((await config.identityService.getLetsEncryptStatus()).lastError !== null) return;
+  } catch (err) {
+    config.log.warn({ err }, 'letsencrypt: could not read the last renewal error');
+    return;
+  }
 
-    const result = await config.notificationService.sendEmail(_failureEmail(existing.notAfter, error, new Date()));
+  await Promise.all([emailFailure(config, existing.notAfter, error), callWebhook(config, existing.notAfter, error)]);
+}
+
+// Without email set up, the send fails quietly. Never throws.
+async function emailFailure(config: RenewalLoopConfig, notAfter: Date, error: string): Promise<void> {
+  if (!config.notificationService) return;
+
+  try {
+    const result = await config.notificationService.sendEmail(_failureEmail(notAfter, error, new Date()));
 
     if (!result.ok) config.log.warn({ err: result.error }, 'letsencrypt: could not send the renewal failure email');
   } catch (err) {
     config.log.warn({ err }, 'letsencrypt: could not send the renewal failure email');
+  }
+}
+
+// Record the outcome like the address-change webhook, so Settings shows it. The record
+// leaves the address cursor alone. Never throws.
+async function callWebhook(config: RenewalLoopConfig, notAfter: Date, error: string): Promise<void> {
+  try {
+    const { url } = await config.identityService.getWebhookState();
+
+    if (!url) return;
+
+    const send = config.sendWebhook ?? sendRenewalFailedWebhook;
+    const result = await send({ url, notAfter, error });
+    await config.identityService.recordWebhookFire({ error: result.ok ? null : (result.error ?? 'unknown error') });
+
+    if (!result.ok) config.log.warn({ err: result.error }, 'letsencrypt: the renewal failure webhook failed');
+  } catch (err) {
+    config.log.warn({ err }, 'letsencrypt: the renewal failure webhook failed');
   }
 }
 
