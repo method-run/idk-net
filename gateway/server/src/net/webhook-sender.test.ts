@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { sendAddressChangeWebhook, WEBHOOK_PAYLOAD_VERSION, type WebhookFetcher } from './webhook-sender.js';
+import {
+  sendAddressChangeWebhook,
+  sendRenewalFailedWebhook,
+  WEBHOOK_PAYLOAD_VERSION,
+  type WebhookFetcher,
+} from './webhook-sender.js';
 
 const CHANGED_AT = new Date('2026-05-27T12:00:00Z');
 
@@ -20,6 +25,7 @@ describe('sendAddressChangeWebhook', () => {
 
       expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({
         v: WEBHOOK_PAYLOAD_VERSION,
+        event: 'address_changed',
         address: '203.0.113.42',
         kind: 'ip',
         changed_at: '2026-05-27T12:00:00.000Z',
@@ -184,5 +190,42 @@ describe('sendAddressChangeWebhook', () => {
       expect(result.ok).toBe(false);
       expect(fetcher).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('sendRenewalFailedWebhook', () => {
+  it('posts the event, when the current certificate stops working, the error, and when it failed', async () => {
+    const fetcher = vi.fn<WebhookFetcher>(async () => ({ ok: true, status: 200, statusText: 'OK' }));
+
+    const result = await sendRenewalFailedWebhook(
+      {
+        url: 'https://example.com/hook',
+        notAfter: new Date('2027-01-21T00:00:00Z'),
+        error: 'Rate limited',
+        failedAt: CHANGED_AT,
+      },
+      fetcher,
+    );
+
+    expect(result).toEqual({ ok: true, status: 200 });
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({
+      v: WEBHOOK_PAYLOAD_VERSION,
+      event: 'letsencrypt_renewal_failed',
+      not_after: '2027-01-21T00:00:00.000Z',
+      error: 'Rate limited',
+      failed_at: '2026-05-27T12:00:00.000Z',
+    });
+  });
+
+  it('refuses an unsafe URL before any network traffic', async () => {
+    const fetcher = vi.fn<WebhookFetcher>();
+
+    const result = await sendRenewalFailedWebhook(
+      { url: 'http://169.254.169.254/latest', notAfter: new Date(), error: 'x' },
+      fetcher,
+    );
+
+    expect(result.ok).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });
