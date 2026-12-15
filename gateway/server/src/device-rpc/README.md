@@ -23,7 +23,7 @@ tags:
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 88% (16/18) · 2 dropped
+◐ 89% (17/19) · 2 dropped
 <!-- idk-plans:progress:end -->
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
@@ -84,7 +84,7 @@ Only a pass means something. A failed test looks the same as no network, a refus
 
 **An admin-issued code, not LAN attestation.** The admin's own action on the LAN-only admin listener is the proof. This removes the sidecar `/attest` round trip and its mixed-content problem in the app.
 
-**A narrow scope.** A device session can do only the four actions above. It cannot manage devices or change the password.
+**A narrow scope.** A device session can do only the four actions above, and open your services. Every admin route refuses it, including the password change and device management ([middleware.ts](../auth/middleware.ts)). This matters when your public address and your admin address share a host name, because a browser sends a cookie to every port of a host.
 
 </details>
 
@@ -110,6 +110,7 @@ Only a pass means something. A failed test looks the same as no network, a refus
   - [x] Answer a signed `POST /device-rpc/ca-check` on the admin door, from the app at the door's own address, and record the CA for the device
   - [x] Record the address each device last used on each door, and whether the door sent Let's Encrypt there, so the CA panel shows which devices need the personal CA
   - [x] Test that the route refuses an unsigned request, a removed device, and other origins
+- [x] Refuse a device session on every admin route, not only on device management
 - [x] End a removed device's session at once: the service proxy and the service door check that the device is still enrolled
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost
