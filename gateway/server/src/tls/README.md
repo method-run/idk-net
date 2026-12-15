@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 88% (54/61) · 1 deferred · 2 dropped
+◐ 88% (55/62) · 1 deferred · 3 dropped
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -26,7 +26,7 @@ Your friends' nodes do not use your personal CA. Your node has a second CA for t
 If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md "letsencrypt") instead. It needs Duck DNS. It is optional, and the node works fully without it.
 
 <!-- idk-plans:children:start (generated) -->
-- [Let's Encrypt](./letsencrypt.md "letsencrypt"): The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name and the admin name. The node proves each name with a DNS record. ◐ 80% (21/26)
+- [Let's Encrypt](./letsencrypt.md "letsencrypt"): The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name and the admin name. The node proves each name with a DNS record. ◐ 84% (21/25) · 1 dropped
 <!-- idk-plans:children:end -->
 
 <details>
@@ -55,6 +55,10 @@ If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md
 - the last detected public IP
 - `IDK_CERT_EXTRA_SANS`, plus the host LAN IP that the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") reports (`IDK_SIDECAR_URL`). When an answer from the sidecar fails, the node keeps the last LAN IP it had
 - `<hash>.idknet` and `*.<hash>.idknet`, so a device that resolves `.idknet` reaches each service under the same trusted leaf. The wildcard covers only this node's hash, never `*.idknet`.
+
+The node then leaves out each DNS name outside the CA's name limit (below): Duck DNS names, a domain in the node URL, and extra names outside `.local` and `.home.arpa`. One such name would make devices refuse the whole leaf. It logs each name it leaves out. Let's Encrypt serves the Duck DNS names in the easy mode.
+
+**The name limit.** A new personal CA carries a critical name constraint. It may sign DNS names under `idknet`, `localhost`, `local`, and `home.arpa`, and any IP address, because the constraint lists no IP rule. Your devices refuse any other DNS name from it, so a stolen CA key can not fake a real website to them. It can still fake `.idknet` names, but only to a device whose DNS points `.idknet` at the attacker. All of `.idknet` is allowed, not only this node's hash, so the planned per-friend leaves can work. The cross-signed copy carries the same limit. A CA made before the limit gets the `no-name-limit` warning in Settings; replace it to get the limit. Some platforms may ignore a name limit on an installed root; they are then no worse off than with no limit.
 
 **Re-signing while the node runs.** The node signs a new leaf when the current one is not signed by the CA, has fewer than 30 days left, misses a SAN, or has one the node no longer has, such as a Duck DNS name after you disconnect Duck DNS. It checks at boot, after each connectivity check (every 5 minutes), and as soon as you save an address or disconnect Duck DNS in Settings ([serving-cert-refresh.ts](serving-cert-refresh.ts)). Both running doors get the new leaf at once, with no restart. The doors close their idle connections, and the reply to a save closes its own, so a browser meets the new leaf on its next call. A browser that clicked past the warning accepted only the old leaf, so its calls then fail. Settings checks this after each save, and asks you to reload and accept the warning again ([Settings.tsx](../../../client/src/pages/Settings.tsx)). The name check that picks Let's Encrypt stays. The contact card does not carry the leaf, so friends' nodes see no change.
 
@@ -111,7 +115,7 @@ A friend's node that is offline past the end can not reach your public door. But
 
 **Scoped pinning.** A node checks a leaf against one specific friend's node CA, and only when it connects to that friend. Nodes never put each other's CAs into an OS trust store.
 
-**CA-leak blast radius.** A leaked node CA lets an attacker in a network-MITM position impersonate that one node to its friends. It cannot forge any other name or node. Requests between nodes are also signed with both node keys, so a CA leak alone cannot forge authenticated content as the node. A leaked personal CA does not reach friends' nodes at all, because they do not use it. On the owner's own devices, a leaked personal CA is the usual risk of any installed root, limited to MITM on those devices. To recover, replace the personal CA and end the overlap at once. Both CA keys are encrypted with the encryption secret, so a database dump alone does not leak them.
+**CA-leak blast radius.** A leaked node CA lets an attacker in a network-MITM position impersonate that one node to its friends. It cannot forge any other name or node. Requests between nodes are also signed with both node keys, so a CA leak alone cannot forge authenticated content as the node. A leaked personal CA does not reach friends' nodes at all, because they do not use it. With the name limit, a leaked personal CA can fake only `.idknet`, `localhost`, `.local`, and `.home.arpa` names, and IP addresses, to the owner's devices. Without it (an older CA), it is the usual risk of any installed root, limited to MITM on those devices. To recover, replace the personal CA and end the overlap at once. Both CA keys are encrypted with the encryption secret, so a database dump alone does not leak them.
 
 **A cross-signed overlap, not a hard switch.** Friends' nodes and phones on the road learn about a new CA at different times. The cross-signed copy lets both CAs work on the public door at once, so nobody is cut off while the new card and the new CA reach them. Let's Encrypt moved browsers to its own root the same way. The owner sets the end, because only the owner knows when every computer and phone has the new CA.
 
@@ -136,10 +140,12 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] Drop names the node no longer has, such as the Duck DNS names after you disconnect Duck DNS. Today the node re-signs only when the leaf misses a name, so an old name stays in it
   - [x] Swap the new leaf into the running doors without a restart, and keep the name check that picks Let's Encrypt ([door-certs.ts](door-certs.ts))
   - [ ] Keep leaves short (weeks, not 397 days) once the scheduled re-sign works
-- [x] Show the CA in Settings, and make new CAs with P-384
+- [/] Show the CA in Settings, and make new CAs with P-384
   - [x] Keep the node's CAs in a table with a role, and move the `custom_ca_*` columns into it, so an existing node keeps its CA
   - [x] Make new CAs and the leaves they sign with P-384, and sign with the curve and hash of the issuer's key, not a fixed P-256 and SHA-256
   - [x] Give each new CA its own name, with the year in it, and a subject key ID, and put the authority key ID in each leaf. Two CAs with the same name break the cross-signed path. Never give a CA a path length limit, because it breaks the cross-signed path too
+  - [x] Give each new CA a critical DNS name limit (`idknet`, `localhost`, `local`, `home.arpa`; IP addresses open), copy it into the cross-signed copy, leave names outside it off the leaf, and warn in Settings about a CA with no limit ([custom-ca.ts](custom-ca.ts) `dnsNameAllowed`, [service.ts](../identity/service.ts))
+  - [ ] Check that iOS Safari, macOS Safari, Chrome, Firefox, and Android each accept a leaf inside the name limit from an installed CA, and refuse one outside it
   - [x] Show the CA's key type, start date, and end date in Settings
   - [x] Warn in Settings and on the dashboard when the key type is older than P-384, or the CA runs out within a year
   - [x] In the easy mode, show a device as "not needed" only when its app and its road screen get Let's Encrypt, because a door sends the CA leaf to an IP address in every mode
