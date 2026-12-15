@@ -4,7 +4,14 @@ import { useAppContext } from '../context.tsx';
 import { setGatewayUrl } from '../lib/gateway-url.ts';
 import { TrustedDevices } from './TrustedDevices.tsx';
 import { CaPanel } from './CaPanel.tsx';
-import { TrustModeSection, LeaveEasyWarning, AdminNameLink, canOpen, type TrustStatus } from './TrustMode.tsx';
+import {
+  TrustModeSection,
+  LeaveEasyWarning,
+  AdminNameLink,
+  canOpen,
+  onTheRoadNotice,
+  type TrustStatus,
+} from './TrustMode.tsx';
 
 interface Identity {
   nickname: string;
@@ -346,7 +353,15 @@ export function Settings() {
       return;
     }
 
-    if (!window.confirm("Disconnect Duck DNS? You'll need to re-enter your hostname and token to set it up again."))
+    const onTheRoad = letsEncrypt?.devicesOnDuckdns?.length
+      ? `\n\n${onTheRoadNotice(letsEncrypt.devicesOnDuckdns)}`
+      : '';
+
+    if (
+      !window.confirm(
+        `Disconnect Duck DNS? You'll need to re-enter your hostname and token to set it up again.${onTheRoad}`,
+      )
+    )
       return;
 
     await disconnectDuckdns();
@@ -563,6 +578,7 @@ export function Settings() {
               <LeaveEasyWarning
                 lanIp={letsEncrypt?.lanIp ?? null}
                 devicesWithoutCa={letsEncrypt?.devicesWithoutCa}
+                devicesOnDuckdns={letsEncrypt?.devicesOnDuckdns}
                 confirmLabel="Disconnect Duck DNS"
                 onConfirm={disconnectDuckdns}
                 onCancel={() => setConfirmingDisconnect(false)}

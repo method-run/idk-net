@@ -79,6 +79,21 @@ test('in the easy way, Disconnect Duck DNS warns first, and disconnects only on 
   expect(fetchMock).toHaveBeenCalledWith('/identity/duckdns', { method: 'DELETE' });
 });
 
+test('in the private way, the Disconnect Duck DNS prompt names the devices whose road screen uses the name', async () => {
+  answerPageLoads(
+    { ...PRIVATE, devicesOnDuckdns: ['DoomPhone'] },
+    { hostname: 'mynode', lastCheckedAt: null, lastSuccessAt: null, lastError: null },
+  );
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal('confirm', confirm);
+  render(<Settings />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Disconnect Duck DNS' }));
+
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('by your Duck DNS name: DoomPhone.'));
+  expect(fetchMock).not.toHaveBeenCalledWith('/identity/duckdns', { method: 'DELETE' });
+});
+
 const DUCKDNS = { hostname: 'mynode', lastCheckedAt: null, lastSuccessAt: null, lastError: null, admin: null };
 
 test('the Duck DNS fields come with the steps on duckdns.org, and the name shows that it follows the public IP', async () => {

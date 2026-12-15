@@ -11,7 +11,7 @@ import type { ConnectivityLoop } from './connectivity-loop.js';
 import { broadcastContactCard } from './broadcast-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
-import { getCaReplacementStatus, listDevicesWithoutCa } from './ca-status.js';
+import { getCaReplacementStatus, listDevicesOnDuckdns, listDevicesWithoutCa } from './ca-status.js';
 import type { NotificationService } from '../notification/service.js';
 import { validateWebhookUrl } from '../net/url-safety.js';
 import { authenticatePasswordSession } from '../auth/middleware.js';
@@ -303,8 +303,12 @@ export async function registerIdentityRoutes(
       trustMode === 'easy' && options.trustedDevicesDb
         ? await listDevicesWithoutCa({ identityService, trustedDevicesDb: options.trustedDevicesDb })
         : [];
+    // In either mode, the devices that need a new address after you disconnect Duck DNS.
+    const devicesOnDuckdns = options.trustedDevicesDb
+      ? await listDevicesOnDuckdns({ trustedDevicesDb: options.trustedDevicesDb })
+      : [];
 
-    return { trustMode, lanIp: options.lanIp ?? null, ...status, devicesWithoutCa };
+    return { trustMode, lanIp: options.lanIp ?? null, ...status, devicesWithoutCa, devicesOnDuckdns };
   });
 
   app.put('/identity/trust-mode', async (request, reply) => {

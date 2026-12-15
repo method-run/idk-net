@@ -14,6 +14,8 @@ export interface TrustStatus {
   lastError: string | null;
   /** In the easy mode, the trusted devices whose app has not passed the CA test. */
   devicesWithoutCa?: string[];
+  /** The trusted devices whose road screen last signed in at a Duck DNS name. */
+  devicesOnDuckdns?: string[];
 }
 
 /** Where this page is open. A prop, so tests can set it. */
@@ -122,6 +124,17 @@ export async function saveTrustMode(mode: TrustModeName): Promise<{ ok: boolean;
 }
 
 /**
+ * Before you disconnect Duck DNS: the devices whose road screen finds your node by the name.
+ * After the disconnect, the name no longer leads to your node, so they can not sign in to
+ * learn the new address. Used by the leave-easy warning and the plain disconnect prompt.
+ *
+ * @complexity O(n) for n devices
+ */
+export function onTheRoadNotice(devices: string[]): string {
+  return `These trusted devices find your node on the road by your Duck DNS name: ${devices.join(', ')}. After you disconnect, the name does not lead to your node. On each one, paste your node's new address on the road screen.`;
+}
+
+/**
  * The warning before you leave the easy way, by switching to private or by disconnecting
  * Duck DNS. Devices then need the personal CA. On a Duck DNS address, this address stops
  * working, so the warning links to the LAN address, and checks that this browser can open it.
@@ -130,6 +143,8 @@ export function LeaveEasyWarning(props: {
   lanIp: string | null;
   /** The trusted devices whose app has not shown that it trusts the personal CA. */
   devicesWithoutCa?: string[];
+  /** Only when you disconnect Duck DNS: the devices whose road screen uses the name. */
+  devicesOnDuckdns?: string[];
   location?: PageLocation;
   confirmLabel: string;
   onConfirm: () => void;
@@ -156,6 +171,9 @@ export function LeaveEasyWarning(props: {
           These trusted devices have not shown that they trust it: {props.devicesWithoutCa.join(', ')}. Install the CA
           on each one first. A device shows it when its app opens at your node&apos;s LAN address.
         </p>
+      )}
+      {props.devicesOnDuckdns && props.devicesOnDuckdns.length > 0 && (
+        <p role="alert">{onTheRoadNotice(props.devicesOnDuckdns)}</p>
       )}
       {onDuckdns && (
         <p>
