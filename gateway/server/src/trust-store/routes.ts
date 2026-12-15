@@ -1,13 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { primaryEndpoint } from '../crypto/contact-card.js';
-import { inviteFriend, sendInvite, sendSignedPeerRpc } from './invite.js';
+import { inviteFriend, sendInvite } from './invite.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { requireSessionJson } from '../auth/middleware.js';
 import { requireInternalCaller } from '../internal-guard.js';
 import { cardDigest, deliverCardOnce } from '../identity/broadcast-card.js';
-
-const ACCEPT_PATH = '/peer-rpc/accept';
 
 /**
  * Register the internal trust-store routes (Docker-network-only lookups).
@@ -119,8 +117,8 @@ export async function registerTrustStoreAdminRoutes(
     });
 
     app.post('/peers', async (request, reply) => {
-      const { contactCard, note } = request.body as { contactCard: unknown; note?: string };
-      const result = await inviteFriend({ identityService, trustStoreDb, log: request.log }, contactCard, note);
+      const { code, note } = request.body as { code: unknown; note?: string };
+      const result = await inviteFriend({ identityService, trustStoreDb, log: request.log }, code, note);
 
       return reply.status(result.statusCode).send(result.body);
     });
@@ -140,47 +138,6 @@ export async function registerTrustStoreAdminRoutes(
       }
 
       return peer;
-    });
-
-    app.post('/peers/:id/accept', async (request, reply) => {
-      const { id } = request.params as { id: string };
-      const peer = await trustStoreDb.getPeerById(id);
-
-      if (!peer) {
-        return reply.status(404).send({ error: 'Peer not found' });
-      }
-
-      if (peer.status !== 'pending_inbound') {
-        return reply.status(400).send({ error: `Cannot accept peer with status '${peer.status}'` });
-      }
-
-      await trustStoreDb.updatePeer(id, { status: 'trusted' });
-
-      // Notify the inviter that we accepted
-      const endpoint = primaryEndpoint(peer);
-
-      if (endpoint) {
-        const identity = await identityService.getIdentity();
-
-        if (identity) {
-          try {
-            await sendSignedPeerRpc({
-              identityService,
-              endpoint,
-              path: ACCEPT_PATH,
-              body: JSON.stringify({ publicKey: identity.publicKey }),
-              tlsFingerprint: peer.tlsFingerprint ?? undefined,
-              caCertPem: peer.tlsCaCertPem ?? undefined,
-              hashDomain: peer.hashDomain || undefined,
-              log: request.log,
-            });
-          } catch {
-            // Best-effort notification — peer is already trusted locally. Error already logged.
-          }
-        }
-      }
-
-      return { ok: true };
     });
 
     app.post('/peers/:id/retry', async (request, reply) => {
@@ -203,12 +160,8 @@ export async function registerTrustStoreAdminRoutes(
 
       const newStatus = await sendInvite(
         identityService,
-        endpoint,
+        { endpoint, nodeCaPem: peer.nodeCaCertPem, hashDomain: peer.hashDomain },
         request.log,
-        peer.notes ?? undefined,
-        peer.tlsFingerprint ?? undefined,
-        peer.tlsCaCertPem ?? undefined,
-        peer.hashDomain || undefined,
       );
 
       if (newStatus === 'invite_failed') {
@@ -227,7 +180,7 @@ export async function registerTrustStoreAdminRoutes(
         return reply.status(404).send({ error: 'Peer not found' });
       }
 
-      if (peer.status !== 'trusted' && peer.status !== 'pending_inbound') {
+      if (peer.status !== 'trusted' && peer.status !== 'invited') {
         return reply.status(400).send({ error: `Cannot block peer with status '${peer.status}'` });
       }
 

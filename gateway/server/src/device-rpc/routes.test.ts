@@ -9,7 +9,8 @@ import { deviceSigningString } from '../device-crypto/verify.js';
 import { _test as DEVICE_HEADERS, registerCaCheckRoute } from './routes.js';
 
 const { doorUse } = DEVICE_HEADERS;
-import { computeHashDomain } from '../crypto/hash-domain.js';
+import { generateMldsaKeyPair } from '../crypto/node-code.js';
+import { createTestNode, type TestNode } from '../crypto/test-helpers.js';
 import { generateCa, signLeaf } from '../tls/custom-ca.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 
@@ -28,14 +29,17 @@ const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 const P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
 const SIGN_ALG = { name: 'ECDSA', hash: 'SHA-256' } as const;
 
-// The login reply carries the node's name, so the stub db answers getIdentity
-// with only the fields that name needs, and has no CA. Nothing else on these paths reads it.
+// The login reply carries the node's name and code text, so the stub db answers getIdentity
+// with only the fields those need, and has no CA. Nothing else on these paths reads it.
+const HOME_MLDSA = generateMldsaKeyPair();
 const stubIdentityDb = {
   async getIdentity() {
     return {
       nickname: 'home-node',
       publicKey: `ed25519:${Buffer.alloc(32, 1).toString('base64')}`,
       nodeUrl: 'https://node.example:8443',
+      mldsaPublicKey: HOME_MLDSA.publicKey,
+      nodeCaCertPem: 'node CA',
     };
   },
   async getCurrentCa() {
@@ -74,7 +78,8 @@ function mockTrustedDevicesDb(device: TrustedDevice): TrustedDevicesDb {
 async function generateDeviceCredential() {
   const keys = await webcrypto.subtle.generateKey(P256, true, ['sign', 'verify']);
   const jwk = JSON.stringify(await webcrypto.subtle.exportKey('jwk', keys.publicKey));
-  return { privateKey: keys.privateKey, jwk };
+  // Node's WebCrypto key, typed as the DOM's, which the app code and the helpers here use.
+  return { privateKey: keys.privateKey as unknown as CryptoKey, jwk };
 }
 
 /** Sign a device request the way the app does: raw ECDSA P-256, hex-encoded. */
@@ -107,8 +112,9 @@ function buildApp(trustedDevicesDb: TrustedDevicesDb, identity: Partial<Identity
   return buildPeerApp({
     identityService: {
       ...createIdentityService({ db: stubIdentityDb, encryptionSecret: JWT_SECRET }),
-      // The stub db holds no node key. The friend's node is a mock, so any headers do.
+      // The stub db holds no node key. The friend's node is a mock, so any headers and card do.
       signRequest: async () => ({}) as Awaited<ReturnType<IdentityService['signRequest']>>,
+      getSignedCard: async () => ({ version: 4, payload: '{}', sig_ed25519: 'e', sig_mldsa87: 'm' }),
       ...identity,
     },
     trustStoreDb: createMockTrustStoreDb(),
@@ -186,11 +192,8 @@ test('a device away from home signs in over device RPC and reaches the guestbook
     device: { nickname: 'my-phone' },
     node: { nickname: 'home-node', publicAddress: 'https://node.example:8443' },
   });
-  // The node's own contact card, which the road screen shows as your QR code.
-  expect(login.json().node.contactCard).toMatchObject({
-    nickname: 'home-node',
-    endpoints: ['https://node.example:8443'],
-  });
+  // The node's own code text, which the road screen shows as your QR code.
+  expect(login.json().node.codeText).toMatch(/^IDK4:[A-Za-z0-9_-]{64};https:\/\/node\.example:8443;home-node$/);
 
   // The road screen's address on the public door, for the CA panel's list.
   expect(recordDoorUse).toHaveBeenCalledWith('dev-1', 'public', { name: 'localhost', letsEncrypt: false });
@@ -462,21 +465,15 @@ test("a device can not change the node's public address, because the node keeps 
   expect(res.statusCode).toBe(404);
 });
 
-/** A friend's contact card with a real key shape, at an address only the mock answers. */
-function friendCard() {
-  const publicKey = `ed25519:${Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString('base64')}`;
-  return {
-    version: 2,
-    nickname: 'friend',
-    public_key: publicKey,
-    hash_domain: computeHashDomain(publicKey),
-    endpoints: ['https://friend.example:8443'],
-  };
-}
+let friend: TestNode;
 
-/** Send a signed road invite with the friend's card, as the phone does. */
+beforeAll(async () => {
+  friend = await createTestNode({ nickname: 'friend', endpoints: ['https://friend.example:8443'] });
+});
+
+/** Send a signed road invite with the friend's code text, as the phone does. */
 async function inviteFromTheRoad(app: FastifyInstance, privateKey: CryptoKey, jwk: string) {
-  const body = JSON.stringify({ contactCard: friendCard() });
+  const body = JSON.stringify({ code: friend.codeText() });
   const ts = Date.now();
   const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/peer-invite', ts, body);
 
@@ -488,9 +485,18 @@ async function inviteFromTheRoad(app: FastifyInstance, privateKey: CryptoKey, jw
   });
 }
 
-test("an invite from the road contacts the friend's node, as the Peers page does", async () => {
+// The friend's door: it gives its card to the card fetch, and answers the invite.
+function friendDoor(invite: { status: number; body: string } | Error) {
   vi.mocked(pinnedRequest).mockReset();
-  vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true}' });
+  vi.mocked(pinnedRequest).mockImplementation(async (options) => {
+    if (options.method === 'GET') return { status: 200, body: JSON.stringify(await friend.signedCard()) };
+    if (invite instanceof Error) throw invite;
+    return invite;
+  });
+}
+
+test("an invite from the road fetches the friend's card and contacts their node, as the Peers page does", async () => {
+  friendDoor({ status: 202, body: '{"ok":true,"mutual":false}' });
   const { privateKey, jwk } = await generateDeviceCredential();
   const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
   await app.ready();
@@ -500,13 +506,14 @@ test("an invite from the road contacts the friend's node, as the Peers page does
 
   expect(res.statusCode).toBe(201);
   expect(res.json().status).toBe('invited');
-  expect(pinnedRequest).toHaveBeenCalledTimes(1);
-  expect(String(vi.mocked(pinnedRequest).mock.calls[0][0].url)).toBe('https://friend.example:8443/peer-rpc/invite');
+  expect(vi.mocked(pinnedRequest).mock.calls.map((c) => String(c[0].url))).toEqual([
+    `https://friend.example:8443/peer-rpc/card/${friend.nodeCode}`,
+    'https://friend.example:8443/peer-rpc/invite',
+  ]);
 });
 
 test("an invite from the road that can not reach the friend's node is saved as failed, so you can retry", async () => {
-  vi.mocked(pinnedRequest).mockReset();
-  vi.mocked(pinnedRequest).mockRejectedValueOnce(new Error('Connection refused'));
+  friendDoor(new Error('Connection refused'));
   const { privateKey, jwk } = await generateDeviceCredential();
   const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
   await app.ready();

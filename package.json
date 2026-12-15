@@ -26,7 +26,7 @@
     "docs:publish": "sh scripts/publish-docs-site.sh"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.0.0"
   },
   "dependencies": {
     "nat-upnp": "^1.1.1"

@@ -56,7 +56,24 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         letsencryptNotAfter: rows[0].letsencryptNotAfter,
         letsencryptLastAttemptAt: rows[0].letsencryptLastAttemptAt,
         letsencryptLastError: rows[0].letsencryptLastError,
+        mldsaPublicKey: rows[0].mldsaPublicKey,
+        mldsaPrivateKeyEncrypted: rows[0].mldsaPrivateKeyEncrypted,
+        mldsaKeyIv: rows[0].mldsaKeyIv,
+        nodeCaCertPem: rows[0].nodeCaCertPem,
+        nodeCaKeyEncrypted: rows[0].nodeCaKeyEncrypted,
+        nodeCaKeyIv: rows[0].nodeCaKeyIv,
+        nodeLeafCertPem: rows[0].nodeLeafCertPem,
+        nodeLeafKeyEncrypted: rows[0].nodeLeafKeyEncrypted,
+        nodeLeafKeyIv: rows[0].nodeLeafKeyIv,
       };
+    },
+
+    async setPostQuantumIdentity(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length > 0) {
+        await db.update(nodeIdentity).set(data).where(eq(nodeIdentity.id, rows[0].id));
+      }
     },
 
     async createIdentity(data) {

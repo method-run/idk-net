@@ -2,6 +2,7 @@ import * as ed from '@noble/ed25519';
 import { hashBody } from './hash.js';
 import { createSignaturePayload } from './signing.js';
 import { parsePublicKey } from './keys.js';
+import { mldsaVerify } from './node-code.js';
 import { createReplayGuard, type ReplayGuard } from './replay-guard.js';
 
 // Default time window for signature validity (5 minutes).
@@ -170,4 +171,67 @@ export async function verifySignature(
   }
 
   return { valid: true, timestamp };
+}
+
+/** The headers of a signed node-to-node request, as the door read them. */
+export interface NodeSignatureHeaders {
+  signature: string | undefined;
+  pqSignature: string | undefined;
+}
+
+/**
+ * Check a node-to-node request: the Ed25519 signature (time window, replay) and the
+ * ML-DSA-87 signature over the same string, with the same timestamp. Both must pass.
+ * Used by every door route that a friend's node calls.
+ *
+ * @complexity O(n) where n is body length, plus one Ed25519 and one ML-DSA-87 verification
+ */
+export async function verifyNodeRequest(
+  method: string,
+  path: string,
+  body: string | null,
+  headers: NodeSignatureHeaders,
+  keys: { ed25519PublicKey: string; mldsaPublicKey: string | null },
+  replayGuard: ReplayGuard = defaultReplayGuard,
+): Promise<VerificationResult> {
+  if (!headers.pqSignature || !keys.mldsaPublicKey) return { valid: false, reason: 'missing_header' };
+
+  const colonIndex = headers.pqSignature.indexOf(':');
+
+  if (colonIndex === -1) return { valid: false, reason: 'invalid_format' };
+
+  const result = await verifySignature(
+    method,
+    path,
+    body,
+    headers.signature,
+    keys.ed25519PublicKey,
+    DEFAULT_TIME_WINDOW_SECONDS,
+    replayGuard,
+  );
+
+  if (!result.valid) return result;
+
+  const pqTimestamp = parseInt(headers.pqSignature.slice(0, colonIndex), 10);
+
+  if (pqTimestamp !== result.timestamp) return { valid: false, reason: 'invalid_format' };
+
+  const payload = createSignaturePayload(pqTimestamp, method, path, hashBody(body));
+  const pqSignature = Buffer.from(headers.pqSignature.slice(colonIndex + 1), 'base64');
+
+  if (!mldsaVerify(new TextEncoder().encode(payload), pqSignature, keys.mldsaPublicKey)) {
+    return { valid: false, reason: 'signature_invalid' };
+  }
+
+  return result;
+}
+
+/**
+ * Read the two signature headers from a request.
+ *
+ * @complexity O(1)
+ */
+export function nodeSignatureHeaders(headers: Record<string, string | string[] | undefined>): NodeSignatureHeaders {
+  const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+  return { signature: one(headers['x-idk-signature']), pqSignature: one(headers['x-idk-signature-pq']) };
 }

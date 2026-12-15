@@ -1,6 +1,8 @@
 import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
 import { encryptPrivateKey, decryptPrivateKey } from '../crypto/encryption.js';
-import { createContactCard, type ContactCard } from '../crypto/contact-card.js';
+import { createContactCard, signCard, type ContactCard, type SignedCard } from '../crypto/contact-card.js';
+import { computeNodeCode, formatCodeText, generateMldsaKeyPair } from '../crypto/node-code.js';
+import { generateNodeCa } from '../tls/node-ca.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
@@ -66,45 +68,50 @@ export interface CaInfo {
 }
 
 export interface IdentityDb {
-  getIdentity(): Promise<{
-    nickname: string;
-    publicKey: string;
-    hashDomain: string;
-    privateKeyEncrypted: string;
-    encryptionIv: string;
-    nodeUrl: string | null;
-    tlsCertPem: string | null;
-    tlsKeyEncrypted: string | null;
-    tlsKeyIv: string | null;
-    tlsFingerprint: string | null;
-    duckdnsHostname: string | null;
-    duckdnsTokenEncrypted: string | null;
-    duckdnsTokenIv: string | null;
-    duckdnsLastCheckedAt: Date | null;
-    duckdnsLastSuccessAt: Date | null;
-    duckdnsLastError: string | null;
-    duckdnsAdminHostname: string | null;
-    duckdnsAdminIp: string | null;
-    duckdnsAdminLastSuccessAt: Date | null;
-    duckdnsAdminLastError: string | null;
-    connectivityLastCheckedAt: Date | null;
-    connectivityLastDetectedIp: string | null;
-    webhookUrlEncrypted: string | null;
-    webhookUrlIv: string | null;
-    webhookLastFiredAt: Date | null;
-    webhookLastError: string | null;
-    webhookLastAddress: string | null;
-    webhookLastKind: string | null;
-    trustMode: TrustMode;
-    letsencryptCertPem: string | null;
-    letsencryptKeyEncrypted: string | null;
-    letsencryptKeyIv: string | null;
-    letsencryptAccountKeyEncrypted: string | null;
-    letsencryptAccountKeyIv: string | null;
-    letsencryptNotAfter: Date | null;
-    letsencryptLastAttemptAt: Date | null;
-    letsencryptLastError: string | null;
-  } | null>;
+  getIdentity(): Promise<
+    | ({
+        nickname: string;
+        publicKey: string;
+        hashDomain: string;
+        privateKeyEncrypted: string;
+        encryptionIv: string;
+        nodeUrl: string | null;
+        tlsCertPem: string | null;
+        tlsKeyEncrypted: string | null;
+        tlsKeyIv: string | null;
+        tlsFingerprint: string | null;
+        duckdnsHostname: string | null;
+        duckdnsTokenEncrypted: string | null;
+        duckdnsTokenIv: string | null;
+        duckdnsLastCheckedAt: Date | null;
+        duckdnsLastSuccessAt: Date | null;
+        duckdnsLastError: string | null;
+        duckdnsAdminHostname: string | null;
+        duckdnsAdminIp: string | null;
+        duckdnsAdminLastSuccessAt: Date | null;
+        duckdnsAdminLastError: string | null;
+        connectivityLastCheckedAt: Date | null;
+        connectivityLastDetectedIp: string | null;
+        webhookUrlEncrypted: string | null;
+        webhookUrlIv: string | null;
+        webhookLastFiredAt: Date | null;
+        webhookLastError: string | null;
+        webhookLastAddress: string | null;
+        webhookLastKind: string | null;
+        trustMode: TrustMode;
+        letsencryptCertPem: string | null;
+        letsencryptKeyEncrypted: string | null;
+        letsencryptKeyIv: string | null;
+        letsencryptAccountKeyEncrypted: string | null;
+        letsencryptAccountKeyIv: string | null;
+        letsencryptNotAfter: Date | null;
+        letsencryptLastAttemptAt: Date | null;
+        letsencryptLastError: string | null;
+      } & Partial<PostQuantumIdentityRow>)
+    | null
+  >;
+  /** Store the node's ML-DSA-87 key and its node CA and leaf. Private keys come encrypted. */
+  setPostQuantumIdentity(data: PostQuantumIdentityRow): Promise<void>;
   createIdentity(data: {
     nickname: string;
     publicKey: string;
@@ -168,11 +175,36 @@ export interface IdentityDb {
   recordLetsEncryptError(data: { attemptedAt: Date; error: string }): Promise<void>;
 }
 
+/** The post-quantum half of the identity row: all set together, once. */
+export interface PostQuantumIdentityRow {
+  mldsaPublicKey: string | null;
+  mldsaPrivateKeyEncrypted: string | null;
+  mldsaKeyIv: string | null;
+  nodeCaCertPem: string | null;
+  nodeCaKeyEncrypted: string | null;
+  nodeCaKeyIv: string | null;
+  nodeLeafCertPem: string | null;
+  nodeLeafKeyEncrypted: string | null;
+  nodeLeafKeyIv: string | null;
+}
+
 export interface PublicIdentity {
   nickname: string;
   publicKey: string;
   nodeUrl: string | null;
   contactCard: ContactCard;
+  /** The hash of the node's two public keys, which friends check the card against. */
+  nodeCode: string;
+  /** What the QR code shows, and what you send to a friend far away. */
+  codeText: string;
+}
+
+/** The node-to-node TLS chain: the leaf the doors send for `<hash>.idknet`, and its CA. */
+export interface NodeTlsMaterial {
+  /** The `.idknet` name the leaf is for. */
+  servername: string;
+  certPem: string;
+  keyPem: string;
 }
 
 export interface TlsMaterial {
@@ -305,7 +337,12 @@ export interface IdentityService {
   recordLetsEncryptError(error: string): Promise<void>;
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
+  /** Sign a node-to-node request with both node keys: Ed25519 and ML-DSA-87. */
   signRequest(method: string, path: string, body: string | null): Promise<SignedHeaders>;
+  /** The contact card, signed with both node keys, for a friend's node. */
+  getSignedCard(): Promise<SignedCard>;
+  /** The leaf and key that the doors send to friends' nodes for `<hash>.idknet`. */
+  getNodeTls(): Promise<NodeTlsMaterial | null>;
 }
 
 export type { SignedHeaders };
@@ -441,6 +478,29 @@ export function createIdentityService(options: {
     return { certPem: ca.certPem, keyEncrypted: encrypted, keyIv: iv };
   };
 
+  // Both private keys that sign as the node, decrypted for one use.
+  const nodeSigningKeys = async () => {
+    const row = await db.getIdentity();
+
+    if (!row) throw new Error('No identity exists — call ensureIdentity first');
+
+    if (!row.mldsaPublicKey || !row.mldsaPrivateKeyEncrypted || !row.mldsaKeyIv) {
+      throw new Error('The node has no post-quantum key yet — call ensureIdentity first');
+    }
+
+    return {
+      ed25519PrivateKey: decryptPrivateKey(
+        { encrypted: row.privateKeyEncrypted, iv: row.encryptionIv },
+        encryptionSecret,
+      ),
+      ed25519PublicKey: row.publicKey,
+      mldsaPrivateKeyDer: decryptPrivateKey(
+        { encrypted: row.mldsaPrivateKeyEncrypted, iv: row.mldsaKeyIv },
+        encryptionSecret,
+      ),
+    };
+  };
+
   return {
     async ensureIdentity() {
       const existing = await db.getIdentity();
@@ -457,6 +517,30 @@ export function createIdentityService(options: {
           hashDomain,
           privateKeyEncrypted: encrypted,
           encryptionIv: iv,
+        });
+      }
+
+      // The post-quantum half: made once, for a new node and for a node made before it existed.
+      const withKeys = await db.getIdentity();
+
+      if (withKeys && !withKeys.mldsaPublicKey) {
+        const mldsa = generateMldsaKeyPair();
+        const nodeCa = generateNodeCa(`${withKeys.hashDomain}.idknet`, withKeys.nickname);
+        const seal = (bytes: Uint8Array) => encryptPrivateKey(bytes, encryptionSecret);
+        const mldsaKey = seal(mldsa.privateKeyDer);
+        const caKey = seal(Buffer.from(nodeCa.ca.keyPem, 'utf-8'));
+        const leafKey = seal(Buffer.from(nodeCa.leaf.keyPem, 'utf-8'));
+
+        await db.setPostQuantumIdentity({
+          mldsaPublicKey: mldsa.publicKey,
+          mldsaPrivateKeyEncrypted: mldsaKey.encrypted,
+          mldsaKeyIv: mldsaKey.iv,
+          nodeCaCertPem: nodeCa.ca.certPem,
+          nodeCaKeyEncrypted: caKey.encrypted,
+          nodeCaKeyIv: caKey.iv,
+          nodeLeafCertPem: nodeCa.leaf.certPem,
+          nodeLeafKeyEncrypted: leafKey.encrypted,
+          nodeLeafKeyIv: leafKey.iv,
         });
       }
 
@@ -499,19 +583,29 @@ export function createIdentityService(options: {
       effectiveUrl = effectiveUrl || nodeUrl;
       const endpoints = effectiveUrl ? [effectiveUrl] : [];
       const ca = await db.getCurrentCa();
+
+      if (!row.mldsaPublicKey || !row.nodeCaCertPem) {
+        throw new Error('The node has no post-quantum key yet — call ensureIdentity first');
+      }
+
       const contactCard = createContactCard({
         nickname: row.nickname,
         publicKey: row.publicKey,
+        mldsaPublicKey: row.mldsaPublicKey,
         endpoints,
-        tlsFingerprint: row.tlsFingerprint ?? undefined,
-        caCertPem: ca?.certPem,
+        // Every node makes its personal CA at boot; only a test may read the card before.
+        caCertPem: ca?.certPem ?? '',
+        nodeCaCertPem: row.nodeCaCertPem,
       });
+      const nodeCode = computeNodeCode(row.publicKey, row.mldsaPublicKey);
 
       return {
         nickname: row.nickname,
         publicKey: row.publicKey,
         nodeUrl: row.nodeUrl,
         contactCard,
+        nodeCode,
+        codeText: formatCodeText({ nodeCode, address: endpoints[0] ?? '', nickname: row.nickname }),
       };
     },
 
@@ -931,18 +1025,36 @@ export function createIdentityService(options: {
     },
 
     async signRequest(method: string, path: string, body: string | null) {
+      const keys = await nodeSigningKeys();
+      return signRequest(method, path, body, keys);
+    },
+
+    async getSignedCard() {
+      const [identity, keys] = await Promise.all([this.getIdentity(), nodeSigningKeys()]);
+
+      if (!identity) throw new Error('No identity exists — call ensureIdentity first');
+
+      return signCard(identity.contactCard, {
+        ed25519PrivateKey: keys.ed25519PrivateKey,
+        mldsaPrivateKeyDer: keys.mldsaPrivateKeyDer,
+      });
+    },
+
+    async getNodeTls() {
       const row = await db.getIdentity();
 
-      if (!row) {
-        throw new Error('No identity exists — call ensureIdentity first');
-      }
+      if (!row || !row.nodeLeafCertPem || !row.nodeLeafKeyEncrypted || !row.nodeLeafKeyIv) return null;
 
-      const privateKey = decryptPrivateKey(
-        { encrypted: row.privateKeyEncrypted, iv: row.encryptionIv },
+      const keyBytes = decryptPrivateKey(
+        { encrypted: row.nodeLeafKeyEncrypted, iv: row.nodeLeafKeyIv },
         encryptionSecret,
       );
 
-      return signRequest(method, path, body, privateKey, row.publicKey);
+      return {
+        servername: `${row.hashDomain}.idknet`,
+        certPem: row.nodeLeafCertPem,
+        keyPem: Buffer.from(keyBytes).toString('utf-8'),
+      };
     },
   };
 }

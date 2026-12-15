@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
-import { verifySignature } from '../crypto/verification.js';
+import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import { nudgeCardDelivery } from '../identity/broadcast-card.js';
 import { parseIdknetHost } from './idknet-host.js';
@@ -83,22 +83,24 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
       }
     }
 
-    // Verify Ed25519 peer signature from the outbound proxy
+    // Verify the friend's signatures from their outbound proxy
     const signatureHeader = request.headers['x-idk-signature'] as string | undefined;
     const publicKeyHeader = request.headers['x-idk-publickey'] as string | undefined;
     const outboundHeaders: Record<string, string> = {};
 
     if (signatureHeader && publicKeyHeader) {
-      const result = await verifySignature(request.method, request.url, body, signatureHeader, publicKeyHeader);
-
-      if (!result.valid) {
-        return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
-      }
-
+      // Two signatures; the ML-DSA-87 key comes from the friend's card. An unknown key has
+      // none on file, so its request fails here as unsigned.
       const peer = await trustStoreDb.getPeerByPublicKey(publicKeyHeader);
+      const result = await verifyNodeRequest(request.method, request.url, body, nodeSignatureHeaders(request.headers), {
+        ed25519PublicKey: publicKeyHeader,
+        mldsaPublicKey: peer?.mldsaPublicKey ?? null,
+      });
 
-      if (!peer) {
-        return reply.status(403).send({ error: 'Unknown peer' });
+      if (!result.valid || !peer) {
+        return reply
+          .status(401)
+          .send({ error: 'Invalid signature', reason: result.valid ? 'unknown_peer' : result.reason });
       }
 
       if (peer.status !== 'trusted') {

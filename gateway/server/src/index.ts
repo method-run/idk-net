@@ -149,8 +149,14 @@ async function main() {
   // Both doors send the personal-CA certificate by default. In the easy trust mode, a
   // caller that asks for the Duck DNS name gets the stored Let's Encrypt certificate
   // instead, so a browser that never installed your CA trusts the door. Friends' nodes
-  // ask for <hash>.idknet, so they keep getting the certificate they pin.
+  // ask for <hash>.idknet, and get the node leaf, which chains to the node CA they pin.
   const doorCerts = tls ? createDoorCertificates({ cert: tls.certPem, key: tls.keyPem }) : null;
+  const nodeTls = await identityService.getNodeTls();
+
+  if (doorCerts && nodeTls) {
+    doorCerts.setNodeLeaf({ servername: nodeTls.servername, cert: nodeTls.certPem, key: nodeTls.keyPem });
+  }
+
   const storedLe = doorCerts ? await identityService.getLetsEncryptCert() : null;
 
   if (doorCerts && storedLe && (await identityService.getTrustMode()) === 'easy') {

@@ -1,9 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { validateContactCard, type ContactCard } from '../crypto/contact-card.js';
-import { verifySignature } from '../crypto/verification.js';
+import { openSignedCard, type ContactCard } from '../crypto/contact-card.js';
+import { isNodeCode } from '../crypto/node-code.js';
+import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
-import { OWN_CARD_ERROR } from '../trust-store/invite.js';
+import { CARD_PATH, OWN_CARD_ERROR } from '../trust-store/invite.js';
 import { nudgeCardDelivery } from '../identity/broadcast-card.js';
 
 /**
@@ -18,8 +19,8 @@ function getRawBody(request: FastifyRequest): string {
 }
 
 /**
- * Register peer-rpc routes for receiving invites and acceptances from other nodes.
- * These are unauthenticated endpoints that verify request signatures inline.
+ * Register peer-rpc routes: the card fetch, invites, and card updates from friends' nodes.
+ * These are unauthenticated endpoints that check the card and the request signatures inline.
  * Used by buildApp to mount inter-node communication endpoints.
  *
  * @complexity O(1) per route registration
@@ -27,7 +28,7 @@ function getRawBody(request: FastifyRequest): string {
 export async function registerPeerRpcRoutes(
   app: FastifyInstance,
   trustStoreDb: TrustStoreDb,
-  /** Lets the invite route refuse an invite from this node itself. Omitted in tests that do not need it. */
+  /** Serves this node's card, and lets the invite route refuse this node itself. Omitted in tests that do not need it. */
   identityService?: IdentityService,
 ): Promise<void> {
   // Capture raw body for signature verification — avoids JSON re-serialization mismatches
@@ -41,113 +42,87 @@ export async function registerPeerRpcRoutes(
     }
   });
 
+  // A friend's node fetches the card here after its owner scanned or pasted this node's
+  // code. The door answers only for its own node code, so a stranger who knows only the
+  // address gets no card.
+  app.get(`${CARD_PATH}/:nodeCode`, async (request, reply) => {
+    const { nodeCode } = request.params as { nodeCode: string };
+    const own = await identityService?.getIdentity();
+
+    if (!identityService || !own || !isNodeCode(nodeCode) || nodeCode !== own.nodeCode) {
+      return reply.status(404).send({ error: 'Not found' });
+    }
+
+    return reply.status(200).send(await identityService.getSignedCard());
+  });
+
+  // A friend's node sends its card here after its owner scanned or pasted this node's code.
+  // The door accepts it only when this node's owner did the same for that node: the friend
+  // is then stored as invited, with the same node code. Else the answer is "not yet", and
+  // the door stores nothing.
   app.post('/peer-rpc/invite', async (request, reply) => {
-    const { contactCard, note } = request.body as { contactCard: unknown; note?: string };
-    const errors = validateContactCard(contactCard);
+    const opened = await openSignedCard((request.body as { signedCard?: unknown } | undefined)?.signedCard);
 
-    if (errors.length > 0) {
-      return reply.status(400).send({ error: 'Invalid contact card', details: errors });
-    }
+    if (!opened.ok) return reply.status(400).send({ error: opened.error, details: opened.details });
 
-    const card = contactCard as ContactCard;
+    const { card, nodeCode, issuedAt } = opened;
+    const result = await verifyCardHolderRequest(request, card);
 
-    // Self-proving: verify the signature against the public key in the contact card
-    const result = await verifySignature(
-      request.method,
-      request.url,
-      getRawBody(request),
-      request.headers['x-idk-signature'] as string | undefined,
-      card.public_key,
-    );
-
-    if (!result.valid) {
-      return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
-    }
+    if (!result.valid) return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
 
     const own = await identityService?.getIdentity();
 
     // A node never befriends itself. The sender's own checks refuse this first, so
     // this guards against an older or a modified node.
-    if (own && own.publicKey === card.public_key) {
-      return reply.status(400).send({ error: OWN_CARD_ERROR });
+    if (own && own.nodeCode === nodeCode) return reply.status(400).send({ error: OWN_CARD_ERROR });
+
+    const existing = await trustStoreDb.getPeerByNodeCode(nodeCode);
+
+    if (existing?.status === 'trusted') return reply.status(200).send({ ok: true, mutual: true });
+
+    if (!existing || existing.status === 'blocked') {
+      // Not yet: the owner has not scanned this node. A blocked node gets the same answer.
+      return reply.status(202).send({ ok: true, mutual: false });
     }
 
-    const existing = await trustStoreDb.getPeerByPublicKey(card.public_key);
-
-    if (existing) {
-      // If we already accepted this peer, tell the sender so they can update to trusted
-      if (existing.status === 'trusted') {
-        return reply.status(200).send({ ok: true, mutual: true });
-      }
-
-      return reply.status(409).send({ error: 'Peer already exists' });
-    }
-
-    await trustStoreDb.addPeer({
-      nickname: card.nickname,
-      publicKey: card.public_key,
-      hashDomain: card.hash_domain,
-      endpoints: card.endpoints,
-      tlsFingerprint: card.tls_fingerprint ?? null,
-      tlsCaCertPem: card.tls_ca ?? null,
-      status: 'pending_inbound',
-      notes: note ?? null,
+    await trustStoreDb.updatePeer(existing.id, {
+      status: 'trusted',
+      ...cardFields(card, issuedAt, existing.cardIssuedAt),
     });
 
-    return reply.status(200).send({ ok: true });
+    return reply.status(200).send({ ok: true, mutual: true });
   });
 
   app.post('/peer-rpc/contact-card-update', async (request, reply) => {
-    const { contactCard } = request.body as { contactCard: unknown };
-    const errors = validateContactCard(contactCard);
+    const opened = await openSignedCard((request.body as { signedCard?: unknown } | undefined)?.signedCard);
 
-    if (errors.length > 0) {
-      return reply.status(400).send({ error: 'Invalid contact card', details: errors });
-    }
+    if (!opened.ok) return reply.status(400).send({ error: opened.error, details: opened.details });
 
-    const card = contactCard as ContactCard;
-
-    // Verify the update is signed by the same key we already trust.
-    const result = await verifySignature(
-      request.method,
-      request.url,
-      getRawBody(request),
-      request.headers['x-idk-signature'] as string | undefined,
-      card.public_key,
-    );
-
-    if (!result.valid) {
-      return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
-    }
-
-    const existing = await trustStoreDb.getPeerByPublicKey(card.public_key);
+    const { card, nodeCode, issuedAt } = opened;
+    const existing = await trustStoreDb.getPeerByNodeCode(nodeCode);
 
     if (!existing) {
-      // We only accept updates from peers we already know — this isn't a way
+      // We only accept updates from friends we already know — this isn't a way
       // to slip into the trust store. Use /peer-rpc/invite for that.
       return reply.status(404).send({ error: 'Not a trusted peer' });
     }
 
+    const result = await verifyCardHolderRequest(request, card);
+
+    if (!result.valid) return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
+
     if (existing.status !== 'trusted' && existing.status !== 'invited') {
-      // Blocked or pending peers don't get to update their endpoint while waiting.
+      // Blocked peers don't get to update their endpoint.
       return reply.status(403).send({ error: `Peer status '${existing.status}' does not accept updates` });
     }
 
-    if (existing.hashDomain !== card.hash_domain) {
-      // hash_domain derives deterministically from public_key, so a mismatch
-      // means the sender is malformed or attempting key confusion. Reject.
-      return reply.status(400).send({ error: 'hash_domain does not match stored value for this public_key' });
+    if (existing.cardIssuedAt && issuedAt.getTime() <= existing.cardIssuedAt.getTime()) {
+      // An older or the same card: confirm, so the sender stops sending it, but keep ours.
+      return reply.status(200).send({ ok: true, stale: true });
     }
 
-    // Apply the diff. Nickname can change, endpoints can change, TLS fingerprint
-    // can change (e.g., peer rotated their cert). public_key + hash_domain are
-    // identity-defining and locked.
-    await trustStoreDb.updatePeer(existing.id, {
-      nickname: card.nickname,
-      endpoints: card.endpoints,
-      tlsFingerprint: card.tls_fingerprint ?? null,
-      tlsCaCertPem: card.tls_ca ?? null,
-    });
+    // The node code fixes both keys and the hash domain. The rest can change.
+    await trustStoreDb.updatePeer(existing.id, cardFields(card, issuedAt, existing.cardIssuedAt));
 
     // The friend is online, and may now be at a new address: send them our card soon if
     // they are waiting for a retry.
@@ -156,38 +131,24 @@ export async function registerPeerRpcRoutes(
     return reply.status(200).send({ ok: true });
   });
 
-  app.post('/peer-rpc/accept', async (request, reply) => {
-    const { publicKey } = request.body as { publicKey: string };
+  // Check a request from the node that holds a card: both signatures, by the card's keys.
+  function verifyCardHolderRequest(request: FastifyRequest, card: ContactCard) {
+    return verifyNodeRequest(request.method, request.url, getRawBody(request), nodeSignatureHeaders(request.headers), {
+      ed25519PublicKey: card.public_key,
+      mldsaPublicKey: card.mldsa_public_key,
+    });
+  }
+}
 
-    if (!publicKey || typeof publicKey !== 'string') {
-      return reply.status(400).send({ error: 'Missing publicKey' });
-    }
+// The stored fields that a newer card replaces. An older card changes nothing.
+function cardFields(card: ContactCard, issuedAt: Date, storedIssuedAt: Date | null) {
+  if (storedIssuedAt && issuedAt.getTime() <= storedIssuedAt.getTime()) return {};
 
-    // Verify signature against the claimed public key
-    const result = await verifySignature(
-      request.method,
-      request.url,
-      getRawBody(request),
-      request.headers['x-idk-signature'] as string | undefined,
-      publicKey,
-    );
-
-    if (!result.valid) {
-      return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
-    }
-
-    const peer = await trustStoreDb.getPeerByPublicKey(publicKey);
-
-    if (!peer) {
-      return reply.status(404).send({ error: 'Peer not found' });
-    }
-
-    if (peer.status !== 'invited') {
-      return reply.status(400).send({ error: `Cannot accept peer with status '${peer.status}'` });
-    }
-
-    await trustStoreDb.updatePeer(peer.id, { status: 'trusted' });
-
-    return reply.status(200).send({ ok: true });
-  });
+  return {
+    nickname: card.nickname,
+    endpoints: card.endpoints,
+    tlsCaCertPem: card.tls_ca,
+    nodeCaCertPem: card.node_ca,
+    cardIssuedAt: issuedAt,
+  };
 }

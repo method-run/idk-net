@@ -34,6 +34,10 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
         cardNextAttemptAt: null,
         cardFailedAttempts: 0,
         cardLastError: null,
+        nodeCode: data.nodeCode ?? null,
+        mldsaPublicKey: data.mldsaPublicKey ?? null,
+        nodeCaCertPem: data.nodeCaCertPem ?? null,
+        cardIssuedAt: data.cardIssuedAt ?? null,
       };
       peers.push(peer);
       return peer;
@@ -53,6 +57,12 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
       if (data.cardNextAttemptAt !== undefined) peer.cardNextAttemptAt = data.cardNextAttemptAt;
       if (data.cardFailedAttempts !== undefined) peer.cardFailedAttempts = data.cardFailedAttempts;
       if (data.cardLastError !== undefined) peer.cardLastError = data.cardLastError;
+      if (data.hashDomain !== undefined) peer.hashDomain = data.hashDomain;
+      if (data.publicKey !== undefined) peer.publicKey = data.publicKey;
+      if (data.nodeCode !== undefined) peer.nodeCode = data.nodeCode;
+      if (data.mldsaPublicKey !== undefined) peer.mldsaPublicKey = data.mldsaPublicKey;
+      if (data.nodeCaCertPem !== undefined) peer.nodeCaCertPem = data.nodeCaCertPem;
+      if (data.cardIssuedAt !== undefined) peer.cardIssuedAt = data.cardIssuedAt;
 
       return peer;
     },
@@ -72,6 +82,9 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
     },
     async getPeerByHashDomain(hashDomain) {
       return peers.find((p) => p.hashDomain === hashDomain) ?? null;
+    },
+    async getPeerByNodeCode(nodeCode) {
+      return peers.find((p) => p.nodeCode === nodeCode) ?? null;
     },
   };
 }

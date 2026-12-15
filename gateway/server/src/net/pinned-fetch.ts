@@ -1,7 +1,5 @@
 import http from 'node:http';
 import https from 'node:https';
-import type { TLSSocket } from 'node:tls';
-import { verifyPinnedFingerprint } from '../crypto/tls-cert.js';
 import { PEER_CLIENT_TLS_OPTIONS } from '../tls/policy.js';
 
 // Conservative ceiling for peer-RPC handshakes — slow home connections still fit,
@@ -13,17 +11,15 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 // leaves headroom for future structured-error responses without unbounded growth.
 const MAX_RESPONSE_BYTES = 64 * 1024;
 
-// Per-request HTTPS agent disables connection pooling so each pinned call does
-// a fresh TLS handshake. Without this, the global agent's keep-alive can return
-// a pooled socket whose secureConnect already fired, causing our pin verifier to
-// register a never-firing listener and skip the fingerprint check entirely.
+// Per-request HTTPS agent: no connection pooling, so a pinned call never reuses a socket
+// that was opened with other trust settings.
 function newSingleUseAgent(): https.Agent {
   return new https.Agent({ keepAlive: false });
 }
 
 /**
  * The name a call to a friend's node asks for: the friend's own `.idknet` name.
- * Every leaf a node's personal CA signs carries it.
+ * The door sends its node leaf (ML-DSA-87) for this name.
  *
  * @complexity O(1)
  */
@@ -36,25 +32,22 @@ export interface PinnedHttpRequestOptions {
   method: string;
   headers: Record<string, string>;
   /**
-   * When set on an HTTPS URL, pins the peer's personal CA (PEM): the TLS stack validates
-   * the served leaf chains to it. Preferred over tlsFingerprint — leaves rotate (IP change,
-   * renewal) without breaking the pin, since the CA is the stable trust anchor.
+   * The friend's node CA (ML-DSA-87, PEM), from their card. On an HTTPS URL, the call trusts
+   * only this CA, and asks for `<hash>.idknet` by name, so the door sends its node leaf.
+   * Needs hashDomain.
    */
-  caCertPem?: string;
-  /** Legacy leaf-fingerprint pin (skips CA validation). Used only when caCertPem is absent. */
-  tlsFingerprint?: string;
-  /**
-   * The friend's hash domain. With a pin, the call asks for `<hash>.idknet` by name (TLS SNI),
-   * at the same address, so a door that also has a Let's Encrypt certificate sends its
-   * personal-CA one.
-   */
+  nodeCaPem?: string;
+  /** The friend's hash domain: the name the call asks for, and the name the leaf must carry. */
   hashDomain?: string;
-  /** Called when post-handshake fingerprint verification fails, before req is destroyed. */
-  onPinFailure?: (err: Error) => void;
+  /**
+   * Accept any certificate. Only for the card fetch after a scan: the node checks the card
+   * against the scanned node code, so the certificate adds nothing there.
+   */
+  unverified?: boolean;
 }
 
 /**
- * Build a configured http.ClientRequest with optional fingerprint pinning attached.
+ * Build a configured http.ClientRequest, pinned to a friend's node CA when one is given.
  * Caller is responsible for writing the body, calling .end(), and consuming the response.
  * Shared primitive used by the outbound proxy (streams response) and pinnedRequest
  * (collects response into a string).
@@ -62,14 +55,10 @@ export interface PinnedHttpRequestOptions {
  * @complexity O(1) plus the actual network round-trip cost
  */
 export function createPinnedHttpRequest(options: PinnedHttpRequestOptions): http.ClientRequest {
-  const { url, method, headers, caCertPem, tlsFingerprint, hashDomain, onPinFailure } = options;
+  const { url, method, headers, nodeCaPem, hashDomain, unverified } = options;
   const useHttps = url.protocol === 'https:';
   const transport = useHttps ? https : http;
   const defaultPort = useHttps ? 443 : 80;
-  // Prefer CA-pinning (rotation-proof). Fall back to legacy leaf-fingerprint pinning only
-  // when the peer hasn't advertised a CA yet (un-migrated contact card).
-  const caPin = useHttps && caCertPem ? caCertPem : undefined;
-  const pinTo = useHttps && !caPin && tlsFingerprint ? tlsFingerprint : undefined;
 
   const requestOptions: https.RequestOptions = {
     hostname: url.hostname,
@@ -82,41 +71,22 @@ export function createPinnedHttpRequest(options: PinnedHttpRequestOptions): http
     ...(useHttps ? PEER_CLIENT_TLS_OPTIONS : {}),
   };
 
-  if ((caPin || pinTo) && hashDomain) {
-    requestOptions.servername = friendServername(hashDomain);
-  }
+  if (useHttps && nodeCaPem) {
+    if (!hashDomain) throw new Error("A call pinned to a node CA needs the friend's hash domain");
 
-  if (caPin) {
-    // Trust ONLY the peer's CA for this connection (this replaces the system roots): the
-    // TLS stack rejects any leaf that doesn't chain to it. The CA pin is the identity
-    // guarantee, so we skip the hostname/SAN check — a peer's SANs can lag its current
-    // address, and Ed25519 request-signing is the independent second identity layer.
-    requestOptions.ca = caPin;
+    // Trust ONLY the friend's node CA (this replaces the system roots). The TLS stack checks
+    // the chain and that the leaf is for `<hash>.idknet`, the name the call asks for.
+    requestOptions.servername = friendServername(hashDomain);
+    requestOptions.ca = nodeCaPem;
     requestOptions.rejectUnauthorized = true;
-    requestOptions.checkServerIdentity = () => undefined;
     requestOptions.agent = newSingleUseAgent();
-  } else if (pinTo) {
+  } else if (useHttps && unverified) {
     requestOptions.rejectUnauthorized = false;
     requestOptions.checkServerIdentity = () => undefined;
     requestOptions.agent = newSingleUseAgent();
   }
 
-  const req = transport.request(requestOptions);
-
-  if (pinTo) {
-    req.on('socket', (socket) => {
-      socket.once('secureConnect', () => {
-        try {
-          verifyPinnedFingerprint(socket as TLSSocket, pinTo);
-        } catch (err) {
-          onPinFailure?.(err as Error);
-          req.destroy(err as Error);
-        }
-      });
-    });
-  }
-
-  return req;
+  return transport.request(requestOptions);
 }
 
 export interface PinnedRequestOptions {
@@ -124,12 +94,12 @@ export interface PinnedRequestOptions {
   method: string;
   headers: Record<string, string>;
   body?: string;
-  /** When set on an HTTPS URL, pins the peer's personal CA (PEM) — preferred over tlsFingerprint. */
-  caCertPem?: string;
-  /** Legacy leaf-fingerprint pin; used only when caCertPem is absent. */
-  tlsFingerprint?: string;
+  /** The friend's node CA (PEM). See PinnedHttpRequestOptions. */
+  nodeCaPem?: string;
   /** The friend's hash domain: a pinned call asks for `<hash>.idknet` by name. */
   hashDomain?: string;
+  /** Accept any certificate. Only for the card fetch after a scan. */
+  unverified?: boolean;
   /** Hard ceiling on connect + handshake + response time. Defaults to DEFAULT_TIMEOUT_MS. */
   timeoutMs?: number;
 }
@@ -141,8 +111,8 @@ export interface PinnedResponse {
 
 /**
  * One-shot HTTP/HTTPS request with optional fingerprint pinning.
- * Used by peer-RPC handshake calls (invite, accept) where we have the peer's
- * cert fingerprint from their contact card and need HTTPS without a public CA.
+ * Used by peer-RPC calls (card fetch, invite, card update), pinned to the friend's node CA
+ * from their card.
  *
  * @complexity O(1) plus network round-trip and response body size
  */
@@ -155,9 +125,9 @@ export async function pinnedRequest(options: PinnedRequestOptions): Promise<Pinn
       url,
       method: options.method,
       headers: options.headers,
-      caCertPem: options.caCertPem,
-      tlsFingerprint: options.tlsFingerprint,
+      nodeCaPem: options.nodeCaPem,
       hashDomain: options.hashDomain,
+      unverified: options.unverified,
     });
 
     const timeoutHandle = setTimeout(() => {

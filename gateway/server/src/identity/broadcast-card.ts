@@ -100,7 +100,8 @@ export async function deliverCardOnce(
 
   for (const peer of targets) inFlight.add(peer.id);
 
-  const body = JSON.stringify({ contactCard: card });
+  // One signed card for this pass. Its issued_at lets the friend refuse an older card later.
+  const body = JSON.stringify({ signedCard: await identityService.getSignedCard() });
 
   try {
     const results = await Promise.all(
@@ -209,9 +210,8 @@ async function sendCardTo(
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
       body,
-      tlsFingerprint: peer.tlsFingerprint ?? undefined,
-      caCertPem: peer.tlsCaCertPem ?? undefined,
-      hashDomain: peer.hashDomain || undefined,
+      nodeCaPem: peer.nodeCaCertPem ?? undefined,
+      hashDomain: peer.hashDomain,
       timeoutMs: PER_PEER_TIMEOUT_MS,
     });
 

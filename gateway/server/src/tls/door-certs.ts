@@ -1,7 +1,8 @@
 // Which certificate a door sends. The personal-CA certificate is the default, so a caller
-// that asks for no name (a browser on an IP address) or for `<hash>.idknet` (a friend's
-// node) gets it. A caller that asks for a name on the Let's Encrypt certificate (a browser
-// on the Duck DNS name) gets that one instead, so it needs no CA installed.
+// that asks for no name (a browser on an IP address) gets it. A friend's node asks for
+// `<hash>.idknet`, and gets the node leaf (ML-DSA-87), which chains to the node CA in this
+// node's card. A caller that asks for a name on the Let's Encrypt certificate (a browser
+// on the Duck DNS name) gets that one, so it needs no CA installed.
 //
 // Both doors share one set, so a renewed Let's Encrypt certificate or a re-signed
 // personal-CA certificate reaches both at once, with no restart. New connections get the
@@ -13,7 +14,8 @@
 //
 // Node sends a certificate picked by name only when its key type matches the default's:
 // an RSA one picked next to an EC default is silently replaced by the default. The
-// personal-CA default is always EC, so Let's Encrypt certificates use EC keys too.
+// personal-CA default is always EC, so Let's Encrypt certificates use EC keys too. An
+// ML-DSA-87 leaf is not affected: Node 24 sends it next to the EC default (node-ca.test.ts).
 
 import { createSecureContext, type SecureContext, type Server as TlsServer } from 'node:tls';
 import { X509Certificate } from 'node:crypto';
@@ -28,6 +30,11 @@ export interface LetsEncryptDoorCert extends DoorCert {
   notAfter: Date;
 }
 
+/** The node leaf, and the one name it is for: `<hash>.idknet`. */
+export interface NodeLeafDoorCert extends DoorCert {
+  servername: string;
+}
+
 export type DoorSniCallback = (servername: string, callback: (err: Error | null, ctx?: SecureContext) => void) => void;
 
 /** public: the door friends and phones on the road call. admin: the LAN-only door. */
@@ -38,6 +45,8 @@ export interface DoorCertificates {
   httpsOptions(door: DoorKind): DoorCert & { SNICallback: DoorSniCallback };
   /** During the overlap, the old CA's signed copy of the new CA, sent on the public door. Null ends it. */
   setOverlapChain(crossSignedPem: string | null): void;
+  /** Send the node leaf to friends' nodes that ask for `<hash>.idknet`. */
+  setNodeLeaf(cert: NodeLeafDoorCert): void;
   /** Send this Let's Encrypt certificate to callers that ask for one of its names. Null stops it. */
   setLetsEncrypt(cert: LetsEncryptDoorCert | null): void;
   /** Swap the default, the personal-CA certificate, on every running door. The name check stays. */
@@ -64,6 +73,7 @@ interface LetsEncryptContext {
 export function createDoorCertificates(initialDefault: DoorCert): DoorCertificates {
   let defaultCert = initialDefault;
   let letsEncrypt: LetsEncryptContext | null = null;
+  let nodeLeaf: { servername: string; context: SecureContext } | null = null;
   let overlapChain: string | null = null;
   const doors: { server: DoorServer; kind: DoorKind }[] = [];
 
@@ -83,6 +93,11 @@ export function createDoorCertificates(initialDefault: DoorCert): DoorCertificat
   };
 
   const pick: DoorSniCallback = (servername, callback) => {
+    if (nodeLeaf && servername === nodeLeaf.servername) {
+      callback(null, nodeLeaf.context);
+      return;
+    }
+
     const le = letsEncrypt;
 
     if (le && le.notAfter.getTime() > Date.now() && le.x509.checkHost(servername) !== undefined) {
@@ -105,6 +120,13 @@ export function createDoorCertificates(initialDefault: DoorCert): DoorCertificat
       for (const door of doors) {
         if (door.kind === 'public') apply(door);
       }
+    },
+
+    setNodeLeaf(cert) {
+      nodeLeaf = {
+        servername: cert.servername,
+        context: createSecureContext({ ...DOOR_TLS_OPTIONS, cert: cert.cert, key: cert.key }),
+      };
     },
 
     setLetsEncrypt(cert) {

@@ -57,6 +57,9 @@ function createMockDb(): IdentityDb {
     async getIdentity() {
       return stored;
     },
+    async setPostQuantumIdentity(data) {
+      if (stored) Object.assign(stored, data);
+    },
     async createIdentity(data) {
       stored = {
         ...data,
@@ -345,8 +348,8 @@ test('GET /identity with auth returns identity and contact card', async () => {
   const body = response.json();
   expect(body.nickname).toBe('my-node');
   expect(body.publicKey).toMatch(/^ed25519:/);
-  // ensureIdentity backfills a TLS cert, so the contact card emits as v3.
-  expect(body.contactCard.version).toBe(3);
+  // ensureIdentity makes the post-quantum key, so the contact card emits as v4.
+  expect(body.contactCard.version).toBe(4);
 });
 
 test('PUT /identity/nickname without auth returns 401', async () => {

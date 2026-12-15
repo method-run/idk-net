@@ -5,7 +5,7 @@ import https from 'node:https';
 import { registerOutboundProxy, _test } from './outbound.js';
 import type { IdentityService } from '../identity/service.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
-import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
+import { generateNodeCa } from '../tls/node-ca.js';
 import { DOOR_TLS_OPTIONS } from '../tls/policy.js';
 
 let mockDb: ReturnType<typeof createMockTrustStoreDb>;
@@ -56,12 +56,17 @@ beforeEach(() => {
         publicKey: 'ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
         nodeUrl: null,
         contactCard: {
-          version: 2 as const,
+          version: 4 as const,
           nickname: 'my-node',
           public_key: 'ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
+          mldsa_public_key: 'mldsa87:mock',
           hash_domain: '00000000',
           endpoints: ['http://localhost:8080'],
+          tls_ca: 'personal CA',
+          node_ca: 'node CA',
         },
+        nodeCode: 'n'.repeat(64),
+        codeText: `IDK4:${'n'.repeat(64)};http://localhost:8080;my-node`,
       };
     },
     async getTlsCert() {
@@ -102,7 +107,13 @@ beforeEach(() => {
     async updateNickname() {},
     async updateNodeUrl() {},
     async signRequest() {
-      return { 'X-IDK-Signature': 'mock-sig', 'X-IDK-PublicKey': 'mock-key' };
+      return { 'X-IDK-Signature': 'mock-sig', 'X-IDK-PublicKey': 'mock-key', 'X-IDK-Signature-PQ': 'mock-pq' };
+    },
+    async getSignedCard() {
+      throw new Error('not used');
+    },
+    async getNodeTls() {
+      return null;
     },
   };
 });
@@ -369,16 +380,16 @@ test('does not proxy own hash domain', async () => {
   expect(response.statusCode).toBe(404);
 });
 
-test('outbound proxy uses HTTPS with pinned fingerprint when peer has matching cert', async () => {
-  const cert = await generateSelfSignedCert({ commonName: 'peer-pin-test', validityDays: 30 });
-  const { server, port, waitForRequest } = await createHttpsCaptureServer(cert.certPem, cert.keyPem);
+test("outbound proxy calls a friend over HTTPS, pinned to the friend's node CA", async () => {
+  const node = generateNodeCa('abcd1234.idknet', 'bob');
+  const { server, port, waitForRequest } = await createHttpsCaptureServer(node.leaf.certPem, node.leaf.keyPem);
 
   await mockDb.addPeer({
     nickname: 'bob',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     hashDomain: 'abcd1234',
     endpoints: [`https://localhost:${port}`],
-    tlsFingerprint: computeCertFingerprint(cert.certPem),
+    nodeCaCertPem: node.ca.certPem,
     status: 'trusted',
   });
 
@@ -400,17 +411,17 @@ test('outbound proxy uses HTTPS with pinned fingerprint when peer has matching c
   expect(captured.servername).toBe('abcd1234.idknet');
 });
 
-test('outbound proxy returns 502 when peer TLS fingerprint does not match', async () => {
-  const certA = await generateSelfSignedCert({ commonName: 'cert-a', validityDays: 30 });
-  const certB = await generateSelfSignedCert({ commonName: 'cert-b', validityDays: 30 });
-  const { server, port } = await createHttpsCaptureServer(certA.certPem, certA.keyPem);
+test("outbound proxy returns 502 when the door's leaf does not chain to the friend's node CA", async () => {
+  const served = generateNodeCa('abcd1234.idknet', 'mallory');
+  const pinned = generateNodeCa('abcd1234.idknet', 'bob');
+  const { server, port } = await createHttpsCaptureServer(served.leaf.certPem, served.leaf.keyPem);
 
   await mockDb.addPeer({
     nickname: 'bob',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     hashDomain: 'abcd1234',
     endpoints: [`https://localhost:${port}`],
-    tlsFingerprint: computeCertFingerprint(certB.certPem),
+    nodeCaCertPem: pinned.ca.certPem,
     status: 'trusted',
   });
 
@@ -464,7 +475,7 @@ test('outbound proxy preserves binary response bodies byte-for-byte', async () =
   expect(Buffer.from(response.rawPayload).equals(binary)).toBe(true);
 });
 
-test('outbound proxy falls back to plain HTTP for v2 peers without fingerprint', async () => {
+test('outbound proxy calls a friend at an http:// address with no pin', async () => {
   const { server, port, waitForRequest } = await createCaptureServer();
 
   await mockDb.addPeer({
@@ -472,7 +483,6 @@ test('outbound proxy falls back to plain HTTP for v2 peers without fingerprint',
     publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     hashDomain: 'abcd1234',
     endpoints: [`http://localhost:${port}`],
-    tlsFingerprint: null,
     status: 'trusted',
   });
 
@@ -504,7 +514,6 @@ test('proxyToPeer gives up quickly on a peer that never connects', async () => {
       headers: {},
       body: null,
       connectTimeoutMs: 100,
-      onPinFailure: () => {},
     }),
   ).rejects.toThrow(/did not connect|EHOSTUNREACH|ENETUNREACH|ECONNREFUSED/);
 
@@ -526,7 +535,6 @@ test('proxyToPeer waits past the connect limit for a slow peer that did connect'
       headers: {},
       body: null,
       connectTimeoutMs: 100,
-      onPinFailure: () => {},
     });
 
     expect(response.body.toString()).toBe('late');
