@@ -562,6 +562,7 @@ export function Settings() {
             {confirmingDisconnect && (
               <LeaveEasyWarning
                 lanIp={letsEncrypt?.lanIp ?? null}
+                devicesWithoutCa={letsEncrypt?.devicesWithoutCa}
                 confirmLabel="Disconnect Duck DNS"
                 onConfirm={disconnectDuckdns}
                 onCancel={() => setConfirmingDisconnect(false)}

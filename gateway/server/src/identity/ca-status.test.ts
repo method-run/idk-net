@@ -3,7 +3,7 @@ import { test, expect } from 'vitest';
 import { X509Certificate } from 'node:crypto';
 import { generateCa } from '../tls/custom-ca.js';
 import { cardDigest } from './broadcast-card.js';
-import { getCaReplacementStatus, _test } from './ca-status.js';
+import { getCaReplacementStatus, listDevicesWithoutCa, _test } from './ca-status.js';
 import type { IdentityService } from './service.js';
 import type { TrustStorePeer } from '../db/trust-store-db.js';
 import type { DoorUse, TrustedDevice } from '../db/trusted-devices-db.js';
@@ -121,4 +121,22 @@ test('with no overlap, there is no status', async () => {
       trustedDevicesDb: { list: async () => [] },
     }),
   ).toBeNull();
+});
+
+test('the devices without the personal CA are the active ones that have not passed the CA test', async () => {
+  const { identityService, fingerprint, device } = await setup({ overlap: null });
+
+  const names = await listDevicesWithoutCa({
+    identityService,
+    trustedDevicesDb: {
+      list: async () => [
+        device('pixel', fingerprint, { home: LAN }),
+        device('tablet', 'an old CA', { home: DUCK }),
+        device('laptop', null, { home: DUCK }),
+        device('old', null, {}, 'revoked'),
+      ],
+    },
+  });
+
+  expect(names).toEqual(['tablet', 'laptop']);
 });
