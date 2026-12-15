@@ -154,6 +154,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
     trustStoreDb: options.trustStoreDb,
     identityService: options.identityService,
     ownHashDomain: options.ownHashDomain,
+    allowedInternalCidrs: options.allowedInternalCidrs,
   });
 
   app.register(registerInboundRouter, {
