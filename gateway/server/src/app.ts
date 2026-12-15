@@ -188,8 +188,16 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
 
   registerServiceProxies(app, options.serviceMap, options.trustStoreDb, options.trustedDevicesDb);
 
+  // The start page. A service visit with no session, or a refused one, is sent here.
+  app.get('/', async (_request, reply) => reply.type('text/html').send(PUBLIC_DOOR_START_PAGE));
+
   return app;
 }
+
+// What a person sees on the public door's start page: no node details, only the way in.
+const PUBLIC_DOOR_START_PAGE =
+  '<!doctype html><meta name="viewport" content="width=device-width"><title>Sign in from your app</title>' +
+  "<p>To open a service here, open your node's app, and tap Open next to the service.</p>";
 
 export interface ServiceDoorOptions {
   /** The service's address inside your network. */

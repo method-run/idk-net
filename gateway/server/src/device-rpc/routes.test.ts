@@ -540,3 +540,97 @@ test("the node tells from the certificate it sent whether the device used Let's 
   });
   expect(doorUse(requestWith(undefined, 'localhost'), ca.certPem)).toEqual({ name: 'localhost', letsEncrypt: false });
 });
+
+/** Ask for a link that opens a service, signed the way the road screen signs it. */
+async function requestOpenLink(app: ReturnType<typeof buildApp>, privateKey: CryptoKey, jwk: string, path: string) {
+  const ts = Date.now();
+  const body = { path };
+  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/open-link', ts, JSON.stringify(body));
+  return app.inject({
+    method: 'POST',
+    url: '/device-rpc/open-link',
+    headers: signedHeaders(signature, jwk, ts),
+    payload: body,
+  });
+}
+
+test('the road screen opens a service with a one-visit link, which sets the session as the door’s own cookie', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const issued = await requestOpenLink(app, privateKey, jwk, '/guestbook/');
+  const { url } = issued.json() as { url: string };
+  const visit = await app.inject({ method: 'GET', url });
+  const session = visit.cookies.find((c) => c.name === 'idk_session');
+  const guestbook = await app.inject({ method: 'GET', url: '/guestbook', cookies: { idk_session: session!.value } });
+  const again = await app.inject({ method: 'GET', url });
+
+  await app.close();
+
+  expect(issued.statusCode).toBe(200);
+  expect(url).toMatch(/^\/device-rpc\/open\?link=[\w-]{43}$/);
+  expect(visit.statusCode).toBe(302);
+  expect(visit.headers.location).toBe('/guestbook/');
+  expect(guestbook.statusCode).toBe(200);
+  // The link works once.
+  expect(again.statusCode).toBe(410);
+  expect(again.cookies.find((c) => c.name === 'idk_session')).toBeUndefined();
+});
+
+test('a link only opens an enabled service on this door, so it can not send you to another site', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+  await app.ready();
+
+  const results = [];
+
+  for (const path of ['https://evil.example/', '//evil.example/', '/admin/', '/draft/']) {
+    results.push((await requestOpenLink(app, privateKey, jwk, path)).statusCode);
+  }
+
+  const unsigned = await app.inject({ method: 'POST', url: '/device-rpc/open-link', payload: { path: '/guestbook/' } });
+
+  await app.close();
+
+  expect(results).toEqual([400, 400, 400, 400]);
+  expect(unsigned.statusCode).toBe(401);
+});
+
+test('a link runs out after a minute, and stops working when you remove the device', async () => {
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const device = enrolledDevice(jwk);
+  const app = buildApp(mockTrustedDevicesDb(device));
+  await app.ready();
+
+  const late = (await requestOpenLink(app, privateKey, jwk, '/guestbook/')).json().url as string;
+  const removed = (await requestOpenLink(app, privateKey, jwk, '/guestbook/')).json().url as string;
+
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 61_000);
+  const lateVisit = await app.inject({ method: 'GET', url: late });
+  clock.mockRestore();
+
+  device.status = 'revoked';
+  const removedVisit = await app.inject({ method: 'GET', url: removed });
+
+  await app.close();
+
+  expect(lateVisit.statusCode).toBe(410);
+  expect(removedVisit.statusCode).toBe(410);
+  expect(removedVisit.body).toContain('This link ran out');
+});
+
+test('the public door’s start page tells a visitor with no session to open the service from the app', async () => {
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice('{}')));
+  await app.ready();
+
+  const refused = await app.inject({ method: 'GET', url: '/guestbook/' });
+  const start = await app.inject({ method: 'GET', url: '/' });
+
+  await app.close();
+
+  expect(refused.headers.location).toBe('/');
+  expect(start.statusCode).toBe(200);
+  expect(start.body).toContain("open your node's app, and tap Open next to the service");
+});

@@ -1,5 +1,5 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { X509Certificate } from 'node:crypto';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { X509Certificate, randomBytes } from 'node:crypto';
 import type { TLSSocket } from 'node:tls';
 import type { DoorUse, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import type { IdentityService } from '../identity/service.js';
@@ -23,6 +23,16 @@ const DEVICE_CORS_ALLOW_HEADERS = [
 ].join(', ');
 
 const SESSION_DEVICE_SCOPE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+
+// A link to open a service works for one visit, within a minute: long enough to open it,
+// too short to be useful if it leaks.
+const OPEN_LINK_TTL_MS = 60_000;
+const OPEN_LINK_BYTES = 32;
+
+// The page for a link that ran out, was used, or belongs to a removed device.
+const OPEN_LINK_GONE_PAGE =
+  '<!doctype html><meta name="viewport" content="width=device-width"><title>Link ran out</title>' +
+  "<p>This link ran out. Go back to your node's app, and tap Open again.</p>";
 
 // The device session cookie rides cross-site requests: the app at its install
 // address talks to the node's public address. SameSite=None needs Secure.
@@ -61,6 +71,24 @@ interface DeviceRpcOptions {
 export async function registerDeviceRpcRoutes(app: FastifyInstance, options: DeviceRpcOptions): Promise<void> {
   const { trustedDevicesDb, identityService, trustStoreDb, servicesDb } = options;
 
+  // Links to open a service, by their random value. Each one is used once, and runs out.
+  const openLinks = new Map<string, { deviceId: string; path: string; expiresAt: number }>();
+
+  // A device session: the cookie that lets this device open your services on this door.
+  function setDeviceSession(reply: FastifyReply, deviceId: string): void {
+    // A 'device' scope session. It carries the device row id, so the proxy can check that
+    // the device is still enrolled, and logs can tell which device acted.
+    const token = app.jwt.sign(
+      { username: 'owner', scope: 'device', deviceId },
+      { expiresIn: `${SESSION_DEVICE_SCOPE_MAX_AGE_SECONDS}s` },
+    );
+
+    reply.setCookie(SESSION_COOKIE, token, {
+      ...DEVICE_COOKIE_OPTIONS,
+      maxAge: SESSION_DEVICE_SCOPE_MAX_AGE_SECONDS,
+    });
+  }
+
   // CORS: the app calls device RPC cross-origin, from its install address to the
   // node's public address. CORS only unblocks the browser. The signed request is
   // the real check, and no other origin can forge a P-256 signature, so echoing
@@ -91,17 +119,7 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
       return reply.status(401).send({ error: verified.reason });
     }
 
-    // A 'device' scope session. It carries the device row id, so logs and any
-    // later per-device limits can tell which device acted.
-    const token = app.jwt.sign(
-      { username: 'owner', scope: 'device', deviceId: verified.device.id },
-      { expiresIn: `${SESSION_DEVICE_SCOPE_MAX_AGE_SECONDS}s` },
-    );
-
-    reply.setCookie(SESSION_COOKIE, token, {
-      ...DEVICE_COOKIE_OPTIONS,
-      maxAge: SESSION_DEVICE_SCOPE_MAX_AGE_SECONDS,
-    });
+    setDeviceSession(reply, verified.device.id);
 
     await trustedDevicesDb.recordSeen(verified.device.id, request.ip);
     await trustedDevicesDb.recordDoorUse(
@@ -115,6 +133,24 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
       device: { id: verified.device.id, nickname: verified.device.nickname },
       node: await readNodeSummary(identityService),
     };
+  });
+
+  // Open a service from a link that the road screen got with a signed request. This is a
+  // normal page visit to this door, so the browser keeps the session cookie as this site's
+  // own. iOS drops the cookie that the sign-in sets, because the app calls this door from
+  // another site. The link works once, within a minute, and only for an enrolled device.
+  app.get('/device-rpc/open', async (request, reply) => {
+    const { link } = request.query as { link?: string };
+    const entry = link ? openLinks.get(link) : undefined;
+
+    if (link) openLinks.delete(link);
+
+    if (!entry || entry.expiresAt <= Date.now() || !(await trustedDevicesDb.isActive(entry.deviceId))) {
+      return reply.status(410).type('text/html').send(OPEN_LINK_GONE_PAGE);
+    }
+
+    setDeviceSession(reply, entry.deviceId);
+    return reply.redirect(entry.path);
   });
 
   // Sign out: clear the device session cookie. Needs no signature, because an
@@ -132,6 +168,7 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
       request.method === 'OPTIONS' ||
       request.url === '/device-rpc/login' ||
       request.url === '/device-rpc/logout' ||
+      request.url.split('?')[0] === '/device-rpc/open' ||
       !request.url.startsWith('/device-rpc/')
     ) {
       return;
@@ -157,6 +194,27 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
     return {
       services: enabled.map((s) => ({ name: s.name, path: s.exposure === 'path' ? `/${s.name}/` : null })),
     };
+  });
+
+  // Action: get a link that opens one of your services, for the road screen's Open button.
+  // Only an enabled service's path is allowed, so the link can not send you to another site.
+  app.post('/device-rpc/open-link', async (request, reply) => {
+    const { path } = (request.body ?? {}) as { path?: unknown };
+    const paths = (await servicesDb.listEnabled()).filter((s) => s.exposure === 'path').map((s) => `/${s.name}/`);
+
+    if (typeof path !== 'string' || !paths.includes(path)) {
+      return reply.status(400).send({ error: 'Not a service you can open here' });
+    }
+
+    const now = Date.now();
+
+    for (const [value, entry] of openLinks) {
+      if (entry.expiresAt <= now) openLinks.delete(value);
+    }
+
+    const link = randomBytes(OPEN_LINK_BYTES).toString('base64url');
+    openLinks.set(link, { deviceId: request.verifiedDevice!.id, path, expiresAt: now + OPEN_LINK_TTL_MS });
+    return { url: `/device-rpc/open?link=${link}` };
   });
 
   // Action: get your node's CAs, so a phone away from home, or one that does not trust the
