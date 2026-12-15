@@ -1,11 +1,11 @@
 import 'reflect-metadata'; // must load before @peculiar/x509 (tsyringe) — see custom-ca.ts
-import { test, expect, vi, afterEach } from 'vitest';
+import { describe, test, expect, vi, afterEach } from 'vitest';
 import { createServer, type Server } from 'node:https';
 import { connect } from 'node:tls';
 import { X509Certificate } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { generateCa, signLeaf } from './custom-ca.js';
-import { createDoorCertificates } from './door-certs.js';
+import { crossSignCa, generateCa, signLeaf } from './custom-ca.js';
+import { createDoorCertificates, type DoorKind } from './door-certs.js';
 import { DOOR_TLS_OPTIONS, PEER_CLIENT_TLS_OPTIONS } from './policy.js';
 
 const DUCK_NAME = 'alice.duckdns.org';
@@ -142,4 +142,104 @@ test('a swap closes the idle connections of each door, so no browser keeps the o
 
   expect(door.setSecureContext).toHaveBeenCalledTimes(1);
   expect(door.closeIdleConnections).toHaveBeenCalledTimes(1);
+});
+
+// Each door, in each mode, for each name a caller can ask for. One Let's Encrypt
+// certificate covers both Duck DNS names, as in the easy mode with an admin name.
+describe('which certificate each door sends', () => {
+  const ADMIN_DUCK_NAME = 'alice-admin.duckdns.org';
+  const NAMES = [
+    { label: 'no name (an IP address)', servername: undefined, duck: false },
+    { label: 'the public Duck DNS name', servername: DUCK_NAME, duck: true },
+    { label: 'the admin Duck DNS name', servername: ADMIN_DUCK_NAME, duck: true },
+    { label: '<hash>.idknet', servername: HASH_NAME, duck: false },
+  ];
+  const doorServers: Server[] = [];
+
+  afterEach(async () => {
+    await Promise.all(doorServers.splice(0).map((s) => new Promise((resolve) => s.close(resolve))));
+  });
+
+  async function startDoors(mode: 'easy' | 'private' | 'easy, during a CA overlap') {
+    const ca = await generateCa('alice personal CA');
+    const caLeaf = await signLeaf({
+      caCertPem: ca.certPem,
+      caKeyPem: ca.keyPem,
+      commonName: HASH_NAME,
+      sans: ['127.0.0.1', DUCK_NAME, ADMIN_DUCK_NAME, HASH_NAME],
+    });
+    const publicCa = await generateCa('public CA');
+    const le = await signLeaf({
+      caCertPem: publicCa.certPem,
+      caKeyPem: publicCa.keyPem,
+      commonName: DUCK_NAME,
+      sans: [DUCK_NAME, ADMIN_DUCK_NAME],
+    });
+    // The old CA's signed copy of the new CA, which the public door sends during the overlap.
+    const oldCa = await generateCa('alice old personal CA');
+    const overlapCopy = await crossSignCa({
+      newCaCertPem: ca.certPem,
+      oldCaCertPem: oldCa.certPem,
+      oldCaKeyPem: oldCa.keyPem,
+      notAfter: new Date(Date.now() + 60 * DAY_MS),
+    });
+    const doors = createDoorCertificates({ cert: caLeaf.certPem, key: caLeaf.keyPem });
+    doors.setLetsEncrypt({ cert: le.certPem, key: le.keyPem, notAfter: new Date(Date.now() + 60 * DAY_MS) });
+
+    // The private mode: the node had a Let's Encrypt certificate, and the owner switched away.
+    if (mode === 'private') doors.setLetsEncrypt(null);
+
+    const ports = {} as Record<DoorKind, number>;
+
+    for (const kind of ['public', 'admin'] as const) {
+      const door = createServer({ ...DOOR_TLS_OPTIONS, ...doors.httpsOptions(kind) }, (_req, res) => res.end('ok'));
+      await new Promise<void>((resolve) => door.listen(0, '127.0.0.1', resolve));
+      doors.attach(door, kind);
+      doorServers.push(door);
+      ports[kind] = (door.address() as AddressInfo).port;
+    }
+
+    if (mode === 'easy, during a CA overlap') doors.setOverlapChain(overlapCopy);
+
+    return { ports, caLeaf: caLeaf.certPem, le: le.certPem, overlapCopy };
+  }
+
+  // The fingerprints of the certificates the door sends: the leaf first, then the rest of the chain.
+  function chainFor(port: number, servername?: string): Promise<string[]> {
+    return new Promise((resolve, reject) => {
+      const socket = connect({ host: '127.0.0.1', port, servername, rejectUnauthorized: false }, () => {
+        const chain: string[] = [];
+
+        for (let c = socket.getPeerCertificate(true); c?.fingerprint256; c = c.issuerCertificate) {
+          if (chain.includes(c.fingerprint256)) break;
+
+          chain.push(c.fingerprint256);
+        }
+
+        socket.end();
+        resolve(chain);
+      });
+      socket.on('error', reject);
+    });
+  }
+
+  const fp = (pem: string) => new X509Certificate(pem).fingerprint256;
+
+  for (const mode of ['easy', 'private', 'easy, during a CA overlap'] as const) {
+    test(`in the ${mode} mode`, async () => {
+      const { ports, caLeaf, le, overlapCopy } = await startDoors(mode);
+
+      for (const kind of ['public', 'admin'] as const) {
+        for (const name of NAMES) {
+          const chain = await chainFor(ports[kind], name.servername);
+          const getsLe = name.duck && mode !== 'private';
+          const getsCopy = !getsLe && kind === 'public' && mode === 'easy, during a CA overlap';
+          const where = `${kind} door, ${name.label}`;
+
+          expect(chain[0], where).toBe(fp(getsLe ? le : caLeaf));
+          expect(chain.includes(fp(overlapCopy)), where).toBe(getsCopy);
+        }
+      }
+    });
+  }
 });
