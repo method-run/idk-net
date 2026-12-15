@@ -14,11 +14,12 @@ const MIN_TLS_VERSION = 'TLSv1.3';
 // call a friend's node on an older runtime (OpenSSL before 3.5) or an older idk-net.
 const PEER_KEY_EXCHANGE_GROUPS = 'SecP384r1MLKEM1024';
 
-// The doors answer friends' nodes and browsers. Browsers offer X25519MLKEM768 today.
-// The doors keep classical groups as a fallback for now, so the public door still
-// accepts a classical call from an old or changed node. Finite-field DH and X448 are
-// left out.
-const DOOR_KEY_EXCHANGE_GROUPS = 'SecP384r1MLKEM1024:X25519MLKEM768:X25519:P-256:P-384';
+// The doors answer friends' nodes and browsers: friends' nodes offer SecP384r1MLKEM1024,
+// and current browsers offer X25519MLKEM768. The doors accept only these two hybrids, so
+// no caller connects with a key exchange that a quantum computer could break. A caller
+// with only classical groups fails: an old browser, macOS's built-in curl (LibreSSL), or a
+// tool on OpenSSL before 3.5.
+const DOOR_KEY_EXCHANGE_GROUPS = 'SecP384r1MLKEM1024:X25519MLKEM768';
 
 /** TLS options for every HTTPS door. Also passed again when a certificate is swapped in. */
 export const DOOR_TLS_OPTIONS = {
