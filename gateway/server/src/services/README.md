@@ -74,7 +74,7 @@ A third mode, host subdomains under Duck DNS, is a design idea only. The host-on
 
 **The door is yours only.** It needs a session from the admin door or a trusted device, never a friend's node and never the public. A native app that cannot carry that session would need a per-service public mode guarded only by the app's own login. That is a loud opt-in for one service, never a default.
 
-**The node is not a general proxy.** For a service that someone else hosts, the node does nothing. The app never proxies general web traffic, and the personal CA never signs a name that the node does not own.
+**The node is not a general proxy.** For a service that someone else hosts, the node does nothing. The app never proxies general web traffic. The personal CA signs names under the node's own hash, and, for the planned egress listener and browser relay, a trusted friend's `<friendhash>.idknet` names. It never signs a name outside `.idknet` that the node does not own, and a friend's leaf is served only inside the node or on the owner listener.
 
 **Decentralization audit.**
 
