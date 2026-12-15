@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 46% (198/423) · 2 blocked · 29 deferred · 31 dropped
+◐ 46% (199/424) · 2 blocked · 29 deferred · 31 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,7 +28,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 49% (186/379) · 17 deferred · 29 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 49% (187/380) · 17 deferred · 29 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 12 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ● 100% (1/1)
@@ -59,7 +59,7 @@ Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL wit
 The same pages, arranged by what you can do and by cross-cutting concern.
 
 <!-- idk-plans:trees:start (generated) -->
-**Features** ◐ 40% (132/322) · 25 deferred · 29 dropped
+**Features** ◐ 41% (133/323) · 25 deferred · 29 dropped
 
 - Apps ○ 0% (0/21) · 12 deferred
   - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 12 deferred
@@ -75,20 +75,20 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
 - Safety ○ 0% (0/40)
   - [Backup and restore](./docs/features/backup-restore.md "backup-restore") ○ 0% (0/40)
-- Setup ◐ 53% (69/128) · 10 deferred · 12 dropped
+- Setup ◐ 54% (70/129) · 10 deferred · 12 dropped
   - [First-boot setup](./docs/features/first-boot-setup.md "first-boot-setup") ◐ 42% (16/38) · 10 deferred · 6 dropped
-  - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 58% (53/90) · 6 dropped
+  - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 59% (54/91) · 6 dropped
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 46% (7/15)
-    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 89% (17/19) · 2 dropped
+    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 90% (18/20) · 2 dropped
 
-**Concerns** ◐ 47% (133/278) · 2 blocked · 6 deferred · 21 dropped
+**Concerns** ◐ 48% (134/279) · 2 blocked · 6 deferred · 21 dropped
 
-- [Security](./docs/concerns/security.md "security") ◐ 58% (78/134) · 2 blocked · 3 deferred · 3 dropped
+- [Security](./docs/concerns/security.md "security") ◐ 58% (79/135) · 2 blocked · 3 deferred · 3 dropped
   - Input safety
-  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 46% (23/50) · 2 dropped
+  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 47% (24/51) · 2 dropped
     - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
     - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
-    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 89% (17/19) · 2 dropped
+    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 90% (18/20) · 2 dropped
   - Peer auth ◐ 23% (3/13) · 2 deferred
     - [Crypto](./gateway/server/src/crypto/README.md "crypto") · no tasks · 2 deferred
     - [Identity](./gateway/server/src/identity/README.md "identity") ◐ 12% (1/8)
@@ -110,7 +110,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Notifications](./gateway/server/src/notification/README.md "notifications") ● 100% (1/1)
   - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
 
-**Workstreams** ◐ 54% (101/187) · 14 deferred · 7 dropped
+**Workstreams** ◐ 54% (102/188) · 14 deferred · 7 dropped
 
 - [Admin on its own door](./docs/work/admin-door.md "work-admin-door") ● 100% (3/3)
   - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
@@ -119,9 +119,9 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [TLS certificates](./gateway/server/src/tls/README.md "tls") ◐ 96% (27/28) · 1 deferred
 - [No-install path](./docs/work/public-certificate.md "work-public-certificate") ◐ 64% (16/25)
   - [Let's Encrypt](./gateway/server/src/tls/letsencrypt.md "letsencrypt") ◐ 64% (16/25)
-- [Take it on the road](./docs/work/on-the-road.md "work-on-the-road") ◐ 61% (46/75) · 6 dropped
+- [Take it on the road](./docs/work/on-the-road.md "work-on-the-road") ◐ 61% (47/76) · 6 dropped
   - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 51% (29/56) · 4 dropped
-  - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 89% (17/19) · 2 dropped
+  - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 90% (18/20) · 2 dropped
 - [Hosting apps](./docs/work/hosting-apps.md "work-hosting-apps") ◐ 75% (6/8) · 1 deferred
   - [Service registry](./gateway/server/src/services/README.md "service-registry") ◐ 75% (6/8) · 1 deferred
 - [Reach your own apps by name](./docs/work/owner-access.md "work-owner-access") ◐ 8% (2/25)
