@@ -3,7 +3,7 @@ import { createServer } from 'node:https';
 import { connect } from 'node:tls';
 import { X509Certificate } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { generateNodeCa } from './node-ca.js';
+import { generateNodeCa, _test } from './node-ca.js';
 import { DOOR_TLS_OPTIONS, PEER_CLIENT_TLS_OPTIONS } from './policy.js';
 
 const NAME = 'abcd1234.idknet';
@@ -46,5 +46,15 @@ test("a friend's node that pins the node CA connects to a door that sends the le
     expect(result).toEqual({ authorized: true, keyType: 'ml-dsa-87' });
   } finally {
     server.close();
+  }
+});
+
+test('a serial is positive and minimal in DER: its first byte is 0x01 to 0x7f', () => {
+  // A first byte of 0x00 made about one certificate in 256 unreadable.
+  for (let i = 0; i < 5000; i++) {
+    const first = _test.randomSerial()[0];
+
+    expect(first).toBeGreaterThanOrEqual(0x01);
+    expect(first).toBeLessThanOrEqual(0x7f);
   }
 });
