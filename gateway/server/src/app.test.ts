@@ -451,6 +451,12 @@ test('the HTTPS doors accept the ML-KEM-1024 hybrid that friends use', async () 
   expect(await connectToDoor({ ecdhCurve: 'SecP384r1MLKEM1024' })).toBe('TLSv1.3');
 });
 
+test('the HTTPS doors refuse a caller that offers only classical key exchange', async () => {
+  for (const ecdhCurve of ['X25519', 'P-256', 'P-384', 'X25519:P-256:P-384']) {
+    expect(await connectToDoor({ ecdhCurve }), ecdhCurve).not.toBe('TLSv1.3');
+  }
+});
+
 test('the HTTPS doors refuse TLS 1.2', async () => {
   expect(await connectToDoor({ maxVersion: 'TLSv1.2' })).not.toBe('TLSv1.2');
 });
