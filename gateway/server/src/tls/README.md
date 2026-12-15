@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 81% (43/53) · 1 deferred
+◐ 81% (44/54) · 1 deferred
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -26,7 +26,7 @@ Your friends' nodes do not install your personal CA. Each friend's node keeps a 
 If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md "letsencrypt") instead. It needs Duck DNS. It is optional, and the node works fully without it.
 
 <!-- idk-plans:children:start (generated) -->
-- [Let's Encrypt](./letsencrypt.md "letsencrypt"): The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name and the admin name. The node proves each name with a DNS record. ◐ 64% (16/25)
+- [Let's Encrypt](./letsencrypt.md "letsencrypt"): The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name and the admin name. The node proves each name with a DNS record. ◐ 65% (17/26)
 <!-- idk-plans:children:end -->
 
 <details>

@@ -18,7 +18,7 @@ tags: [system/gateway/tls/letsencrypt, concern/security/transport/letsencrypt, w
 # Let's Encrypt
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 64% (16/25)
+◐ 65% (17/26)
 <!-- idk-plans:progress:end -->
 
 If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Your browser trusts Let's Encrypt already, so a door you open by the Duck DNS name shows no warning and needs no install step. Both doors send it only to a caller that asks for the Duck DNS name. See [No-install path](../../../../docs/work/public-certificate.md "work-public-certificate"). The node proves that it owns the name by writing a DNS record through Duck DNS, because most home routers do not let the usual proof over port 80 in.
@@ -56,8 +56,9 @@ If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Y
   - [ ] "Keep the names for a while": keep the Duck DNS names, the Let's Encrypt certificate, and the leaf for a number of days that you set, then stop as above. Show which trusted devices still use the names, like the overlap when you replace the CA
   - [ ] In the leave-easy warning, name the trusted phones whose home address is a Duck DNS name. After "Stop now", those phones can not sign in to learn the new address, so you paste it on each road screen (see the alerts on [Network connectivity](../../../../docs/features/network-connectivity.md "network-connectivity"))
   - [ ] During the grace period, keep the Duck DNS names in the leaf until each of those phones has signed in once and saved the new home address
-- [ ] Stop a click-through to a stranger's server on the admin name (HSTS)
+- [/] Stop a click-through to a stranger's server on the admin name (HSTS)
   - [ ] In the easy mode, send `Strict-Transport-Security` on the admin name only, with a short time at first. A browser that opened the admin name with a valid certificate then shows no "Proceed" button when another server answers at that LAN address, such as in a coffee shop. The public name gets no HSTS, so on the road a broken certificate never locks you out. At home, the LAN IP is always the way back, because HSTS never applies to an IP address
   - [ ] Before the node leaves the easy mode, send `max-age=0` on the admin name while its certificate is still valid, so browsers forget the note
   - [ ] In the leave-easy warning, list the trusted devices that have not shown that they trust the personal CA (see the CA test in [Trusted devices](../device-rpc/README.md "trusted-devices"))
-  - [ ] Email you or call your webhook when renewal fails, long before the certificate runs out
+  - [x] Email you when the renewal of a stored certificate starts to fail, about 30 days before it runs out, once for each run of failures ([renewal.ts](renewal.ts))
+  - [ ] Call your webhook when renewal fails. The webhook's message today describes only an address change, so it needs a new kind of message
