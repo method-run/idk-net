@@ -35,7 +35,7 @@ export interface BroadcastResult {
   failed: number;
 }
 
-interface CardDeliveryDeps {
+export interface CardDeliveryDeps {
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
   log: FastifyBaseLogger;
@@ -161,6 +161,19 @@ export async function nudgeCardDelivery(trustStoreDb: TrustStoreDb, peer: TrustS
   if (peer.cardFailedAttempts > 0 && peer.cardNextAttemptAt) {
     await trustStoreDb.updatePeer(peer.id, { cardNextAttemptAt: null });
   }
+}
+
+/**
+ * Send the card to one friend now, in the background, and log a failure. A failed send
+ * stays in the retry schedule, so the minute loop catches up.
+ * Used when a friendship becomes mutual, so both sides show "has your latest card" at once.
+ *
+ * @complexity O(n) in the number of peers, plus one round trip
+ */
+export function sendCardSoon(deps: CardDeliveryDeps, peerId: string): void {
+  deliverCardOnce(deps, { onlyPeerId: peerId }).catch((err) => {
+    deps.log.warn({ err }, 'card delivery: send to a new friend failed');
+  });
 }
 
 /**

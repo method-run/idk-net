@@ -4,6 +4,7 @@ import { parseCodeText } from '../crypto/node-code.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 import type { PeerStatus, TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
+import { sendCardSoon } from '../identity/broadcast-card.js';
 
 // Adding a friend from their code: fetch their card, check it against the node code, and
 // send them an invite. The Peers page and the road screen both add a friend, so both
@@ -246,6 +247,9 @@ export async function inviteFriend(
   if (current?.status === 'trusted' || status === 'invited') return { statusCode: 201, body: current ?? peer };
 
   const updated = await deps.trustStoreDb.updatePeer(peer.id, { status });
+
+  // The friendship is mutual now: send our card at once, not at the next minute pass.
+  if (status === 'trusted') sendCardSoon(deps, peer.id);
 
   return { statusCode: 201, body: updated ?? peer };
 }

@@ -19,7 +19,7 @@ tags: [system/gateway/trust-store, feature/connect/add-a-friend/trust-store, con
 # Trust store
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 86% (20/23) · 4 dropped
+◐ 87% (21/24) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 The trust store is your node's list of peers. Each entry has the peer's public key, nickname, address and status. When a request comes from another node, the gateway checks the trust store. If the peer is not trusted, the gateway refuses the request.
@@ -38,7 +38,7 @@ Zoom in: [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"): You and a friend scan each other's QR codes, and then your nodes trust each other. After that, each of you can use the other's services. ◐ 85% (18/21) · 4 dropped
+- [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"): You and a friend scan each other's QR codes, and then your nodes trust each other. After that, each of you can use the other's services. ◐ 86% (19/22) · 4 dropped
 <!-- idk-plans:children:end -->
 
 <details>

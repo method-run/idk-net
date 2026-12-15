@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, beforeAll } from 'vitest';
+import { test, expect, beforeEach, beforeAll, vi } from 'vitest';
 import Fastify from 'fastify';
 import { registerPeerRpcRoutes } from './routes.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
@@ -6,6 +6,10 @@ import { createTestNode, type TestNode } from '../crypto/test-helpers.js';
 import { openSignedCard } from '../crypto/contact-card.js';
 import type { IdentityService } from '../identity/service.js';
 import { OWN_CARD_ERROR } from '../trust-store/invite.js';
+import { pinnedRequest } from '../net/pinned-fetch.js';
+
+// A new friend gets our card at once, through pinnedRequest. The mock stands in for their door.
+vi.mock('../net/pinned-fetch.js', () => ({ pinnedRequest: vi.fn(async () => ({ status: 200, body: '{"ok":true}' })) }));
 
 let mockDb: ReturnType<typeof createMockTrustStoreDb>;
 let self: TestNode;
@@ -22,6 +26,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   mockDb = createMockTrustStoreDb();
+  vi.mocked(pinnedRequest).mockClear();
 });
 
 // Only the parts of the identity service that the door routes use.
@@ -36,6 +41,7 @@ function selfIdentityService(): IdentityService {
       codeText: self.codeText(),
     }),
     getSignedCard: () => self.signedCard(),
+    signRequest: (method: string, path: string, body: string | null) => self.sign(method, path, body),
   } as unknown as IdentityService;
 }
 
@@ -124,6 +130,22 @@ test('POST /peer-rpc/invite from a scanned node makes it trusted, with the card 
     nickname: 'friend',
     endpoints: friend.card.endpoints,
   });
+});
+
+test('POST /peer-rpc/invite that makes the friendship mutual sends our card to the friend at once', async () => {
+  const app = await buildTestApp();
+  const peer = await addScanned(friend);
+  await post(app, '/peer-rpc/invite', friend, await inviteBody(friend));
+
+  await vi.waitFor(() => expect(mockDb._peers[0].cardConfirmedDigest).not.toBeNull());
+  await app.close();
+
+  const call = vi.mocked(pinnedRequest).mock.calls[0][0];
+
+  // The address from the card that came with the invite.
+  expect(call.url.toString()).toBe('https://203.0.113.1:8443/peer-rpc/contact-card-update');
+  expect(call).toMatchObject({ nodeCaPem: friend.card.node_ca, hashDomain: friend.hashDomain });
+  expect(mockDb._peers[0].id).toBe(peer.id);
 });
 
 test('POST /peer-rpc/invite from a trusted friend answers mutual again', async () => {

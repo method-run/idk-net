@@ -5,7 +5,7 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { requireSessionJson } from '../auth/middleware.js';
 import { requireInternalCaller } from '../internal-guard.js';
-import { cardDigest, deliverCardOnce } from '../identity/broadcast-card.js';
+import { cardDigest, deliverCardOnce, sendCardSoon } from '../identity/broadcast-card.js';
 
 /**
  * Register the internal trust-store routes (Docker-network-only lookups).
@@ -169,6 +169,9 @@ export async function registerTrustStoreAdminRoutes(
       }
 
       await trustStoreDb.updatePeer(id, { status: newStatus });
+
+      // The friendship is mutual now: send our card at once, not at the next minute pass.
+      if (newStatus === 'trusted') sendCardSoon({ identityService, trustStoreDb, log: request.log }, id);
       return { ok: true, status: newStatus };
     });
 

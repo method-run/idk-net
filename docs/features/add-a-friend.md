@@ -23,7 +23,7 @@ tags: [system/gateway/trust-store/add-a-friend, feature/connect/add-a-friend]
 # Add a friend
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 85% (18/21) · 4 dropped
+◐ 86% (19/22) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 To connect with a friend, you scan each other's QR codes. Your QR code holds your node code<sup>[?](../glossary.md#node-code "glossary")</sup>, your node's address, and your nickname. Your friend's node uses them to fetch your contact card<sup>[?](../glossary.md#contact-card "glossary")</sup> and to check that the card is really yours. There is no central directory, so this exchange is how your nodes first learn about each other.
@@ -85,7 +85,7 @@ After you scan or paste a friend's code, your node does these steps:
 3. **Check.** The SHA-384 hash of the label and the two public keys in the card must equal the node code, and both signatures on the card must be valid. If the friend's node can not be reached, or the card does not match, your node answers 502 with the reason and stores nothing.
 4. **Store.** It stores the friend as `invited`, with the node code and every field of the card.
 5. **Invite.** It pins the friend's `node_ca` from the card (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")). It connects with the friend's `<hash>.idknet` name and sends `POST /peer-rpc/invite` with its own signed card, and both request signatures.
-6. **Answer.** The friend's door accepts an invite only from a node code that its owner scanned or pasted, which it holds as `invited`. If it holds the node code, it makes your node `trusted` and answers `{mutual: true}`, and your node makes the friend `trusted`. If not, it answers "not yet" (202) and stores nothing, and your node keeps the friend as `invited`. If the door gives no answer or an error, your node marks the friend `invite_failed`.
+6. **Answer.** The friend's door accepts an invite only from a node code that its owner scanned or pasted, which it holds as `invited`. If it holds the node code, it makes your node `trusted` and answers `{mutual: true}`, and your node makes the friend `trusted`. If not, it answers "not yet" (202) and stores nothing, and your node keeps the friend as `invited`. If the door gives no answer or an error, your node marks the friend `invite_failed`. When the friendship becomes mutual, each node sends its card to the other at once, so both Peers pages show "Has your latest card" in seconds, not at the next minute pass.
 7. **Retry.** You retry an `invited` or `invite_failed` friend from the Peers page (`POST /peers/:id/retry`).
 
 ```mermaid
@@ -187,6 +187,7 @@ One part is not fixed: the door between your phone and your own node keeps its P
   - [ ] Accept a scan while the friend's node is offline: store the node code and the address, and fetch the card later
 - [x] Your door accepts an invite only from a node code that you scanned or pasted ([Peer RPC](../../gateway/server/src/peer-rpc/README.md "peer-rpc"))
 - [x] Remove the `pending_inbound` status, the list of incoming invites, the Accept button, and `/peer-rpc/accept` ([Trust store](../../gateway/server/src/trust-store/README.md "trust-store"))
+- [x] When the friendship becomes mutual, each node sends its card to the other at once, not at the next minute pass ([broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts) `sendCardSoon`)
 - [x] Start every node with an empty friend list after the move to card version 4, because older friends have no node code. Each owner swaps codes with each friend again ([0026_post_quantum_identity.sql](../../gateway/server/drizzle/0026_post_quantum_identity.sql))
 - [ ] Keep your code text on the phone, and queue a friend's code when the phone can not reach your node ([Mobile app (PWA)](./mobile-pwa.md "mobile-pwa"))
 - [x] Change the setup guides to the new flow ([Getting started](../GETTING_STARTED.md "getting-started"), [Cross-network setup](../CROSS_NETWORK_SETUP.md "cross-network-setup"), [Two nodes on one machine](../TWO_NODES_ONE_MACHINE.md "two-nodes-one-machine"))
