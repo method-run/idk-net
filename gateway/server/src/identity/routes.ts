@@ -14,7 +14,7 @@ import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { getCaReplacementStatus } from './ca-status.js';
 import type { NotificationService } from '../notification/service.js';
 import { validateWebhookUrl } from '../net/url-safety.js';
-import { authenticateSession } from '../auth/middleware.js';
+import { authenticatePasswordSession } from '../auth/middleware.js';
 import { requireInternalCaller } from '../internal-guard.js';
 
 const NOTIFICATION_TEST_SUBJECT = '[idk-net] Test notification';
@@ -114,7 +114,7 @@ export async function registerIdentityRoutes(
       return;
     }
 
-    if (!authenticateSession(app, request)) {
+    if (!authenticatePasswordSession(app, request)) {
       return reply.status(401).send({ error: 'Unauthorized' });
     }
   });

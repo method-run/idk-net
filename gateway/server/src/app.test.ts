@@ -544,3 +544,32 @@ test('GET /peers with auth returns empty list', async () => {
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual([]);
 });
+
+test('the admin door refuses a trusted device session on every admin route', async () => {
+  const app = buildAdminApp({
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb: createMockTrustedDevicesDb(),
+    enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
+    serviceMap: { guestbook: upstreamUrl },
+  });
+
+  await app.ready();
+  const device = app.jwt.sign({ username: 'owner', scope: 'device', deviceId: 'dev-1' });
+  const asDevice = (method: 'GET' | 'PUT', url: string, payload?: object) =>
+    app.inject({ method, url, payload, cookies: { idk_session: device } });
+
+  const peers = await asDevice('GET', '/peers');
+  const services = await asDevice('GET', '/services');
+  const overlap = await asDevice('GET', '/identity/ca/overlap/status');
+  const password = await asDevice('PUT', '/auth/password', { password: 'a-new-password' });
+  const devices = await asDevice('GET', '/identity/devices');
+
+  await app.close();
+
+  expect([peers, services, overlap, password, devices].map((r) => r.statusCode)).toEqual([401, 401, 401, 401, 401]);
+});

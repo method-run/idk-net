@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { hashPassword, verifyPassword } from './password.js';
-import { authenticateSession } from './middleware.js';
+import { authenticatePasswordSession, authenticateSession } from './middleware.js';
 import { SESSION_COOKIE } from '../constants.js';
 import type { IdentityService } from '../identity/service.js';
 import { createLoginLimiter, type LoginLimiter } from './login-limiter.js';
@@ -119,8 +119,8 @@ export async function registerAuthRoutes(
   });
 
   app.put('/auth/password', async (request, reply) => {
-    // Require an existing session — only the current owner can change the password.
-    if (!authenticateSession(app, request)) {
+    // Only a password session may change the password, never a trusted device's session.
+    if (!authenticatePasswordSession(app, request)) {
       return reply.status(401).send({ error: 'Unauthorized' });
     }
 

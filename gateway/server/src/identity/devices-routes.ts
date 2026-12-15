@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { randomBytes } from 'node:crypto';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { type EnrollCodesDb, hashEnrollCode } from '../db/enroll-codes-db.js';
-import { SESSION_COOKIE } from '../constants.js';
+import { authenticatePasswordSession } from '../auth/middleware.js';
 
 const NICKNAME_MAX_LEN = 64;
 // A code lives long enough to walk to the new phone, and short enough that a
@@ -33,16 +33,7 @@ export async function registerDevicesRoutes(app: FastifyInstance, options: Devic
    * phone cannot enroll another or remove yours. Returns true if the request may go on.
    */
   async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
-    const cookie = request.cookies[SESSION_COOKIE];
-
-    try {
-      const decoded = cookie ? app.jwt.verify<{ scope?: string }>(cookie) : null;
-
-      if (!decoded || decoded.scope === 'device') {
-        reply.status(401).send({ error: 'Admin session required' });
-        return false;
-      }
-    } catch {
+    if (!authenticatePasswordSession(app, request)) {
       reply.status(401).send({ error: 'Admin session required' });
       return false;
     }
