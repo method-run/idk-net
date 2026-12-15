@@ -234,6 +234,7 @@ async function main() {
     ? startRenewalLoop({
         identityService,
         setLetsEncryptCert: (cert) => doorCerts.setLetsEncrypt(cert),
+        notificationService,
         log: bootLogger as any,
       })
     : null;
