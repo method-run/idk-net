@@ -11,7 +11,7 @@ import type { ConnectivityLoop } from './connectivity-loop.js';
 import { broadcastContactCard } from './broadcast-card.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
-import { getCaReplacementStatus } from './ca-status.js';
+import { getCaReplacementStatus, listDevicesWithoutCa } from './ca-status.js';
 import type { NotificationService } from '../notification/service.js';
 import { validateWebhookUrl } from '../net/url-safety.js';
 import { authenticatePasswordSession } from '../auth/middleware.js';
@@ -296,10 +296,15 @@ export async function registerIdentityRoutes(
   app.get('/identity/letsencrypt', async () => {
     // Status only: the trust mode, whether a certificate is stored, when it runs out, and
     // what went wrong on the last attempt. The LAN IP lets the page link to the LAN address.
+    // In the easy mode, the devices without the personal CA go in the warning before you leave.
     const status = await identityService.getLetsEncryptStatus();
     const trustMode = await identityService.getTrustMode();
+    const devicesWithoutCa =
+      trustMode === 'easy' && options.trustedDevicesDb
+        ? await listDevicesWithoutCa({ identityService, trustedDevicesDb: options.trustedDevicesDb })
+        : [];
 
-    return { trustMode, lanIp: options.lanIp ?? null, ...status };
+    return { trustMode, lanIp: options.lanIp ?? null, ...status, devicesWithoutCa };
   });
 
   app.put('/identity/trust-mode', async (request, reply) => {

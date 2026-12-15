@@ -12,6 +12,8 @@ export interface TrustStatus {
   notAfter: string | null;
   lastAttemptAt: string | null;
   lastError: string | null;
+  /** In the easy mode, the trusted devices whose app has not passed the CA test. */
+  devicesWithoutCa?: string[];
 }
 
 /** Where this page is open. A prop, so tests can set it. */
@@ -126,6 +128,8 @@ export async function saveTrustMode(mode: TrustModeName): Promise<{ ok: boolean;
  */
 export function LeaveEasyWarning(props: {
   lanIp: string | null;
+  /** The trusted devices whose app has not shown that it trusts the personal CA. */
+  devicesWithoutCa?: string[];
   location?: PageLocation;
   confirmLabel: string;
   onConfirm: () => void;
@@ -147,6 +151,12 @@ export function LeaveEasyWarning(props: {
   return (
     <div role="group" aria-label="Before you leave the easy way">
       <p>Each device must install your personal CA to keep trusting your node.</p>
+      {props.devicesWithoutCa && props.devicesWithoutCa.length > 0 && (
+        <p role="alert">
+          These trusted devices have not shown that they trust it: {props.devicesWithoutCa.join(', ')}. Install the CA
+          on each one first. A device shows it when its app opens at your node&apos;s LAN address.
+        </p>
+      )}
       {onDuckdns && (
         <p>
           This address stops working.{' '}
@@ -240,6 +250,7 @@ export function TrustModeSection(props: {
       {leaving && (
         <LeaveEasyWarning
           lanIp={status.lanIp}
+          devicesWithoutCa={status.devicesWithoutCa}
           location={props.location}
           confirmLabel="Switch to private"
           onConfirm={() => choose('private')}

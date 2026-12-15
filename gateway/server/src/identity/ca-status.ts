@@ -78,6 +78,26 @@ export async function getCaReplacementStatus(deps: {
   return { friends, devices, everyone };
 }
 
+/**
+ * The nicknames of the active trusted devices whose app has not passed the CA test with the
+ * current CA. Used by the warning before the owner leaves the easy mode.
+ *
+ * @complexity O(d) for d devices
+ */
+export async function listDevicesWithoutCa(deps: {
+  identityService: Pick<IdentityService, 'getCustomCaCert'>;
+  trustedDevicesDb: Pick<TrustedDevicesDb, 'list'>;
+}): Promise<string[]> {
+  const caCertPem = await deps.identityService.getCustomCaCert();
+
+  if (!caCertPem) return [];
+
+  const fingerprint = new X509Certificate(caCertPem).fingerprint256;
+  return (await deps.trustedDevicesDb.list())
+    .filter((device) => device.status === 'active' && device.caConfirmedFingerprint !== fingerprint)
+    .map((device) => device.nickname);
+}
+
 // Until the app's own address is known, the device counts as one that uses the personal CA:
 // the app may sit at the LAN address, which always gets the personal CA.
 function _deviceCaState(

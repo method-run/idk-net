@@ -4,7 +4,7 @@ import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerIdentityRoutes, registerIdentityInternalRoutes } from './routes.js';
 import { createIdentityService, type IdentityDb, type StoredCa } from './service.js';
-import { createMockTrustStoreDb } from '../db/test-helpers.js';
+import { createMockTrustStoreDb, createMockTrustedDevicesDb } from '../db/test-helpers.js';
 import { createNotificationService } from '../notification/service.js';
 import type { NotificationDb } from '../db/notification-db.js';
 
@@ -277,6 +277,7 @@ async function buildTestApp(opts?: {
   lanIp?: string;
   servingCert?: { refresh(): Promise<void> };
   caOverlap?: { sync(): Promise<void> };
+  trustedDevicesDb?: ReturnType<typeof createMockTrustedDevicesDb>;
 }) {
   const app = Fastify();
   await app.register(cookie);
@@ -294,6 +295,7 @@ async function buildTestApp(opts?: {
       lanIp: opts?.lanIp,
       servingCert: opts?.servingCert,
       caOverlap: opts?.caOverlap,
+      trustedDevicesDb: opts?.trustedDevicesDb,
     });
   });
   await app.ready();
@@ -996,6 +998,7 @@ test('GET /identity/letsencrypt gives the trust mode, the LAN IP, and the certif
     notAfter: null,
     lastAttemptAt: null,
     lastError: null,
+    devicesWithoutCa: [],
   });
 });
 
@@ -1014,6 +1017,24 @@ test('GET /identity/letsencrypt reports the last error', async () => {
   expect(body.hasCert).toBe(false);
   expect(body.lastError).toBe('Duck DNS refused the TXT record');
   expect(typeof body.lastAttemptAt).toBe('string');
+});
+
+test('GET /identity/letsencrypt lists the devices without the personal CA, in the easy mode only', async () => {
+  await identityService.ensureCustomCa();
+  const trustedDevicesDb = createMockTrustedDevicesDb();
+  await trustedDevicesDb.enroll({ nickname: 'tablet', publicKeyJwk: '{"k":"tablet"}' });
+  const app = await buildTestApp({ trustedDevicesDb });
+  const token = app.jwt.sign({ username: 'owner' });
+  const get = async () =>
+    (await app.inject({ method: 'GET', url: '/identity/letsencrypt', cookies: { idk_session: token } })).json();
+
+  expect((await get()).devicesWithoutCa).toEqual([]);
+
+  await identityService.setDuckdnsConfig({ hostname: 'mynode', token: 'abc-123' });
+  await identityService.setTrustMode('easy');
+  expect((await get()).devicesWithoutCa).toEqual(['tablet']);
+
+  await app.close();
 });
 
 test('PUT /identity/trust-mode refuses the easy mode without a Duck DNS name', async () => {

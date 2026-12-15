@@ -185,3 +185,15 @@ test('cancel leaves the easy way on', async () => {
 
   expect(onCancel).toHaveBeenCalled();
 });
+
+test('the warning names the trusted devices that have not shown that they trust the personal CA', () => {
+  const props = { lanIp: null, location: AT_HOME, confirmLabel: 'Go', onConfirm: vi.fn(), onCancel: vi.fn() };
+  const { rerender } = render(<LeaveEasyWarning {...props} devicesWithoutCa={['DoomPhone', 'DoomPad']} />);
+
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'These trusted devices have not shown that they trust it: DoomPhone, DoomPad.',
+  );
+
+  rerender(<LeaveEasyWarning {...props} devicesWithoutCa={[]} />);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
