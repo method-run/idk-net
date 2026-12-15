@@ -58,6 +58,18 @@ export function authenticateSession(app: FastifyInstance, request: FastifyReques
 }
 
 /**
+ * Verify the session cookie, and accept only a password session. A trusted device's
+ * session is refused, so a lost phone can not change your password, your friends, your
+ * services, or your node. Used by every admin route. The device's own actions are on the
+ * public door, under /device-rpc.
+ *
+ * @complexity O(1) per request
+ */
+export function authenticatePasswordSession(app: FastifyInstance, request: FastifyRequest): boolean {
+  return authenticateSession(app, request) && request.user.scope !== 'device';
+}
+
+/**
  * Verify the session cookie, as authenticateSession does. For a trusted device's session,
  * also check that the device is still enrolled, so removing a device ends its session at
  * once, not when the cookie runs out. Used where device sessions reach your services: the
@@ -85,28 +97,28 @@ export async function authenticateLiveSession(
 }
 
 /**
- * onRequest hook requiring a valid session, REDIRECTING to / on failure.
+ * onRequest hook requiring a password session, REDIRECTING to / on failure.
  * For browser/SPA-facing routes where the SPA renders the login page.
  *
  * @complexity O(1) per request
  */
 export function requireSession(app: FastifyInstance) {
   return async function requireSessionHook(request: FastifyRequest, reply: FastifyReply) {
-    if (!authenticateSession(app, request)) {
+    if (!authenticatePasswordSession(app, request)) {
       return reply.redirect('/');
     }
   };
 }
 
 /**
- * onRequest hook requiring a valid session, returning 401 JSON on failure.
- * For API routes consumed by fetch(), where a redirect would be the wrong shape.
+ * onRequest hook requiring a password session, returning 401 JSON on failure.
+ * For admin API routes consumed by fetch(), where a redirect would be the wrong shape.
  *
  * @complexity O(1) per request
  */
 export function requireSessionJson(app: FastifyInstance) {
   return async function requireSessionJsonHook(request: FastifyRequest, reply: FastifyReply) {
-    if (!authenticateSession(app, request)) {
+    if (!authenticatePasswordSession(app, request)) {
       return reply.status(401).send({ error: 'Unauthorized' });
     }
   };
