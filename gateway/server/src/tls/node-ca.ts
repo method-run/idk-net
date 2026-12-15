@@ -130,10 +130,12 @@ function buildCertificate(parts: CertificateParts): string {
   return toPem(Buffer.from(AsnConvert.serialize(cert)), 'CERTIFICATE');
 }
 
-// A positive serial: the top bit clear, so DER does not read it as negative.
+// A positive serial in minimal DER: the top bit clear, so DER does not read it as
+// negative, and the first byte not zero, because a leading zero byte before a byte
+// below 0x80 is not minimal, and OpenSSL refuses the whole certificate.
 function randomSerial(): Buffer {
   const serial = randomBytes(SERIAL_NUMBER_BYTES);
-  serial[0] &= 0x7f;
+  serial[0] = serial[0] & 0x7f || 0x01;
   return serial;
 }
 
@@ -155,3 +157,6 @@ function toPem(der: Buffer, label: string): string {
 function escapeCn(value: string): string {
   return value.replace(/[,+="\\<>;#]/g, '');
 }
+
+// Implementation details exposed for unit testing (see CLAUDE.md _test pattern).
+export const _test = { randomSerial };
