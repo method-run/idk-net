@@ -48,8 +48,8 @@ flowchart LR
 
 1. Look up the hash domain in the [Trust store](../trust-store/README.md "trust-store"). Not found or not `trusted`: 502.
 2. Read the body (non-GET/HEAD), at most 1 MB ([body.ts](body.ts)); larger: 413.
-3. Sign method, URL and body with the node key ([Identity](../identity/README.md "identity"), format on [Crypto](../crypto/README.md "crypto")).
-4. Send to `endpoints[0]` + the same path with `createPinnedHttpRequest` ([Network helpers](../net/README.md "net")). It pins the peer's CA when the card had one, else its TLS leaf fingerprint (see [TLS certificates](../tls/README.md "tls")). If an HTTPS peer has neither, it logs a warning and uses system CA checks.
+3. Sign method, URL and body with both node keys ([Identity](../identity/README.md "identity"), format on [Crypto](../crypto/README.md "crypto")).
+4. Send to `endpoints[0]` + the same path with `createPinnedHttpRequest` ([Network helpers](../net/README.md "net")). It trusts only the friend's node CA, and asks for the friend's `<hash>.idknet` name (see [TLS certificates](../tls/README.md "tls")). An HTTPS friend with no node CA on file gets 502.
 5. Give up if the peer does not connect within 5 seconds. A node that is off fails fast. Wait at most 30 seconds in all, and read at most 10 MB of response.
 6. Relay the raw bytes. Drop hop-by-hop headers, `content-length` and `set-cookie` (a peer must not set cookies on your gateway's origin). Keep `content-encoding`, because the bytes are still encoded.
 
@@ -59,8 +59,8 @@ The outbound proxy uses `http.request`, not `fetch`, because Node's `fetch` (und
 
 1. Host must be `<service>.<own hash>.idknet`, and `service` must be in the service map (else 502). The map is built at boot from the enabled rows of the [Service registry](../services/README.md "service-registry") in [index.ts](../index.ts).
 2. Read the body (1 MB limit).
-3. Require `X-IDK-Signature` and `X-IDK-PublicKey` (else 401) and verify them ([Crypto](../crypto/README.md "crypto")).
-4. Look up the key in the [trust-store]: unknown or not `trusted` gives 403.
+3. Require `X-IDK-Signature` and `X-IDK-PublicKey` (else 401).
+4. Look up the key in the [Trust store](../trust-store/README.md "trust-store"), and verify both signatures, `X-IDK-Signature` and `X-IDK-Signature-PQ`, with the friend's two keys ([Crypto](../crypto/README.md "crypto")). An unknown key has no ML-DSA-87 key on file, so it gets 401, the same as a bad signature. A known friend that is not `trusted` gets 403.
 5. Build new request headers from nothing: `x-peer-publickey`, `x-peer-nickname`, and `Content-Type`. No header from the caller is copied, so a caller cannot spoof `x-peer-*`.
 6. Forward to `<service upstream><path>` and relay the response as raw bytes, without `transfer-encoding`, `content-encoding` and `content-length` (fetch already decompressed it).
 
@@ -85,6 +85,6 @@ Today a request for `<service>.<own hash>.idknet` without a peer signature gets 
 
 ## Tasks
 
-- [ ] Refuse to send to an HTTP endpoint when the peer has a TLS fingerprint ([outbound.ts](outbound.ts) only logs a warning)
+- [ ] Refuse to send to an HTTP endpoint when the friend has a node CA on file ([outbound.ts](outbound.ts) sends plain HTTP to an `http:` endpoint)
 - [ ] Protect `x-peer-*` headers with a secret shared between the gateway and each service
 - [ ] Route the owner's `<service>.<own hash>.idknet` requests to local services (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))

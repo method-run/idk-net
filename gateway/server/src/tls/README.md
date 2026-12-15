@@ -2,26 +2,26 @@
 id: tls
 title: TLS certificates
 summary: >-
-  Encrypts the traffic between your node, your friends' nodes, and your devices. The plan is
-  for your node to run its own small certificate authority, so it needs no outside service.
+  Encrypts the traffic between your node, your friends' nodes, and your devices. Your node
+  runs its own small certificate authorities, so it needs no outside service.
 parent: gateway
 parents:
   concern: security.transport
   work: work-personal-ca
 kind: module
-aliases: [personal CA, certificate authority, Let's Encrypt, HTTPS, TLS certificates]
+aliases: [personal CA, node CA, certificate authority, Let's Encrypt, HTTPS, TLS certificates]
 tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca/tls]
 ---
 
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 88% (48/54) · 1 deferred
+◐ 88% (53/60) · 1 deferred · 2 dropped
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
 
-Your friends' nodes do not install your personal CA. Each friend's node keeps a copy of it from your contact card and uses it only to check your node.
+Your friends' nodes do not use your personal CA. Your node has a second CA for them, the node CA, which signs with the post-quantum ML-DSA-87. Each friend's node keeps a copy of it from your contact card, and uses it only to check your node.
 
 If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md "letsencrypt") instead. It needs Duck DNS. It is optional, and the node works fully without it.
 
@@ -32,13 +32,20 @@ If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md
 <details>
 <summary>How it works</summary>
 
-**Three kinds of certificate.** The node can serve:
+**Four kinds of certificate.** The node can serve:
 
 1. A **self-signed certificate**. [Identity](../identity/README.md "identity") makes it at first boot ([service.ts](../identity/service.ts), [tls-cert.ts](../crypto/tls-cert.ts)): ECDSA P-256, 5-year validity, common name = hash domain, and no subject alternative names. It is the fallback when no CA-signed leaf exists.
 2. A **CA-signed leaf**. `ensureCustomCa` makes the personal CA when the node has none (ECDSA P-384, 10-year validity, [custom-ca.ts](custom-ca.ts)). The node keeps it in the `node_cas` table with the role "current". The CA key is encrypted at rest with the encryption secret. The CA cert is public: devices download it from `GET /identity/ca-cert`. `ensureServingCert` then signs a leaf (fresh key, 397-day validity) and stores it as the served cert. The leaf uses the CA's own key type and hash, so a node made before P-384 keeps its P-256 CA and P-256 leaves until you replace the CA.
 3. A **Let's Encrypt certificate**, from ACME DNS-01 through Duck DNS TXT records ([Let's Encrypt](./letsencrypt.md "letsencrypt")). DNS-01 is used because most home networks cannot accept inbound port 80.
+4. A **node leaf**, for friends' nodes only. [Identity](../identity/README.md "identity") makes the node CA and its leaf once, in `ensureIdentity` ([node-ca.ts](node-ca.ts)). Both are ML-DSA-87, with 10-year validity. The leaf holds one name, `<hash>.idknet`, which never changes, so the node never re-signs it. Both private keys are encrypted at rest. The contact card carries the node CA as `node_ca`.
 
-**Which certificate a door sends.** Both doors send the CA leaf, or the self-signed fallback, by default. In the easy trust mode, a caller that asks for a name on the stored Let's Encrypt certificate, such as `alice.duckdns.org`, gets that certificate instead, while it has not run out ([door-certs.ts](door-certs.ts)). A browser on an IP address asks for no name, and a friend's node asks for `<hash>.idknet`, so both get the CA leaf. A renewed Let's Encrypt certificate reaches both running doors with no restart. The node asks Let's Encrypt for a P-384 key, because Node sends a certificate picked by name only when its key type matches the default's, and the CA leaf is always EC. An older certificate with an RSA key is renewed at the next check.
+**How the node CA is built.** `@peculiar/x509` 3.x can sign with ML-DSA, but it clashes with the 1.x copy that `acme-client` uses, because the two share one algorithm registry. So [node-ca.ts](node-ca.ts) builds each certificate from its ASN.1 parts (`@peculiar/asn1-x509`, `@peculiar/asn1-schema`), and signs it with Node's own ML-DSA (`crypto.sign`). ML-DSA needs Node 24.
+
+**Which certificate a door sends.** Each door picks by the name that the caller asks for (TLS SNI, [door-certs.ts](door-certs.ts)):
+
+- A caller that asks for the node's own `<hash>.idknet` gets the node leaf. Friends' nodes ask for this name.
+- In the easy trust mode, a caller that asks for a name on the stored Let's Encrypt certificate, such as `alice.duckdns.org`, gets that certificate, while it has not run out.
+- Every other caller gets the CA leaf, or the self-signed fallback. A browser on an IP address asks for no name, so it gets the CA leaf. A renewed Let's Encrypt certificate reaches both running doors with no restart. The node asks Let's Encrypt for a P-384 key, because Node sends a certificate picked by name only when its key type matches the default's, and the CA leaf is always EC. An older certificate with an RSA key is renewed at the next check.
 
 **Leaf SANs.** `ensureServingCert` puts these names in the leaf:
 
@@ -49,9 +56,11 @@ If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md
 - `IDK_CERT_EXTRA_SANS`, plus the host LAN IP that the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") reports (`IDK_SIDECAR_URL`). When an answer from the sidecar fails, the node keeps the last LAN IP it had
 - `<hash>.idknet` and `*.<hash>.idknet`, so a device that resolves `.idknet` reaches each service under the same trusted leaf. The wildcard covers only this node's hash, never `*.idknet`.
 
-**Re-signing while the node runs.** The node signs a new leaf when the current one is not signed by the CA, has fewer than 30 days left, misses a SAN, or has one the node no longer has, such as a Duck DNS name after you disconnect Duck DNS. It checks at boot, after each connectivity check (every 5 minutes), and as soon as you save an address or disconnect Duck DNS in Settings ([serving-cert-refresh.ts](serving-cert-refresh.ts)). Both running doors get the new leaf at once, with no restart. The doors close their idle connections, and the reply to a save closes its own, so a browser meets the new leaf on its next call. A browser that clicked past the warning accepted only the old leaf, so its calls then fail. Settings checks this after each save, and asks you to reload and accept the warning again ([Settings.tsx](../../../client/src/pages/Settings.tsx)). The name check that picks Let's Encrypt stays. The contact card carries the leaf's fingerprint for older friends' nodes, so the node then sends its card to friends. Friends' nodes that pin the CA see no change.
+**Re-signing while the node runs.** The node signs a new leaf when the current one is not signed by the CA, has fewer than 30 days left, misses a SAN, or has one the node no longer has, such as a Duck DNS name after you disconnect Duck DNS. It checks at boot, after each connectivity check (every 5 minutes), and as soon as you save an address or disconnect Duck DNS in Settings ([serving-cert-refresh.ts](serving-cert-refresh.ts)). Both running doors get the new leaf at once, with no restart. The doors close their idle connections, and the reply to a save closes its own, so a browser meets the new leaf on its next call. A browser that clicked past the warning accepted only the old leaf, so its calls then fail. Settings checks this after each save, and asks you to reload and accept the warning again ([Settings.tsx](../../../client/src/pages/Settings.tsx)). The name check that picks Let's Encrypt stays. The contact card does not carry the leaf, so friends' nodes see no change.
 
-**Peer pinning.** A contact card carries `tls_ca`, the node's CA cert (PEM). The field is additive, so the card version does not change. Peers store it in `trusted_peers.tls_ca_cert_pem`. [pinned-fetch.ts](../net/pinned-fetch.ts) then trusts only that peer's CA for that one connection, and skips the hostname check. Each call asks for the peer's `<hash>.idknet` by name (TLS SNI), at the address in the card. Every leaf has that name, so this changes nothing today. It lets a door that also has a Let's Encrypt certificate send its personal-CA one to friends' nodes (see [No-install path](../../../../docs/work/public-certificate.md "work-public-certificate")). A peer with no `tls_ca` falls back to the older `tls_fingerprint` pin of the exact leaf, which breaks when the leaf changes. See [Upgrade to HTTPS peering](../../../../docs/MIGRATING_TO_HTTPS.md "migrating-to-https") for older nodes.
+**Friend pinning.** A contact card carries `node_ca`, the node CA (PEM). Friends' nodes store it in `trusted_peers.node_ca_cert_pem`. Each call to a friend's node (the invite, a card update, and the outbound proxy) goes through [pinned-fetch.ts](../net/pinned-fetch.ts). It trusts only that friend's node CA for that one connection, asks for the friend's `<hash>.idknet` by name (TLS SNI), at the address in the card, and checks that the leaf is for that name. A door that sends the personal-CA leaf, or a leaf from another node CA, fails the check. No call pins a leaf fingerprint.
+
+One call has no certificate check: the card fetch, `GET /peer-rpc/card/<node code>`. Your node does not have the friend's node CA yet. The card fetch still uses the hybrid key exchange, and your node checks the card itself against the node code (see [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend")).
 
 **TLS rules.** [policy.ts](policy.ts) holds the TLS rules: TLS 1.3 only on every door and on calls to a friend's node. Your node's calls to a friend's node offer only the hybrid `SecP384r1MLKEM1024`. The doors answer calls from friends' nodes and browsers. They accept only the two hybrids: `SecP384r1MLKEM1024` for friends' nodes and `X25519MLKEM768` for browsers. A certificate picked by name gets the door rules too. See [Security](../../../../docs/concerns/security.md "security").
 
@@ -96,11 +105,13 @@ A friend's node that is offline past the end can not reach your public door. But
 
 **A personal CA first, Let's Encrypt as an option.** The CA works on bare LAN IPs and needs no third party, so the node works with no central service. A PWA does not install, and `crypto.subtle` does not run, without a trusted certificate. So the LAN needs a trusted certificate before a phone can become a [trusted device](../device-rpc/README.md "trusted-devices").
 
-**Pin the CA, not the leaf.** The CA is stable for about ten years, so a new leaf (new IP, renewal) does not break any peer. Only a CA compromise needs a new card for every peer. Short leaves limit the damage of a leaked leaf key, which is the key that is always in use.
+**Pin the CA, not the leaf.** A friend's node pins the node CA, not a leaf. So a new address, a renewal, or a new personal-CA leaf does not break any friend.
 
-**Scoped pinning.** A peer checks a leaf against one specific peer's CA, and only when it connects to that peer. Peers never put each other's CAs into an OS trust store.
+**Two CAs: one for browsers, one for nodes.** Browsers do not accept ML-DSA certificates yet, so the personal CA stays on P-384 for your devices. Both ends of a call between nodes run idk-net, so that call can use ML-DSA-87 now. The door keeps the two apart by name: only `<hash>.idknet` gets the node leaf.
 
-**CA-leak blast radius.** A leaked CA lets an attacker in a network-MITM position impersonate that one node to its peers. It cannot forge any other name or node. Peer requests are also signed with the node's Ed25519 key, so a CA leak alone cannot forge authenticated content as the node. On the owner's own devices, a leaked CA is the usual risk of any installed root, limited to MITM on those devices. To recover, replace the CA and end the overlap at once. The CA key is encrypted with the encryption secret, so a database dump alone does not leak it.
+**Scoped pinning.** A node checks a leaf against one specific friend's node CA, and only when it connects to that friend. Nodes never put each other's CAs into an OS trust store.
+
+**CA-leak blast radius.** A leaked node CA lets an attacker in a network-MITM position impersonate that one node to its friends. It cannot forge any other name or node. Requests between nodes are also signed with both node keys, so a CA leak alone cannot forge authenticated content as the node. A leaked personal CA does not reach friends' nodes at all, because they do not use it. On the owner's own devices, a leaked personal CA is the usual risk of any installed root, limited to MITM on those devices. To recover, replace the personal CA and end the overlap at once. Both CA keys are encrypted with the encryption secret, so a database dump alone does not leak them.
 
 **A cross-signed overlap, not a hard switch.** Friends' nodes and phones on the road learn about a new CA at different times. The cross-signed copy lets both CAs work on the public door at once, so nobody is cut off while the new card and the new CA reach them. Let's Encrypt moved browsers to its own root the same way. The owner sets the end, because only the owner knows when every computer and phone has the new CA.
 
@@ -116,7 +127,7 @@ A friend's node that is offline past the end can not reach your public door. But
 - [x] Serve a leaf signed by the personal CA, with the node's addresses in it
   - [x] Sign the leaf at boot, and sign it again when it is not from the CA, runs out soon, or misses a name ([service.ts](../identity/service.ts))
   - [x] Put the host's LAN address in the leaf, from the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") ([sidecar-lan-ip.ts](../net/sidecar-lan-ip.ts))
-- [x] Pin each peer's personal CA from the contact card, with a fallback to the leaf fingerprint ([pinned-fetch.ts](../net/pinned-fetch.ts))
+- [-] Pin each peer's personal CA from the contact card, with a fallback to the leaf fingerprint ([pinned-fetch.ts](../net/pinned-fetch.ts)) (friends' nodes pin the node CA instead)
 - [x] Ask for the friend's `<hash>.idknet` by name (TLS `servername`) on each call to a friend's node, at the same address, so the friend's door can send its personal-CA certificate when it also has a Let's Encrypt one (see [No-install path](../../../../docs/work/public-certificate.md "work-public-certificate"))
 - [x] Put the node's own `<hash>.idknet` and `*.<hash>.idknet` names in the leaf ([service.ts](../identity/service.ts))
 - [/] Re-sign the leaf while the node runs, not only at boot, so a phone keeps trusting it after an IP change
@@ -144,3 +155,12 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] Email the owner 3 days before the end when anyone is still on "not yet", once for each end date ([ca-reminder.ts](../identity/ca-reminder.ts))
   - [x] Test over real TLS ([ca-overlap.test.ts](ca-overlap.test.ts)): during the overlap a caller with either CA, or both, connects to the public door, after the end only the new CA works, and the admin door never accepts the old CA. Check only that the call connects or fails, because the client does not report the path it checked
 - [>] Pin the resolved address against DNS rebinding on the peer connection path
+- [/] Give friends' nodes a post-quantum certificate chain, beside the P-384 chain for browsers (the design is on [Security](../../../../docs/concerns/security.md "security") and [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"))
+  - [-] Move `@peculiar/x509` to 3.x, which can sign with ML-DSA (3.x clashes with the 1.x copy that `acme-client` uses; the node CA is built by hand instead)
+  - [x] Build ML-DSA-87 certificates from their ASN.1 parts, and sign them with Node's own ML-DSA ([node-ca.ts](node-ca.ts))
+  - [x] Make `node_ca`, an ML-DSA-87 CA, and a leaf for `<hash>.idknet`, and keep both keys encrypted at rest ([node-ca.ts](node-ca.ts), [service.ts](../identity/service.ts)). This needs Node 24
+  - [x] Send the node leaf to a caller that asks for the `<hash>.idknet` name, and the P-384 chain to every other caller ([door-certs.ts](door-certs.ts))
+  - [x] Put `node_ca` in the contact card, and pin only `node_ca` on calls to a friend's node ([pinned-fetch.ts](../net/pinned-fetch.ts))
+  - [x] Fetch a friend's card with the hybrid key exchange and no certificate check, for the one route `GET /peer-rpc/card/<node code>` only ([Peer RPC](../peer-rpc/README.md "peer-rpc"))
+  - [x] Test over real TLS: a caller that asks for `<hash>.idknet` gets the ML-DSA-87 leaf, a browser gets the P-384 chain, and a call to a friend's node fails when the door sends only the P-384 chain ([node-ca.test.ts](node-ca.test.ts), [door-certs.test.ts](door-certs.test.ts), [pinned-fetch.test.ts](../net/pinned-fetch.test.ts))
+  - [ ] Decide how to replace `node_ca`, and whether it follows the two-step replacement of the personal CA

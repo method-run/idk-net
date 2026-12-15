@@ -16,7 +16,7 @@ The node is two Node.js processes (a gateway and a guestbook service) and two Po
 
 ## Prerequisites
 
-- **Node.js 22+** (`node --version`)
+- **Node.js 24+** (`node --version`). A node needs ML-DSA, which Node 22 does not have.
 - **PostgreSQL 14+** running locally and reachable on `localhost:5432`
 - **git**
 - **A C toolchain** — required to install the `argon2` package, which has no prebuilt binary for every platform combination. See [Troubleshooting](#troubleshooting) below if `npm install` fails on `argon2`.
@@ -114,7 +114,7 @@ Most are optional with sensible defaults. The full set the gateway reads:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `GATEWAY_PORT` | `8080` | HTTP port for the home network and legacy v2 peers. |
-| `GATEWAY_HTTPS_PORT` | `8443` | HTTPS port for inter-node peer traffic (fingerprint-pinned). |
+| `GATEWAY_HTTPS_PORT` | `8443` | HTTPS port for inter-node peer traffic (pinned to each friend's node CA). |
 | `GATEWAY_ADMIN_HTTPS_PORT` | `8444` | HTTPS port for the admin UI and the owner API. Keep it **un-forwarded** on your router, so the admin surface stays on your home network. |
 | `GATEWAY_HTTPS_ENABLED` | `true` | Set to `false` to skip both HTTPS listeners (e.g., terminating TLS at a reverse proxy). |
 | `DATABASE_URL` | `postgres://idk:idk@localhost:5432/idk_gateway` | Gateway DB. |

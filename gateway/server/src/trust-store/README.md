@@ -19,12 +19,12 @@ tags: [system/gateway/trust-store, feature/connect/add-a-friend/trust-store, con
 # Trust store
 
 <!-- idk-plans:progress:start (generated) -->
-● 100% (9/9)
+◐ 86% (20/23) · 4 dropped
 <!-- idk-plans:progress:end -->
 
 The trust store is your node's list of peers. Each entry has the peer's public key, nickname, address and status. When a request comes from another node, the gateway checks the trust store. If the peer is not trusted, the gateway refuses the request.
 
-You manage the list from the admin dashboard. You can add a friend from their contact card, accept an invitation, block a peer, unblock it, or remove it. The steps of adding a friend are on the [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend") page.
+You manage the list from the admin dashboard. You can add a friend from their code, retry an invite, block a peer, unblock it, or remove it. The steps of adding a friend are on the [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend") page.
 
 ```mermaid
 flowchart TD
@@ -38,7 +38,7 @@ Zoom in: [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"): You and a friend exchange contact cards, and then your nodes trust each other. After that, each of you can use the other's services. ● 100% (7/7)
+- [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"): You and a friend scan each other's QR codes, and then your nodes trust each other. After that, each of you can use the other's services. ◐ 85% (18/21) · 4 dropped
 <!-- idk-plans:children:end -->
 
 <details>
@@ -46,43 +46,43 @@ Zoom in: [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"
 
 ### Peer record
 
-The `trusted_peers` table ([schema.ts](../db/schema.ts), [trust-store-db.ts](../db/trust-store-db.ts)) has: `id`, `nickname`, `public_key` (unique), `hash_domain`, `endpoints`, `status`, `notes`, `added_at`, `last_seen`, `tls_fingerprint`, and `tls_ca_cert_pem`.
+The `trusted_peers` table ([schema.ts](../db/schema.ts), [trust-store-db.ts](../db/trust-store-db.ts)) has: `id`, `nickname`, `public_key` (unique), `hash_domain`, `endpoints`, `status`, `notes`, `added_at`, `last_seen`, and `tls_ca_cert_pem`. From the friend's card version 4, it also has `node_code` (unique), `mldsa_public_key`, `node_ca_cert_pem`, and `card_issued_at`. The card delivery columns are on [Address updates and gossip](../../../../docs/features/gossip.md "gossip"). The old `tls_fingerprint` column stays, but nothing uses it.
+
+The move to card version 4 deletes every row (migration `0026_post_quantum_identity.sql`). Older friends have no node code and no ML-DSA-87 key, so each owner swaps codes with each friend again.
 
 ### Peer lifecycle
 
 ```mermaid
 stateDiagram-v2
-  [*] --> invited: you add a card, invite delivered
-  [*] --> invite_failed: you add a card, invite not delivered
-  [*] --> trusted: you add a card, peer already trusts you (mutual)
-  [*] --> pending_inbound: a peer's invite arrives
-  invite_failed --> invited: retry
-  invited --> trusted: peer accepts, or retry finds mutual
-  pending_inbound --> trusted: you accept
-  pending_inbound --> blocked: you block
+  [*] --> invited: you add a code, the friend answers "not yet"
+  [*] --> invite_failed: you add a code, the invite gets no answer
+  [*] --> trusted: you add a code, the friend already added you (mutual)
+  invite_failed --> invited: retry, "not yet"
+  invite_failed --> trusted: retry, mutual
+  invited --> trusted: the friend's invite arrives, or retry finds mutual
+  invited --> blocked: you block
   trusted --> blocked: you block
   blocked --> trusted: you unblock
 ```
 
-Any peer can be removed (`DELETE`). After removal, you must exchange contact cards again to reconnect.
+A friend's invite never adds a row. It only moves a friend that you added from `invited` to `trusted`. Any peer can be removed (`DELETE`). After removal, you must swap codes again to reconnect.
 
 ### Admin routes
 
 [routes.ts](routes.ts) `registerTrustStoreAdminRoutes`, on the admin listener. Every route needs an owner session (`requireSessionJson`, see [Owner authentication](../auth/README.md "owner-auth")).
 
-| Route                                | Effect                                                                                                                                                                                                                                                          |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /peers`                         | List all peers, each with `cardUpToDate`: whether the peer confirmed your current contact card.                                                                                                                                                                 |
-| `POST /peers` `{contactCard, note?}` | Validate the card ([Crypto](../crypto/README.md "crypto")), reject your own node's card (400) and a known public key (409), send a signed invite, store the peer with the result status. The road screen's invite runs the same steps ([invite.ts](invite.ts)). |
-| `PUT /peers/:id`                     | Change the local nickname or notes.                                                                                                                                                                                                                             |
-| `POST /peers/:id/accept`             | `pending_inbound` → `trusted`, then send a signed accept to the peer (best effort).                                                                                                                                                                             |
-| `POST /peers/:id/retry`              | Resend the invite for `invite_failed` or `invited`. 502 if it fails again.                                                                                                                                                                                      |
-| `POST /peers/:id/block`              | `trusted` or `pending_inbound` → `blocked`.                                                                                                                                                                                                                     |
+| Route                         | Effect                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /peers`                  | List all peers, each with `cardUpToDate`: whether the peer confirmed your current contact card.                                                                                                                                                                                                                                                 |
+| `POST /peers` `{code, note?}` | Read the code text (400 when there is none), refuse your own node code (400) and a known node code or key (409). Fetch the friend's card and check it against the node code (502 with the reason, and nothing stored, when that fails). Store the friend as `invited`, send a signed invite, and keep the result status (201). The road screen's invite runs the same steps ([invite.ts](invite.ts)). |
+| `PUT /peers/:id`              | Change the local nickname or notes.                                                                                                                                                                                                                                                                                                             |
+| `POST /peers/:id/retry`       | Resend the invite for `invite_failed` or `invited`. 502 if it fails again.                                                                                                                                                                                                                                                                      |
+| `POST /peers/:id/block`       | `trusted` or `invited` → `blocked`.                                                                                                                                                                                                                                                                                                             |
 | `POST /peers/:id/unblock`            | `blocked` → `trusted`.                                                                                                                                                                                                                                          |
 | `POST /peers/:id/send-card`          | Send your current card to a `trusted` peer now, outside the retry schedule. 502 with the error if the send fails.                                                                                                                                               |
 | `DELETE /peers/:id`                  | Remove the peer.                                                                                                                                                                                                                                                |
 
-Outgoing invites and accepts are signed with the node's key ([Identity](../identity/README.md "identity")) and sent with `pinnedRequest` ([Network helpers](../net/README.md "net")), which pins the peer's CA, or its TLS fingerprint, from its card. The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
+The card fetch has no certificate check, because the node code checks the card. Outgoing invites are signed with both node keys ([Identity](../identity/README.md "identity")) and sent with `pinnedRequest` ([Network helpers](../net/README.md "net")), which pins the friend's node CA from the card. The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
 
 ### Internal routes
 

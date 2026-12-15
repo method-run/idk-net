@@ -31,9 +31,9 @@ The gossip part of this feature will add a second way: a friend who can not reac
 <details>
 <summary>How it works</summary>
 
-**What is built: signed contact-card delivery, with retries.** [broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts) sends the node's current contact card to each peer with status `trusted` that does not have it yet, as a signed `POST /peer-rpc/contact-card-update`. Each send goes through the pinned TLS client (peer CA, or fingerprint for old cards) with an 8-second timeout, and is signed on its own, so a retry hours later is inside the receiver's time window. The sends run in parallel, one at a time for each peer.
+**What is built: signed contact-card delivery, with retries.** [broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts) sends the node's current contact card to each peer with status `trusted` that does not have it yet, as a signed `POST /peer-rpc/contact-card-update` with body `{signedCard}`. Each send goes through the pinned TLS client (the friend's node CA) with an 8-second timeout. Each send signs the card and the request again, so a retry hours later is inside the receiver's time window. The sends run in parallel, one at a time for each peer.
 
-- **Who has the card.** The node hashes its card (SHA-256 of the card JSON). A peer confirms a card when the update gets a 2xx reply. The node then stores that digest on the peer (`trusted_peers.card_confirmed_digest`). Any change to the card (address, CA, name, leaf fingerprint) changes the digest, so every peer is behind again, with no revision number to keep in step. A new peer has no digest, so it gets the card once.
+- **Who has the card.** The node hashes its unsigned card (SHA-256 of the card JSON), so a fresh signature does not change the digest. A peer confirms a card when the update gets a 2xx reply. The node then stores that digest on the peer (`trusted_peers.card_confirmed_digest`). Any change to the card (address, CA, name) changes the digest, so every peer is behind again, with no revision number to keep in step. A new peer has no digest, so it gets the card once.
 - **Retries.** A loop runs at boot and once a minute (`startCardDeliveryLoop`). It sends to each peer who is behind and due. After a failed send, the node tries again after 1 m, 5 m, 15 m, 1 h, and 4 h, then every 24 h, and keeps the count and the last error on the peer. A send that works clears them. The schedule is in the database, so it survives restarts, and it goes with the peer when you remove the peer.
 - **A friend who calls.** When a friend in the schedule calls your public door (the [inbound proxy](../../gateway/server/src/proxy/README.md "proxy")) or sends you their card, the node makes them due, so the next pass, within a minute, sends the card.
 - **On the Friends page.** `GET /peers` adds `cardUpToDate` to each peer. Each trusted friend shows "Has your latest card", or "Not yet. Next try at …" with the last error. **Send now** (`POST /peers/:id/send-card`) sends to that friend at once.
@@ -45,12 +45,12 @@ Triggers:
 
 The receiver ([peer-rpc/routes.ts](../../gateway/server/src/peer-rpc/routes.ts)):
 
-1. Validates the contact card shape (400 if invalid).
-2. Verifies the request signature against the card's `public_key` (401 if invalid). The signature covers method, path, timestamp, and body, so it covers every field of the card. The 300-second time window and the replay guard stop replays.
-3. Looks up the peer by public key (404 if unknown). An update can not add a new peer.
-4. Accepts only peers with status `trusted` or `invited` (403 otherwise).
-5. Rejects a card whose `hash_domain` differs from the stored value (400).
-6. Updates nickname, endpoints, TLS fingerprint, and CA certificate. The public key and hash domain never change.
+1. Checks the signed card: version 4, valid fields, and both card signatures (400 if invalid).
+2. Looks up the friend by the node code of the card's two keys (404 if unknown). An update can not add a new friend.
+3. Verifies both request signatures against the card's two keys (401 if invalid). The signatures cover method, path, timestamp, and body, so they cover every field of the card. The 300-second time window and the replay guard stop replays.
+4. Accepts only friends with status `trusted` or `invited` (403 otherwise).
+5. Confirms a card whose `issued_at` is not newer than the stored one (`{ok: true, stale: true}`), and changes nothing.
+6. Updates the nickname, endpoints, `tls_ca`, `node_ca`, and `issued_at`. The node code fixes both public keys and the hash domain, so they never change.
 
 **What is planned: finding a friend of a friend.** The same question, asked for a name you never had, is how you find the person behind a link in a friend's post. Each person sets how far they can be found, and the setting travels in their own contact card: friends only, ask through a friend, or open to friends of friends. A friend answers a question about them only as that setting allows: nothing, "I can introduce you", or the card. With "ask through a friend", your friend passes your card and a note to that person, who sees who asks and who vouches, and decides. Their card stays private until they say yes. A new node starts at "ask through a friend", so a dead end can always be asked about, and every request still needs a yes. Later, the owner of the node in the middle can decline to share one of their peers, and the setting can take a distance greater than two. The picture is on [How it works](../how-it-works.md).
 

@@ -52,15 +52,18 @@ Open the two dashboards at different host names, `localhost` and `127.0.0.1`. A 
 
    The first run makes `.env.node-b.local` with node B's own secrets and database passwords. Git ignores this file. The command then starts node B's five containers.
 3. Open `https://127.0.0.1:9444/admin/`. Accept the certificate warning, and set node B's password.
-4. In node B's Settings, set the Public Endpoint to `https://<your public IP>:9443`. Save. Until you do this, node B's contact card has a `localhost` address, and node A refuses it.
+4. In node B's Settings, set the Public Endpoint to `https://<your public IP>:9443`. Save. Until you do this, node B's code has a `localhost` address, and node A can not fetch node B's card from it.
 
 ## Make the two nodes friends
 
-1. On node A's Home page, copy the contact card.
-2. On node B's Peers page, paste it and add the friend. Node B shows node A as "invited".
-3. On node A's Peers page, node B shows as pending. Accept it. Both nodes show "trusted".
+Both nodes must be running, because each node fetches the other's contact card when you add its code.
 
-To invite from the phone instead, scan node B's QR code from the road screen. Node B's Home page shows it.
+1. On node A's Home page, under "My code", open "Show the code as text", and copy the code.
+2. On node B's Peers page, paste it in "Add a friend", click "Next", and then "Add friend". Node B shows node A as "invited".
+3. Copy node B's code from node B's Home page the same way.
+4. On node A's Peers page, paste it and add the friend. Node A says "You and \<node B\> are friends". Both nodes show "trusted".
+
+To add from the phone instead, tap "Scan their code" on the road screen, and scan the QR code under "My code" on the other node's Home page.
 
 ## Stop or reset node B
 

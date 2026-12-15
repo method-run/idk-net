@@ -24,11 +24,11 @@ The [door](#door) for your browsers at home, on port 8444. You use it for the da
 
 A **certificate** is a door's ID card. When your browser or a friend's node connects to your node, the door shows its certificate, so the caller knows that it reached your node and not an impostor.
 
-A **certificate authority (CA)** vouches for certificates. Your browser trusts only the CAs that it knows. Your node runs its own CA, the **personal CA**, which signs your node's certificates. So that your phone and laptop trust it, you install the personal CA on each of them one time. Friends' nodes get it from your [contact card](#contact-card), so they need no install. See [TLS certificates](../gateway/server/src/tls/README.md "tls").
+A **certificate authority (CA)** vouches for certificates. Your browser trusts only the CAs that it knows. Your node runs its own CA, the **personal CA**, which signs your node's certificates. So that your phone and laptop trust it, you install the personal CA on each of them one time. Friends' nodes do not use it. They check your node against a second CA, the node CA, which they get from your [contact card](#contact-card), so they need no install. See [TLS certificates](../gateway/server/src/tls/README.md "tls").
 
 ### Contact card
 
-A small file that you give to a friend, so that their node can find and trust yours. It holds your node's public key, its [public endpoint](#public-endpoint), and your [personal CA](#certificate-and-personal-ca). You share it as a QR code or as text. See [Add a friend](./features/add-a-friend.md "add-a-friend").
+A signed file that lets a friend's node find and trust yours. It holds your node's two public keys, its [public endpoint](#public-endpoint), your [personal CA](#certificate-and-personal-ca), and your node CA. Your friend's node fetches it from your node after your friend scans or pastes your [node code](#node-code). See [Add a friend](./features/add-a-friend.md "add-a-friend").
 
 ### Door
 
@@ -40,7 +40,7 @@ To make your phone or laptop a [trusted device](#trusted-device). You enroll it 
 
 ### Friend
 
-A person whose node your node trusts, after you exchanged [contact cards](#contact-card). The code calls a friend's node a "peer". See [Add a friend](./features/add-a-friend.md "add-a-friend").
+A person whose node your node trusts, after you swapped [node codes](#node-code). The code calls a friend's node a "peer". See [Add a friend](./features/add-a-friend.md "add-a-friend").
 
 ### Hash domain
 
@@ -49,6 +49,10 @@ Your node's permanent name on the network, such as `a1b2c3d4.idknet`. It comes f
 ### Node
 
 The small computer at home that runs idk-net. It is yours: not rented, not shared. "Your node" is yours, and "a friend's node" is theirs. See [How it works](./how-it-works.md "how-it-works").
+
+### Node code
+
+A short code that stands for your node's keys. It is a hash of your node's two public keys, written as 64 characters. Your QR code holds it, with your node's address and your nickname. Your friend's node fetches your [contact card](#contact-card) and checks it against the node code, so nobody can swap in another card. The node code is public, and it does not expire. See [Add a friend](./features/add-a-friend.md "add-a-friend").
 
 ### On the road
 
@@ -68,7 +72,7 @@ The address where friends' nodes reach your [public door](#public-door), such as
 
 ### Road screen
 
-The smaller screen that a [trusted](#trusted-device) phone shows [on the road](#on-the-road). From it, you open your services, invite a friend, and show your contact card. See [Mobile app (PWA)](./features/mobile-pwa.md "mobile-pwa").
+The smaller screen that a [trusted](#trusted-device) phone shows [on the road](#on-the-road). From it, you open your services, add a friend, and show your code. See [Mobile app (PWA)](./features/mobile-pwa.md "mobile-pwa").
 
 ### Service door
 
