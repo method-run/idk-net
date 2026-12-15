@@ -4,14 +4,14 @@
 # root package-lock.json, so each server stage copies the root package files and
 # every workspace's package.json, then installs only the gateway's dependencies.
 
-FROM node:22-alpine AS client-build
+FROM node:24-alpine AS client-build
 WORKDIR /app
 COPY gateway/client/package.json gateway/client/package-lock.json gateway/client/
 RUN cd gateway/client && npm ci
 COPY gateway/client/ gateway/client/
 RUN cd gateway/client && npm run build
 
-FROM node:22-alpine AS server-build
+FROM node:24-alpine AS server-build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY gateway/server/package.json gateway/server/
@@ -21,7 +21,7 @@ RUN npm ci --workspace=@idk-net/gateway
 COPY gateway/server/ gateway/server/
 RUN npm run build --workspace=@idk-net/gateway
 
-FROM node:22-alpine
+FROM node:24-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY gateway/server/package.json gateway/server/
