@@ -1,30 +1,54 @@
+import * as ed from '@noble/ed25519';
+import { X509Certificate } from 'node:crypto';
 import { computeHashDomain } from './hash-domain.js';
+import { computeNodeCode, isNodeCode, mldsaSign, mldsaVerify, parseMldsaPublicKey } from './node-code.js';
+import { parsePublicKey } from './keys.js';
 import { isPrivateOrReservedIp } from '../net/ip-classify.js';
 
+/**
+ * A contact card, version 4: what a friend's node needs to reach and trust yours.
+ * Friends' nodes get it over the network, in a signed card (`SignedCard`), and check it
+ * against the node code that their owner scanned. Versions 2 and 3 are gone: the owner
+ * swaps node codes again with each friend.
+ */
 export interface ContactCard {
-  version: 2 | 3;
+  version: 4;
   nickname: string;
+  /** The Ed25519 key (`ed25519:`). */
   public_key: string;
+  /** The ML-DSA-87 key (`mldsa87:`). */
+  mldsa_public_key: string;
+  /** The `.idknet` name: the first 8 hex characters of SHA-256 over the Ed25519 key. */
   hash_domain: string;
   endpoints: string[];
-  // v3 only — SHA-256 fingerprint of the peer's served TLS leaf in lowercase hex (legacy
-  // leaf-pinning; breaks on cert rotation, so tls_ca is preferred when present).
-  tls_fingerprint?: string;
-  // Additive (any version): the peer's personal CA certificate (PEM). When present, peers
-  // pin THIS (rotation-proof — the CA is stable ~10y) instead of the leaf fingerprint.
-  // Un-upgraded nodes ignore the field and fall back to tls_fingerprint, so it needs no
-  // version bump — mixed networks still peer, degrading to leaf-pinning.
-  tls_ca?: string;
+  /** The personal CA (P-384, PEM). Browsers on your devices trust it; friends' nodes do not use it. */
+  tls_ca: string;
+  /** The node CA (ML-DSA-87, PEM). Friends' nodes pin it for calls to your door. */
+  node_ca: string;
 }
 
-// Bump when the card schema changes in a BREAKING way. tls_ca is additive (not breaking).
-const SUPPORTED_VERSIONS = [2, 3];
+/**
+ * A card as it travels between nodes: the exact JSON text that the node signed, and the
+ * two signatures over it. `payload` is the card plus `issued_at`, so a card update can
+ * not be replaced by an older card.
+ */
+export interface SignedCard {
+  version: 4;
+  payload: string;
+  sig_ed25519: string;
+  sig_mldsa87: string;
+}
+
+const CARD_VERSION = 4;
+// Separates card signatures from request signatures made with the same keys.
+const CARD_SIGNATURE_LABEL = 'idk-net card v4\n';
+const ED25519_SEED_SIZE = 32;
+// A card is about 21 KB; refuse anything far larger before parsing it.
+const MAX_SIGNED_CARD_CHARS = 64 * 1024;
 
 /**
  * Return the primary (reachable) endpoint for a peer or contact card, or undefined.
- * Today the schema permits multiple endpoints but every consumer picks endpoints[0].
- * Going through this helper makes that convention explicit and gives us a single
- * place to evolve the selection rule (e.g., prefer https over http, try fallbacks).
+ * Every consumer picks endpoints[0]; this helper is the one place to change that rule.
  *
  * @complexity O(1)
  */
@@ -35,50 +59,124 @@ export function primaryEndpoint(card: { endpoints: string[] }): string | undefin
 // 8 lowercase hex chars (e.g., "3f8a1c2b")
 const HASH_DOMAIN_PATTERN = /^[0-9a-f]{8}$/;
 
-// 64 lowercase hex chars — SHA-256 cert fingerprint.
-const FINGERPRINT_PATTERN = /^[0-9a-f]{64}$/;
-
 /**
- * Create a contact card from the node's identity for sharing with peers.
- * Emits v3 when a TLS fingerprint is provided so peers can pin our cert; v2 otherwise.
- * Used by the identity API route to build the shareable card.
+ * Make this node's contact card from its identity.
+ * Used by the identity service; the node signs it with `signCard` before it sends it.
  *
  * @complexity O(1)
  */
 export function createContactCard(identity: {
   nickname: string;
   publicKey: string;
+  mldsaPublicKey: string;
   endpoints?: string[];
-  tlsFingerprint?: string;
-  /** The node's personal CA cert (PEM). Emitted as tls_ca so peers pin the CA, not the leaf. */
-  caCertPem?: string;
+  caCertPem: string;
+  nodeCaCertPem: string;
 }): ContactCard {
-  const base = {
+  return {
+    version: CARD_VERSION,
     nickname: identity.nickname,
     public_key: identity.publicKey,
+    mldsa_public_key: identity.mldsaPublicKey,
     hash_domain: computeHashDomain(identity.publicKey),
     endpoints: identity.endpoints ?? [],
-    // Additive — carry the CA when we have one, regardless of card version.
-    ...(identity.caCertPem ? { tls_ca: identity.caCertPem } : {}),
+    tls_ca: identity.caCertPem,
+    node_ca: identity.nodeCaCertPem,
   };
-
-  if (identity.tlsFingerprint) {
-    return {
-      version: 3,
-      ...base,
-      tls_fingerprint: identity.tlsFingerprint,
-    };
-  }
-
-  return { version: 2, ...base };
 }
 
 /**
- * Validate a contact card structure before trusting its contents.
- * Collects all errors rather than failing fast — better UX for debugging.
- * Used when receiving contact cards from peers via the add-peer API.
+ * Sign a card with both node keys. Used when a node sends its card to a friend's node:
+ * the card fetch, the invite, and a card update.
  *
- * @complexity O(n) in number of endpoints
+ * @complexity O(n) in the card size, plus one Ed25519 and one ML-DSA-87 signature
+ */
+export async function signCard(
+  card: ContactCard,
+  keys: { ed25519PrivateKey: Uint8Array; mldsaPrivateKeyDer: Uint8Array },
+  issuedAt: Date = new Date(),
+): Promise<SignedCard> {
+  const payload = JSON.stringify({ ...card, issued_at: issuedAt.toISOString() });
+  const message = cardMessage(payload);
+  const edSignature = await ed.signAsync(message, keys.ed25519PrivateKey.slice(0, ED25519_SEED_SIZE));
+
+  return {
+    version: CARD_VERSION,
+    payload,
+    sig_ed25519: Buffer.from(edSignature).toString('base64'),
+    sig_mldsa87: mldsaSign(message, keys.mldsaPrivateKeyDer).toString('base64'),
+  };
+}
+
+export type OpenedCard =
+  { ok: true; card: ContactCard; issuedAt: Date; nodeCode: string } | { ok: false; error: string; details?: string[] };
+
+/**
+ * Check a signed card and read it: the fields, both signatures, and, when given, the node
+ * code that the owner scanned. Used by every route that takes a friend's card.
+ *
+ * @complexity O(n) in the card size, plus one Ed25519 and one ML-DSA-87 verification
+ */
+export async function openSignedCard(
+  signed: unknown,
+  /** The node code that the owner scanned or pasted. Left out: the card only has to be self-consistent. */
+  expectedNodeCode?: string,
+): Promise<OpenedCard> {
+  if (!signed || typeof signed !== 'object') return { ok: false, error: 'The card must be an object' };
+
+  const s = signed as Record<string, unknown>;
+
+  if (s.version !== CARD_VERSION) return { ok: false, error: `Unsupported card version: ${String(s.version)}` };
+
+  if (typeof s.payload !== 'string' || typeof s.sig_ed25519 !== 'string' || typeof s.sig_mldsa87 !== 'string') {
+    return { ok: false, error: 'The card needs payload, sig_ed25519, and sig_mldsa87' };
+  }
+
+  if (s.payload.length > MAX_SIGNED_CARD_CHARS) return { ok: false, error: 'The card is too large' };
+
+  let parsed: Record<string, unknown>;
+
+  try {
+    parsed = JSON.parse(s.payload) as Record<string, unknown>;
+  } catch {
+    return { ok: false, error: 'The card payload is not JSON' };
+  }
+
+  const { issued_at: issuedAtText, ...fields } = parsed;
+  const issuedAt = typeof issuedAtText === 'string' ? new Date(issuedAtText) : new Date(NaN);
+  const errors = validateContactCard(fields);
+
+  if (Number.isNaN(issuedAt.getTime())) errors.push('Missing or invalid issued_at');
+  if (errors.length > 0) return { ok: false, error: 'Invalid contact card', details: errors };
+
+  const card = fields as unknown as ContactCard;
+  const nodeCode = computeNodeCode(card.public_key, card.mldsa_public_key);
+
+  if (expectedNodeCode !== undefined && nodeCode !== expectedNodeCode) {
+    return { ok: false, error: 'The card does not match the node code' };
+  }
+
+  const message = cardMessage(s.payload);
+  const edOk = await ed
+    .verifyAsync(Buffer.from(s.sig_ed25519, 'base64'), message, parsePublicKey(card.public_key))
+    .catch(() => false);
+
+  if (!edOk || !mldsaVerify(message, Buffer.from(s.sig_mldsa87, 'base64'), card.mldsa_public_key)) {
+    return { ok: false, error: 'The card signatures are not valid' };
+  }
+
+  return { ok: true, card, issuedAt, nodeCode };
+}
+
+function cardMessage(payload: string): Uint8Array {
+  return new TextEncoder().encode(`${CARD_SIGNATURE_LABEL}${payload}`);
+}
+
+/**
+ * Check the fields of a card's content. Collects all errors, for better debugging.
+ * Used by openSignedCard; the signatures and the node code are checked there.
+ *
+ * @complexity O(n) in the number of endpoints
  */
 export function validateContactCard(card: unknown): string[] {
   const errors: string[] = [];
@@ -90,51 +188,41 @@ export function validateContactCard(card: unknown): string[] {
 
   const c = card as Record<string, unknown>;
 
-  if (typeof c.version !== 'number') {
-    errors.push('Missing or invalid version');
-  } else if (!SUPPORTED_VERSIONS.includes(c.version)) {
-    errors.push(`Unsupported version: ${c.version}`);
-  }
+  if (c.version !== CARD_VERSION) errors.push(`Unsupported version: ${String(c.version)}`);
 
   if (!c.nickname || typeof c.nickname !== 'string') {
     errors.push('Missing nickname');
   }
 
-  if (!c.public_key || typeof c.public_key !== 'string') {
+  let edKeyOk = false;
+
+  if (typeof c.public_key !== 'string') {
     errors.push('Missing public_key');
-  } else if (!c.public_key.startsWith('ed25519:')) {
-    errors.push('Invalid public_key format');
-  }
-
-  if (!c.hash_domain || typeof c.hash_domain !== 'string') {
-    errors.push('Missing hash_domain');
-  } else if (!HASH_DOMAIN_PATTERN.test(c.hash_domain)) {
-    errors.push('Invalid hash_domain format: must be 8 lowercase hex chars');
-  }
-
-  // hash_domain must actually derive from public_key. Without this, a hostile
-  // card can carry a well-formed hash_domain that shadows an existing trusted
-  // peer's (a confused-deputy / trust-store shadowing attack), since outbound
-  // routing and lookups key on hash_domain. Only checkable when both fields are
-  // individually well-formed.
-  if (
-    typeof c.public_key === 'string' &&
-    c.public_key.startsWith('ed25519:') &&
-    typeof c.hash_domain === 'string' &&
-    HASH_DOMAIN_PATTERN.test(c.hash_domain)
-  ) {
-    let derived: string | null = null;
-
+  } else {
     try {
-      derived = computeHashDomain(c.public_key);
+      parsePublicKey(c.public_key);
+      edKeyOk = true;
     } catch {
-      // public_key isn't a parseable key; the format checks above already recorded
-      // what they could — skip the derivation comparison rather than double-report.
+      errors.push('Invalid public_key');
     }
+  }
 
-    if (derived !== null && derived !== c.hash_domain) {
-      errors.push('hash_domain does not match public_key');
+  if (typeof c.mldsa_public_key !== 'string') {
+    errors.push('Missing mldsa_public_key');
+  } else {
+    try {
+      parseMldsaPublicKey(c.mldsa_public_key);
+    } catch {
+      errors.push('Invalid mldsa_public_key');
     }
+  }
+
+  // hash_domain must derive from public_key, so a card can not shadow another friend's
+  // `.idknet` name (outbound routing and lookups key on it).
+  if (typeof c.hash_domain !== 'string' || !HASH_DOMAIN_PATTERN.test(c.hash_domain)) {
+    errors.push('Invalid hash_domain format: must be 8 lowercase hex chars');
+  } else if (edKeyOk && computeHashDomain(c.public_key as string) !== c.hash_domain) {
+    errors.push('hash_domain does not match public_key');
   }
 
   if (!('endpoints' in c)) {
@@ -148,57 +236,71 @@ export function validateContactCard(card: unknown): string[] {
         break;
       }
 
-      // Reject control characters (incl. CR, LF, NUL) before URL parsing.
-      // The WHATWG URL parser silently strips them, which would let a hostile peer
-      // smuggle log-injection payloads through validation and into our log lines.
-      if (/[\x00-\x1f\x7f]/.test(ep)) {
-        errors.push('Endpoint contains control characters');
-        continue;
-      }
+      const error = endpointError(ep);
 
-      try {
-        const url = new URL(ep);
-
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-          errors.push(`Invalid endpoint scheme: ${url.protocol} (must be http or https)`);
-        }
-
-        const hostname = url.hostname;
-
-        // Reject internal/private hosts to prevent SSRF — a peer's advertised
-        // endpoint must be publicly routable. isPrivateOrReservedIp covers IPv4,
-        // IPv6, IPv4-mapped IPv6, and CGNAT (bracketed IPv6 literals bypassed the
-        // old IPv4-only regex, and CGNAT 100.64/10 wasn't covered at all).
-        if (
-          hostname === 'localhost' ||
-          hostname.endsWith('.local') ||
-          hostname.endsWith('.internal') ||
-          isPrivateOrReservedIp(hostname)
-        ) {
-          errors.push(`Endpoint uses a private/internal address: ${hostname}`);
-        }
-      } catch {
-        errors.push(`Invalid endpoint URL: ${ep}`);
-      }
+      if (error) errors.push(error);
     }
   }
 
-  // v3 requires a properly-formatted TLS fingerprint. v2 ignores the field entirely.
-  if (c.version === 3) {
-    if (typeof c.tls_fingerprint !== 'string') {
-      errors.push('Missing tls_fingerprint (required for v3)');
-    } else if (!FINGERPRINT_PATTERN.test(c.tls_fingerprint)) {
-      errors.push('Invalid tls_fingerprint format: must be 64 lowercase hex chars');
-    }
+  if (typeof c.tls_ca !== 'string' || !c.tls_ca.includes('-----BEGIN CERTIFICATE-----')) {
+    errors.push('Invalid tls_ca: must be a PEM certificate');
   }
 
-  // tls_ca is optional (additive) — but if present it must be a PEM certificate, so a
-  // malformed value is caught here rather than at TLS-pin time.
-  if ('tls_ca' in c && c.tls_ca !== undefined) {
-    if (typeof c.tls_ca !== 'string' || !c.tls_ca.includes('-----BEGIN CERTIFICATE-----')) {
-      errors.push('Invalid tls_ca: must be a PEM certificate');
-    }
+  if (typeof c.node_ca !== 'string' || !isMldsaCaCert(c.node_ca)) {
+    errors.push('Invalid node_ca: must be an ML-DSA-87 CA certificate (PEM)');
   }
 
   return errors;
 }
+
+/**
+ * Check one address that this node will call: a public http(s) URL, with no control
+ * characters. Null when it is fine. Used for card endpoints and for the address in a
+ * scanned code, which the node calls before it has the card.
+ *
+ * @complexity O(n) in the address length
+ */
+export function endpointError(ep: string): string | null {
+  // Reject control characters (incl. CR, LF, NUL) before URL parsing. The WHATWG URL
+  // parser silently strips them, which would let a hostile peer smuggle log-injection
+  // payloads through validation and into our log lines.
+  if (/[\x00-\x1f\x7f]/.test(ep)) return 'Endpoint contains control characters';
+
+  let url: URL;
+
+  try {
+    url = new URL(ep);
+  } catch {
+    return `Invalid endpoint URL: ${ep}`;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return `Invalid endpoint scheme: ${url.protocol} (must be http or https)`;
+  }
+
+  const hostname = url.hostname;
+
+  // Reject internal/private hosts to prevent SSRF — an address this node calls must be
+  // publicly routable. isPrivateOrReservedIp covers IPv4, IPv6, IPv4-mapped IPv6, and CGNAT.
+  if (
+    hostname === 'localhost' ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal') ||
+    isPrivateOrReservedIp(hostname)
+  ) {
+    return `Endpoint uses a private/internal address: ${hostname}`;
+  }
+
+  return null;
+}
+
+function isMldsaCaCert(pem: string): boolean {
+  try {
+    const cert = new X509Certificate(pem);
+    return cert.ca && cert.publicKey.asymmetricKeyType === 'ml-dsa-87';
+  } catch {
+    return false;
+  }
+}
+
+export { isNodeCode };

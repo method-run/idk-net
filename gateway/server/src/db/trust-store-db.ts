@@ -3,7 +3,11 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { trustedPeers } from './schema.js';
 import type * as schema from './schema.js';
 
-export type PeerStatus = 'trusted' | 'blocked' | 'pending_inbound' | 'invited' | 'invite_failed';
+/**
+ * invited: you scanned or pasted their node code, and their node has not added yours yet.
+ * trusted: both of you added each other. invite_failed: their card could not be fetched or checked.
+ */
+export type PeerStatus = 'trusted' | 'blocked' | 'invited' | 'invite_failed';
 
 export interface TrustStorePeer {
   id: string;
@@ -23,6 +27,22 @@ export interface TrustStorePeer {
   cardNextAttemptAt: Date | null;
   cardFailedAttempts: number;
   cardLastError: string | null;
+  /** The node code that you scanned or pasted for this friend. */
+  nodeCode: string | null;
+  /** The friend's ML-DSA-87 key, from their card. Their requests must carry a signature by it. */
+  mldsaPublicKey: string | null;
+  /** The friend's node CA (ML-DSA-87). Calls to their door pin it. */
+  nodeCaCertPem: string | null;
+  /** When the friend signed the card you hold. An update must be newer. */
+  cardIssuedAt: Date | null;
+}
+
+/** The fields that a friend's card v4 sets. */
+export interface PeerCardFields {
+  nodeCode?: string | null;
+  mldsaPublicKey?: string | null;
+  nodeCaCertPem?: string | null;
+  cardIssuedAt?: Date | null;
 }
 
 /** The card-delivery fields of a peer, which only the card delivery code changes. */
@@ -32,16 +52,18 @@ export type CardDeliveryUpdate = Partial<
 
 export interface TrustStoreDb {
   listPeers(): Promise<TrustStorePeer[]>;
-  addPeer(data: {
-    nickname: string;
-    publicKey: string;
-    hashDomain: string;
-    endpoints: string[];
-    tlsFingerprint?: string | null;
-    tlsCaCertPem?: string | null;
-    status?: PeerStatus;
-    notes?: string | null;
-  }): Promise<TrustStorePeer>;
+  addPeer(
+    data: {
+      nickname: string;
+      publicKey: string;
+      hashDomain: string;
+      endpoints: string[];
+      tlsFingerprint?: string | null;
+      tlsCaCertPem?: string | null;
+      status?: PeerStatus;
+      notes?: string | null;
+    } & PeerCardFields,
+  ): Promise<TrustStorePeer>;
   updatePeer(
     id: string,
     data: {
@@ -51,12 +73,16 @@ export interface TrustStoreDb {
       endpoints?: string[];
       tlsFingerprint?: string | null;
       tlsCaCertPem?: string | null;
-    } & CardDeliveryUpdate,
+      hashDomain?: string;
+      publicKey?: string;
+    } & CardDeliveryUpdate &
+      PeerCardFields,
   ): Promise<TrustStorePeer | null>;
   removePeer(id: string): Promise<boolean>;
   getPeerById(id: string): Promise<TrustStorePeer | null>;
   getPeerByPublicKey(publicKey: string): Promise<TrustStorePeer | null>;
   getPeerByHashDomain(hashDomain: string): Promise<TrustStorePeer | null>;
+  getPeerByNodeCode(nodeCode: string): Promise<TrustStorePeer | null>;
 }
 
 /**
@@ -100,6 +126,11 @@ export function createTrustStoreDb(db: PostgresJsDatabase<typeof schema>): Trust
 
     async getPeerByHashDomain(hashDomain) {
       const rows = await db.select().from(trustedPeers).where(eq(trustedPeers.hashDomain, hashDomain)).limit(1);
+      return (rows[0] as TrustStorePeer) ?? null;
+    },
+
+    async getPeerByNodeCode(nodeCode) {
+      const rows = await db.select().from(trustedPeers).where(eq(trustedPeers.nodeCode, nodeCode)).limit(1);
       return (rows[0] as TrustStorePeer) ?? null;
     },
   };

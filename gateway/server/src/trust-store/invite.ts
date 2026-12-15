@@ -1,16 +1,22 @@
 import type { FastifyBaseLogger } from 'fastify';
-import { primaryEndpoint, validateContactCard, type ContactCard } from '../crypto/contact-card.js';
+import { endpointError, openSignedCard, primaryEndpoint, type ContactCard } from '../crypto/contact-card.js';
+import { parseCodeText } from '../crypto/node-code.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 import type { PeerStatus, TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 
-// Sending an invite to a friend's node. The Peers page and the road screen both
-// invite a friend, so both routes call inviteFriend here, and the two can not drift.
+// Adding a friend from their code: fetch their card, check it against the node code, and
+// send them an invite. The Peers page and the road screen both add a friend, so both
+// routes call inviteFriend here, and the two can not drift.
 
 const INVITE_PATH = '/peer-rpc/invite';
+/** The door route that gives a node's signed card to whoever knows its node code. */
+export const CARD_PATH = '/peer-rpc/card';
 
 /** The refusal when you try to invite your own node, for example by scanning your own code. */
-export const OWN_CARD_ERROR = "That is your own node's contact card";
+export const OWN_CARD_ERROR = "That is your own node's code";
+/** The refusal when the scan or the paste holds no `IDK4:` code. */
+export const NOT_A_CODE_ERROR = 'That is not an idk-net code. It must contain "IDK4:".';
 
 type InviteStatus = Extract<PeerStatus, 'invited' | 'trusted' | 'invite_failed'>;
 
@@ -20,24 +26,21 @@ interface SignedPeerRpcOptions {
   path: string;
   /** Already-stringified JSON body, exactly as it will be signed and sent. */
   body: string;
-  /** Peer's TLS cert SHA-256 fingerprint. When set on an HTTPS endpoint, the request pins it. */
-  tlsFingerprint?: string;
-  /** Peer's personal CA cert (PEM). Preferred over tlsFingerprint (rotation-proof). */
-  caCertPem?: string;
-  /** Peer's hash domain: the call asks for `<hash>.idknet` by name. */
-  hashDomain?: string;
+  /** The friend's node CA (PEM). The call trusts only it. */
+  nodeCaPem: string;
+  /** The friend's hash domain: the call asks for `<hash>.idknet` by name. */
+  hashDomain: string;
   log: FastifyBaseLogger;
 }
 
 /**
- * Sign and send a peer-RPC request, returning the response status and raw body.
- * Centralizes the sign + pin + log pattern used by invite and accept-back.
- * Used by `sendInvite` and the accept-back block inside POST /peers/:id/accept.
+ * Sign a peer-RPC request with both node keys and send it, pinned to the friend's node CA.
+ * Returns the response status and raw body. Used by sendInvite.
  *
  * @complexity O(1) plus network round-trip and response body size
  */
 export async function sendSignedPeerRpc(options: SignedPeerRpcOptions): Promise<{ status: number; body: string }> {
-  const { identityService, endpoint, path, body, tlsFingerprint, caCertPem, hashDomain, log } = options;
+  const { identityService, endpoint, path, body, nodeCaPem, hashDomain, log } = options;
   const headers = await identityService.signRequest('POST', path, body);
   const url = new URL(`${endpoint}${path}`);
 
@@ -47,8 +50,7 @@ export async function sendSignedPeerRpc(options: SignedPeerRpcOptions): Promise<
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
       body,
-      tlsFingerprint,
-      caCertPem,
+      nodeCaPem,
       hashDomain,
     });
   } catch (err) {
@@ -57,54 +59,41 @@ export async function sendSignedPeerRpc(options: SignedPeerRpcOptions): Promise<
   }
 }
 
+/** Where to send an invite: what the node knows about the friend from their checked card. */
+export interface InviteTarget {
+  endpoint: string | undefined;
+  nodeCaPem: string | null;
+  hashDomain: string;
+}
+
 /**
- * Send a signed invite to a peer's endpoint and return the resulting status.
- * Returns 'trusted' if the peer already accepted (mutual flag), 'invited' on
- * success, or 'invite_failed' on network/identity errors.
- * Used by POST /peers and POST /peers/:id/retry.
+ * Send this node's signed card to a friend's door as an invite.
+ * Returns 'trusted' when the friend's node already holds our node code (the "mutual"
+ * answer), 'invited' when it answers "not yet", or 'invite_failed' when it can not be
+ * reached. Used by inviteFriend and by POST /peers/:id/retry.
  *
  * @complexity O(1) plus network round-trip
  */
 export async function sendInvite(
   identityService: IdentityService,
-  endpoint: string | undefined,
+  target: InviteTarget,
   log: FastifyBaseLogger,
-  note?: string,
-  /** Peer's TLS cert SHA-256 fingerprint. When set on an HTTPS endpoint, the request pins it. */
-  tlsFingerprint?: string,
-  /** Peer's personal CA cert (PEM). Preferred over tlsFingerprint (rotation-proof). */
-  caCertPem?: string,
-  /** Peer's hash domain: the call asks for `<hash>.idknet` by name. */
-  hashDomain?: string,
 ): Promise<InviteStatus> {
-  if (!endpoint) return 'invite_failed';
-
-  const identity = await identityService.getIdentity();
-
-  if (!identity) return 'invite_failed';
-
-  const bodyObj: { contactCard: typeof identity.contactCard; note?: string } = {
-    contactCard: identity.contactCard,
-  };
-
-  if (note) {
-    bodyObj.note = note;
-  }
+  if (!target.endpoint || !target.nodeCaPem) return 'invite_failed';
 
   try {
     const result = await sendSignedPeerRpc({
       identityService,
-      endpoint,
+      endpoint: target.endpoint,
       path: INVITE_PATH,
-      body: JSON.stringify(bodyObj),
-      tlsFingerprint,
-      caCertPem,
-      hashDomain,
+      body: JSON.stringify({ signedCard: await identityService.getSignedCard() }),
+      nodeCaPem: target.nodeCaPem,
+      hashDomain: target.hashDomain,
       log,
     });
 
     if (result.status < 200 || result.status >= 300) {
-      log.warn({ endpoint, status: result.status }, 'invite returned non-2xx');
+      log.warn({ endpoint: target.endpoint, status: result.status }, 'invite returned non-2xx');
       return 'invite_failed';
     }
 
@@ -113,18 +102,67 @@ export async function sendInvite(
     try {
       resBody = JSON.parse(result.body) as { ok: boolean; mutual?: boolean };
     } catch {
-      log.warn({ endpoint, bodyPreview: result.body.slice(0, 200) }, 'invite response is not valid JSON');
+      log.warn(
+        { endpoint: target.endpoint, bodyPreview: result.body.slice(0, 200) },
+        'invite response is not valid JSON',
+      );
       return 'invite_failed';
     }
 
-    // Remote peer already accepted — connection is mutually trusted
-    if (resBody.mutual) return 'trusted';
-
-    return 'invited';
+    return resBody.mutual ? 'trusted' : 'invited';
   } catch {
     // Error already logged by sendSignedPeerRpc
     return 'invite_failed';
   }
+}
+
+/** A friend's card, fetched from their door and checked against their node code. */
+export type FetchCardResult = { ok: true; card: ContactCard; issuedAt: Date } | { ok: false; error: string };
+
+/**
+ * Fetch a friend's signed card from their door, and check it against the node code that
+ * the owner scanned or pasted. The fetch needs no certificate check: the node code is the
+ * trust anchor. Used by inviteFriend.
+ *
+ * @complexity O(n) in the card size, plus one network round trip
+ */
+export async function fetchFriendCard(address: string, nodeCode: string): Promise<FetchCardResult> {
+  let url: URL;
+
+  try {
+    url = new URL(`${CARD_PATH}/${nodeCode}`, address);
+  } catch {
+    return { ok: false, error: 'The address in the code is not valid' };
+  }
+
+  let response: { status: number; body: string };
+
+  try {
+    response = await pinnedRequest({ url, method: 'GET', headers: {}, unverified: true });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `Could not reach your friend's node: ${reason}` };
+  }
+
+  if (response.status === 404) {
+    return { ok: false, error: "Your friend's node does not have that code. Check the code and the address." };
+  }
+
+  if (response.status !== 200) return { ok: false, error: `Your friend's node answered ${response.status}` };
+
+  let signed: unknown;
+
+  try {
+    signed = JSON.parse(response.body);
+  } catch {
+    return { ok: false, error: "Your friend's node did not send a card" };
+  }
+
+  const opened = await openSignedCard(signed, nodeCode);
+
+  if (!opened.ok) return { ok: false, error: `The card does not match the code: ${opened.error}` };
+
+  return { ok: true, card: opened.card, issuedAt: opened.issuedAt };
 }
 
 export interface InviteFriendDeps {
@@ -133,64 +171,81 @@ export interface InviteFriendDeps {
   log: FastifyBaseLogger;
 }
 
-/** The HTTP reply for an invite: the saved friend, or why the card was refused. */
+/** The HTTP reply for an invite: the saved friend, or why the code was refused. */
 export type InviteFriendResult =
-  { statusCode: 201; body: TrustStorePeer } | { statusCode: 400 | 409; body: { error: string; details?: string[] } };
+  | { statusCode: 201; body: TrustStorePeer }
+  | { statusCode: 400 | 409 | 502; body: { error: string; details?: string[] } };
 
 /**
- * Invite a friend from their contact card: check the card, send the invite to their
- * node, and save them with the result (invited, trusted if they already accepted, or
- * invite_failed so you can retry). Used by POST /peers on the dashboard and by the
- * road screen's POST /device-rpc/peer-invite.
+ * Add a friend from their code text: fetch their card, check it against the node code,
+ * save them, and send them an invite. The friend ends as trusted (they already scanned
+ * you), invited (they have not yet), or invite_failed (their door did not answer the
+ * invite; retry later). Used by POST /peers on the dashboard and by the road screen's
+ * POST /device-rpc/peer-invite.
  *
- * @complexity O(1) plus one network round trip
+ * @complexity O(1) plus two network round trips
  */
 export async function inviteFriend(
   deps: InviteFriendDeps,
-  contactCard: unknown,
+  codeText: unknown,
   note?: string,
 ): Promise<InviteFriendResult> {
-  const errors = validateContactCard(contactCard);
+  const code = typeof codeText === 'string' ? parseCodeText(codeText) : null;
 
-  if (errors.length > 0) {
-    return { statusCode: 400, body: { error: 'Invalid contact card', details: errors } };
-  }
+  if (!code) return { statusCode: 400, body: { error: NOT_A_CODE_ERROR } };
 
-  const card = contactCard as ContactCard;
   const own = await deps.identityService.getIdentity();
 
-  // Your own node would accept its own invite as a friend asking to connect, and then
-  // the save below would collide with it. Refuse before anything is sent.
-  if (own && own.publicKey === card.public_key) {
-    return { statusCode: 400, body: { error: OWN_CARD_ERROR } };
+  // Your own door would answer with your own card, and the save would collide with it.
+  if (own && own.nodeCode === code.nodeCode) return { statusCode: 400, body: { error: OWN_CARD_ERROR } };
+
+  // The node calls this address before it has a card, so it gets the card's address rules.
+  const addressError = endpointError(code.address);
+
+  if (addressError)
+    return { statusCode: 400, body: { error: `The address in the code can not be used: ${addressError}` } };
+
+  if (await deps.trustStoreDb.getPeerByNodeCode(code.nodeCode)) {
+    return { statusCode: 409, body: { error: 'You already added this friend' } };
   }
 
-  const existing = await deps.trustStoreDb.getPeerByPublicKey(card.public_key);
+  const fetched = await fetchFriendCard(code.address, code.nodeCode);
 
-  if (existing) {
-    return { statusCode: 409, body: { error: 'Peer with this public key already exists' } };
+  if (!fetched.ok) return { statusCode: 502, body: { error: fetched.error } };
+
+  const { card, issuedAt } = fetched;
+
+  if (await deps.trustStoreDb.getPeerByPublicKey(card.public_key)) {
+    return { statusCode: 409, body: { error: 'You already added this friend' } };
   }
 
-  const status = await sendInvite(
-    deps.identityService,
-    primaryEndpoint(card),
-    deps.log,
-    note,
-    card.tls_fingerprint,
-    card.tls_ca,
-    card.hash_domain,
-  );
-
+  // Save first: the friend's invite may arrive while ours is on the way, and it must find us.
   const peer = await deps.trustStoreDb.addPeer({
     nickname: card.nickname,
     publicKey: card.public_key,
     hashDomain: card.hash_domain,
     endpoints: card.endpoints,
-    tlsFingerprint: card.tls_fingerprint ?? null,
-    tlsCaCertPem: card.tls_ca ?? null,
-    status,
+    tlsCaCertPem: card.tls_ca,
+    nodeCode: code.nodeCode,
+    mldsaPublicKey: card.mldsa_public_key,
+    nodeCaCertPem: card.node_ca,
+    cardIssuedAt: issuedAt,
+    status: 'invited',
     notes: note ?? null,
   });
 
-  return { statusCode: 201, body: peer };
+  const status = await sendInvite(
+    deps.identityService,
+    { endpoint: primaryEndpoint(card), nodeCaPem: card.node_ca, hashDomain: card.hash_domain },
+    deps.log,
+  );
+
+  // The friend's own invite may have made them trusted while ours was on the way.
+  const current = await deps.trustStoreDb.getPeerById(peer.id);
+
+  if (current?.status === 'trusted' || status === 'invited') return { statusCode: 201, body: current ?? peer };
+
+  const updated = await deps.trustStoreDb.updatePeer(peer.id, { status });
+
+  return { statusCode: 201, body: updated ?? peer };
 }

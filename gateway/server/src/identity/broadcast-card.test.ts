@@ -38,13 +38,17 @@ function makeIdentityService(): IdentityService {
         publicKey: 'ed25519:meeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee=',
         nodeUrl: null,
         contactCard: {
-          version: 3 as const,
+          version: 4 as const,
           nickname: 'me',
           public_key: 'ed25519:meeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee=',
+          mldsa_public_key: 'mldsa87:mock',
           hash_domain: '00000000',
           endpoints: ['https://mynode.example.com:8443'],
-          tls_fingerprint: 'f'.repeat(64),
+          tls_ca: 'personal CA',
+          node_ca: 'node CA',
         },
+        nodeCode: 'm'.repeat(64),
+        codeText: `IDK4:${'m'.repeat(64)};https://mynode.example.com:8443;me`,
       };
     },
     async getTlsCert() {
@@ -120,7 +124,13 @@ function makeIdentityService(): IdentityService {
     async updateNickname() {},
     async updateNodeUrl() {},
     async signRequest() {
-      return { 'X-IDK-Signature': 'mock-sig', 'X-IDK-PublicKey': 'ed25519:mock' };
+      return { 'X-IDK-Signature': 'mock-sig', 'X-IDK-PublicKey': 'ed25519:mock', 'X-IDK-Signature-PQ': 'mock-pq' };
+    },
+    async getSignedCard() {
+      return { version: 4 as const, payload: '{}', sig_ed25519: 'e', sig_mldsa87: 'm' };
+    },
+    async getNodeTls() {
+      return null;
     },
   };
 }
@@ -136,7 +146,7 @@ test('broadcastContactCard sends to every trusted peer and reports counts', asyn
     publicKey: 'ed25519:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=',
     hashDomain: 'abcd1234',
     endpoints: ['https://alice.example.com:8443'],
-    tlsFingerprint: 'a'.repeat(64),
+    nodeCaCertPem: 'a node CA',
     status: 'trusted',
   });
   await mockTrust.addPeer({
@@ -144,7 +154,7 @@ test('broadcastContactCard sends to every trusted peer and reports counts', asyn
     publicKey: 'ed25519:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb=',
     hashDomain: 'efef5678',
     endpoints: ['https://bob.example.com:8443'],
-    tlsFingerprint: 'b'.repeat(64),
+    nodeCaCertPem: 'b node CA',
     status: 'trusted',
   });
 
@@ -164,11 +174,12 @@ test('broadcastContactCard sends to every trusted peer and reports counts', asyn
     ]),
   );
 
-  // Body should be a JSON-encoded contactCard wrapper.
-  const firstBody = vi.mocked(pinnedRequest).mock.calls[0][0].body;
-  expect(firstBody).toBeDefined();
-  const parsed = JSON.parse(firstBody as string);
-  expect(parsed.contactCard.public_key).toBe('ed25519:meeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee=');
+  // The body is the signed card, and each call pins the friend's node CA.
+  const firstCall = vi.mocked(pinnedRequest).mock.calls[0][0];
+  expect(JSON.parse(firstCall.body as string)).toEqual({
+    signedCard: { version: 4, payload: '{}', sig_ed25519: 'e', sig_mldsa87: 'm' },
+  });
+  expect(firstCall.nodeCaPem).toMatch(/^[ab] node CA$/);
 });
 
 test('broadcastContactCard counts unreachable peers as failed without aborting', async () => {
@@ -177,7 +188,7 @@ test('broadcastContactCard counts unreachable peers as failed without aborting',
     publicKey: 'ed25519:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=',
     hashDomain: 'abcd1234',
     endpoints: ['https://alice.example.com:8443'],
-    tlsFingerprint: 'a'.repeat(64),
+    nodeCaCertPem: 'a node CA',
     status: 'trusted',
   });
   await mockTrust.addPeer({
@@ -185,7 +196,7 @@ test('broadcastContactCard counts unreachable peers as failed without aborting',
     publicKey: 'ed25519:dddddddddddddddddddddddddddddddddddddddddddd=',
     hashDomain: 'beefbeef',
     endpoints: ['https://down.example.com:8443'],
-    tlsFingerprint: 'd'.repeat(64),
+    nodeCaCertPem: 'd node CA',
     status: 'trusted',
   });
 
@@ -206,7 +217,7 @@ test('broadcastContactCard skips non-trusted peers (invited, blocked, etc.)', as
     publicKey: 'ed25519:pendingpendingpendingpendingpendingpendingpe=',
     hashDomain: 'p1pendin',
     endpoints: ['https://pending.example.com:8443'],
-    status: 'pending_inbound',
+    status: 'invited',
   });
   await mockTrust.addPeer({
     nickname: 'blocked',

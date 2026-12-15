@@ -5,6 +5,8 @@ import { computeHashDomain } from '../crypto/hash-domain.js';
 import { generateCa, signLeaf } from '../tls/custom-ca.js';
 import { generateSelfSignedCert } from '../crypto/tls-cert.js';
 import { X509Certificate } from 'node:crypto';
+import { openSignedCard } from '../crypto/contact-card.js';
+import { verifyNodeRequest } from '../crypto/verification.js';
 
 const TEST_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -46,6 +48,9 @@ interface StoredIdentity {
   letsencryptNotAfter: Date | null;
   letsencryptLastAttemptAt: Date | null;
   letsencryptLastError: string | null;
+  mldsaPublicKey?: string | null;
+  nodeCaCertPem?: string | null;
+  nodeLeafCertPem?: string | null;
 }
 
 function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
@@ -62,6 +67,9 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
     },
     async getIdentity() {
       return stored;
+    },
+    async setPostQuantumIdentity(data) {
+      if (stored) Object.assign(stored, data);
     },
     async createIdentity(data) {
       stored = {
@@ -280,8 +288,8 @@ test('getIdentity returns public identity and contact card', async () => {
   expect(identity).not.toBeNull();
   expect(identity!.nickname).toBe('my-node');
   expect(identity!.publicKey).toMatch(/^ed25519:/);
-  // ensureIdentity backfills a TLS cert, so the card emits as v3.
-  expect(identity!.contactCard.version).toBe(3);
+  // ensureIdentity makes the post-quantum key, so the card emits as v4.
+  expect(identity!.contactCard.version).toBe(4);
   expect(identity!.contactCard.public_key).toBe(identity!.publicKey);
 });
 
@@ -564,15 +572,54 @@ test('ensureCustomCa generates + persists a personal CA (key encrypted at rest),
   expect(await service.getCustomCaCert()).toBe(caCert);
 });
 
-test('getIdentity returns a v3 contact card containing the TLS fingerprint', async () => {
-  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+test('ensureIdentity makes the post-quantum key and node CA once, and getIdentity gives a v4 card and code text', async () => {
+  const service = createIdentityService({
+    db: mockDb,
+    encryptionSecret: TEST_SECRET,
+    nodeUrl: 'https://203.0.113.4:8443',
+  });
+  await service.ensureIdentity();
+  const first = mockDb._stored.mldsaPublicKey;
+
   await service.ensureIdentity();
   const identity = await service.getIdentity();
 
-  expect(identity).not.toBeNull();
-  expect(identity!.contactCard.version).toBe(3);
-  expect(identity!.contactCard.tls_fingerprint).toBe(mockDb._stored.tlsFingerprint);
-  expect(identity!.contactCard.tls_fingerprint).toMatch(/^[0-9a-f]{64}$/);
+  expect(mockDb._stored.mldsaPublicKey).toBe(first);
+  expect(identity!.contactCard).toMatchObject({
+    version: 4,
+    mldsa_public_key: first,
+    node_ca: mockDb._stored.nodeCaCertPem,
+  });
+  expect(identity!.codeText).toBe(`IDK4:${identity!.nodeCode};https://203.0.113.4:8443;my-node`);
+});
+
+test('getSignedCard opens with the node code, and signRequest signs with both keys', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  await service.ensureCustomCa();
+  const identity = await service.getIdentity();
+  const opened = await openSignedCard(await service.getSignedCard(), identity!.nodeCode);
+  const headers = await service.signRequest('POST', '/x', 'b');
+  const check = await verifyNodeRequest(
+    'POST',
+    '/x',
+    'b',
+    { signature: headers['X-IDK-Signature'], pqSignature: headers['X-IDK-Signature-PQ'] },
+    { ed25519PublicKey: identity!.publicKey, mldsaPublicKey: identity!.contactCard.mldsa_public_key },
+  );
+
+  expect(opened.ok).toBe(true);
+  expect(check.valid).toBe(true);
+});
+
+test('getNodeTls gives the node leaf for <hash>.idknet', async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  const tls = await service.getNodeTls();
+
+  expect(tls!.servername).toBe(`${mockDb._stored.hashDomain}.idknet`);
+  expect(tls!.certPem).toBe(mockDb._stored.nodeLeafCertPem);
+  expect(tls!.keyPem).toContain('PRIVATE KEY');
 });
 
 test('setDuckdnsConfig encrypts the token at rest and getDuckdnsConfig roundtrips it', async () => {

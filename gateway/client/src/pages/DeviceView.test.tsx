@@ -115,33 +115,34 @@ test('says when there are no services to open', async () => {
   expect(await screen.findByText('No services to open.')).toBeInTheDocument();
 });
 
-test('invite a friend posts the contact card as a signed device request', async () => {
+const BOB_CODE = `IDK4:${'b'.repeat(64)};https://bob:8443;bob`;
+const MY_CODE = `IDK4:${'m'.repeat(64)};${GATEWAY};home-node`;
+
+test("paste a message with a friend's code: the screen sends the code text as a signed device request", async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
   await screen.findByRole('status'); // let the sign-in on start settle
 
-  const card =
-    '{"version":3,"nickname":"bob","public_key":"ed25519:x","hash_domain":"abcd1234","endpoints":["https://bob:8443"]}';
-  // fireEvent (not userEvent.type) — JSON braces confuse userEvent's key syntax.
-  fireEvent.change(screen.getByLabelText('Or paste their contact card'), { target: { value: card } });
-  await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
+  fireEvent.change(screen.getByLabelText('Or paste the message with their code'), {
+    target: { value: `Add me on idk-net: ${BOB_CODE}` },
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
 
   await waitFor(() =>
-    expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', {
-      contactCard: JSON.parse(card),
-    }),
+    expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', { code: BOB_CODE }),
   );
-  expect(await screen.findByText('Invite sent.')).toBeInTheDocument();
+  expect(await screen.findByText(/Now send bob your code/)).toBeInTheDocument();
 });
 
-test('rejects an invite with invalid JSON before hitting the network', async () => {
+test('a paste with no code says so before it reaches the network', async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
   await screen.findByRole('link', { name: 'Open guestbook' }); // the sign-in and services calls on start are done
   vi.mocked(deviceFetch).mockClear();
 
-  fireEvent.change(screen.getByLabelText('Or paste their contact card'), { target: { value: 'not json' } });
-  await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
+  fireEvent.change(screen.getByLabelText('Or paste the message with their code'), { target: { value: 'hello' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 
-  expect(await screen.findByText(/invalid JSON/)).toBeInTheDocument();
+  expect(await screen.findByText(/That is not an idk-net code/)).toBeInTheDocument();
   expect(deviceFetch).not.toHaveBeenCalled();
 });
 
@@ -234,37 +235,44 @@ test('a refusal for a wrong phone clock shows the offline hint, and keeps the ke
   expect(screen.queryByRole('button', { name: 'Enroll this phone again' })).not.toBeInTheDocument();
 });
 
-const BOB = {
-  version: 3,
-  nickname: 'bob',
-  public_key: 'ed25519:x',
-  hash_domain: 'abcd1234',
-  endpoints: ['https://bob:8443'],
-};
-
-test('scan a friend: the screen shows who the code is for, and sends the invite on your yes', async () => {
+test('scan a friend: the screen shows who the code is for, sends it on your yes, then says to show yours', async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
   await screen.findByRole('link', { name: 'Open guestbook' });
   vi.mocked(deviceFetch).mockClear();
 
-  scanText = JSON.stringify(BOB);
+  scanText = BOB_CODE;
   await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
   await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
 
   expect(screen.getByText(/at https:\/\/bob:8443/)).toBeInTheDocument();
   expect(deviceFetch).not.toHaveBeenCalled();
 
-  await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
 
   await waitFor(() =>
-    expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', {
-      contactCard: BOB,
-    }),
+    expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', { code: BOB_CODE }),
   );
-  expect(await screen.findByText('Invite sent.')).toBeInTheDocument();
+  expect(await screen.findByText(/Now show bob your code/)).toBeInTheDocument();
 });
 
-test('scan a QR code that is not a contact card: says so and sends nothing', async () => {
+test('a scan that the friend already answered says you are friends', async () => {
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  await screen.findByRole('link', { name: 'Open guestbook' });
+  vi.mocked(deviceFetch).mockResolvedValueOnce({
+    ok: true,
+    status: 201,
+    json: async () => ({ nickname: 'bob', status: 'trusted' }),
+  } as unknown as Response);
+
+  scanText = BOB_CODE;
+  await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
+
+  expect(await screen.findByText('You and bob are friends.')).toBeInTheDocument();
+});
+
+test('scan a QR code that is not a code: says so and sends nothing', async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
   await screen.findByRole('link', { name: 'Open guestbook' });
   vi.mocked(deviceFetch).mockClear();
@@ -273,71 +281,60 @@ test('scan a QR code that is not a contact card: says so and sends nothing', asy
   await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
   await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
 
-  expect(await screen.findByText('That QR code is not a contact card.')).toBeInTheDocument();
+  expect(await screen.findByText(/That is not an idk-net code/)).toBeInTheDocument();
   expect(deviceFetch).not.toHaveBeenCalled();
 });
 
-test('shows your own contact card as a QR code, from the sign-in reply', async () => {
+// The sign-in reply, with your own code text.
+function signInWithMyCode() {
   vi.mocked(deviceFetch).mockResolvedValueOnce({
     ok: true,
     status: 200,
-    json: async () => ({
-      ok: true,
-      node: { nickname: 'home-node', contactCard: { nickname: 'home-node', endpoints: [GATEWAY] } },
-    }),
+    json: async () => ({ ok: true, node: { nickname: 'home-node', codeText: MY_CODE } }),
   } as unknown as Response);
+}
+
+test('shows your own code as a QR code, from the sign-in reply, with a Share button', async () => {
+  signInWithMyCode();
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
-  expect(await screen.findByRole('heading', { name: 'My contact card' })).toBeInTheDocument();
-  expect(await screen.findByAltText('My contact card QR code')).toHaveAttribute('src', 'data:image/png;base64,QR');
-  expect(screen.getByRole('button', { name: 'Copy my card' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'My code' })).toBeInTheDocument();
+  expect(await screen.findByAltText('My code as a QR code')).toHaveAttribute('src', 'data:image/png;base64,QR');
+  expect(screen.getByRole('button', { name: 'Share my code' })).toBeInTheDocument();
+  expect(screen.getByText(MY_CODE)).toBeInTheDocument();
 });
 
 test('scan your own code: says so, and sends nothing', async () => {
-  const mine = {
-    version: 3,
-    nickname: 'home-node',
-    public_key: 'ed25519:mine',
-    hash_domain: 'aaaa1111',
-    endpoints: [GATEWAY],
-  };
-  vi.mocked(deviceFetch).mockResolvedValueOnce({
-    ok: true,
-    status: 200,
-    json: async () => ({ ok: true, node: { nickname: 'home-node', contactCard: mine } }),
-  } as unknown as Response);
+  signInWithMyCode();
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
-  await screen.findByRole('heading', { name: 'My contact card' });
+  await screen.findByRole('heading', { name: 'My code' });
   await screen.findByRole('link', { name: 'Open guestbook' });
   vi.mocked(deviceFetch).mockClear();
 
-  scanText = JSON.stringify(mine);
+  scanText = MY_CODE;
   await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
   await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
 
-  expect(await screen.findByText(/That’s your own code/)).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Send invite' })).toBeInTheDocument(); // the paste form's button, not a confirm
-  expect(screen.queryByText(/^Invite /)).not.toBeInTheDocument();
+  expect(await screen.findByText(/That is your own code/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add friend' })).not.toBeInTheDocument();
   expect(deviceFetch).not.toHaveBeenCalled();
 });
 
-test("a refused invite shows the node's reason", async () => {
+test("a refused add shows the node's reason", async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
   await screen.findByRole('link', { name: 'Open guestbook' });
   vi.mocked(deviceFetch).mockResolvedValueOnce({
     ok: false,
     status: 409,
-    json: async () => ({ error: 'Peer with this public key already exists' }),
+    json: async () => ({ error: 'You already added this friend' }),
   } as unknown as Response);
 
-  scanText = JSON.stringify(BOB);
+  scanText = BOB_CODE;
   await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
   await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
 
-  expect(
-    await screen.findByText('Couldn’t send the invite: Peer with this public key already exists.'),
-  ).toBeInTheDocument();
+  expect(await screen.findByText('You already added this friend')).toBeInTheDocument();
 });
 
 // Answer the road screen's calls, with these CAs for /device-rpc/ca.

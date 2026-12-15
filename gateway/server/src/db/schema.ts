@@ -78,6 +78,18 @@ export const nodeIdentity = pgTable('node_identity', {
   letsencryptNotAfter: timestamp('letsencrypt_not_after', { withTimezone: true }),
   letsencryptLastAttemptAt: timestamp('letsencrypt_last_attempt_at', { withTimezone: true }),
   letsencryptLastError: text('letsencrypt_last_error'),
+  // The post-quantum half of the node's identity. The ML-DSA-87 key signs beside the
+  // Ed25519 key. The node CA (ML-DSA-87) signs a leaf for `<hash>.idknet`, which the doors
+  // send only to friends' nodes. Private keys are encrypted at rest with the same AEAD.
+  mldsaPublicKey: text('mldsa_public_key'),
+  mldsaPrivateKeyEncrypted: text('mldsa_private_key_encrypted'),
+  mldsaKeyIv: text('mldsa_key_iv'),
+  nodeCaCertPem: text('node_ca_cert_pem'),
+  nodeCaKeyEncrypted: text('node_ca_key_encrypted'),
+  nodeCaKeyIv: text('node_ca_key_iv'),
+  nodeLeafCertPem: text('node_leaf_cert_pem'),
+  nodeLeafKeyEncrypted: text('node_leaf_key_encrypted'),
+  nodeLeafKeyIv: text('node_leaf_key_iv'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -200,6 +212,12 @@ export const trustedPeers = pgTable('trusted_peers', {
   cardNextAttemptAt: timestamp('card_next_attempt_at', { withTimezone: true }),
   cardFailedAttempts: integer('card_failed_attempts').notNull().default(0),
   cardLastError: text('card_last_error'),
+  // From the friend's card v4: the hash of their two keys that you scanned, their
+  // ML-DSA-87 key, the node CA to pin, and when they signed the card you hold.
+  nodeCode: text('node_code').unique(),
+  mldsaPublicKey: text('mldsa_public_key'),
+  nodeCaCertPem: text('node_ca_cert_pem'),
+  cardIssuedAt: timestamp('card_issued_at', { withTimezone: true }),
 });
 
 /**

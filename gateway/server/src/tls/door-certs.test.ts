@@ -6,6 +6,7 @@ import { X509Certificate } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { crossSignCa, generateCa, signLeaf } from './custom-ca.js';
 import { createDoorCertificates, type DoorKind } from './door-certs.js';
+import { generateNodeCa } from './node-ca.js';
 import { DOOR_TLS_OPTIONS, PEER_CLIENT_TLS_OPTIONS } from './policy.js';
 
 const DUCK_NAME = 'alice.duckdns.org';
@@ -80,6 +81,28 @@ test("a caller that asks for the Duck DNS name gets Let's Encrypt; no name and t
   expect(sameCert(await certFor(port), caLeaf.cert)).toBe(true);
   expect(sameCert(await certFor(port, HASH_NAME), caLeaf.cert)).toBe(true);
   expect(sameCert(await certFor(port, 'other.duckdns.org'), caLeaf.cert)).toBe(true);
+});
+
+test("a friend's node that asks for the .idknet name gets the node leaf, which chains to the node CA it pins", async () => {
+  const { caLeaf, le } = await makeCerts();
+  const node = generateNodeCa(HASH_NAME, 'alice');
+  const doors = createDoorCertificates(caLeaf);
+  doors.setLetsEncrypt({ ...le, notAfter: new Date(Date.now() + 60 * DAY_MS) });
+  doors.setNodeLeaf({ servername: HASH_NAME, cert: node.leaf.certPem, key: node.leaf.keyPem });
+  const port = await listen(doors.httpsOptions('public'));
+
+  expect(sameCert(await certFor(port, HASH_NAME), node.leaf.certPem)).toBe(true);
+  expect(sameCert(await certFor(port, DUCK_NAME), le.cert)).toBe(true);
+  expect(sameCert(await certFor(port), caLeaf.cert)).toBe(true);
+
+  // The way a friend's node calls: only the node CA is trusted, and the name is checked.
+  const pinned = await certFor(port, HASH_NAME, {
+    ...PEER_CLIENT_TLS_OPTIONS,
+    rejectUnauthorized: true,
+    ca: node.ca.certPem,
+  });
+
+  expect(new X509Certificate(pinned).publicKey.asymmetricKeyType).toBe('ml-dsa-87');
 });
 
 test("an expired Let's Encrypt certificate is never sent", async () => {

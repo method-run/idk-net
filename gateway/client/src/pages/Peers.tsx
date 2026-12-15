@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useTitle } from '../hooks/useTitle.ts';
-import { QrScanner } from './QrScanner.tsx';
+import { AddFriend, readAddFriendReply } from './AddFriend.tsx';
 
 interface Peer {
   id: string;
   nickname: string;
   publicKey: string;
-  status: 'trusted' | 'blocked' | 'pending_inbound' | 'invited' | 'invite_failed';
+  status: 'trusted' | 'blocked' | 'invited' | 'invite_failed';
   endpoints: string[];
   notes: string | null;
   addedAt: string;
@@ -38,12 +38,8 @@ export function Peers() {
   const [peers, setPeers] = useState<Peer[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [cardInput, setCardInput] = useState('');
-  const [noteInput, setNoteInput] = useState('');
-  const [scanning, setScanning] = useState(false);
-  const [scanned, setScanned] = useState('');
-  // Shown under the add form, where you are looking when you add a peer.
-  const [addError, setAddError] = useState('');
+  // Your own code text, so the add box can catch your own code and show yours after an add.
+  const [ownCodeText, setOwnCodeText] = useState<string | null>(null);
 
   useTitle('Peers');
 
@@ -66,66 +62,23 @@ export function Peers() {
 
   useEffect(() => {
     fetchPeers();
+    fetch('/identity')
+      .then((r) => r.json())
+      .then((data: { codeText?: string }) => setOwnCodeText(data.codeText ?? null))
+      .catch(() => {});
   }, []);
 
-  // Put a scanned card in the form, so you check it and add it the same way as a
-  // pasted card.
-  function handleScan(text: string) {
-    setScanning(false);
-    setAddError('');
-    setScanned('');
-
-    let card: unknown;
-
+  async function addFriend(code: string) {
     try {
-      card = JSON.parse(text);
+      const res = await fetch('/peers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+      return await readAddFriendReply(res);
     } catch {
-      card = null;
+      return { ok: false as const, error: 'Could not reach your node.' };
     }
-
-    if (!card || typeof card !== 'object' || Array.isArray(card)) {
-      setAddError('That QR code is not a contact card.');
-      return;
-    }
-
-    const nickname = 'nickname' in card && typeof card.nickname === 'string' ? card.nickname : 'your friend';
-    setCardInput(JSON.stringify(card, null, 2));
-    setScanned(`Scanned ${nickname}'s card. Check it, then add the peer.`);
-  }
-
-  async function handleAdd(e: React.FormEvent) {
-    e.preventDefault();
-    setAddError('');
-
-    let contactCard;
-
-    try {
-      contactCard = JSON.parse(cardInput);
-    } catch {
-      setAddError('Invalid JSON');
-      return;
-    }
-
-    const payload: { contactCard: unknown; note?: string } = { contactCard };
-
-    if (noteInput.trim()) payload.note = noteInput.trim();
-
-    const res = await fetch('/peers', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setAddError(data.error || 'Failed to add peer');
-      return;
-    }
-
-    setCardInput('');
-    setNoteInput('');
-    setScanned('');
-    await fetchPeers();
   }
 
   async function action(url: string, method: 'POST' | 'DELETE', errMsg: string) {
@@ -156,14 +109,13 @@ export function Peers() {
   }
 
   // Destructive actions confirm first — a removed peer can only be re-added by
-  // re-exchanging contact cards in person.
+  // swapping codes again.
   async function confirmAction(message: string, url: string, method: 'POST' | 'DELETE', errMsg: string) {
     if (!window.confirm(message)) return;
 
     await action(url, method, errMsg);
   }
 
-  const inbound = peers.filter((p) => p.status === 'pending_inbound');
   const trusted = peers.filter((p) => p.status === 'trusted');
   const invited = peers.filter((p) => p.status === 'invited' || p.status === 'invite_failed');
   const blocked = peers.filter((p) => p.status === 'blocked');
@@ -187,9 +139,6 @@ export function Peers() {
       <nav>
         <ul>
           <li>
-            <a href="#inbound">Pending inbound ({inbound.length})</a>
-          </li>
-          <li>
             <a href="#trusted">Trusted ({trusted.length})</a>
           </li>
           <li>
@@ -203,34 +152,7 @@ export function Peers() {
 
       {error && <p role="alert">{error}</p>}
 
-      <section id="inbound">
-        <h3>Pending inbound</h3>
-        {inbound.length === 0 ? (
-          <p>None.</p>
-        ) : (
-          <ul>
-            {inbound.map((p) => (
-              <li key={p.id}>
-                <strong>{p.nickname}</strong> <small>{p.publicKey.slice(0, 16)}…</small>
-                {p.notes && <p>{p.notes}</p>}
-                <button onClick={() => action(`/peers/${p.id}/accept`, 'POST', 'Failed to accept')}>Accept</button>{' '}
-                <button
-                  onClick={() =>
-                    confirmAction(
-                      `Block ${p.nickname}? They'll lose access to your services.`,
-                      `/peers/${p.id}/block`,
-                      'POST',
-                      'Failed to block',
-                    )
-                  }
-                >
-                  Block
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <AddFriend submit={addFriend} ownCodeText={ownCodeText} onAdded={() => void fetchPeers()} />
 
       <section id="trusted">
         <h3>Trusted</h3>
@@ -261,7 +183,7 @@ export function Peers() {
                 <button
                   onClick={() =>
                     confirmAction(
-                      `Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`,
+                      `Remove ${p.nickname}? You'd need to swap codes again to reconnect.`,
                       `/peers/${p.id}`,
                       'DELETE',
                       'Failed to remove',
@@ -274,35 +196,11 @@ export function Peers() {
             ))}
           </ul>
         )}
-
-        <h4>Add peer</h4>
-        {scanning ? (
-          <QrScanner onResult={handleScan} onCancel={() => setScanning(false)} />
-        ) : (
-          <p>
-            <button type="button" onClick={() => setScanning(true)}>
-              Scan their code
-            </button>{' '}
-            Or paste their contact card below.
-          </p>
-        )}
-        {scanned && <p role="status">{scanned}</p>}
-        <form onSubmit={handleAdd}>
-          <div>
-            <label htmlFor="peer-card">Contact card JSON</label>
-            <textarea id="peer-card" value={cardInput} onChange={(e) => setCardInput(e.target.value)} required />
-          </div>
-          <div>
-            <label htmlFor="peer-note">Note (optional)</label>
-            <input id="peer-note" value={noteInput} onChange={(e) => setNoteInput(e.target.value)} />
-          </div>
-          <button type="submit">Add</button>
-        </form>
-        {addError && <p role="alert">{addError}</p>}
       </section>
 
       <section id="invited">
         <h3>Invited</h3>
+        <p>You added them. They become trusted when they add you too.</p>
         {invited.length === 0 ? (
           <p>None.</p>
         ) : (
@@ -310,12 +208,24 @@ export function Peers() {
             {invited.map((p) => (
               <li key={p.id}>
                 <strong>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
-                {p.status === 'invite_failed' && <small>(failed)</small>}{' '}
+                {p.status === 'invite_failed' && <small>(their node did not answer)</small>}{' '}
                 <button onClick={() => action(`/peers/${p.id}/retry`, 'POST', 'Failed to retry')}>Retry</button>{' '}
                 <button
                   onClick={() =>
                     confirmAction(
-                      `Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`,
+                      `Block ${p.nickname}? Their node can not become your friend while blocked.`,
+                      `/peers/${p.id}/block`,
+                      'POST',
+                      'Failed to block',
+                    )
+                  }
+                >
+                  Block
+                </button>{' '}
+                <button
+                  onClick={() =>
+                    confirmAction(
+                      `Remove ${p.nickname}? You'd need to swap codes again to reconnect.`,
                       `/peers/${p.id}`,
                       'DELETE',
                       'Failed to remove',
@@ -343,7 +253,7 @@ export function Peers() {
                 <button
                   onClick={() =>
                     confirmAction(
-                      `Remove ${p.nickname}? You'd need to exchange contact cards again to reconnect.`,
+                      `Remove ${p.nickname}? You'd need to swap codes again to reconnect.`,
                       `/peers/${p.id}`,
                       'DELETE',
                       'Failed to remove',

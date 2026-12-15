@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { Readable } from 'node:stream';
-import { verifySignature } from '../crypto/verification.js';
+import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { collectBody } from '../proxy/body.js';
@@ -167,16 +167,24 @@ export function createDualAuthMiddleware(
         }
       }
 
-      const result = await verifySignature(request.method, request.url, rawBody, signatureHeader, publicKeyHeader);
-
-      if (!result.valid) {
-        return reply.status(401).send({ error: 'Invalid signature', reason: result.reason });
-      }
-
+      // A friend's request carries two signatures; the ML-DSA-87 key comes from their card.
+      // An unknown key has none on file, so its request fails here as unsigned.
       const peer = await trustStoreDb.getPeerByPublicKey(publicKeyHeader);
+      const result = await verifyNodeRequest(
+        request.method,
+        request.url,
+        rawBody,
+        nodeSignatureHeaders(request.headers),
+        {
+          ed25519PublicKey: publicKeyHeader,
+          mldsaPublicKey: peer?.mldsaPublicKey ?? null,
+        },
+      );
 
-      if (!peer) {
-        return reply.status(403).send({ error: 'Unknown peer' });
+      if (!result.valid || !peer) {
+        return reply
+          .status(401)
+          .send({ error: 'Invalid signature', reason: result.valid ? 'unknown_peer' : result.reason });
       }
 
       if (peer.status !== 'trusted') {

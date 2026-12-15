@@ -1,24 +1,17 @@
 import { useState, useEffect } from 'react';
 import { Link } from '@tanstack/react-router';
 import { CaNotice } from './CaPanel.tsx';
-import QRCode from 'qrcode';
+import { MyCode } from './MyCode.tsx';
 import { useTitle } from '../hooks/useTitle.ts';
 import { useAppContext } from '../context.tsx';
-
-interface ContactCard {
-  version: number;
-  nickname: string;
-  public_key: string;
-  hash_domain: string;
-  endpoints: string[];
-  tls_fingerprint?: string;
-}
 
 interface Identity {
   nickname: string;
   publicKey: string;
   nodeUrl: string | null;
-  contactCard: ContactCard;
+  contactCard: { endpoints: string[] };
+  /** What your QR code shows, and what you send to a friend far away. */
+  codeText: string;
 }
 
 interface ConnectivityState {
@@ -27,32 +20,18 @@ interface ConnectivityState {
   duckdns: { hostname: string; lastSuccessAt: string | null; lastError: string | null } | null;
 }
 
-interface Peer {
-  id: string;
-  nickname: string;
-  status: string;
-}
-
 export function Home() {
   const { auth } = useAppContext();
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [connectivity, setConnectivity] = useState<ConnectivityState | null>(null);
-  const [peers, setPeers] = useState<Peer[]>([]);
-  const [qrDataUrl, setQrDataUrl] = useState('');
   const [checking, setChecking] = useState(false);
-  const [showJson, setShowJson] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   useTitle('Home');
 
   useEffect(() => {
     fetch('/identity')
       .then((r) => r.json())
-      .then(async (data: Identity) => {
-        setIdentity(data);
-        const dataUrl = await QRCode.toDataURL(JSON.stringify(data.contactCard));
-        setQrDataUrl(dataUrl);
-      });
+      .then((data: Identity) => setIdentity(data));
   }, []);
 
   useEffect(() => {
@@ -61,9 +40,6 @@ export function Home() {
     fetch('/identity/connectivity')
       .then((r) => r.json())
       .then(setConnectivity);
-    fetch('/peers')
-      .then((r) => r.json())
-      .then(setPeers);
   }, [auth?.loggedIn]);
 
   async function handleCheckNow() {
@@ -73,18 +49,9 @@ export function Home() {
     setChecking(false);
   }
 
-  async function handleCopyCard() {
-    if (!identity) return;
-
-    await navigator.clipboard.writeText(JSON.stringify(identity.contactCard, null, 2));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
   if (!identity) return <p>Loading…</p>;
 
   const publicUrl = identity.contactCard.endpoints[0] ?? null;
-  const pendingInbound = peers.filter((p) => p.status === 'pending_inbound');
   const loggedIn = !!auth?.loggedIn;
 
   return (
@@ -131,29 +98,12 @@ export function Home() {
       {loggedIn && <CaNotice />}
 
       {loggedIn && (
-        <section>
-          <h3>Inbound peer requests</h3>
-          {pendingInbound.length === 0 ? (
-            <p>None.</p>
-          ) : (
-            <p>
-              <Link to="/peers">{pendingInbound.length} pending</Link>
-            </p>
-          )}
-        </section>
-      )}
-
-      {loggedIn && (
-        <section>
-          <h3>Contact card</h3>
-          <p>Share this with peers so they can add you.</p>
-          {qrDataUrl && <img src={qrDataUrl} alt="Contact card QR code" />}
+        <>
+          <MyCode codeText={identity.codeText} />
           <p>
-            <button onClick={handleCopyCard}>{copied ? 'Copied' : 'Copy as JSON'}</button>{' '}
-            <button onClick={() => setShowJson((v) => !v)}>{showJson ? 'Hide JSON' : 'Show JSON'}</button>
+            <Link to="/peers">Add a friend</Link>
           </p>
-          {showJson && <pre>{JSON.stringify(identity.contactCard, null, 2)}</pre>}
-        </section>
+        </>
       )}
     </>
   );

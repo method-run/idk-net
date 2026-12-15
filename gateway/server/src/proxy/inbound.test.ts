@@ -4,6 +4,10 @@ import { registerInboundRouter } from './inbound.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
 import { signRequest } from '../crypto/signing.js';
+import { generateMldsaKeyPair } from '../crypto/node-code.js';
+
+// Every test friend here shares one ML-DSA-87 key; each has its own Ed25519 key.
+const TEST_MLDSA = generateMldsaKeyPair();
 
 // Host parsing is covered by ./idknet-host.test.ts.
 
@@ -17,6 +21,7 @@ test('inbound router proxies signed request with peer identity headers', async (
     publicKey: formattedPublicKey,
     hashDomain: 'peer1234',
     endpoints: ['http://localhost:9999'],
+    mldsaPublicKey: TEST_MLDSA.publicKey,
     status: 'trusted',
   });
 
@@ -42,7 +47,11 @@ test('inbound router proxies signed request with peer identity headers', async (
   await app.ready();
 
   const body = JSON.stringify({ body: 'Hello from peer' });
-  const signedHeaders = await signRequest('POST', '/entries', body, privateKey, formattedPublicKey);
+  const signedHeaders = await signRequest('POST', '/entries', body, {
+    ed25519PrivateKey: privateKey,
+    ed25519PublicKey: formattedPublicKey,
+    mldsaPrivateKeyDer: TEST_MLDSA.privateKeyDer,
+  });
 
   const response = await app.inject({
     method: 'POST',
@@ -181,6 +190,7 @@ test('a call from a friend who waits for a retry of your card makes them due now
     publicKey: formattedPublicKey,
     hashDomain: 'peer1234',
     endpoints: ['http://localhost:9999'],
+    mldsaPublicKey: TEST_MLDSA.publicKey,
     status: 'trusted',
   });
   friend.cardFailedAttempts = 4;
@@ -200,7 +210,11 @@ test('a call from a friend who waits for a retry of your card makes them due now
   await app.ready();
 
   const body = JSON.stringify({ body: 'Hello from peer' });
-  const signedHeaders = await signRequest('POST', '/entries', body, privateKey, formattedPublicKey);
+  const signedHeaders = await signRequest('POST', '/entries', body, {
+    ed25519PrivateKey: privateKey,
+    ed25519PublicKey: formattedPublicKey,
+    mldsaPrivateKeyDer: TEST_MLDSA.privateKeyDer,
+  });
   const response = await app.inject({
     method: 'POST',
     url: '/entries',

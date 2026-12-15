@@ -1,0 +1,50 @@
+import { test, expect } from 'vitest';
+import { createServer } from 'node:https';
+import { connect } from 'node:tls';
+import { X509Certificate } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { generateNodeCa } from './node-ca.js';
+import { DOOR_TLS_OPTIONS, PEER_CLIENT_TLS_OPTIONS } from './policy.js';
+
+const NAME = 'abcd1234.idknet';
+
+test('the node CA is ML-DSA-87, and it signs a leaf for the .idknet name', () => {
+  const { ca, leaf } = generateNodeCa(NAME, 'alice');
+  const caCert = new X509Certificate(ca.certPem);
+  const leafCert = new X509Certificate(leaf.certPem);
+
+  expect(caCert.publicKey.asymmetricKeyType).toBe('ml-dsa-87');
+  expect(caCert.ca).toBe(true);
+  expect(caCert.verify(caCert.publicKey)).toBe(true);
+  expect(leafCert.ca).toBe(false);
+  expect(leafCert.checkIssued(caCert)).toBe(true);
+  expect(leafCert.verify(caCert.publicKey)).toBe(true);
+  expect(leafCert.checkHost(NAME)).toBe(NAME);
+});
+
+test("a friend's node that pins the node CA connects to a door that sends the leaf", async () => {
+  const { ca, leaf } = generateNodeCa(NAME, 'alice');
+  const server = createServer({ ...DOOR_TLS_OPTIONS, cert: leaf.certPem, key: leaf.keyPem }, (_q, s) => s.end('ok'));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const result = await new Promise<{ authorized: boolean; keyType?: string }>((resolve, reject) => {
+      const socket = connect(
+        { host: '127.0.0.1', port, servername: NAME, ca: ca.certPem, ...PEER_CLIENT_TLS_OPTIONS },
+        () => {
+          resolve({
+            authorized: socket.authorized,
+            keyType: socket.getPeerX509Certificate()?.publicKey.asymmetricKeyType,
+          });
+          socket.end();
+        },
+      );
+      socket.on('error', reject);
+    });
+
+    expect(result).toEqual({ authorized: true, keyType: 'ml-dsa-87' });
+  } finally {
+    server.close();
+  }
+});

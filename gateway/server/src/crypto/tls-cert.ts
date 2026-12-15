@@ -7,6 +7,8 @@ import { webcrypto, createHash } from 'node:crypto';
 import type { TLSSocket } from 'node:tls';
 
 x509.cryptoProvider.set(webcrypto as Crypto);
+// Node's WebCrypto, typed as the DOM's, the same types @peculiar/x509 uses.
+const subtle = (webcrypto as unknown as Crypto).subtle;
 
 const ECDSA_P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
 const SIGNING_ALGORITHM = { name: 'ECDSA', hash: 'SHA-256' } as const;
@@ -35,7 +37,7 @@ export async function generateSelfSignedCert(options: {
   commonName: string;
   validityDays: number;
 }): Promise<SelfSignedCert> {
-  const keys = await webcrypto.subtle.generateKey(ECDSA_P256, true, ['sign', 'verify']);
+  const keys = await subtle.generateKey(ECDSA_P256, true, ['sign', 'verify']);
   const notBefore = new Date();
   const notAfter = new Date(notBefore.getTime() + options.validityDays * MS_PER_DAY);
 
@@ -58,7 +60,7 @@ export async function generateSelfSignedCert(options: {
   });
 
   const certPem = cert.toString('pem');
-  const pkcs8 = await webcrypto.subtle.exportKey('pkcs8', keys.privateKey);
+  const pkcs8 = await subtle.exportKey('pkcs8', keys.privateKey);
   const keyPem = pkcs8ToPem(new Uint8Array(pkcs8));
 
   return { certPem, keyPem };

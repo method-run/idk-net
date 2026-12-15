@@ -45,6 +45,9 @@ function createMockIdentityDb(): IdentityDb {
     async getIdentity() {
       return stored;
     },
+    async setPostQuantumIdentity(data) {
+      if (stored) Object.assign(stored, data);
+    },
     async createIdentity(data) {
       stored = {
         ...data,

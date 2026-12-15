@@ -183,6 +183,13 @@
       "when": 1802000000000,
       "tag": "0025_device_doors",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1803000000000,
+      "tag": "0026_post_quantum_identity",
+      "breakpoints": true
     }
   ]
 }

@@ -1,9 +1,9 @@
 import { test, expect } from 'vitest';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
-import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
+import { generateSelfSignedCert } from '../crypto/tls-cert.js';
 import { pinnedRequest } from './pinned-fetch.js';
-import { generateCa, signLeaf } from '../tls/custom-ca.js';
+import { generateNodeCa } from '../tls/node-ca.js';
 import { DOOR_TLS_OPTIONS } from '../tls/policy.js';
 
 test('pinnedRequest sends body and returns response over HTTP', async () => {
@@ -30,31 +30,6 @@ test('pinnedRequest sends body and returns response over HTTP', async () => {
     expect(response.status).toBe(200);
     expect(response.body).toBe('{"ok":true}');
     expect(captured).toBe('{"hello":"world"}');
-  } finally {
-    server.close();
-  }
-});
-
-test('pinnedRequest succeeds against HTTPS server when fingerprint matches', async () => {
-  const { certPem, keyPem } = await generateSelfSignedCert({ commonName: 'pin-test', validityDays: 30 });
-  const expected = computeCertFingerprint(certPem);
-
-  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, cert: certPem, key: keyPem }, (req, res) => {
-    res.writeHead(200);
-    res.end('ok');
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = (server.address() as { port: number }).port;
-
-  try {
-    const response = await pinnedRequest({
-      url: new URL(`https://127.0.0.1:${port}/`),
-      method: 'GET',
-      headers: {},
-      tlsFingerprint: expected,
-    });
-    expect(response.status).toBe(200);
-    expect(response.body).toBe('ok');
   } finally {
     server.close();
   }
@@ -143,69 +118,15 @@ test('pinnedRequest returns non-2xx status without throwing', async () => {
   }
 });
 
-test('pinnedRequest ignores tlsFingerprint on http:// URLs (no pinning attempted)', async () => {
-  // If pinning were attempted on HTTP, the secureConnect handler would never fire
-  // and verifyPinnedFingerprint would never run — but rejectUnauthorized/checkServerIdentity
-  // would also be set on a plain HTTP request, which is meaningless. The right behavior
-  // is to silently skip pinning when the URL isn't HTTPS.
-  const server = createHttpServer((_req, res) => {
-    res.writeHead(200);
-    res.end('ok');
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = (server.address() as { port: number }).port;
-
-  try {
-    const response = await pinnedRequest({
-      url: new URL(`http://127.0.0.1:${port}/`),
-      method: 'GET',
-      headers: {},
-      // Garbage fingerprint — would mismatch if pinning ran; should be ignored.
-      tlsFingerprint: 'deadbeef'.repeat(8),
-    });
-    expect(response.status).toBe(200);
-    expect(response.body).toBe('ok');
-  } finally {
-    server.close();
-  }
-});
-
-test('pinnedRequest rejects HTTPS server when fingerprint does not match', async () => {
-  const a = await generateSelfSignedCert({ commonName: 'cert-a', validityDays: 30 });
-  const b = await generateSelfSignedCert({ commonName: 'cert-b', validityDays: 30 });
-  const wrongFingerprint = computeCertFingerprint(b.certPem);
-
-  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, cert: a.certPem, key: a.keyPem }, (_req, res) => {
-    res.writeHead(200);
-    res.end('should-not-receive');
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = (server.address() as { port: number }).port;
-
-  try {
-    await expect(
-      pinnedRequest({
-        url: new URL(`https://127.0.0.1:${port}/`),
-        method: 'GET',
-        headers: {},
-        tlsFingerprint: wrongFingerprint,
-      }),
-    ).rejects.toThrow(/fingerprint mismatch/);
-  } finally {
-    server.close();
-  }
-});
-
-test('pinnedRequest (CA-pin) accepts a leaf that chains to the pinned CA', async () => {
-  const ca = await generateCa('peer CA');
-  const leaf = await signLeaf({
-    caCertPem: ca.certPem,
-    caKeyPem: ca.keyPem,
-    commonName: 'peer-node',
-    sans: ['localhost', '127.0.0.1'],
-  });
-
-  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
+// A door for a friend's node at 127.0.0.1, sending the given certificate. Returns what the
+// call got (status or error message) and the name the call asked for.
+async function callDoor(
+  serverTls: { cert: string; key: string },
+  options: { nodeCaPem?: string; hashDomain?: string; unverified?: boolean },
+): Promise<{ result: number | string; name: string | undefined }> {
+  let seen: string | false | null | undefined;
+  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, ...serverTls }, (req, res) => {
+    seen = (req.socket as import('node:tls').TLSSocket).servername;
     res.writeHead(200);
     res.end('ok');
   });
@@ -217,75 +138,78 @@ test('pinnedRequest (CA-pin) accepts a leaf that chains to the pinned CA', async
       url: new URL(`https://127.0.0.1:${port}/`),
       method: 'GET',
       headers: {},
-      caCertPem: ca.certPem,
+      ...options,
     });
-    expect(response.status).toBe(200);
-    expect(response.body).toBe('ok');
+    return { result: response.status, name: seen || undefined };
+  } catch (err) {
+    return { result: (err as Error).message, name: seen || undefined };
   } finally {
     server.close();
   }
+}
+
+const node = generateNodeCa('abcd1234.idknet', 'friend');
+const leaf = { cert: node.leaf.certPem, key: node.leaf.keyPem };
+
+test("a call pinned to a friend's node CA asks for <hash>.idknet and accepts the node leaf", async () => {
+  expect(await callDoor(leaf, { nodeCaPem: node.ca.certPem, hashDomain: 'abcd1234' })).toEqual({
+    result: 200,
+    name: 'abcd1234.idknet',
+  });
 });
 
-test('pinnedRequest (CA-pin) rejects a leaf that does NOT chain to the pinned CA (MITM blocked)', async () => {
-  const realCa = await generateCa('peer CA');
-  const leaf = await signLeaf({
-    caCertPem: realCa.certPem,
-    caKeyPem: realCa.keyPem,
-    commonName: 'peer-node',
-    sans: ['localhost', '127.0.0.1'],
-  });
-  const attackerCa = await generateCa('attacker CA');
+test('a call pinned to a node CA refuses a leaf from another node CA', async () => {
+  const other = generateNodeCa('abcd1234.idknet', 'mallory');
+  const { result } = await callDoor(
+    { cert: other.leaf.certPem, key: other.leaf.keyPem },
+    {
+      nodeCaPem: node.ca.certPem,
+      hashDomain: 'abcd1234',
+    },
+  );
 
-  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
-    res.writeHead(200);
-    res.end('should-not-receive');
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = (server.address() as { port: number }).port;
-
-  try {
-    await expect(
-      pinnedRequest({
-        url: new URL(`https://127.0.0.1:${port}/`),
-        method: 'GET',
-        headers: {},
-        caCertPem: attackerCa.certPem, // pin the WRONG CA — the served leaf can't chain to it
-      }),
-    ).rejects.toThrow();
-  } finally {
-    server.close();
-  }
+  expect(result).not.toBe(200);
 });
 
-test('pinnedRequest (CA-pin) survives leaf rotation — a stale leaf fingerprint is ignored when a CA is pinned', async () => {
-  const ca = await generateCa('peer CA');
-  const leaf = await signLeaf({
-    caCertPem: ca.certPem,
-    caKeyPem: ca.keyPem,
-    commonName: 'peer-node',
-    sans: ['localhost', '127.0.0.1'],
-  });
+test('a call pinned to a node CA refuses a leaf for another .idknet name', async () => {
+  const { result } = await callDoor(leaf, { nodeCaPem: node.ca.certPem, hashDomain: 'ffff0000' });
 
-  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, cert: leaf.certPem, key: leaf.keyPem }, (_req, res) => {
-    res.writeHead(200);
-    res.end('ok');
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = (server.address() as { port: number }).port;
+  expect(result).not.toBe(200);
+});
 
-  try {
-    const response = await pinnedRequest({
-      url: new URL(`https://127.0.0.1:${port}/`),
-      method: 'GET',
-      headers: {},
-      caCertPem: ca.certPem,
-      tlsFingerprint: 'deadbeef'.repeat(8), // stale/wrong leaf fp — CA-pin must win and ignore it
-    });
-    expect(response.status).toBe(200);
-    expect(response.body).toBe('ok');
-  } finally {
-    server.close();
-  }
+test('a call pinned to a node CA refuses the personal-CA (P-384) certificate', async () => {
+  const p384 = await generateSelfSignedCert({ commonName: 'abcd1234.idknet', validityDays: 1 });
+  const { result } = await callDoor(
+    { cert: p384.certPem, key: p384.keyPem },
+    {
+      nodeCaPem: node.ca.certPem,
+      hashDomain: 'abcd1234',
+    },
+  );
+
+  expect(result).not.toBe(200);
+});
+
+test('a pinned call needs the hash domain', async () => {
+  await expect(
+    pinnedRequest({ url: new URL('https://127.0.0.1:1/'), method: 'GET', headers: {}, nodeCaPem: node.ca.certPem }),
+  ).rejects.toThrow('hash domain');
+});
+
+test('an unverified call (the card fetch) accepts any certificate and asks for no extra name', async () => {
+  const self = await generateSelfSignedCert({ commonName: 'peer', validityDays: 1 });
+
+  expect(await callDoor({ cert: self.certPem, key: self.keyPem }, { unverified: true })).toEqual({
+    result: 200,
+    name: undefined,
+  });
+});
+
+test('a call with no pin checks the certificate against the system roots', async () => {
+  const self = await generateSelfSignedCert({ commonName: 'peer', validityDays: 1 });
+  const { result } = await callDoor({ cert: self.certPem, key: self.keyPem }, {});
+
+  expect(result).not.toBe(200);
 });
 
 /**
@@ -308,7 +232,7 @@ async function callPeerWithTls(tlsOptions: Record<string, string>): Promise<numb
       url: new URL(`https://127.0.0.1:${port}/`),
       method: 'GET',
       headers: {},
-      tlsFingerprint: computeCertFingerprint(certPem),
+      unverified: true,
     });
     return response.status;
   } catch (err) {
@@ -332,75 +256,4 @@ test('pinnedRequest refuses a peer that has only classical key exchange', async 
 
 test('pinnedRequest refuses a peer that has only TLS 1.2', async () => {
   expect(await callPeerWithTls({ maxVersion: 'TLSv1.2' })).not.toBe(200);
-});
-
-// The name a call asks for (TLS SNI), as the door sees it. undefined when the call sends none.
-async function nameAskedFor(
-  host: string,
-  options: { caCertPem?: string; tlsFingerprint?: string; hashDomain?: string },
-  serverTls: { cert: string; key: string },
-): Promise<string | undefined> {
-  let seen: string | false | null | undefined;
-  const server = createHttpsServer({ ...DOOR_TLS_OPTIONS, ...serverTls }, (req, res) => {
-    seen = (req.socket as import('node:tls').TLSSocket).servername;
-    res.writeHead(200);
-    res.end('ok');
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = (server.address() as { port: number }).port;
-
-  try {
-    await pinnedRequest({ url: new URL(`https://${host}:${port}/`), method: 'GET', headers: {}, ...options });
-    return seen || undefined;
-  } finally {
-    server.close();
-  }
-}
-
-test("a call to a friend's node asks for <hash>.idknet by name, at an IP address", async () => {
-  const ca = await generateCa('peer CA');
-  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'peer', sans: ['127.0.0.1'] });
-
-  const name = await nameAskedFor(
-    '127.0.0.1',
-    { caCertPem: ca.certPem, hashDomain: 'abcd1234' },
-    { cert: leaf.certPem, key: leaf.keyPem },
-  );
-
-  expect(name).toBe('abcd1234.idknet');
-});
-
-test("a call to a friend's node asks for <hash>.idknet by name, at a host name", async () => {
-  const ca = await generateCa('peer CA');
-  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'peer', sans: ['localhost'] });
-
-  const name = await nameAskedFor(
-    'localhost',
-    { caCertPem: ca.certPem, hashDomain: 'abcd1234' },
-    { cert: leaf.certPem, key: leaf.keyPem },
-  );
-
-  expect(name).toBe('abcd1234.idknet');
-});
-
-test('a friend with only a leaf fingerprint also gets asked for <hash>.idknet', async () => {
-  const self = await generateSelfSignedCert({ commonName: 'peer', validityDays: 1 });
-  const fingerprint = computeCertFingerprint(self.certPem);
-
-  const name = await nameAskedFor(
-    '127.0.0.1',
-    { tlsFingerprint: fingerprint, hashDomain: 'abcd1234' },
-    { cert: self.certPem, key: self.keyPem },
-  );
-
-  expect(name).toBe('abcd1234.idknet');
-});
-
-test('without a hash, a pinned call asks for no extra name', async () => {
-  const ca = await generateCa('peer CA');
-  const leaf = await signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: 'peer', sans: ['127.0.0.1'] });
-
-  const name = await nameAskedFor('127.0.0.1', { caCertPem: ca.certPem }, { cert: leaf.certPem, key: leaf.keyPem });
-
-  expect(name).toBeUndefined();
 });

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // The camera can't run in tests. The fake scanner is a button that hands back the
@@ -17,7 +17,8 @@ vi.mock('./QrScanner.tsx', () => ({
 import { Peers } from './Peers.tsx';
 
 const fetchMock = vi.fn();
-const FRIEND = { nickname: 'December-B', public_key: 'ed25519:abc', endpoints: ['https://203.0.113.9:9443'] };
+const FRIEND_CODE = `IDK4:${'b'.repeat(64)};https://203.0.113.9:9443;December-B`;
+const OWN_CODE = `IDK4:${'o'.repeat(64)};https://198.51.100.1:8443;me`;
 
 function res(body: unknown, ok = true, status = 200) {
   return { ok, status, json: async () => body } as Response;
@@ -41,40 +42,79 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('scan a card: it fills the form, and Add sends it', async () => {
-  render(<Peers />);
-  await scan(JSON.stringify(FRIEND));
+// The node's answers: your own code on /identity, and `added` for POST /peers.
+function node(added: Response) {
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url === '/identity') return res({ codeText: OWN_CODE });
+    if (url === '/peers' && init?.method === 'POST') return added;
+    return res([]);
+  });
+}
 
-  expect(screen.getByRole('status')).toHaveTextContent("Scanned December-B's card. Check it, then add the peer.");
-  expect(JSON.parse((screen.getByLabelText('Contact card JSON') as HTMLTextAreaElement).value)).toEqual(FRIEND);
-
-  await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+function postedBody() {
   const post = fetchMock.mock.calls.find(([url, init]) => url === '/peers' && init?.method === 'POST');
-  expect(JSON.parse(post![1].body)).toEqual({ contactCard: FRIEND });
-});
+  return post ? JSON.parse(post[1].body) : undefined;
+}
 
-test('scan a QR code that is not a card: says so, and fills nothing', async () => {
+test('scan a code: it says who it is for, and Add friend sends the code text', async () => {
+  node(res({ nickname: 'December-B', status: 'invited' }, true, 201));
   render(<Peers />);
-  await scan('https://example.com/not-a-card');
+  await scan(FRIEND_CODE);
 
-  expect(screen.getByRole('alert')).toHaveTextContent('That QR code is not a contact card.');
-  expect((screen.getByLabelText('Contact card JSON') as HTMLTextAreaElement).value).toBe('');
+  expect(screen.getByText(/at https:\/\/203/)).toHaveTextContent('Add December-B at https://203.0.113.9:9443?');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
+
+  expect(postedBody()).toEqual({ code: FRIEND_CODE });
+  expect(await screen.findByText(/Now show December-B your code/)).toBeInTheDocument();
 });
 
-test('a refused add shows the reason under the Add button', async () => {
-  fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
-    url === '/peers' && init?.method === 'POST'
-      ? res({ error: 'Peer with this public key already exists' }, false, 409)
-      : res([]),
+test('paste a message with a code: it finds the code, and says to send yours when they are not friends yet', async () => {
+  node(res({ nickname: 'December-B', status: 'invited' }, true, 201));
+  render(<Peers />);
+  await userEvent.type(
+    await screen.findByLabelText('Or paste the message with their code'),
+    `Add me on idk-net: ${FRIEND_CODE}`,
   );
-  render(<Peers />);
-  await scan(JSON.stringify(FRIEND));
-  await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
 
-  const alert = await screen.findByRole('alert');
-  expect(alert).toHaveTextContent('Peer with this public key already exists');
-  // Right after the form, not at the top of the page.
-  expect(alert.previousElementSibling?.tagName).toBe('FORM');
+  expect(postedBody()).toEqual({ code: FRIEND_CODE });
+  expect(await screen.findByText(/Now send December-B your code/)).toBeInTheDocument();
+});
+
+test('an add that the friend already answered says you are friends', async () => {
+  node(res({ nickname: 'December-B', status: 'trusted' }, true, 201));
+  render(<Peers />);
+  await scan(FRIEND_CODE);
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
+
+  expect(await screen.findByText('You and December-B are friends.')).toBeInTheDocument();
+});
+
+test('scan a QR code that is not a code, or your own code: says so, and sends nothing', async () => {
+  node(res({}, true, 201));
+  render(<Peers />);
+  await scan('{"version":3}');
+
+  expect(screen.getByRole('alert')).toHaveTextContent('That is not an idk-net code.');
+
+  // Let your own code load before the second scan.
+  await vi.waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/identity')).toBe(true));
+  await act(async () => {});
+  await scan(OWN_CODE);
+
+  expect(screen.getByRole('alert')).toHaveTextContent('That is your own code.');
+  expect(postedBody()).toBeUndefined();
+});
+
+test('a refused add shows the reason', async () => {
+  node(res({ error: 'You already added this friend' }, false, 409));
+  render(<Peers />);
+  await scan(FRIEND_CODE);
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('You already added this friend');
 });
 
 const TRUSTED = {

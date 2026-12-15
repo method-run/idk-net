@@ -1,8 +1,13 @@
 import { test, expect, vi, afterEach } from 'vitest';
-import { validateTimestamp, verifySignature } from './verification.js';
+import { validateTimestamp, verifyNodeRequest, verifySignature } from './verification.js';
+import { createTestNode } from './test-helpers.js';
 import { signRequest } from './signing.js';
 import { generateKeyPairFromSeed, formatPublicKey } from './keys.js';
 import { createReplayGuard } from './replay-guard.js';
+import { generateMldsaKeyPair } from './node-code.js';
+
+// One ML-DSA-87 key for every test here; the Ed25519 key comes from a fixed seed.
+const TEST_MLDSA = { mldsaPrivateKeyDer: generateMldsaKeyPair().privateKeyDer };
 
 afterEach(() => {
   vi.useRealTimers();
@@ -58,7 +63,11 @@ test('verifySignature accepts valid signature', async () => {
   const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
   const formattedPublicKey = formatPublicKey(publicKey);
 
-  const headers = await signRequest('POST', '/entries', '{"body":"hello"}', privateKey, formattedPublicKey);
+  const headers = await signRequest('POST', '/entries', '{"body":"hello"}', {
+    ...TEST_MLDSA,
+    ed25519PrivateKey: privateKey,
+    ed25519PublicKey: formattedPublicKey,
+  });
 
   const result = await verifySignature(
     'POST',
@@ -81,7 +90,11 @@ test('verifySignature: concurrent replays of one signature — only the first su
   const seed = new Uint8Array(32).fill(7);
   const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
   const formattedPublicKey = formatPublicKey(publicKey);
-  const headers = await signRequest('POST', '/entries', '{"body":"hi"}', privateKey, formattedPublicKey);
+  const headers = await signRequest('POST', '/entries', '{"body":"hi"}', {
+    ...TEST_MLDSA,
+    ed25519PrivateKey: privateKey,
+    ed25519PublicKey: formattedPublicKey,
+  });
   const guard = createReplayGuard();
 
   // Fire many verifications of the SAME signature concurrently against one guard.
@@ -125,7 +138,11 @@ test('verifySignature rejects tampered body', async () => {
   const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
   const formattedPublicKey = formatPublicKey(publicKey);
 
-  const headers = await signRequest('POST', '/entries', '{"body":"hello"}', privateKey, formattedPublicKey);
+  const headers = await signRequest('POST', '/entries', '{"body":"hello"}', {
+    ...TEST_MLDSA,
+    ed25519PrivateKey: privateKey,
+    ed25519PublicKey: formattedPublicKey,
+  });
 
   const result = await verifySignature(
     'POST',
@@ -151,7 +168,13 @@ test('verifySignature rejects expired signature', async () => {
 
   // Sign with old timestamp
   const oldTs = Math.floor(Date.now() / 1000) - 400;
-  const headers = await signRequest('POST', '/entries', '{}', privateKey, formattedPublicKey, oldTs);
+  const headers = await signRequest(
+    'POST',
+    '/entries',
+    '{}',
+    { ...TEST_MLDSA, ed25519PrivateKey: privateKey, ed25519PublicKey: formattedPublicKey },
+    oldTs,
+  );
 
   const result = await verifySignature(
     'POST',
@@ -184,7 +207,11 @@ test('verifySignature rejects replayed signature', async () => {
   const seed = new Uint8Array(32).fill(42);
   const { publicKey, privateKey } = await generateKeyPairFromSeed(seed);
   const formattedPublicKey = formatPublicKey(publicKey);
-  const headers = await signRequest('GET', '/test', null, privateKey, formattedPublicKey);
+  const headers = await signRequest('GET', '/test', null, {
+    ...TEST_MLDSA,
+    ed25519PrivateKey: privateKey,
+    ed25519PublicKey: formattedPublicKey,
+  });
   const guard = createReplayGuard();
 
   const first = await verifySignature(
@@ -209,4 +236,49 @@ test('verifySignature rejects replayed signature', async () => {
   );
   expect(second.valid).toBe(false);
   expect(second.reason).toBe('replayed');
+});
+
+test('verifyNodeRequest accepts a request with both signatures', async () => {
+  const node = await createTestNode();
+  const headers = await node.sign('POST', '/x', '{"a":1}');
+  const result = await verifyNodeRequest(
+    'POST',
+    '/x',
+    '{"a":1}',
+    { signature: headers['X-IDK-Signature'], pqSignature: headers['X-IDK-Signature-PQ'] },
+    { ed25519PublicKey: node.publicKey, mldsaPublicKey: node.mldsaPublicKey },
+    createReplayGuard(),
+  );
+
+  expect(result.valid).toBe(true);
+});
+
+test('verifyNodeRequest refuses a missing, a wrong, or a mismatched ML-DSA-87 signature', async () => {
+  const [node, other] = await Promise.all([createTestNode(), createTestNode()]);
+  const headers = await node.sign('POST', '/x', 'body');
+  const otherHeaders = await other.sign('POST', '/x', 'body');
+  const keys = { ed25519PublicKey: node.publicKey, mldsaPublicKey: node.mldsaPublicKey };
+  const check = (pqSignature: string | undefined, mldsaPublicKey: string | null = node.mldsaPublicKey) =>
+    verifyNodeRequest(
+      'POST',
+      '/x',
+      'body',
+      { signature: headers['X-IDK-Signature'], pqSignature },
+      { ...keys, mldsaPublicKey },
+      createReplayGuard(),
+    );
+
+  expect(await check(undefined)).toMatchObject({ valid: false, reason: 'missing_header' });
+  expect(await check(headers['X-IDK-Signature-PQ'], null)).toMatchObject({ valid: false, reason: 'missing_header' });
+  expect(await check(otherHeaders['X-IDK-Signature-PQ'])).toMatchObject({ valid: false, reason: 'signature_invalid' });
+  expect(await check(headers['X-IDK-Signature-PQ'], other.mldsaPublicKey)).toMatchObject({
+    valid: false,
+    reason: 'signature_invalid',
+  });
+
+  // The same ML-DSA signature with another timestamp does not count.
+  const [, pq] = headers['X-IDK-Signature-PQ'].split(':');
+  const ts = Number(headers['X-IDK-Signature'].split(':')[0]);
+
+  expect(await check(`${ts - 1}:${pq}`)).toMatchObject({ valid: false, reason: 'invalid_format' });
 });

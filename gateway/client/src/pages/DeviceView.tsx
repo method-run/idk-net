@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
-import QRCode from 'qrcode';
 import { getGatewayUrl, setGatewayUrl as saveGatewayUrl } from '../lib/gateway-url.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
 import { clearDeviceKey } from '../lib/device-key.ts';
 import { navigateTo } from '../lib/navigate.ts';
 import { ThisDevice } from './ThisDevice.tsx';
-import { QrScanner } from './QrScanner.tsx';
+import { AddFriend, readAddFriendReply, type AddFriendReply } from './AddFriend.tsx';
+import { MyCode } from './MyCode.tsx';
 
 // 'refused': the node answered and does not trust this phone any more.
 type Connection = 'connecting' | 'online' | 'offline' | 'refused';
@@ -32,8 +32,8 @@ export function DeviceView({
   // The name from the sign-in reply. Away from home it is the only source, because
   // the install address, where nodeNickname comes from, is out of reach.
   const [signedInNickname, setSignedInNickname] = useState<string | null>(null);
-  // Your node's contact card, from the sign-in reply. The screen shows it as a QR code.
-  const [myCard, setMyCard] = useState<FriendCard | null>(null);
+  // Your node's code text, from the sign-in reply. The screen shows it as a QR code.
+  const [myCodeText, setMyCodeText] = useState<string | null>(null);
   // Goes up by one when you save a new home address, so the screen signs in again there.
   const [signInRound, setSignInRound] = useState(0);
 
@@ -64,7 +64,7 @@ export function DeviceView({
       }
 
       setSignedInNickname(reply.nickname);
-      setMyCard(reply.contactCard);
+      setMyCodeText(reply.codeText);
       const moved = await followPublicAddress(url, reply.publicAddress, keyPair);
 
       if (cancelled) return;
@@ -78,6 +78,16 @@ export function DeviceView({
       cancelled = true;
     };
   }, [keyPair, resolveUrl, signInRound]);
+
+  // Your phone sends the code to your own node; it never talks to your friend's node.
+  const addFriend = async (code: string): Promise<AddFriendReply> => {
+    try {
+      const response = await deviceFetch(await resolveUrl(), keyPair, 'POST', '/device-rpc/peer-invite', { code });
+      return await readAddFriendReply(response);
+    } catch {
+      return { ok: false, error: 'Couldn’t reach your node.' };
+    }
+  };
 
   return (
     <>
@@ -102,8 +112,8 @@ export function DeviceView({
       <main>
         <NewCa gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
         <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
-        <InviteFriend keyPair={keyPair} resolveUrl={resolveUrl} myCard={myCard} />
-        {myCard && <MyContactCard card={myCard} />}
+        <AddFriend submit={addFriend} ownCodeText={myCodeText} />
+        {myCodeText && <MyCode codeText={myCodeText} />}
         {/* The key makes the field show the address the screen switched to. */}
         <ThisDevice key={gatewayUrl} defaultUrl={defaultGatewayUrl} onSaved={() => setSignInRound((n) => n + 1)} />
       </main>
@@ -270,222 +280,10 @@ function OpenServices({
   );
 }
 
-/** The fields of a contact card the road screen reads. The node checks the rest. */
-interface FriendCard {
-  nickname?: string;
-  public_key?: string;
-  endpoints?: string[];
-}
-
-const OWN_CODE_MESSAGE = 'That’s your own code. Scan your friend’s code instead.';
-
-/**
- * Read a contact card from scanned or pasted text. Null when the text is not a card.
- *
- * @complexity O(n) where n is the text length
- */
-function parseCard(text: string): FriendCard | null {
-  try {
-    const card = JSON.parse(text) as unknown;
-    return card && typeof card === 'object' && !Array.isArray(card) ? (card as FriendCard) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Action: invite a friend's node. Scan the QR code on their screen and check who it
- * is before you send, or paste their contact card.
- */
-function InviteFriend({
-  keyPair,
-  resolveUrl,
-  myCard,
-}: {
-  keyPair: CryptoKeyPair;
-  resolveUrl: () => Promise<string>;
-  /** Your own card, so the screen can catch a scan of your own code. Null until sign-in. */
-  myCard: FriendCard | null;
-}) {
-  const [scanning, setScanning] = useState(false);
-  const [scanned, setScanned] = useState<FriendCard | null>(null);
-  const [card, setCard] = useState('');
-  const [result, setResult] = useState('');
-
-  async function send(contactCard: FriendCard) {
-    setResult('');
-
-    try {
-      const response = await deviceFetch(await resolveUrl(), keyPair, 'POST', '/device-rpc/peer-invite', {
-        contactCard,
-      });
-
-      if (response.ok) {
-        setResult('Invite sent.');
-        setScanned(null);
-        setCard('');
-      } else {
-        let responseJson: unknown;
-
-        try {
-          responseJson = await response.json();
-        } catch {
-          // Non-JSON body is fine, no need to log
-        }
-
-        const jsonErrorIfExists =
-          responseJson &&
-          typeof responseJson === 'object' &&
-          'error' in responseJson &&
-          typeof responseJson.error === 'string'
-            ? responseJson.error
-            : undefined;
-
-        setResult(`Couldn’t send the invite: ${jsonErrorIfExists ?? response.status}.`);
-      }
-    } catch {
-      setResult('Couldn’t reach your node.');
-    }
-  }
-
-  function onScan(text: string) {
-    setScanning(false);
-    const parsed = parseCard(text);
-
-    if (!parsed) {
-      setResult('That QR code is not a contact card.');
-      return;
-    }
-
-    if (isOwnCard(parsed, myCard)) {
-      setResult(OWN_CODE_MESSAGE);
-      return;
-    }
-
-    setResult('');
-    setScanned(parsed);
-  }
-
-  function onPaste(e: React.FormEvent) {
-    e.preventDefault();
-    const parsed = parseCard(card);
-
-    if (!parsed) {
-      setResult('That doesn’t look like a valid contact card (invalid JSON).');
-      return;
-    }
-
-    if (isOwnCard(parsed, myCard)) {
-      setResult('That’s your own contact card. Paste your friend’s card instead.');
-      return;
-    }
-
-    void send(parsed);
-  }
-
-  return (
-    <section>
-      <h2>Make a friend</h2>
-      {scanning && <QrScanner onResult={onScan} onCancel={() => setScanning(false)} />}
-      {!scanning && !scanned && (
-        <button
-          type="button"
-          onClick={() => {
-            setResult('');
-            setScanning(true);
-          }}
-        >
-          Scan their code
-        </button>
-      )}
-      {scanned && (
-        <div>
-          <p>
-            Invite <strong>{scanned.nickname ?? 'this node'}</strong>
-            {scanned.endpoints?.[0] && <> at {scanned.endpoints[0]}</>}?
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              void send(scanned);
-            }}
-          >
-            Send invite
-          </button>
-          <button type="button" onClick={() => setScanned(null)}>
-            Cancel
-          </button>
-        </div>
-      )}
-      {!scanning && !scanned && (
-        <form onSubmit={onPaste}>
-          <label htmlFor="friend-card">Or paste their contact card</label>
-          <textarea id="friend-card" value={card} onChange={(e) => setCard(e.target.value)} required />
-          <button type="submit" disabled={!card.trim()}>
-            Send invite
-          </button>
-        </form>
-      )}
-      {result && <p role="alert">{result}</p>}
-    </section>
-  );
-}
-
-/**
- * True when a card is your own node's card. The node refuses it too, but the screen
- * catches it first, so you see why at once.
- *
- * @complexity O(1)
- */
-function isOwnCard(card: FriendCard, myCard: FriendCard | null): boolean {
-  return Boolean(myCard?.public_key && card.public_key === myCard.public_key);
-}
-
-/** Your node's contact card as a QR code, for a friend to scan, with a copy button. */
-function MyContactCard({ card }: { card: FriendCard }) {
-  const [qr, setQr] = useState('');
-  const [copied, setCopied] = useState(false);
-  const text = JSON.stringify(card);
-
-  useEffect(() => {
-    let cancelled = false;
-    QRCode.toDataURL(text)
-      .then((url) => {
-        if (!cancelled) setQr(url);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [text]);
-
-  async function copy() {
-    await navigator.clipboard.writeText(JSON.stringify(card, null, 2));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  return (
-    <section>
-      <h2>My contact card</h2>
-      <p>To make a friend, let them scan this code.</p>
-      {qr && <img src={qr} alt="My contact card QR code" style={{ width: '100%', maxWidth: '20rem' }} />}
-      <button
-        type="button"
-        onClick={() => {
-          void copy();
-        }}
-      >
-        {copied ? 'Copied' : 'Copy my card'}
-      </button>
-    </section>
-  );
-}
-
 interface SignInReply {
   nickname: string | null;
   publicAddress: string | null;
-  contactCard: FriendCard | null;
+  codeText: string | null;
 }
 
 /**
@@ -509,7 +307,7 @@ async function signIn(url: string, keyPair: CryptoKeyPair): Promise<SignInReply 
     return {
       nickname: body?.node?.nickname ?? null,
       publicAddress: body?.node?.publicAddress ?? null,
-      contactCard: body?.node?.contactCard ?? null,
+      codeText: body?.node?.codeText ?? null,
     };
   } catch {
     return 'offline';

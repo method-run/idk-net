@@ -6,7 +6,7 @@ import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { ServicesDb } from '../db/services-db.js';
 import { verifyDeviceSignature, isFreshTimestamp } from '../device-crypto/verify.js';
-import { primaryEndpoint, type ContactCard } from '../crypto/contact-card.js';
+import { primaryEndpoint } from '../crypto/contact-card.js';
 import { inviteFriend } from '../trust-store/invite.js';
 import { SESSION_COOKIE } from '../constants.js';
 
@@ -231,13 +231,13 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
     return { current, next, overlapEndsAt: overlap?.endsAt ?? null };
   });
 
-  // Action: invite a friend's node as a peer. The body is the friend's contact
-  // card and an optional note, the same shape as POST /peers on the admin door.
+  // Action: add a friend from their code. The body is the scanned or pasted code text and
+  // an optional note, the same shape as POST /peers on the admin door.
   app.post('/device-rpc/peer-invite', async (request, reply) => {
-    const { contactCard, note } = (request.body ?? {}) as { contactCard?: unknown; note?: string };
+    const { code, note } = (request.body ?? {}) as { code?: unknown; note?: string };
 
     // The same invite as the Peers page: your node contacts the friend's node.
-    const result = await inviteFriend({ identityService, trustStoreDb, log: request.log }, contactCard, note);
+    const result = await inviteFriend({ identityService, trustStoreDb, log: request.log }, code, note);
 
     return reply.status(result.statusCode).send(result.body);
   });
@@ -314,27 +314,27 @@ function bodyToCanonicalString(request: FastifyRequest): string | null {
 }
 
 /**
- * The node's name, public address, and contact card, for the road screen. Away from home
+ * The node's name, public address, and code text, for the road screen. Away from home
  * the app can not reach the install address, so the sign-in reply is where it learns
- * them. The public address keeps the phone's home address current, and the card is what
- * the road screen shows as your QR code. A failed read gives nulls, because it must
+ * them. The public address keeps the phone's home address current, and the code text is
+ * what the road screen shows as your QR code. A failed read gives nulls, because it must
  * never block a sign-in.
  *
  * @complexity O(1) (one identity read)
  */
 async function readNodeSummary(
   identityService: IdentityService,
-): Promise<{ nickname: string | null; publicAddress: string | null; contactCard: ContactCard | null }> {
+): Promise<{ nickname: string | null; publicAddress: string | null; codeText: string | null }> {
   try {
     const identity = await identityService.getIdentity();
 
     return {
       nickname: identity?.nickname ?? null,
       publicAddress: (identity && primaryEndpoint(identity.contactCard)) ?? null,
-      contactCard: identity?.contactCard ?? null,
+      codeText: identity?.codeText ?? null,
     };
   } catch {
-    return { nickname: null, publicAddress: null, contactCard: null };
+    return { nickname: null, publicAddress: null, codeText: null };
   }
 }
 

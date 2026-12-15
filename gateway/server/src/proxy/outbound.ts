@@ -54,11 +54,10 @@ interface ProxyToPeerOptions {
   method: string;
   headers: Record<string, string>;
   body: string | null;
-  tlsFingerprint?: string;
-  caCertPem?: string;
+  /** The friend's node CA (PEM): the call trusts only it. */
+  nodeCaPem?: string;
   /** Peer's hash domain: the call asks for `<hash>.idknet` by name. */
   hashDomain?: string;
-  onPinFailure: (err: Error) => void;
 }
 
 interface PeerResponse {
@@ -81,10 +80,8 @@ function proxyToPeer(options: ProxyToPeerOptions): Promise<PeerResponse> {
       url: options.targetUrl,
       method: options.method,
       headers: options.headers,
-      tlsFingerprint: options.tlsFingerprint,
-      caCertPem: options.caCertPem,
+      nodeCaPem: options.nodeCaPem,
       hashDomain: options.hashDomain,
-      onPinFailure: options.onPinFailure,
     });
 
     const connectTimeoutMs = options.connectTimeoutMs ?? PROXY_CONNECT_TIMEOUT_MS;
@@ -213,22 +210,9 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
     // Node.js fetch (undici) silently ignores custom Host headers.
     const targetUrl = new URL(`${endpoint}${request.url}`);
     const useHttps = targetUrl.protocol === 'https:';
-    const expectedFingerprint = peer.tlsFingerprint ?? undefined;
-    // Prefer the peer's CA (rotation-proof); the leaf fingerprint is the legacy fallback.
-    const expectedCaCert = peer.tlsCaCertPem ?? undefined;
 
-    if (useHttps && !expectedCaCert && !expectedFingerprint) {
-      app.log.warn(
-        { peer: peer.hashDomain },
-        'peer endpoint is HTTPS but no CA/fingerprint stored — falling back to system CA validation',
-      );
-    }
-
-    if (!useHttps && expectedFingerprint) {
-      app.log.warn(
-        { peer: peer.hashDomain },
-        'peer has TLS fingerprint but endpoint is HTTP — using plain HTTP (insecure)',
-      );
+    if (useHttps && !peer.nodeCaCertPem) {
+      return reply.status(502).send({ error: 'Friend has no node CA on file' });
     }
 
     try {
@@ -237,10 +221,8 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
         method: request.method,
         headers: outboundHeaders,
         body,
-        tlsFingerprint: expectedFingerprint,
-        caCertPem: expectedCaCert,
-        hashDomain: peer.hashDomain || undefined,
-        onPinFailure: (err) => app.log.warn({ peer: peer.hashDomain, err }, 'TLS fingerprint pinning failed'),
+        nodeCaPem: peer.nodeCaCertPem ?? undefined,
+        hashDomain: peer.hashDomain,
       });
 
       reply.status(peerResponse.statusCode);
