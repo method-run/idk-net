@@ -1,7 +1,7 @@
 # Minimal LAN sidecar. Runs services/lan-sidecar/src/server.mjs with host
 # networking so it can see the host's real LAN address. Configured via
 # environment variables (see src/server.mjs for the full list).
-FROM node:22-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 

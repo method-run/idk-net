@@ -4,14 +4,14 @@
 # root package-lock.json, so each server stage copies the root package files and
 # every workspace's package.json, then installs only the guestbook's dependencies.
 
-FROM node:22-alpine AS client-build
+FROM node:24-alpine AS client-build
 WORKDIR /app
 COPY services/guestbook/client/package.json services/guestbook/client/package-lock.json services/guestbook/client/
 RUN cd services/guestbook/client && npm ci
 COPY services/guestbook/client/ services/guestbook/client/
 RUN cd services/guestbook/client && npm run build
 
-FROM node:22-alpine AS server-build
+FROM node:24-alpine AS server-build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY gateway/server/package.json gateway/server/
@@ -21,7 +21,7 @@ RUN npm ci --workspace=@idk-net/guestbook
 COPY services/guestbook/server/ services/guestbook/server/
 RUN npm run build --workspace=@idk-net/guestbook
 
-FROM node:22-alpine
+FROM node:24-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY gateway/server/package.json gateway/server/

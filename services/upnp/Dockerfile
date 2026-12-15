@@ -4,7 +4,7 @@
 # real network. On Docker Desktop Mac/Windows, host networking gives the VM's
 # internal network instead and UPnP won't see the real router; admin should run
 # `npm run upnp` from the host in that case.
-FROM node:22-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
