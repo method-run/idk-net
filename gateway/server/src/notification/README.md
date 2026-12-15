@@ -23,7 +23,7 @@ tags: [system/gateway/notifications, concern/reachability/notifications]
 Your node can send you an email when something important changes. It sends one in these cases:
 
 - **Your public address changes.** You use the email to learn the new address, so you can still reach your dashboard from outside your home. It also tells you if a change was not one that you expected.
-- **Your node can not renew its Let's Encrypt certificate.** In the easy mode, the node renews the certificate 30 days before it runs out, and tries again each day. When a renewal starts to fail, the node emails you once, with the error and the date the current certificate stops working. If renewal works again and later fails, you get another email.
+- **Your node can not renew its Let's Encrypt certificate.** In the easy mode, the node renews the certificate 30 days before it runs out, and tries again each day. When a renewal starts to fail, the node emails you once, with the error and the date the current certificate stops working. It also calls your webhook, if you set one up. If renewal works again and later fails, you get another email.
 - **The old CA stops working in 3 days.** After you [replace the personal CA](../tls/README.md "tls"), the node emails you once if a friend or device does not have the new CA yet. The email lists them. You can then extend the overlap, and the node emails you again 3 days before the new end.
 
 You set up email in the dashboard Settings, under Recovery, with your own mail server details. Email is optional. A webhook is the other option (see [Network helpers](../net/README.md "net")).
