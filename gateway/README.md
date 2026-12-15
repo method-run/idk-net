@@ -11,7 +11,7 @@ tags: [system/gateway]
 # Gateway
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 54% (234/426) · 17 deferred · 41 dropped
+◐ 55% (235/427) · 17 deferred · 41 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to or from your node goes through the gateway. It holds your identity and the list of people you trust. It checks each request from a friend's node, and it signs each request that your node sends. You manage it in the admin dashboard.
@@ -41,7 +41,7 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 - [Peer RPC](./server/src/peer-rpc/README.md "peer-rpc"): Receives messages that other nodes send to your node: card fetches, invites, and new contact cards. Each invite and card must carry valid signatures from both node keys. ◐ 53% (29/54) · 7 dropped
 - [Proxy](./server/src/proxy/README.md "proxy"): Carries requests between your services and your friends' services. It signs requests that go out and checks requests that come in. ◐ 10% (3/29)
 - [Service registry](./server/src/services/README.md "service-registry"): Keeps the list of services that your node offers. The gateway uses the list to send each request to the right service and to show your services in the app. ◐ 75% (6/8) · 1 deferred
-- [TLS certificates](./server/src/tls/README.md "tls"): Encrypts the traffic between your node, your friends' nodes, and your devices. Your node runs its own small certificate authorities, so it needs no outside service. ◐ 88% (53/60) · 1 deferred · 2 dropped
+- [TLS certificates](./server/src/tls/README.md "tls"): Encrypts the traffic between your node, your friends' nodes, and your devices. Your node runs its own small certificate authorities, so it needs no outside service. ◐ 88% (54/61) · 1 deferred · 2 dropped
 - [Trust store](./server/src/trust-store/README.md "trust-store"): Keeps the list of peers that you know, with their public keys and their status. Only trusted peers can use your services. ◐ 87% (21/24) · 4 dropped
 - [Trusted devices](./server/src/device-rpc/README.md "trusted-devices"): Lets your phone manage your node and open your services when you are away from home. You enroll the phone one time at home, and it then signs each request. ◐ 90% (18/20) · 2 dropped
 <!-- idk-plans:children:end -->
