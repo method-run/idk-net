@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { PEER_CLIENT_TLS_OPTIONS } from '../tls/policy.js';
+import { nodeLeafName } from '../proxy/idknet-host.js';
 
 // Conservative ceiling for peer-RPC handshakes — slow home connections still fit,
 // but a stalled handshake or non-responsive peer doesn't tie up the request forever.
@@ -18,13 +19,13 @@ function newSingleUseAgent(): https.Agent {
 }
 
 /**
- * The name a call to a friend's node asks for: the friend's own `.idknet` name.
- * The door sends its node leaf (ML-DSA-87) for this name.
+ * The name a call to a friend's node asks for: `node.<hash>.idknet`.
+ * The door sends its node leaf (ML-DSA-87) only for this name.
  *
  * @complexity O(1)
  */
 export function friendServername(hashDomain: string): string {
-  return `${hashDomain}.idknet`;
+  return nodeLeafName(hashDomain);
 }
 
 export interface PinnedHttpRequestOptions {
@@ -33,7 +34,7 @@ export interface PinnedHttpRequestOptions {
   headers: Record<string, string>;
   /**
    * The friend's node CA (ML-DSA-87, PEM), from their card. On an HTTPS URL, the call trusts
-   * only this CA, and asks for `<hash>.idknet` by name, so the door sends its node leaf.
+   * only this CA, and asks for `node.<hash>.idknet` by name, so the door sends its node leaf.
    * Needs hashDomain.
    */
   nodeCaPem?: string;
@@ -75,7 +76,7 @@ export function createPinnedHttpRequest(options: PinnedHttpRequestOptions): http
     if (!hashDomain) throw new Error("A call pinned to a node CA needs the friend's hash domain");
 
     // Trust ONLY the friend's node CA (this replaces the system roots). The TLS stack checks
-    // the chain and that the leaf is for `<hash>.idknet`, the name the call asks for.
+    // the chain and that the leaf is for `node.<hash>.idknet`, the name the call asks for.
     requestOptions.servername = friendServername(hashDomain);
     requestOptions.ca = nodeCaPem;
     requestOptions.rejectUnauthorized = true;
@@ -96,7 +97,7 @@ export interface PinnedRequestOptions {
   body?: string;
   /** The friend's node CA (PEM). See PinnedHttpRequestOptions. */
   nodeCaPem?: string;
-  /** The friend's hash domain: a pinned call asks for `<hash>.idknet` by name. */
+  /** The friend's hash domain: a pinned call asks for `node.<hash>.idknet` by name. */
   hashDomain?: string;
   /** Accept any certificate. Only for the card fetch after a scan. */
   unverified?: boolean;

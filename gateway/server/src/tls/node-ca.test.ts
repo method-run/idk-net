@@ -3,10 +3,10 @@ import { createServer } from 'node:https';
 import { connect } from 'node:tls';
 import { X509Certificate } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { generateNodeCa, _test } from './node-ca.js';
+import { generateNodeCa, nodeLeafIsFor, signNodeLeaf, _test } from './node-ca.js';
 import { DOOR_TLS_OPTIONS, PEER_CLIENT_TLS_OPTIONS } from './policy.js';
 
-const NAME = 'abcd1234.idknet';
+const NAME = 'node.abcd1234.idknet';
 
 test('the node CA is ML-DSA-87, and it signs a leaf for the .idknet name', () => {
   const { ca, leaf } = generateNodeCa(NAME, 'alice');
@@ -57,4 +57,19 @@ test('a serial is positive and minimal in DER: its first byte is 0x01 to 0x7f', 
     expect(first).toBeGreaterThanOrEqual(0x01);
     expect(first).toBeLessThanOrEqual(0x7f);
   }
+});
+
+test('signNodeLeaf makes a new leaf under the same node CA, so friends who pin the CA need nothing new', () => {
+  const { ca, leaf } = generateNodeCa('abcd1234.idknet', 'alice');
+  const renamed = signNodeLeaf(ca, NAME);
+  const caCert = new X509Certificate(ca.certPem);
+  const renamedCert = new X509Certificate(renamed.certPem);
+
+  expect(nodeLeafIsFor(leaf.certPem, NAME)).toBe(false);
+  expect(nodeLeafIsFor(renamed.certPem, NAME)).toBe(true);
+  expect(renamedCert.checkIssued(caCert)).toBe(true);
+  expect(renamedCert.verify(caCert.publicKey)).toBe(true);
+  expect(renamedCert.publicKey.asymmetricKeyType).toBe('ml-dsa-87');
+  expect(renamedCert.validTo).toBe(caCert.validTo);
+  expect(renamed.keyPem).not.toBe(leaf.keyPem);
 });

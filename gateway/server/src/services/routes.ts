@@ -11,6 +11,8 @@ const EGRESSES: readonly ServiceEgress[] = ['none', 'peers', 'internet'];
 // with the top-level prefixes that buildPeerApp and buildAdminApp register.
 const NAME_PATTERN = /^[a-z][a-z0-9-]{0,30}$/;
 const RESERVED_NAMES = new Set([
+  // Calls between nodes use `node.<hash>.idknet` (NODE_LABEL in proxy/idknet-host.ts).
+  'node',
   'admin',
   'auth',
   'identity',

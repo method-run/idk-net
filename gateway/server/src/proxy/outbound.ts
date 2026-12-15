@@ -5,7 +5,7 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { createPinnedHttpRequest } from '../net/pinned-fetch.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
-import { parseIdknetHost } from './idknet-host.js';
+import { NODE_LABEL, parseIdknetHost } from './idknet-host.js';
 import { collectBody } from './body.js';
 import { isInternalCaller } from '../internal-guard.js';
 
@@ -59,7 +59,7 @@ interface ProxyToPeerOptions {
   body: string | null;
   /** The friend's node CA (PEM): the call trusts only it. */
   nodeCaPem?: string;
-  /** Peer's hash domain: the call asks for `<hash>.idknet` by name. */
+  /** Peer's hash domain: the call asks for `node.<hash>.idknet` by name. */
   hashDomain?: string;
 }
 
@@ -180,6 +180,11 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
     // the friend lookup, so a stranger also can not learn who your friends are.
     if (!isInternalCaller(request.ip, allowedInternalCidrs)) {
       return reply.status(403).send({ error: 'Forbidden — only services on this node may call friends' });
+    }
+
+    // `node.<hash>.idknet` is the name for calls between nodes, never a service.
+    if (parsed.service === NODE_LABEL) {
+      return reply.status(404).send({ error: 'Not a service' });
     }
 
     const peer = await trustStoreDb.getPeerByHashDomain(parsed.hashDomain);

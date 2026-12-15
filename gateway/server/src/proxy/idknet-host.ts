@@ -2,6 +2,22 @@
 
 const IDKNET_SUFFIX = '.idknet';
 
+/**
+ * The service label reserved for calls between nodes. A door sends its node leaf (ML-DSA-87)
+ * only for `node.<hash>.idknet`, so browsers, which ask for other names, never get it.
+ */
+export const NODE_LABEL = 'node';
+
+/**
+ * The name a node's ML-DSA-87 leaf is for, and the name a friend's node asks for.
+ * A separate name keeps the bare `<hash>.idknet` free for browsers and the federation identity.
+ *
+ * @complexity O(1)
+ */
+export function nodeLeafName(hashDomain: string): string {
+  return `${NODE_LABEL}.${hashDomain}${IDKNET_SUFFIX}`;
+}
+
 export interface ParsedIdknetHost {
   hashDomain: string;
   /** Present only for a service subdomain (e.g. guestbook.<hash>.idknet), absent for a bare hash. */

@@ -4,6 +4,7 @@ import { computeNodeCode, formatCodeText, generateMldsaKeyPair } from './node-co
 import { createContactCard, signCard, type ContactCard, type SignedCard } from './contact-card.js';
 import { signRequest, type NodeSigningKeys, type SignedHeaders } from './signing.js';
 import { generateNodeCa } from '../tls/node-ca.js';
+import { nodeLeafName } from '../proxy/idknet-host.js';
 import { generateCa } from '../tls/custom-ca.js';
 
 /** A whole test node: both keys, its node CA and leaf, and its card. */
@@ -42,7 +43,7 @@ export async function createTestNode(options: { nickname?: string; endpoints?: s
   const mldsa = generateMldsaKeyPair();
   const hashDomain = computeHashDomain(publicKey);
   const nickname = options.nickname ?? 'test-node';
-  const nodeCa = generateNodeCa(`${hashDomain}.idknet`, nickname);
+  const nodeCa = generateNodeCa(nodeLeafName(hashDomain), nickname);
 
   sharedPersonalCa ??= generateCa('test personal CA').then((ca) => ca.certPem);
 
