@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from '@tanstack/react-router';
 import { canOpen } from './TrustMode.tsx';
 
-type CaWarning = 'old-key-type' | 'ends-soon';
+type CaWarning = 'old-key-type' | 'ends-soon' | 'no-name-limit';
 
 interface CaInfo {
   keyType: string;
@@ -13,13 +13,15 @@ interface CaInfo {
 
 const WARNING_TEXT: Record<CaWarning, string> = {
   'old-key-type': 'This CA uses an older key type. New CAs use P-384. Replace it when you can.',
-  'ends-soon': 'This CA ends within a year. Replace it before then, or your devices and friends stop trusting it.',
+  'ends-soon': 'This CA ends within a year. Replace it before then, or your devices stop trusting it.',
+  'no-name-limit':
+    'This CA can sign any name, so a stolen CA key could fake any website to your devices. New CAs sign only .idknet, localhost, .local, and .home.arpa names, and IP addresses. Replace it when you can.',
 };
 
 /**
  * The Personal CA section in Settings. It shows the CA's key type, when it starts and ends,
- * and a warning when the CA has an older key type or ends within a year. Your devices
- * trust your node through this CA, and friends' nodes pin it from your contact card.
+ * and a warning when the CA has an older key type, has no name limit, or ends within a year.
+ * Your devices trust your node through this CA.
  */
 export function CaPanel() {
   // Null when the node has no CA. Reloaded after a switch.
@@ -28,7 +30,10 @@ export function CaPanel() {
   return (
     <section>
       <h3>Personal CA</h3>
-      <p>Your devices trust your node through this CA. Friends&apos; nodes get it from your contact card.</p>
+      <p>
+        Your devices trust your node through this CA. It works for .idknet, localhost, .local, and .home.arpa names, and
+        for any IP address. Your Duck DNS name uses Let&apos;s Encrypt instead.
+      </p>
       {info === null && <p>Your node has no personal CA yet. It makes one when it starts.</p>}
       {info && (
         <>

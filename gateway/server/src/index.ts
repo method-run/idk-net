@@ -97,6 +97,7 @@ async function main() {
     nodeUrl: NODE_URL,
     httpsPort: HTTPS_PORT,
     certExtraSans: envCertSans,
+    warn: (message) => console.warn('[tls]', message),
   });
   const notificationService = createNotificationService({
     db: notificationDb,

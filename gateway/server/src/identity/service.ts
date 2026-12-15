@@ -7,7 +7,7 @@ import { nodeLeafName } from '../proxy/idknet-host.js';
 import { computeHashDomain } from '../crypto/hash-domain.js';
 import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 import { generateSelfSignedCert, computeCertFingerprint } from '../crypto/tls-cert.js';
-import { generateCa, signLeaf, describeCa, crossSignCa, type CaCurve } from '../tls/custom-ca.js';
+import { generateCa, signLeaf, describeCa, crossSignCa, dnsNameAllowed, type CaCurve } from '../tls/custom-ca.js';
 import { X509Certificate } from 'node:crypto';
 import { isIP } from 'node:net';
 import { ipv6ToBytes } from '../net/ip-classify.js';
@@ -59,7 +59,7 @@ export interface CaOverlap {
 export class CaStepError extends Error {}
 
 /** Why the CA panel asks the owner to replace the CA. */
-export type CaWarning = 'old-key-type' | 'ends-soon';
+export type CaWarning = 'old-key-type' | 'ends-soon' | 'no-name-limit';
 
 export interface CaInfo {
   keyType: CaCurve;
@@ -457,8 +457,10 @@ export function createIdentityService(options: {
   httpsPort?: number;
   /** Extra SAN entries (e.g. the host LAN IP) for the served CA-leaf, until the sidecar supplies them. */
   certExtraSans?: string[];
+  /** Where to report a name left off the personal-CA leaf. Defaults to no report. */
+  warn?: (message: string) => void;
 }): IdentityService {
-  const { db, encryptionSecret, nodeUrl, httpsPort, certExtraSans = [] } = options;
+  const { db, encryptionSecret, nodeUrl, httpsPort, certExtraSans = [], warn = () => {} } = options;
 
   // The old CA's signed copy of the new CA. Its end is capped at the old CA's own end.
   const crossSignWith = async (oldCa: StoredCa, newCaCertPem: string, endsAt: Date) => {
@@ -804,10 +806,22 @@ export function createIdentityService(options: {
         sans.push(`${row.hashDomain}.idknet`, `*.${row.hashDomain}.idknet`);
       }
 
+      // Keep DNS names outside the CA's name limit off the leaf: one such name makes devices
+      // refuse the whole leaf. Duck DNS names and your own domain come from Let's Encrypt.
+      // Filter before the freshness check, so a dropped name does not cause a re-sign each time.
+      const { kept, dropped } = _splitByNameLimit(sans);
+
       // Idempotent: only re-sign when the served cert isn't already a CA-leaf with exactly
       // these addresses and comfortably unexpired.
-      if (row.tlsCertPem && _servingCertIsFresh(row.tlsCertPem, ca.certPem, sans)) {
+      if (row.tlsCertPem && _servingCertIsFresh(row.tlsCertPem, ca.certPem, kept)) {
         return false;
+      }
+
+      if (dropped.length > 0) {
+        warn(
+          `Personal-CA certificate: left out ${dropped.join(', ')}. The CA signs only .idknet, localhost, ` +
+            ".local, and .home.arpa names, and IP addresses. Let's Encrypt serves other names in the easy mode.",
+        );
       }
 
       const caKeyBytes = decryptPrivateKey({ encrypted: ca.keyEncrypted, iv: ca.keyIv }, encryptionSecret);
@@ -816,7 +830,7 @@ export function createIdentityService(options: {
         caCertPem: ca.certPem,
         caKeyPem: Buffer.from(caKeyBytes).toString('utf-8'),
         commonName: row.hashDomain,
-        sans,
+        sans: kept,
       });
 
       const { encrypted, iv } = encryptPrivateKey(Buffer.from(leaf.keyPem, 'utf-8'), encryptionSecret);
@@ -1100,16 +1114,36 @@ const CURRENT_CA_KEY_TYPE: CaCurve = 'P-384';
 const CA_ENDS_SOON_MS = 365 * 24 * 60 * 60 * 1000;
 
 /**
+ * Split the leaf's names into those the personal CA may sign and those it may not.
+ * IP addresses always pass; a DNS name passes only inside the CA's name limit.
+ * Used by ensureServingCert, so a Duck DNS name never breaks the whole leaf.
+ *
+ * @complexity O(n) in the number of names
+ */
+function _splitByNameLimit(names: string[]): { kept: string[]; dropped: string[] } {
+  const kept: string[] = [];
+  const dropped: string[] = [];
+
+  for (const name of names) {
+    if (isIP(name) || dnsNameAllowed(name)) kept.push(name);
+    else if (!dropped.includes(name)) dropped.push(name);
+  }
+
+  return { kept, dropped };
+}
+
+/**
  * Describe the CA for its owner: key type, dates, and why to replace it, if at all.
  * Used by getCaInfo for the CA panel in Settings and the dashboard notice.
  *
  * @complexity O(n) in the certificate size
  */
 function describeCaForOwner(certPem: string, now: Date): CaInfo {
-  const { keyType, notBefore, notAfter } = describeCa(certPem);
+  const { keyType, notBefore, notAfter, hasNameLimit } = describeCa(certPem);
   const warnings: CaWarning[] = [];
 
   if (keyType !== CURRENT_CA_KEY_TYPE) warnings.push('old-key-type');
+  if (!hasNameLimit) warnings.push('no-name-limit');
   if (notAfter.getTime() - now.getTime() < CA_ENDS_SOON_MS) warnings.push('ends-soon');
 
   return { keyType, notBefore, notAfter, warnings };
@@ -1128,4 +1162,8 @@ function describeOverlap(oldCaCertPem: string, crossSignedPem: string, remindedA
   };
 }
 
-export const _test = { servingCertIsFresh: _servingCertIsFresh, describeCaForOwner };
+export const _test = {
+  servingCertIsFresh: _servingCertIsFresh,
+  describeCaForOwner,
+  splitByNameLimit: _splitByNameLimit,
+};

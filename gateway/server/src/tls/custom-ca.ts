@@ -11,6 +11,14 @@
 
 import 'reflect-metadata';
 import * as x509 from '@peculiar/x509';
+import { AsnConvert } from '@peculiar/asn1-schema';
+import {
+  GeneralName,
+  GeneralSubtree,
+  GeneralSubtrees,
+  NameConstraints,
+  id_ce_nameConstraints,
+} from '@peculiar/asn1-x509';
 import { webcrypto } from 'node:crypto';
 import { isIP } from 'node:net';
 import { pemToDer, pkcs8ToPem } from '../crypto/tls-cert.js';
@@ -35,6 +43,35 @@ const CA_VALIDITY_DAYS = 3650;
 // Leaf certs are re-signed with no user action (on IP change or annually), so keep
 // them short. 397 days is the public-cert ceiling; comfortable here too.
 const LEAF_VALIDITY_DAYS = 397;
+
+// The DNS names a new CA may sign: every `.idknet` name (your own, and friends' names for the
+// planned relay), localhost, and LAN names. Your devices refuse any other DNS name from this CA,
+// so a stolen CA key can not fake a real website. IP addresses are not limited, because the
+// public IP changes on the road. Written with no leading dot, the RFC 5280 form.
+const PERMITTED_DNS_NAMES = ['idknet', 'localhost', 'local', 'home.arpa'];
+
+/**
+ * Check that a DNS name is inside the CA's name limit: one of the permitted names, or a name
+ * under one. A wildcard is checked by the part after `*.`.
+ * Used to keep names outside the limit off a leaf, because one such name makes devices
+ * refuse the whole leaf.
+ *
+ * @complexity O(1)
+ */
+export function dnsNameAllowed(name: string): boolean {
+  const lower = name.toLowerCase().replace(/^\*\./, '');
+  return PERMITTED_DNS_NAMES.some((base) => lower === base || lower.endsWith(`.${base}`));
+}
+
+// The name limit as a critical extension: a device that can not read it must refuse the CA.
+function nameLimitExtension(): x509.Extension {
+  const limit = new NameConstraints({
+    permittedSubtrees: new GeneralSubtrees(
+      PERMITTED_DNS_NAMES.map((name) => new GeneralSubtree({ base: new GeneralName({ dNSName: name }) })),
+    ),
+  });
+  return new x509.Extension(id_ce_nameConstraints, true, AsnConvert.serialize(limit));
+}
 
 export interface CertKeyPair {
   /** PEM-encoded X.509 certificate. */
@@ -80,6 +117,8 @@ export async function generateCa(
   commonName: string,
   /** Only tests pass P-256, to stand in for an older CA. */
   curve: CaCurve = NEW_CA_CURVE,
+  /** Only tests pass false, to stand in for a CA made before the name limit. */
+  nameLimit = true,
 ): Promise<CertKeyPair> {
   const keys = await subtle.generateKey({ name: 'ECDSA', namedCurve: curve }, true, ['sign', 'verify']);
   const notBefore = new Date();
@@ -99,6 +138,7 @@ export async function generateCa(
       new x509.BasicConstraintsExtension(true, undefined, true),
       new x509.KeyUsagesExtension(x509.KeyUsageFlags.keyCertSign | x509.KeyUsageFlags.cRLSign, true),
       await x509.SubjectKeyIdentifierExtension.create(keys.publicKey),
+      ...(nameLimit ? [nameLimitExtension()] : []),
     ],
   });
 
@@ -109,6 +149,8 @@ export interface CaDescription {
   keyType: CaCurve;
   notBefore: Date;
   notAfter: Date;
+  /** True when the CA limits the DNS names it may sign (see PERMITTED_DNS_NAMES). */
+  hasNameLimit: boolean;
 }
 
 /**
@@ -118,7 +160,12 @@ export interface CaDescription {
  */
 export function describeCa(certPem: string): CaDescription {
   const cert = new x509.X509Certificate(certPem);
-  return { keyType: curveOf(cert), notBefore: cert.notBefore, notAfter: cert.notAfter };
+  return {
+    keyType: curveOf(cert),
+    notBefore: cert.notBefore,
+    notAfter: cert.notAfter,
+    hasNameLimit: cert.extensions.some((ext) => ext.type === id_ce_nameConstraints),
+  };
 }
 
 /** Split reachable addresses into SAN entries, classifying each as an IP literal or DNS name. */
@@ -212,6 +259,8 @@ export async function crossSignCa(options: {
   );
   const notAfter = new Date(Math.min(options.notAfter.getTime(), oldCa.notAfter.getTime()));
   const newKeyId = newCa.getExtension(x509.SubjectKeyIdentifierExtension);
+  // The copy carries the new CA's name limit, so a leaf that chains through it obeys the same limit.
+  const nameLimit = newCa.extensions.find((ext) => ext.type === id_ce_nameConstraints);
 
   const cert = await x509.X509CertificateGenerator.create({
     serialNumber: randomSerial(),
@@ -227,6 +276,7 @@ export async function crossSignCa(options: {
       new x509.BasicConstraintsExtension(true, undefined, true),
       new x509.KeyUsagesExtension(x509.KeyUsageFlags.keyCertSign | x509.KeyUsageFlags.cRLSign, true),
       ...(newKeyId ? [newKeyId] : []),
+      ...(nameLimit ? [nameLimit] : []),
       ...(await authorityKeyId(oldCa)),
     ],
   });

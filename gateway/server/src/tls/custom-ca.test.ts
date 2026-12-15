@@ -1,8 +1,11 @@
 import 'reflect-metadata'; // must load before @peculiar/x509 (tsyringe) — see custom-ca.ts
 import { test, expect } from 'vitest';
 import * as x509 from '@peculiar/x509';
-import { generateCa, signLeaf, describeCa } from './custom-ca.js';
+import { generateCa, signLeaf, describeCa, crossSignCa, dnsNameAllowed } from './custom-ca.js';
 import { webcrypto } from 'node:crypto';
+import { createServer } from 'node:https';
+import { connect } from 'node:tls';
+import type { AddressInfo } from 'node:net';
 
 test('generateCa produces a self-signed CA certificate (cA=true)', async () => {
   const ca = await generateCa('idk-net personal CA');
@@ -152,4 +155,106 @@ test('describeCa gives the key type and the dates', async () => {
   expect(info.keyType).toBe('P-384');
   expect(info.notAfter.getTime() - info.notBefore.getTime()).toBe(3650 * 86_400_000);
   expect(describeCa(old.certPem).keyType).toBe('P-256');
+});
+
+// Connect over real TLS to a door that sends `leaf` (with `chain` after it), trusting only `trust`.
+// Returns 'ok' or the TLS error message.
+async function handshake(
+  leaf: { certPem: string; keyPem: string },
+  trust: string,
+  chain: string[] = [],
+): Promise<string> {
+  const server = createServer({ cert: [leaf.certPem, ...chain].join('\n'), key: leaf.keyPem });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    return await new Promise<string>((resolve) => {
+      const socket = connect({ host: '127.0.0.1', port, ca: trust }, () => {
+        socket.end();
+        resolve('ok');
+      });
+      socket.on('error', (err) => resolve(err.message));
+    });
+  } finally {
+    server.close();
+  }
+}
+
+test('a new CA limits DNS names to .idknet, localhost, .local, and .home.arpa, and marks the limit critical', async () => {
+  const ca = await generateCa('alice personal CA');
+  const cert = new x509.X509Certificate(ca.certPem);
+  const limit = cert.extensions.find((ext) => ext.type === '2.5.29.30');
+
+  expect(limit?.critical).toBe(true);
+  expect(describeCa(ca.certPem).hasNameLimit).toBe(true);
+  expect(describeCa((await generateCa('old', 'P-384', false)).certPem).hasNameLimit).toBe(false);
+});
+
+test('dnsNameAllowed accepts names inside the limit and refuses the rest', () => {
+  for (const name of [
+    'abcd1234.idknet',
+    '*.abcd1234.idknet',
+    'social.f00dcafe.idknet',
+    'localhost',
+    'nas.local',
+    'node.home.arpa',
+  ]) {
+    expect(dnsNameAllowed(name)).toBe(true);
+  }
+
+  for (const name of ['alice.duckdns.org', 'example.com', 'idknet.example.com', 'notidknet', '*.duckdns.org']) {
+    expect(dnsNameAllowed(name)).toBe(false);
+  }
+});
+
+test('over real TLS, a device that trusts the limited CA accepts a leaf inside the limit, IP addresses included', async () => {
+  const ca = await generateCa('alice personal CA');
+  const leaf = await signLeaf({
+    caCertPem: ca.certPem,
+    caKeyPem: ca.keyPem,
+    commonName: 'abcd1234',
+    sans: ['localhost', '127.0.0.1', '203.0.113.9', 'abcd1234.idknet', '*.abcd1234.idknet', 'nas.local'],
+  });
+
+  expect(await handshake(leaf, ca.certPem)).toBe('ok');
+});
+
+test('over real TLS, one name outside the limit makes the device refuse the whole leaf', async () => {
+  const ca = await generateCa('alice personal CA');
+  const leaf = await signLeaf({
+    caCertPem: ca.certPem,
+    caKeyPem: ca.keyPem,
+    commonName: 'abcd1234',
+    sans: ['127.0.0.1', 'alice.duckdns.org'],
+  });
+
+  expect(await handshake(leaf, ca.certPem)).not.toBe('ok');
+});
+
+test('the cross-signed copy carries the new CA name limit, so a device that trusts the old CA also enforces it', async () => {
+  const oldCa = await generateCa('alice personal CA', 'P-384', false);
+  const newCa = await generateCa('alice personal CA');
+  const copy = await crossSignCa({
+    newCaCertPem: newCa.certPem,
+    oldCaCertPem: oldCa.certPem,
+    oldCaKeyPem: oldCa.keyPem,
+    notAfter: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+  });
+  const inside = await signLeaf({
+    caCertPem: newCa.certPem,
+    caKeyPem: newCa.keyPem,
+    commonName: 'n',
+    sans: ['127.0.0.1'],
+  });
+  const outside = await signLeaf({
+    caCertPem: newCa.certPem,
+    caKeyPem: newCa.keyPem,
+    commonName: 'n',
+    sans: ['127.0.0.1', 'alice.duckdns.org'],
+  });
+
+  expect(describeCa(copy).hasNameLimit).toBe(true);
+  expect(await handshake(inside, oldCa.certPem, [copy])).toBe('ok');
+  expect(await handshake(outside, oldCa.certPem, [copy])).not.toBe('ok');
 });

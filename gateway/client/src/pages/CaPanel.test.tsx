@@ -242,3 +242,11 @@ test('during the overlap, the dashboard notice counts who does not have the new 
   expect(await screen.findByText(/2 friends and devices do not have the new CA yet/)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'See the CA in Settings' })).toHaveAttribute('href', '/settings');
 });
+
+test('the CA panel says which names the CA works for, and warns about a CA with no name limit', async () => {
+  fetchMock.mockResolvedValueOnce(res({ ...P384, warnings: ['no-name-limit'] }));
+  render(<CaPanel />);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(/can sign any name.*Replace it when you can/);
+  expect(screen.getByText(/works for .idknet, localhost, .local, and .home.arpa names/)).toBeInTheDocument();
+});

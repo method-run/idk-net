@@ -215,3 +215,42 @@ test('before you disconnect Duck DNS, the warning names the devices whose road s
   );
   expect(screen.getByRole('alert')).toHaveTextContent('paste your node');
 });
+
+test('in the private way with Duck DNS, the page says browsers trust the name only in the easy way, and offers to turn it on', async () => {
+  fetchMock.mockResolvedValueOnce(res({ trustMode: 'easy' }));
+  render(<TrustModeSection status={PRIVATE} hasDuckdns onSaved={vi.fn()} location={AT_HOME} />);
+
+  expect(screen.getByRole('note')).toHaveTextContent(/only in the easy way.*Friends' nodes still reach you/);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Turn on the easy way' }));
+
+  expect(fetchMock).toHaveBeenCalledWith('/identity/trust-mode', expect.objectContaining({ method: 'PUT' }));
+});
+
+test('before a switch to private, the warning names the devices on the Duck DNS name and tells them to use the IP address', async () => {
+  render(
+    <TrustModeSection
+      status={{ ...EASY, devicesOnDuckdns: ['DoomPhone'] }}
+      hasDuckdns
+      onSaved={vi.fn()}
+      location={AT_HOME}
+    />,
+  );
+
+  await userEvent.click(screen.getByRole('radio', { name: /Private/ }));
+
+  expect(screen.getByText(/DoomPhone.*still leads to your node, but browsers do not trust it/)).toBeInTheDocument();
+});
+
+test('in the easy way with no certificate yet, the page warns that browsers show a warning for the Duck DNS name', () => {
+  render(
+    <TrustModeSection
+      status={{ ...EASY, hasCert: false, notAfter: null }}
+      hasDuckdns
+      onSaved={vi.fn()}
+      location={AT_HOME}
+    />,
+  );
+
+  expect(screen.getByRole('alert')).toHaveTextContent(/No certificate yet. Browsers show a warning/);
+});
