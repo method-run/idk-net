@@ -2,7 +2,7 @@ import 'reflect-metadata'; // must load before @peculiar/x509 (tsyringe)
 import { describe, it, expect, vi } from 'vitest';
 import * as x509 from '@peculiar/x509';
 import { webcrypto } from 'node:crypto';
-import { needsRenewal, tryRenewOnce } from './renewal.js';
+import { needsRenewal, tryRenewOnce, _test } from './renewal.js';
 
 // Tests that actually go through the ACME flow do real RSA key generation;
 // default 5s timeout flakes under load.
@@ -90,6 +90,8 @@ function createMockIdentityService(opts: {
     accountKeyPem: string;
     notAfter: Date;
   } | null;
+  /** The error stored by the last check, or null when it worked or there was none. */
+  previousError?: string | null;
 }): {
   service: IdentityService;
   savedCert?: { certPem: string; keyPem: string; accountKeyPem: string; notAfter: Date };
@@ -124,6 +126,9 @@ function createMockIdentityService(opts: {
     },
     async recordLetsEncryptError(error: string) {
       result.recordedError = error;
+    },
+    async getLetsEncryptStatus() {
+      return { lastError: opts.previousError ?? null };
     },
   } as any;
 
@@ -403,5 +408,60 @@ describe('tryRenewOnce', () => {
 
     expect(result.renewed).toBe(true);
     expect(acme.crypto.readCsrDomains(csr!).altNames).toEqual(['mynode.duckdns.org', 'mynode-admin.duckdns.org']);
+  });
+});
+
+describe('the email when renewal fails', () => {
+  const DAY_MS = 86_400_000;
+
+  async function failRenewal(opts: { previousError?: string | null; hasCert?: boolean }) {
+    const { certPem } = await generateSelfSignedCert({ commonName: 'test', validityDays: 90 });
+    const mock = createMockIdentityService({
+      duckdnsHostname: 'mynode',
+      previousError: opts.previousError,
+      existingLeCert:
+        opts.hasCert === false
+          ? null
+          : { certPem, keyPem: 'k', accountKeyPem: 'a', notAfter: new Date(Date.now() + 20 * DAY_MS) },
+    });
+    const sendEmail = vi.fn(async () => ({ ok: true }));
+
+    await tryRenewOnce({
+      identityService: mock.service,
+      notificationService: { sendEmail },
+      log: SILENT_LOG,
+      acmeClientFactory: fakeAcmeClientFactory('', new Error('Rate limited')),
+    });
+
+    return { sendEmail, mock };
+  }
+
+  it('emails the owner once when the renewal of a stored certificate starts to fail', async () => {
+    const { sendEmail, mock } = await failRenewal({});
+
+    expect(sendEmail).toHaveBeenCalledOnce();
+    expect(mock.recordedError).toMatch(/Rate limited/);
+  });
+
+  it('sends nothing for a later failure in the same run, so a daily retry is not a daily email', async () => {
+    const { sendEmail } = await failRenewal({ previousError: 'Rate limited' });
+
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing when the first certificate fails, because the owner sees that in Settings', async () => {
+    const { sendEmail } = await failRenewal({ hasCert: false });
+
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('the email says until when the current certificate works, the error, and what to check', () => {
+    const now = new Date('2027-01-01T00:00:00Z');
+    const email = _test.failureEmail(new Date('2027-01-21T00:00:00Z'), 'Rate limited', now);
+
+    expect(email.subject).toBe("[idk-net] Your node could not renew its Let's Encrypt certificate");
+    expect(email.text).toContain('works until Thu, 21 Jan 2027 00:00:00 GMT, 20 days from now');
+    expect(email.text).toContain('The error: Rate limited');
+    expect(email.text).toContain('in Settings, under "Host"');
   });
 });

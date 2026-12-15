@@ -5,7 +5,8 @@
 //   2. In the easy mode, hands the stored certificate to the doors, then gets a new one
 //      when it is missing, expiring within RENEWAL_THRESHOLD_DAYS, RSA, or does not cover
 //      both Duck DNS names (the name and the admin name).
-//   3. Records success (clears lastError) or the failure string for the owner to see.
+//   3. Records success (clears lastError) or the failure string for the owner to see. When
+//      a renewal of a stored certificate starts to fail, it emails the owner once.
 //
 // Runs at boot, once a day, and at once when the owner changes the trust mode or the Duck
 // DNS name. Used by the gateway entry point, which passes setLetsEncryptCert so both doors get
@@ -16,6 +17,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { IdentityService } from '../identity/service.js';
 import { obtainCertificate, createDuckdnsDns01Solver, type AcmeClientFactory } from './letsencrypt.js';
 import type { LetsEncryptDoorCert } from './door-certs.js';
+import type { NotificationService } from '../notification/service.js';
 
 // Renew when the cert has fewer than this many days left. Lets Encrypt certs
 // are 90 days; 30 days of slack gives ample retry time if a renewal fails.
@@ -36,6 +38,8 @@ export interface RenewalLoopConfig {
    */
   setLetsEncryptCert?: (cert: LetsEncryptDoorCert | null) => void;
   log: FastifyBaseLogger;
+  /** Emails the owner when a renewal starts to fail. Without email set up, the send fails quietly. */
+  notificationService?: Pick<NotificationService, 'sendEmail'>;
   /** Inject in tests; defaults to the real acme-client. */
   acmeClientFactory?: AcmeClientFactory;
   /** Override the ACME directory URL (production by default). */
@@ -89,6 +93,8 @@ function coversNames(certPem: string, hostnames: string[]): boolean {
  */
 export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed: boolean; error?: string }> {
   const { identityService, log } = config;
+  // The stored certificate, read in the try below. The failure email needs its end date.
+  let existing: Awaited<ReturnType<IdentityService['getLetsEncryptCert']>> = null;
 
   try {
     const duckdnsConfig = await identityService.getDuckdnsConfig();
@@ -99,7 +105,7 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
       return { renewed: false };
     }
 
-    const existing = await identityService.getLetsEncryptCert();
+    existing = await identityService.getLetsEncryptCert();
     config.setLetsEncryptCert?.(
       existing ? { cert: existing.certPem, key: existing.keyPem, notAfter: existing.notAfter } : null,
     );
@@ -148,11 +154,56 @@ export async function tryRenewOnce(config: RenewalLoopConfig): Promise<{ renewed
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     log.warn({ err: message }, 'letsencrypt: renewal failed');
+    await emailFirstFailure(config, existing, message);
     await identityService.recordLetsEncryptError(message);
 
     return { renewed: false, error: message };
   }
 }
+
+/**
+ * Email the owner when the renewal of a stored certificate starts to fail: the stored error
+ * is still empty, because a saved certificate clears it. Later failures in the same run send
+ * nothing, so a daily retry does not send a daily email. A failed first issue sends nothing,
+ * because the owner is in Settings then and sees the error. Never throws.
+ *
+ * @complexity O(1) plus one email
+ */
+async function emailFirstFailure(
+  config: RenewalLoopConfig,
+  existing: { notAfter: Date } | null,
+  error: string,
+): Promise<void> {
+  if (!existing || !config.notificationService) return;
+
+  try {
+    if ((await config.identityService.getLetsEncryptStatus()).lastError !== null) return;
+
+    const result = await config.notificationService.sendEmail(_failureEmail(existing.notAfter, error, new Date()));
+
+    if (!result.ok) config.log.warn({ err: result.error }, 'letsencrypt: could not send the renewal failure email');
+  } catch (err) {
+    config.log.warn({ err }, 'letsencrypt: could not send the renewal failure email');
+  }
+}
+
+// The email: what failed, how long the current certificate still works, and what to check.
+function _failureEmail(notAfter: Date, error: string, now: Date): { subject: string; text: string } {
+  const daysLeft = Math.max(0, Math.floor((notAfter.getTime() - now.getTime()) / MS_PER_DAY));
+
+  return {
+    subject: "[idk-net] Your node could not renew its Let's Encrypt certificate",
+    text: `Your node could not renew its Let's Encrypt certificate. The current certificate works until ${notAfter.toUTCString()}, ${daysLeft} days from now. After that, browsers show a warning on your Duck DNS names.
+
+The error: ${error}
+
+The node tries again each day. You get this email once. If renewal works again and later fails, you get another.
+
+Check your Duck DNS name and token in Settings, under "Host". The latest error shows in Settings, under "How devices trust your node".`,
+  };
+}
+
+export const _test = { failureEmail: _failureEmail };
 
 /**
  * Start the renewal loop. Fires once at boot (non-blocking — the gateway
