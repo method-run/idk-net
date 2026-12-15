@@ -118,12 +118,15 @@ beforeEach(() => {
   };
 });
 
+const DOCKER_NETWORK = '10.10.0.0/24';
+
 async function buildTestApp(ownHashDomain: string) {
   const app = Fastify();
   await app.register(registerOutboundProxy, {
     trustStoreDb: mockDb,
     identityService: mockIdentityService,
     ownHashDomain,
+    allowedInternalCidrs: [DOCKER_NETWORK],
   });
   await app.ready();
   return app;
@@ -339,6 +342,93 @@ test('returns 502 when peer has no endpoints', async () => {
 
   await app.close();
   expect(response.statusCode).toBe(502);
+});
+
+test('a container on the Docker network may call a friend through the relay', async () => {
+  const { server, port, waitForRequest } = await createCaptureServer();
+
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: [`http://localhost:${port}`],
+    status: 'trusted',
+  });
+
+  const app = await buildTestApp('99999999');
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/entries',
+    headers: { host: 'guestbook.abcd1234.idknet' },
+    remoteAddress: '10.10.0.5',
+  });
+
+  const captured = await waitForRequest();
+  await app.close();
+  server.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(captured.url).toBe('/entries');
+});
+
+test('a caller from outside the node gets 403, and the relay signs nothing and calls no friend', async () => {
+  const { server, port } = await createCaptureServer();
+  let calls = 0;
+
+  server.on('request', () => {
+    calls += 1;
+  });
+
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: [`http://localhost:${port}`],
+    status: 'trusted',
+  });
+
+  let signed = 0;
+  const signRequest = mockIdentityService.signRequest.bind(mockIdentityService);
+
+  mockIdentityService.signRequest = async (...args) => {
+    signed += 1;
+    return signRequest(...args);
+  };
+
+  const app = await buildTestApp('99999999');
+
+  // The internet, and the Docker bridge gateway, where published-port traffic can appear.
+  for (const remoteAddress of ['203.0.113.9', '10.10.0.1']) {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/entries',
+      headers: { host: 'guestbook.abcd1234.idknet', 'content-type': 'application/json' },
+      payload: '{"message":"not from you"}',
+      remoteAddress,
+    });
+
+    expect(response.statusCode).toBe(403);
+  }
+
+  await app.close();
+  server.close();
+  expect(signed).toBe(0);
+  expect(calls).toBe(0);
+});
+
+test('a caller from outside gets the same 403 for a stranger, so it can not learn who your friends are', async () => {
+  const app = await buildTestApp('99999999');
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/test',
+    headers: { host: 'deadbeef.idknet' },
+    remoteAddress: '203.0.113.9',
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(403);
 });
 
 test('returns 502 when peer not found', async () => {

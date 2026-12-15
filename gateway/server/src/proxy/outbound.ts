@@ -7,6 +7,7 @@ import { createPinnedHttpRequest } from '../net/pinned-fetch.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
 import { parseIdknetHost } from './idknet-host.js';
 import { collectBody } from './body.js';
+import { isInternalCaller } from '../internal-guard.js';
 
 // The peer proxy carries real service responses (pages, media — not just the tiny
 // handshake JSON pinned-fetch handles), so its ceilings are looser than that
@@ -43,6 +44,8 @@ interface OutboundProxyOptions {
   trustStoreDb: TrustStoreDb;
   identityService: IdentityService;
   ownHashDomain: string;
+  /** Docker networks whose containers may use the relay. Loopback is always allowed. */
+  allowedInternalCidrs?: string[];
 }
 
 interface ProxyToPeerOptions {
@@ -159,7 +162,7 @@ function proxyToPeer(options: ProxyToPeerOptions): Promise<PeerResponse> {
  * @complexity O(n) per request where n is body length, plus network round-trip
  */
 async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyOptions): Promise<void> {
-  const { trustStoreDb, identityService, ownHashDomain } = options;
+  const { trustStoreDb, identityService, ownHashDomain, allowedInternalCidrs = [] } = options;
 
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     const host = request.headers.host;
@@ -171,6 +174,13 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
     if (!parsed) return;
 
     if (parsed.hashDomain === ownHashDomain) return;
+
+    // The relay signs as this node, so only this node's own containers may use it. The door is
+    // open to the internet: a stranger must not get a signed request to a friend. Check before
+    // the friend lookup, so a stranger also can not learn who your friends are.
+    if (!isInternalCaller(request.ip, allowedInternalCidrs)) {
+      return reply.status(403).send({ error: 'Forbidden — only services on this node may call friends' });
+    }
 
     const peer = await trustStoreDb.getPeerByHashDomain(parsed.hashDomain);
 
