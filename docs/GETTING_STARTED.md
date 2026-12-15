@@ -233,7 +233,7 @@ You'll come back to a fresh node with a new hash domain, and you'll need to re-p
 
 **"I'm on 8444 and getting nothing."** `docker compose ps` — is the gateway up? Are you using the node's LAN IP rather than `localhost` from a different machine?
 
-**"My invite failed."** Their node isn't reachable at the endpoint in their card. Have them confirm port 8443 is forwarded and their Public Endpoint is right. From your node, `curl -k https://<their-endpoint>/info` should answer.
+**"My invite failed."** Their node isn't reachable at the endpoint in their card. Have them confirm port 8443 is forwarded and their Public Endpoint is right. From your node, `curl -k https://<their-endpoint>/info` should answer. The doors accept only a post-quantum hybrid key exchange, so use a `curl` with OpenSSL 3.5 or newer. On a Mac, that is Homebrew's `curl`, not the built-in one.
 
 **"A peer says my endpoint is stale."** Update Public Endpoint in Settings — that alone re-broadcasts your card to every trusted peer.
 
@@ -243,7 +243,7 @@ You'll come back to a fresh node with a new hash domain, and you'll need to re-p
 2. Make the node's certificate cover the new IP. If you run the LAN sidecar, the node does this by itself within 5 minutes, with no restart. If you set `IDK_CERT_EXTRA_SANS` in `.env` instead, change it there, then restart the node with `docker compose up -d`.
 3. On each laptop and phone, open the dashboard at `https://<new local IP>:8444/admin/` and sign in. An app you installed from the old IP still works away from home, as the road screen. To use the new address away from home, enroll this device again from it, with "Trust this device".
 
-At home, an app from the old IP reaches the node through your public address. That works only if your router sends traffic for your own public address back into your network ("NAT loopback"). To check, run `curl -k https://<your public IP>:8443/` at home. You get a JSON "Route GET:/ not found" reply.
+At home, an app from the old IP reaches the node through your public address. That works only if your router sends traffic for your own public address back into your network ("NAT loopback"). To check, run `curl -k https://<your public IP>:8443/` at home. You get a short page that says "To open a service here, open your node's app". The doors accept only a post-quantum hybrid key exchange, so use a `curl` with OpenSSL 3.5 or newer. On a Mac, that is Homebrew's `curl`, not the built-in one.
 
 **"Port 8080 or 8443 is already taken."** Change `IDK_PORT` / `IDK_HTTPS_PORT` / `IDK_ADMIN_HTTPS_PORT` in `.env` and recreate. Keep your router's forwarding rule in sync.
 
