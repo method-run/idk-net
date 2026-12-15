@@ -121,7 +121,7 @@ A large enough quantum computer would break today's public-key cryptography. idk
 A connection to a door has four steps. Post-quantum work changes each step in a different way:
 
 1. **Key exchange.** The caller lists the key exchanges it accepts, and the door picks one. Together they make a secret that seals the connection. This step proves nobody's identity.
-2. **The door's certificate.** The certificate is the door's proof that it is really your node, and not an impostor. The door shows it, and the caller checks it against a personal CA that it trusts. A friend's node uses the node CA from your contact card. Your phone and laptop use the CA that you installed. If the check fails, the caller hangs up.
+2. **The door's certificate.** The certificate is the door's proof that it is really your node, and not an impostor. The door shows it, and the caller checks it against a personal CA that it trusts. A friend's node uses the node CA from your contact card. Your phone and laptop use the CA that you installed. That CA may sign only `.idknet`, `localhost`, `.local`, and `.home.arpa` names, and IP addresses, so a stolen CA key can not fake a real website to your devices. Your Duck DNS name uses Let's Encrypt. If the check fails, the caller hangs up.
 3. **The caller's credential.** The caller proves who it is. A friend's node signs each request with its node key. Your phone signs with its device key. At the admin door, you use your password, and then a session cookie.
 4. **The door's check.** The door checks the credential against its own lists: your friends, your trusted devices, and your owner password.
 
