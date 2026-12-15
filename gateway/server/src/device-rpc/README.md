@@ -71,7 +71,9 @@ Each action route needs a freshly signed request. Sign-out does not, because an 
 
 **Which address each device uses.** Each app install is its own trusted device, at the address you installed it from. The node records the address each device last used on each door: the app's own address, from the CA test, and the road screen's address, from the sign-in on the public door. It also records whether the door sent Let's Encrypt there: the certificate it sent is not signed by the personal CA. A door sends Let's Encrypt only for a Duck DNS name in the easy mode. At an IP address, or in the private mode, a device uses the personal CA. So the CA panel shows each device as "has the new CA", "not yet", "needs the new CA, not tested" (its app gets Let's Encrypt, so it can not run the test, but the road screen uses the personal CA), or "not needed, uses Let's Encrypt". Until the node knows the app's own address, a device counts as "not yet".
 
-Only a pass means something. A failed test looks the same as no network, a refused permission, or a phone that is not at home, so a device stays on "not yet" until it passes. A browser where you once clicked past the admin door's warning can pass without the CA, so the owner can also mark a device by hand.
+Only a pass means something. A failed test looks the same as no network, a refused permission, or a phone that is not at home, so a device stays on "not yet" until it passes. A browser where you once clicked past the admin door's warning can pass without the CA.
+
+The warning before you leave the easy mode also uses the CA test. It names each trusted device that has not passed with the current CA, so you install the CA on it first.
 
 **Legacy LAN attestation.** An earlier design had the [LAN sidecar](../../../../services/lan-sidecar/README.md "lan-sidecar") vouch that the phone was on the home network, as the proof for enrollment. The enrollment code replaced it, so that route does not land.
 
