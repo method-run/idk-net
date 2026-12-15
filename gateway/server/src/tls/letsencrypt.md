@@ -18,7 +18,7 @@ tags: [system/gateway/tls/letsencrypt, concern/security/transport/letsencrypt, w
 # Let's Encrypt
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 65% (17/26)
+◐ 69% (18/26)
 <!-- idk-plans:progress:end -->
 
 If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Your browser trusts Let's Encrypt already, so a door you open by the Duck DNS name shows no warning and needs no install step. Both doors send it only to a caller that asks for the Duck DNS name. See [No-install path](../../../../docs/work/public-certificate.md "work-public-certificate"). The node proves that it owns the name by writing a DNS record through Duck DNS, because most home routers do not let the usual proof over port 80 in.
@@ -59,6 +59,6 @@ If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Y
 - [/] Stop a click-through to a stranger's server on the admin name (HSTS)
   - [ ] In the easy mode, send `Strict-Transport-Security` on the admin name only, with a short time at first. A browser that opened the admin name with a valid certificate then shows no "Proceed" button when another server answers at that LAN address, such as in a coffee shop. The public name gets no HSTS, so on the road a broken certificate never locks you out. At home, the LAN IP is always the way back, because HSTS never applies to an IP address
   - [ ] Before the node leaves the easy mode, send `max-age=0` on the admin name while its certificate is still valid, so browsers forget the note
-  - [ ] In the leave-easy warning, list the trusted devices that have not shown that they trust the personal CA (see the CA test in [Trusted devices](../device-rpc/README.md "trusted-devices"))
+  - [x] In the leave-easy warning, list the trusted devices that have not shown that they trust the personal CA (see the CA test in [Trusted devices](../device-rpc/README.md "trusted-devices")). A device whose app opens only at a Duck DNS name can not show it while the node is in the easy mode, so it stays on the list
   - [x] Email you when the renewal of a stored certificate starts to fail, about 30 days before it runs out, once for each run of failures ([renewal.ts](renewal.ts))
   - [ ] Call your webhook when renewal fails. The webhook's message today describes only an address change, so it needs a new kind of message
