@@ -17,7 +17,7 @@ tags: [system/gateway/proxy, concern/security/peer-auth/proxy]
 # Proxy
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 7% (2/28)
+◐ 10% (3/29)
 <!-- idk-plans:progress:end -->
 
 Your services do not need to know about keys or signatures. A service on your node asks for a friend's service by name, such as `guestbook.a1b2c3d4.idknet`. The gateway catches that request, signs it, and sends it to your friend's node. Your friend's gateway checks the signature and passes the request to their service, with a note that says who sent it.
@@ -78,6 +78,7 @@ Today a request for `<service>.<own hash>.idknet` without a peer signature gets 
 <summary>Why it works this way</summary>
 
 - The outbound proxy dials only trusted peers. This is a network invariant: a local service cannot use the gateway to sign requests to arbitrary hosts.
+- The outbound proxy serves only callers on this node: loopback and the Docker network in `INTERNAL_CIDRS`, but not the bridge gateway address, where published-port traffic can appear. The door that carries it is open to the internet, and the proxy signs as your node, so any other caller gets 403. The check runs before the friend lookup, so a stranger can not learn who your friends are. A service on its own network outside `INTERNAL_CIDRS` (planned for managed apps) needs its own allow rule on the planned egress listener.
 - Services trust `x-peer-*` headers because only the gateway can set them, after it verifies the signature. This depends on services being reachable only on the Docker network (see [Security](../../../../docs/concerns/security.md "security")).
 - Timeouts and size limits exist because a slow or hostile peer could otherwise hold a handler open forever or use up the gateway's memory.
 
@@ -85,6 +86,7 @@ Today a request for `<service>.<own hash>.idknet` without a peer signature gets 
 
 ## Tasks
 
+- [x] Refuse outbound proxy calls from outside the node, so a stranger can not make your node sign a request to a friend ([outbound.ts](outbound.ts), [internal-guard.ts](../internal-guard.ts))
 - [ ] Refuse to send to an HTTP endpoint when the friend has a node CA on file ([outbound.ts](outbound.ts) sends plain HTTP to an `http:` endpoint)
 - [ ] Protect `x-peer-*` headers with a secret shared between the gateway and each service
 - [ ] Route the owner's `<service>.<own hash>.idknet` requests to local services (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))
