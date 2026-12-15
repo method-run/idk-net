@@ -14,7 +14,7 @@ tags: [system/security, concern/security]
 # Security
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 50% (9/18) · 2 blocked · 1 dropped
+◐ 55% (10/18) · 2 blocked · 1 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to your node must prove who sent it. There are three kinds of caller. You, the owner, log in with a password. A friend's node signs each request with its key. Your own services reach friends through the gateway, which signs for them. Anyone else can see only a few public pages, such as your contact card.
@@ -152,7 +152,7 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`. Bu
 
 **What we can do, and what waits.** The goal is the NSA advisory "Immediate Actions to Push Toward Post-Quantum" (December 2026) and the CNSA 2.0 levels: ML-KEM-1024 for key exchange, and ML-DSA-87 for signatures. The hybrid key exchanges come from RFC 10024.
 
-- **On calls to a friend's node, we reach CNSA 2.0 for key exchange.** Both ends run idk-net, so we choose the algorithms. OpenSSL 3.5 has the hybrid `SecP384r1MLKEM1024`, but does not offer it by default, so both ends must ask for it. Node 24 has ML-DSA; Node 22 does not.
+- **On calls to a friend's node, we reach CNSA 2.0 for key exchange.** Both ends run idk-net, so we choose the algorithms. OpenSSL 3.5 has the hybrid `SecP384r1MLKEM1024`, but does not offer it by default, so both ends must ask for it. Node 24 has ML-DSA; Node 22 does not. The Docker images run Node 24.
 - **On the doors, browsers set the limit.** Current browsers offer `X25519MLKEM768`, and we can require it. A browser that does not offer a stronger option cannot use one. When the doors require hybrid, the public door also refuses a classical call from an old or changed node.
 - **The node's signatures can move now, with a design pass.** An ML-DSA-87 public key is about 2.6 KB in text, so it does not fit in the contact card's QR code with the rest of the card. Adding a friend needs a new design.
 - **Phone keys wait for browsers.** A phone makes its key with WebCrypto in the browser. Chrome has ML-DSA in WebCrypto, Firefox plans it, and Safari has only said that it intends to add it. On an iPhone, Safari sets the limit. The risk until then is small: a phone's public key is kept only on your own node, and the session after sign-in uses HMAC.
@@ -190,7 +190,7 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`. Bu
   - [-] Log each connection that uses a classical-only key exchange (Node does not tell a door which key exchange the caller used)
   - [x] On calls to a friend's node, offer only the hybrid SecP384r1MLKEM1024
   - [ ] On the doors, refuse a key exchange that is not hybrid, after a test shows that your phone and laptop browsers connect with hybrid only. Test on a node with hybrid-only doors; a page that loads passes. For a quick check of one door, use Homebrew's `curl` with `--curves X25519MLKEM768`, which prints `000` when the door refuses
-  - [ ] Move the Docker image to Node 24, which has ML-DSA
+  - [x] Move the Docker images to Node 24, which has ML-DSA. The images run Node 24 with OpenSSL 3.5. CI still tests on Node 22 and 24, because a developer's machine may run Node 22
   - [ ] Sign as a node with Ed25519 and ML-DSA-87 together, in a new contact card version
     - [ ] Design how to add a friend when the keys no longer fit in a QR code
   - [ ] Move the device keys from P-256 to ML-DSA #blocked waiting for ML-DSA in WebCrypto in Safari (Chrome has it; Firefox plans it)
