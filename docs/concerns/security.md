@@ -14,7 +14,7 @@ tags: [system/security, concern/security]
 # Security
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 55% (10/18) · 2 blocked · 1 dropped
+◐ 61% (11/18) · 2 blocked · 1 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to your node must prove who sent it. There are three kinds of caller. You, the owner, log in with a password. A friend's node signs each request with its key. Your own services reach friends through the gateway, which signs for them. Anyone else can see only a few public pages, such as your contact card.
@@ -129,16 +129,16 @@ A connection to a door has four steps. Post-quantum work changes each step in a 
 **Two sides, two sets of rules.** Each connection has a caller and a door:
 
 - **Calls to a friend's node.** Your node is the caller. It offers only `SecP384r1MLKEM1024`, with no fallback. If the friend's door cannot use it, the connection fails before any data moves.
-- **The doors.** Your node is the door. The doors accept both hybrids first, and classical as a fallback. The public door takes calls from friends' nodes and from your phone on the road. The admin door and the service doors take your browsers. All the doors have the same rules.
+- **The doors.** Your node is the door. The doors accept only the two hybrids, with no classical fallback. The public door takes calls from friends' nodes and from your phone on the road. The admin door and the service doors take your browsers. All the doors have the same rules.
 
-So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`. But the public door still accepts a classical call from a browser, or from an old or changed node. The public door cannot tell a node from a browser during the key exchange.
+So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`, and a browser uses `X25519MLKEM768`. No caller connects with a classical key exchange.
 
-**What needs the classical fallback.** Every current mainstream browser offers `X25519MLKEM768`: Chrome and Edge 131 (November 2024), Firefox 132 on a computer (October 2024) and 145 on Android (November 2025), and Safari on iOS 26 and macOS 26 (September 2025). On an iPhone, every browser uses Apple's network code, so the iPhone needs iOS 26. Tools need OpenSSL 3.5 (April 2025) or newer. The `curl` that comes with macOS uses LibreSSL and cannot use a hybrid. Homebrew's `curl` can.
+**Who can connect.** Every current mainstream browser offers `X25519MLKEM768`: Chrome and Edge 131 (November 2024), Firefox 132 on a computer (October 2024) and 145 on Android (November 2025), and Safari on iOS 26 and macOS 26 (September 2025). On an iPhone, every browser uses Apple's network code, so the iPhone needs iOS 26. Tools need OpenSSL 3.5 (April 2025) or newer. The `curl` that comes with macOS uses LibreSSL and cannot use a hybrid. Homebrew's `curl` can. A caller that offers only classical key exchange can not connect to a door. An old browser shows "no common encryption algorithm(s)" (in Firefox, `SSL_ERROR_NO_CYPHER_OVERLAP`), with no way to click past it. Update the browser.
 
 | Part | Algorithm | Post-quantum |
 |---|---|---|
 | TLS key exchange on calls to a friend's node | Hybrid only: `SecP384r1MLKEM1024` (P-384 plus ML-KEM-1024) | Yes |
-| TLS key exchange on the doors | Hybrid first: friends' nodes use `SecP384r1MLKEM1024`, and browsers use `X25519MLKEM768`. Classical X25519, P-256, and P-384 stay as a fallback | Yes, for current browsers |
+| TLS key exchange on the doors | Hybrid only: friends' nodes use `SecP384r1MLKEM1024`, and browsers use `X25519MLKEM768` | Yes |
 | Private keys and tokens at rest | AES-256-GCM | Yes |
 | Owner sessions | HMAC (JWT) | Yes |
 | Node identity and request signatures | Ed25519 | No |
@@ -147,13 +147,13 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`. Bu
 
 - The TLS rules are in one file, [policy.ts](../../gateway/server/src/tls/policy.ts): TLS 1.3 only, and the key exchange groups for the doors and for calls to a friend's node. They need OpenSSL 3.5 or newer. Check your runtime with `node -p process.versions.openssl`.
 - Your node cannot call a friend's node on an older runtime or an older idk-net, because the call offers only `SecP384r1MLKEM1024`.
-- Tests fail if a door stops accepting either hybrid or accepts TLS 1.2 ([app.test.ts](../../gateway/server/src/app.test.ts)), and if calls to a friend's node stop offering ML-KEM-1024, or accept a friend's door that has only ML-KEM-768, only classical, or only TLS 1.2 ([pinned-fetch.test.ts](../../gateway/server/src/net/pinned-fetch.test.ts)).
+- Tests fail if a door stops accepting either hybrid, accepts a classical-only caller, or accepts TLS 1.2 ([app.test.ts](../../gateway/server/src/app.test.ts)), and if calls to a friend's node stop offering ML-KEM-1024, or accept a friend's door that has only ML-KEM-768, only classical, or only TLS 1.2 ([pinned-fetch.test.ts](../../gateway/server/src/net/pinned-fetch.test.ts)).
 - Keys carry their type (`ed25519:…`), and contact cards have a version, so a new signature algorithm can come in a new card version.
 
 **What we can do, and what waits.** The goal is the NSA advisory "Immediate Actions to Push Toward Post-Quantum" (December 2026) and the CNSA 2.0 levels: ML-KEM-1024 for key exchange, and ML-DSA-87 for signatures. The hybrid key exchanges come from RFC 10024.
 
 - **On calls to a friend's node, we reach CNSA 2.0 for key exchange.** Both ends run idk-net, so we choose the algorithms. OpenSSL 3.5 has the hybrid `SecP384r1MLKEM1024`, but does not offer it by default, so both ends must ask for it. Node 24 has ML-DSA; Node 22 does not. The Docker images run Node 24.
-- **On the doors, browsers set the limit.** Current browsers offer `X25519MLKEM768`, and we can require it. A browser that does not offer a stronger option cannot use one. When the doors require hybrid, the public door also refuses a classical call from an old or changed node.
+- **On the doors, browsers set the limit.** Current browsers offer `X25519MLKEM768`, and the doors require a hybrid. A browser that does not offer a stronger option cannot use one. The public door also refuses a classical call from an old or changed node.
 - **The node's signatures can move now, with a design pass.** An ML-DSA-87 public key is about 2.6 KB in text, so it does not fit in the contact card's QR code with the rest of the card. Adding a friend needs a new design.
 - **Phone keys wait for browsers.** A phone makes its key with WebCrypto in the browser. Chrome has ML-DSA in WebCrypto, Firefox plans it, and Safari has only said that it intends to add it. On an iPhone, Safari sets the limit. The risk until then is small: a phone's public key is kept only on your own node, and the session after sign-in uses HMAC.
 - **Post-quantum certificates wait for browsers.** The personal CA and the TLS certificates can move only when browsers accept post-quantum certificates from a CA that you install. Chrome's path for public certificates is Merkle Tree Certificates, not large ML-DSA certificates, and it is not yet known how a personal CA fits in.
@@ -189,7 +189,7 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`. Bu
   - [x] Require TLS 1.3 on the doors and on calls to a friend's node
   - [-] Log each connection that uses a classical-only key exchange (Node does not tell a door which key exchange the caller used)
   - [x] On calls to a friend's node, offer only the hybrid SecP384r1MLKEM1024
-  - [ ] On the doors, refuse a key exchange that is not hybrid, after a test shows that your phone and laptop browsers connect with hybrid only. Test on a node with hybrid-only doors; a page that loads passes. For a quick check of one door, use Homebrew's `curl` with `--curves X25519MLKEM768`, which prints `000` when the door refuses
+  - [x] On the doors, refuse a key exchange that is not hybrid, after a test showed that your phone and laptop browsers connect with hybrid only. For a quick check of one door, use Homebrew's `curl` with `--curves X25519MLKEM768`
   - [x] Move the Docker images to Node 24, which has ML-DSA. The images run Node 24 with OpenSSL 3.5. CI still tests on Node 22 and 24, because a developer's machine may run Node 22
   - [ ] Sign as a node with Ed25519 and ML-DSA-87 together, in a new contact card version
     - [ ] Design how to add a friend when the keys no longer fit in a QR code

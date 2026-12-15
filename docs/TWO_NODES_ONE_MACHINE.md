@@ -25,7 +25,7 @@ The two nodes reach each other through your public address, the same way a frien
   curl -k https://<your public IP>:8443/
   ```
 
-  You get `{"message":"Route GET:/ not found",...}`. If it hangs, or you get "connection refused", your router does not do this, and this guide does not work for you.
+  You get a short page that says "To open a service here, open your node's app". If it hangs, or you get "connection refused", your router does not do this, and this guide does not work for you. The doors accept only a post-quantum hybrid key exchange, so use a `curl` with OpenSSL 3.5 or newer. On a Mac, that is Homebrew's `curl`, not the built-in one.
 
 ## The two nodes
 

@@ -129,7 +129,7 @@ bore terminates TLS on its public endpoint and forwards plaintext to your local 
 
 Ask your friend to try opening `https://<your-public-ip>:8443/admin/login` in their browser. If they see the login page, your node is reachable. (They won't be able to log in — that's expected.)
 
-Their browser will warn that the certificate is self-signed and not trusted by a public CA. That's expected: idk-net peers pin the certificate fingerprint from your contact card instead of validating a CA chain. With `curl`, pass `-k` to skip the CA check (`curl -k https://<your-public-ip>:8443/admin/login`).
+Their browser will warn that the certificate is self-signed and not trusted by a public CA. That's expected: idk-net peers pin the certificate fingerprint from your contact card instead of validating a CA chain. With `curl`, pass `-k` to skip the CA check (`curl -k https://<your-public-ip>:8443/admin/login`). The doors accept only a post-quantum hybrid key exchange, so use a `curl` with OpenSSL 3.5 or newer. On a Mac, that is Homebrew's `curl`, not the built-in one.
 
 If it doesn't work, double-check your port forwarding rule, your machine's software firewall (Windows Firewall, macOS firewall), and that your node is still running.
 
