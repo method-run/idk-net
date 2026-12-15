@@ -22,21 +22,21 @@ Try this order before reaching for a tunnel — each path is simpler than what c
 
 ## Important: how tunnels affect your encryption story
 
-idk-net encrypts peer traffic with TLS, using each node's self-signed certificate. Peers know your certificate's SHA-256 fingerprint from your contact card and pin it on every connection.
+idk-net encrypts peer traffic with TLS. Your friends' nodes get your node CA from your contact card, and on every connection they trust only that CA. They ask for your `<hash>.idknet` name, and your node answers with a certificate that the node CA signed.
 
 **Some tunnels preserve this. Some don't.** It comes down to where TLS is decrypted:
 
 ```
-Peer A ───TLS─── Your node     (end-to-end, fingerprint pinning works)
+Peer A ───TLS─── Your node     (end-to-end, node CA pinning works)
 
 Peer A ───TLS─── Tunnel ───TCP─── Your node     (TCP-passthrough tunnels: pinning works)
 
 Peer A ───TLS─── Tunnel ──plain HTTP── Your node     (HTTP-terminating tunnels:
                                                        tunnel operator sees everything;
-                                                       fingerprint pinning fails)
+                                                       node CA pinning fails)
 ```
 
-Tunnels in the second camp (TCP-passthrough) keep your peer-to-peer encryption end-to-end — the tunnel just forwards bytes it can't decrypt. Tunnels in the third camp (HTTP-terminating) terminate TLS at the relay edge, meaning the relay operator can read all your peer traffic in plaintext. Ed25519 signatures still prevent tampering, but confidentiality is lost.
+Tunnels in the second camp (TCP-passthrough) keep your peer-to-peer encryption end-to-end — the tunnel just forwards bytes it can't decrypt. Tunnels in the third camp (HTTP-terminating) terminate TLS at the relay edge, meaning the relay operator can read all your peer traffic in plaintext. The Ed25519 and ML-DSA-87 signatures still prevent tampering, but confidentiality is lost.
 
 If you're going to use a tunnel, **prefer TCP-passthrough**.
 
@@ -47,7 +47,7 @@ If you're going to use a tunnel, **prefer TCP-passthrough**.
 - **GitHub:** https://github.com/ekzhang/bore
 - **License:** MIT
 - **Trust profile:** Public relay (`bore.pub`) run by one person (Eric Zhang); self-hostable on any VPS
-- **TLS termination?** No — raw TCP passthrough; your fingerprint pinning still works
+- **TLS termination?** No — raw TCP passthrough; your node CA pinning still works
 - **Stable hostname?** No on the free public tier (random port per session); yes if you self-host
 - **Install:** `cargo install bore-cli` (Rust binary)
 
@@ -64,7 +64,7 @@ That prints a line like `connected to bore.pub, listening at bore.pub:34521`. Pu
 - **Project:** https://www.torproject.org/ (non-profit)
 - **License:** BSD
 - **Trust profile:** Decentralized — no single operator; routed through volunteer-run Tor relays
-- **TLS termination?** No — Tor's circuit layer is below your TLS, so end-to-end TLS with fingerprint pinning passes through unchanged
+- **TLS termination?** No — Tor's circuit layer is below your TLS, so end-to-end TLS with node CA pinning passes through unchanged
 - **Stable hostname?** Yes — the `.onion` address derives from your private key and is stable forever
 - **Install:** Most distros have `tor` packaged; or run as a Docker sidecar
 
@@ -155,6 +155,6 @@ Do you want to keep peer-to-peer TLS end-to-end?
 1. The tunnel gives you a URL (or onion address). Copy it.
 2. Go to your node's admin Settings page (`http://localhost:8081/admin/settings`, or whatever you're using).
 3. Paste the tunnel URL into **Update Public Endpoint** and click Save.
-4. Re-share your contact card with any peers — your card now advertises the tunnel URL instead of your home IP.
+4. Your node sends its new contact card to your friends' nodes, so they use the tunnel URL instead of your home IP. A new friend gets the tunnel URL in your code.
 
-If you're using a TCP-passthrough tunnel (bore, Tor, frp in TCP mode), your peers' fingerprint pinning will still work and you're done. If you're using an HTTP-terminating tunnel (Cloudflare, Tailscale, localtunnel), peers will fall back to system-CA-validated HTTPS — they're now trusting the tunnel operator's certificate, which means trusting the tunnel operator with your peer traffic content. Make sure that matches what you want.
+If you're using a TCP-passthrough tunnel (bore, Tor, frp in TCP mode), your peers' node CA pinning will still work and you're done. If you're using an HTTP-terminating tunnel (Cloudflare, Tailscale, localtunnel), the tunnel shows its own certificate, which your node CA did not sign. Your friends' nodes trust only your node CA, so their calls to you fail.

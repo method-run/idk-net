@@ -82,7 +82,7 @@ After setup, you'll be redirected to the admin dashboard.
 
 Go to **Settings** (link in the navigation bar).
 
-Enter a nickname for your node (e.g., "alice-node" or "bob-home") and click **Save Nickname**. This name appears in your contact card and is how peers will see you.
+Enter a nickname for your node (e.g., "alice-node" or "bob-home") and click **Save Nickname**. This name appears in your code and your contact card, and is how peers will see you.
 
 ## Part 2: Configure Your Public Endpoint
 
@@ -129,55 +129,51 @@ bore terminates TLS on its public endpoint and forwards plaintext to your local 
 
 Ask your friend to try opening `https://<your-public-ip>:8443/admin/login` in their browser. If they see the login page, your node is reachable. (They won't be able to log in — that's expected.)
 
-Their browser will warn that the certificate is self-signed and not trusted by a public CA. That's expected: idk-net peers pin the certificate fingerprint from your contact card instead of validating a CA chain. With `curl`, pass `-k` to skip the CA check (`curl -k https://<your-public-ip>:8443/admin/login`). The doors accept only a post-quantum hybrid key exchange, so use a `curl` with OpenSSL 3.5 or newer. On a Mac, that is Homebrew's `curl`, not the built-in one.
+Their browser will warn that the certificate is self-signed and not trusted by a public CA. That's expected: your devices trust your personal CA once you install it, and idk-net peers check your node against the node CA in your contact card, not against a public CA. With `curl`, pass `-k` to skip the CA check (`curl -k https://<your-public-ip>:8443/admin/login`). The doors accept only a post-quantum hybrid key exchange, so use a `curl` with OpenSSL 3.5 or newer. On a Mac, that is Homebrew's `curl`, not the built-in one.
 
 If it doesn't work, double-check your port forwarding rule, your machine's software firewall (Windows Firewall, macOS firewall), and that your node is still running.
 
-## Part 3: Exchange Contact Cards
+## Part 3: Swap Codes
 
-Now that both nodes are running and reachable, exchange contact cards.
+Now that both nodes are running and reachable, swap codes. Both nodes must be online while you do this, because each node fetches the other's contact card at once.
 
-### 8. Copy your contact card
+### 8. Share your code
 
-On the **Settings** page, find the **Contact Card** section. It shows your card as JSON, something like:
+On the **Home** page, find **My code**. It shows your code as a QR code, and as text under **Show the code as text**:
 
-```json
-{
-  "version": 3,
-  "nickname": "alice-node",
-  "public_key": "ed25519:ABC123...",
-  "hash_domain": "3f8a1c2b",
-  "endpoints": ["https://203.0.113.45:8443"],
-  "tls_fingerprint": "<64-hex-char-SHA-256-of-your-cert>"
-}
+```
+IDK4:<node code>;https://203.0.113.45:8443;alice-node
 ```
 
-Click **Copy** to copy the JSON to your clipboard.
+The node code is a hash of your node's two public keys. The address is your public endpoint.
 
-Send it to your friend via any channel — text message, email, chat, etc. Your friend does the same and sends you their contact card.
+**Check before sending:** Make sure the address is your public IP or name (not `localhost` or a private IP like `192.168.x.x`). If it's wrong, go back to step 5 and set your public endpoint.
 
-**Check before sending:** Make sure the `endpoints` array contains your public IP (not `localhost` or a private IP like `192.168.x.x`). If it's wrong, go back to step 5 and set your public endpoint.
+Click **Share my code**. On a phone, the share sheet opens with `Add me on idk-net: IDK4:...`. On a computer, the same text goes to your clipboard. Send it to your friend via any channel — text message, email, chat, etc. Your friend does the same and sends you their code.
 
-### 9. Add your friend as a peer
+A code that comes by message is only as trustworthy as the channel that carried it. If you can, check the code with your friend another way, such as a call.
 
-On the **Settings** page, scroll to **Add Peer**.
+### 9. Add your friend
 
-1. Paste your friend's contact card JSON into the text area
-2. Optionally add a note (e.g., "Bob's home node")
-3. Click **Add Peer**
+On the **Peers** page, find **Add a friend**.
 
-Your node will automatically send a signed invite to your friend's node. The peer will appear in your peer list with one of these statuses:
+1. Paste your friend's whole message into the box, and click **Next**. The box finds the `IDK4:` part.
+2. Check the name and address in "Add \<name\> at \<address\>?".
+3. Click **Add friend**.
+
+Your node fetches your friend's contact card from the address, checks that it matches the node code, and sends a signed invite to your friend's node. If your friend's node can not be reached, or the card does not match, you see the error, and nothing is stored. Fix the problem, and add the code again.
+
+The peer then appears in your peer list with one of these statuses:
 
 | Status | Meaning |
 |--------|---------|
-| **Invited** | Invite sent, waiting for them to add you back |
-| **Invite Failed** | Couldn't reach their node (see below) |
-| **Pending (inbound)** | They added you first — click **Accept** to complete the connection |
+| **Invited** | Invite sent, waiting for them to add your code |
+| **Invite Failed** | Their node did not answer the invite (see below) |
 | **Trusted** | Mutual trust established — you can access each other's services |
 
-**If the invite fails:** verify that your friend's contact card has a public IP (not `localhost` or `192.168.x.x`) in `endpoints`, that their port forwarding is active, and that their software firewall allows incoming connections on the port. Try the reachability test from step 7 against their endpoint. Click **Retry** on the peer after they fix their setup.
+**If the add or the invite fails:** verify that your friend's code has a public IP or name (not `localhost` or `192.168.x.x`), that their port forwarding is active, and that their software firewall allows incoming connections on the port. Try the reachability test from step 7 against their address. For **Invite Failed**, click **Retry** on the peer after they fix their setup.
 
-Once both people have added each other, the status should show **Trusted** on both sides.
+Once both people have added each other's code, the status shows **Trusted** on both sides.
 
 ## Part 4: Test with Guestbook
 
@@ -208,4 +204,4 @@ docker compose down -v
 docker compose up -d
 ```
 
-The `-v` flag removes the database volumes. You'll need to create a new password and re-exchange contact cards.
+The `-v` flag removes the database volumes. You'll need to create a new password and swap codes again.

@@ -14,7 +14,7 @@ tags: [system/security, concern/security]
 # Security
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 61% (11/18) · 2 blocked · 1 dropped
+◐ 69% (18/26) · 2 blocked · 1 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to your node must prove who sent it. There are three kinds of caller. You, the owner, log in with a password. A friend's node signs each request with its key. Your own services reach friends through the gateway, which signs for them. Anyone else can see only a few public pages, such as your contact card.
@@ -31,7 +31,7 @@ This page is the overview. Each part links to the page that has the details.
 | Caller | Proof | What it may reach | Details |
 |---|---|---|---|
 | Owner (admin) | Password login, then the `idk_session` cookie (JWT) | Full admin: identity, trust store, settings, and the service proxies | [Owner authentication](../../gateway/server/src/auth/README.md "owner-auth") |
-| Peer node | Ed25519 signature on each request (`X-IDK-Signature`, `X-IDK-PublicKey`), key must be `trusted` | Peer RPC and the services | [Crypto](../../gateway/server/src/crypto/README.md "crypto"), [Trust store](../../gateway/server/src/trust-store/README.md "trust-store"), [Proxy](../../gateway/server/src/proxy/README.md "proxy") |
+| Peer node | Ed25519 and ML-DSA-87 signatures on each request (`X-IDK-Signature`, `X-IDK-Signature-PQ`, `X-IDK-PublicKey`), key must be `trusted` | Peer RPC and the services | [Crypto](../../gateway/server/src/crypto/README.md "crypto"), [Trust store](../../gateway/server/src/trust-store/README.md "trust-store"), [Proxy](../../gateway/server/src/proxy/README.md "proxy") |
 | Local user → service | Session cookie, sent through the service proxy | That service | [Owner authentication](../../gateway/server/src/auth/README.md "owner-auth"), [Proxy](../../gateway/server/src/proxy/README.md "proxy") |
 
 Every owner session has the same scope today. Device-scoped sessions for the owner's phone are planned; see [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
@@ -43,11 +43,11 @@ sequenceDiagram
   participant Bob as Bob's node
   participant GW as Alice's gateway
   participant S as Alice's service
-  Bob->>GW: POST /guestbook/entries + X-IDK-Signature, X-IDK-PublicKey
-  GW->>GW: verify timestamp, replay, signature (crypto)
-  GW->>GW: public key is a trusted peer? (trust store)
+  Bob->>GW: POST /guestbook/entries + X-IDK-Signature, X-IDK-Signature-PQ, X-IDK-PublicKey
+  GW->>GW: look up the public key and the ML-DSA-87 key (trust store)
+  GW->>GW: verify timestamp, replay, both signatures (crypto)
   alt fails
-    GW-->>Bob: 401 bad signature / 403 unknown or not trusted
+    GW-->>Bob: 401 bad signature or unknown key / 403 not trusted
   else passes
     GW->>S: request + x-peer-publickey, x-peer-nickname
     S-->>GW: response
@@ -62,7 +62,8 @@ Zoom in: [Gateway](../../gateway/README.md "gateway") · [Guestbook](../../servi
 | Who | Result |
 |---|---|
 | Trusted peer | Services and peer RPC |
-| Unknown, invited, pending or blocked peer | 403 on services |
+| Unknown key | 401 on services |
+| Invited or blocked peer | 403 on services |
 | Owner | Full management |
 | Anyone | Open endpoints only (listed on [Owner authentication](../../gateway/server/src/auth/README.md "owner-auth")) |
 
@@ -74,7 +75,7 @@ After the gateway checks a peer, it adds `x-peer-publickey` and `x-peer-nickname
 
 A door<sup>[?](../glossary.md#door "glossary")</sup> is a place where your node answers connections from outside. Each door has its own port and its own rules, so the admin pages are not on the internet port:
 
-- **Public door:** HTTPS 8443, plus plain HTTP 8080. Friends' nodes and your phone on the road come in here. It serves peer RPC, the inbound and outbound proxy, internal routes, and the service proxies. Forward only 8443 on your router. Friends' nodes check this door against your personal CA<sup>[?](../glossary.md#certificate-and-personal-ca "glossary")</sup>, which they get from your contact card.
+- **Public door:** HTTPS 8443, plus plain HTTP 8080. Friends' nodes and your phone on the road come in here. It serves peer RPC, the inbound and outbound proxy, internal routes, and the service proxies. Forward only 8443 on your router. Friends' nodes check this door against your node CA, which they get from your contact card. Your devices check it against your personal CA<sup>[?](../glossary.md#certificate-and-personal-ca "glossary")</sup>.
 - **Admin door:** HTTPS 8444. Your browsers at home come in here. It serves the dashboard, owner sign-in, identity, the trust store, settings, and the service proxies. Do not forward this port on your router.
 - **Service doors:** one port for each service, for you only. They are planned; the node does not open them yet. The gateway cannot enforce LAN-only itself, because Docker NAT hides the real source address; the deploy configuration does it. See [Admin door](../features/admin-door.md "admin-door").
 
@@ -120,7 +121,7 @@ A large enough quantum computer would break today's public-key cryptography. idk
 A connection to a door has four steps. Post-quantum work changes each step in a different way:
 
 1. **Key exchange.** The caller lists the key exchanges it accepts, and the door picks one. Together they make a secret that seals the connection. This step proves nobody's identity.
-2. **The door's certificate.** The certificate is the door's proof that it is really your node, and not an impostor. The door shows it, and the caller checks it against a personal CA that it trusts. A friend's node uses the CA from your contact card. Your phone and laptop use the CA that you installed. If the check fails, the caller hangs up.
+2. **The door's certificate.** The certificate is the door's proof that it is really your node, and not an impostor. The door shows it, and the caller checks it against a personal CA that it trusts. A friend's node uses the node CA from your contact card. Your phone and laptop use the CA that you installed. If the check fails, the caller hangs up.
 3. **The caller's credential.** The caller proves who it is. A friend's node signs each request with its node key. Your phone signs with its device key. At the admin door, you use your password, and then a session cookie.
 4. **The door's check.** The door checks the credential against its own lists: your friends, your trusted devices, and your owner password.
 
@@ -141,9 +142,10 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`, an
 | TLS key exchange on the doors | Hybrid only: friends' nodes use `SecP384r1MLKEM1024`, and browsers use `X25519MLKEM768` | Yes |
 | Private keys and tokens at rest | AES-256-GCM | Yes |
 | Owner sessions | HMAC (JWT) | Yes |
-| Node identity and request signatures | Ed25519 | No |
+| Node identity, contact card, and request signatures | Ed25519 and ML-DSA-87 together | Yes |
+| The node CA and the node leaf that friends' nodes check | ML-DSA-87 | Yes |
 | Device keys | P-256 | No |
-| The personal CA and the door certificates it signs | P-384 for new nodes. A node made before keeps P-256 until you replace its CA | No |
+| The personal CA and the door certificates it signs, for browsers | P-384 for new nodes. A node made before keeps P-256 until you replace its CA | No |
 
 - The TLS rules are in one file, [policy.ts](../../gateway/server/src/tls/policy.ts): TLS 1.3 only, and the key exchange groups for the doors and for calls to a friend's node. They need OpenSSL 3.5 or newer. Check your runtime with `node -p process.versions.openssl`.
 - Your node cannot call a friend's node on an older runtime or an older idk-net, because the call offers only `SecP384r1MLKEM1024`.
@@ -154,9 +156,10 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`, an
 
 - **On calls to a friend's node, we reach CNSA 2.0 for key exchange.** Both ends run idk-net, so we choose the algorithms. OpenSSL 3.5 has the hybrid `SecP384r1MLKEM1024`, but does not offer it by default, so both ends must ask for it. Node 24 has ML-DSA; Node 22 does not. The Docker images run Node 24.
 - **On the doors, browsers set the limit.** Current browsers offer `X25519MLKEM768`, and the doors require a hybrid. A browser that does not offer a stronger option cannot use one. The public door also refuses a classical call from an old or changed node.
-- **The node's signatures can move now, with a design pass.** An ML-DSA-87 public key is about 2.6 KB in text, so it does not fit in the contact card's QR code with the rest of the card. Adding a friend needs a new design.
+- **The node signs with Ed25519 and ML-DSA-87 together.** Both ends run idk-net, so we choose the algorithms here too. A node holds both keys, and signs its contact card and each request with both. A door needs both signatures, so an attacker must break both algorithms. An ML-DSA-87 public key is about 2.6 KB in text, so the contact card does not fit in a QR code. The QR code holds a node code<sup>[?](../glossary.md#node-code "glossary")</sup> instead: a SHA-384 hash that binds both public keys. A friend's node fetches the card and checks it against the node code. The flow, and a table of attacks, are on [Add a friend](../features/add-a-friend.md "add-a-friend"). ML-DSA needs Node 24, so a node can not run on Node 22.
+- **Calls between nodes use a post-quantum certificate, with no wait for browsers.** A door holds two certificate chains. A friend's node asks for the `<hash>.idknet` name, and gets the node leaf, signed by `node_ca`, an ML-DSA-87 CA that only friends' nodes use. Calls to a friend's node pin only `node_ca`, from the friend's contact card. A browser asks for another name, or for no name, and gets the P-384 chain from the personal CA. See [TLS certificates](../../gateway/server/src/tls/README.md "tls").
 - **Phone keys wait for browsers.** A phone makes its key with WebCrypto in the browser. Chrome has ML-DSA in WebCrypto, Firefox plans it, and Safari has only said that it intends to add it. On an iPhone, Safari sets the limit. The risk until then is small: a phone's public key is kept only on your own node, and the session after sign-in uses HMAC.
-- **Post-quantum certificates wait for browsers.** The personal CA and the TLS certificates can move only when browsers accept post-quantum certificates from a CA that you install. Chrome's path for public certificates is Merkle Tree Certificates, not large ML-DSA certificates, and it is not yet known how a personal CA fits in.
+- **Post-quantum certificates for browsers wait for browsers.** The personal CA and the certificates that your phone and laptop check can move only when browsers accept post-quantum certificates from a CA that you install. Chrome's path for public certificates is Merkle Tree Certificates, not large ML-DSA certificates, and it is not yet known how a personal CA fits in. So the door between your phone and your own node stays on P-384 until then.
 - **P-384 is not a quantum fix.** The advisory asks for P-384 as an interim step, but a quantum computer breaks P-384 as easily as P-256. Each device must install the new CA again, so the move is cheapest now, while there are few nodes and devices.
 </details>
 
@@ -165,7 +168,7 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`, an
 
 - **Separate secrets.** An admin session must never expose the private keys. A compromise of the session layer must not be able to decrypt them.
 - **Fail closed.** A missing or default JWT secret lets anyone forge an owner session. So the node stops instead of starting in an unsafe state.
-- **No central authority.** Trust comes from contact cards that people exchange, not from a directory. Peer traffic is pinned to the fingerprint of each node's own self-signed certificate, so encryption does not depend on a public CA. A per-node CA and Let's Encrypt support are planned in [TLS certificates](../../gateway/server/src/tls/README.md "tls"). Every helper that adds an outside service (Duck DNS, STUN, UPnP, tunnels) is optional and off unless the owner picks it.
+- **No central authority.** Trust comes from node codes that people swap, not from a directory. Calls between nodes pin each friend's own node CA, so encryption does not depend on a public CA. Let's Encrypt is an option for your browsers only; see [TLS certificates](../../gateway/server/src/tls/README.md "tls"). Every helper that adds an outside service (Duck DNS, STUN, UPnP, tunnels) is optional and off unless the owner picks it.
 - **Tunnels.** A TCP-passthrough tunnel keeps peer encryption end to end. An HTTP-terminating tunnel lets the relay operator read peer traffic; signatures still stop tampering. See [Tunnel options](../TUNNEL_OPTIONS.md "tunnel-options").
 - **Careful core.** The project treats security and correctness as real priorities: timestamp windows with future-skew limits, a replay guard, pinned TLS, SSRF checks that reject control characters, spoofed-header stripping, and encryption at rest for each secret.
 
@@ -191,8 +194,16 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`, an
   - [x] On calls to a friend's node, offer only the hybrid SecP384r1MLKEM1024
   - [x] On the doors, refuse a key exchange that is not hybrid, after a test showed that your phone and laptop browsers connect with hybrid only. For a quick check of one door, use Homebrew's `curl` with `--curves X25519MLKEM768`
   - [x] Move the Docker images to Node 24, which has ML-DSA. The images run Node 24 with OpenSSL 3.5. CI still tests on Node 22 and 24, because a developer's machine may run Node 22
-  - [ ] Sign as a node with Ed25519 and ML-DSA-87 together, in a new contact card version
-    - [ ] Design how to add a friend when the keys no longer fit in a QR code
+  - [/] Sign as a node with Ed25519 and ML-DSA-87 together, and add a friend with a node code (the design is on [Add a friend](../features/add-a-friend.md "add-a-friend"))
+    - [x] Hold an ML-DSA-87 node key beside the Ed25519 key, and make the node code from both public keys ([Crypto](../../gateway/server/src/crypto/README.md "crypto"))
+    - [x] Contact card version 4: a signed payload, both signatures, and `issued_at`, checked against a node code. Remove versions 2 and 3 ([Crypto](../../gateway/server/src/crypto/README.md "crypto"))
+    - [x] Make `node_ca`, and send its leaf to a caller that asks for the `<hash>.idknet` name. Calls to a friend's node pin only `node_ca` ([TLS certificates](../../gateway/server/src/tls/README.md "tls"))
+    - [x] Send `X-IDK-Signature-PQ` on every call between nodes, and make the doors need both signatures ([Crypto](../../gateway/server/src/crypto/README.md "crypto"))
+    - [x] Serve `GET /peer-rpc/card/<node code>`, and fetch, check, and invite. The invite route accepts only a node code that the owner scanned or pasted. Remove `pending_inbound` and Accept ([Peer RPC](../../gateway/server/src/peer-rpc/README.md "peer-rpc"), [Add a friend](../features/add-a-friend.md "add-a-friend"))
+    - [ ] Retry an invite in the background, and accept a scan while the friend's node is offline ([Add a friend](../features/add-a-friend.md "add-a-friend"))
+    - [x] Road screen and dashboard: a small QR code, the "now show your code" step, "Share my code", a paste box that finds `IDK4:`, and status text ([Mobile app (PWA)](../features/mobile-pwa.md "mobile-pwa"))
+    - [ ] Road screen: the QR code offline, and queued codes ([Mobile app (PWA)](../features/mobile-pwa.md "mobile-pwa"))
+    - [x] Run the node and CI on Node 24 only, and remove the Node 22 test job
   - [ ] Move the device keys from P-256 to ML-DSA #blocked waiting for ML-DSA in WebCrypto in Safari (Chrome has it; Firefox plans it)
   - [ ] Move the personal CA and the TLS certificates to post-quantum signatures #blocked waiting for browsers to accept post-quantum certificates from a CA you install. Chrome's public path is Merkle Tree Certificates, targeted for 2027
   - [ ] Move the personal CA and the TLS keys from P-256 to P-384, while there are few nodes and devices to move. New CAs use P-384, and an existing node moves when the owner replaces its CA (see [TLS certificates](../../gateway/server/src/tls/README.md "tls"))

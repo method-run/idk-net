@@ -17,7 +17,7 @@ tags: [system/gateway/admin-dashboard, feature/setup/mobile-pwa/admin-dashboard]
 # Admin dashboard
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 50% (36/71) · 4 dropped
+◐ 57% (43/75) · 9 dropped
 <!-- idk-plans:progress:end -->
 
 The admin dashboard is the web app for your node. Open it at `/admin/` on your home network. On first start it asks you for a node name and a password. After that, you sign in with the password.
@@ -44,7 +44,7 @@ Zoom in: [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa") · [
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone opens your services, shows your contact card, and scans a friend's card to invite them. ◐ 51% (29/56) · 4 dropped
+- [Mobile app (PWA)](../../docs/features/mobile-pwa.md "mobile-pwa"): Install the admin dashboard on your phone as an app. On the road, a trusted phone opens your services, shows your contact card, and scans a friend's card to invite them. ◐ 60% (37/61) · 8 dropped
 <!-- idk-plans:children:end -->
 
 <details>
@@ -56,8 +56,8 @@ The `src/lib/` folder holds the pieces a trusted phone needs: the device key, si
 
 | Route | Page | What it shows |
 |---|---|---|
-| `/` | [Home.tsx](src/pages/Home.tsx) | Public address, last check, Duck DNS state, "Check now", pending inbound requests, contact card (QR, copy JSON, show JSON) |
-| `/peers` | [Peers.tsx](src/pages/Peers.tsx) | Pending, trusted, invited, and blocked peers. Add a peer by pasting a contact card, with an optional note. |
+| `/` | [Home.tsx](src/pages/Home.tsx) | Public address, last check, Duck DNS state, "Check now", "My code" (QR code, "Share my code", the code as text), and a link to add a friend |
+| `/peers` | [Peers.tsx](src/pages/Peers.tsx) | Trusted, invited, and blocked peers. "Add a friend": scan their code, or paste the message with it ([AddFriend.tsx](src/pages/AddFriend.tsx)). |
 | `/services` | [Services.tsx](src/pages/Services.tsx) | The services from the [Service registry](../server/src/services/README.md "service-registry"): open, add, turn on or off, and remove. A change takes effect at the next restart. |
 | `/settings` | [Settings.tsx](src/pages/Settings.tsx) | Name, trusted devices ([TrustedDevices.tsx](src/pages/TrustedDevices.tsx)), host (Duck DNS, detect IP; saving it also updates this device's home address), recovery (webhook, email), password |
 | `/enroll` | [EnrollDevice.tsx](src/pages/EnrollDevice.tsx) | A new phone enters the enrollment code and a name, and becomes a trusted device |
@@ -72,7 +72,7 @@ The `src/lib/` folder holds the pieces a trusted phone needs: the device key, si
 - [ ] Split [Settings.tsx](src/pages/Settings.tsx) (535 lines) into smaller sections
 - [/] Show the node's status, peers, and services on the Home page
   - [x] Show the connection status and public address ([Home.tsx](src/pages/Home.tsx))
-  - [x] Show pending inbound peer requests ([Home.tsx](src/pages/Home.tsx))
+  - [-] Show pending inbound peer requests ([Home.tsx](src/pages/Home.tsx)) (there are no inbound requests; both people add each other's code)
   - [ ] Show trusted peers and sent invites
   - [ ] Show enabled services
 - [/] Manage services on the Services page

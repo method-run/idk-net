@@ -2,15 +2,15 @@
 id: identity
 title: Identity
 summary: >-
-  Gives your node its own key pair and its name on the network. It also builds the
-  contact card that you share with friends.
+  Gives your node its own key pairs, its name on the network, and its node code. It also
+  builds and signs the contact card that friends' nodes fetch.
 parent: gateway
 parents:
   concern: security.peer-auth
 kind: module
 code:
   - gateway/server/src/identity/
-aliases: [node identity, key pair, nickname, public endpoint]
+aliases: [node identity, key pair, nickname, public endpoint, node code, code text]
 tags: [system/gateway/identity, concern/security/peer-auth/identity]
 ---
 
@@ -20,9 +20,9 @@ tags: [system/gateway/identity, concern/security/peer-auth/identity]
 ◐ 2% (1/48)
 <!-- idk-plans:progress:end -->
 
-Your node creates its identity the first time it starts. The identity is a key pair: a public key that everyone can see, and a private key that only your node knows. Your node signs every request to a friend with the private key. Your friends check the signature with your public key.
+Your node creates its identity the first time it starts. The identity is two key pairs: Ed25519 and the post-quantum ML-DSA-87. Each has a public key that everyone can see, and a private key that only your node knows. Your node signs every request to a friend with both private keys. Your friends check both signatures with your public keys.
 
-The identity also has a nickname, which is a label for people, and a public endpoint, which is the address where friends reach your node. The node puts these values in your [contact card](../crypto/README.md "crypto"). When your address changes, the node sends the new card to all of your trusted friends.
+The identity also has a nickname, which is a label for people, and a public endpoint, which is the address where friends reach your node. The node puts these values in your [contact card](../crypto/README.md "crypto"). The node code, a hash of the two public keys, goes with your address and nickname in the code text that you give to a friend. When your address changes, the node sends the new card to all of your trusted friends.
 
 If you lose the identity, friends cannot recognize your node again. See [Backup and restore](../../../../docs/features/backup-restore.md "backup-restore") for how to keep a copy.
 
@@ -51,23 +51,25 @@ Zoom in: [Backup and restore](../../../../docs/features/backup-restore.md "backu
 3. Encrypts the private key at rest with AES-256-GCM, keyed from the encryption secret (see [Security](../../../../docs/concerns/security.md "security") for the secret roles).
 4. Stores the row with the default nickname `my-node`.
 
+It then makes the post-quantum half once, when the row has no ML-DSA-87 key: an ML-DSA-87 key pair, and the node CA with its leaf for `<hash>.idknet` ([node-ca.ts](../tls/node-ca.ts)). The three private keys are encrypted the same way, in this same row. A node made before this gets them at its next start, with the same Ed25519 key and hash domain.
+
 It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, common name = hash domain) when none exists, and makes the personal CA (`ensureCustomCa`) when none exists. The TLS key is encrypted the same way, in this same row. The CA key is encrypted the same way, in the `node_cas` table. Which certificate the node serves, and how the CA signs it, is on the [TLS certificates](../tls/README.md "tls") page.
 
-**Signing.** `signRequest(method, path, body)` decrypts the private key on each call and returns the `X-IDK-Signature` and `X-IDK-PublicKey` headers. The signature format is on the [Crypto](../crypto/README.md "crypto") page. The [Proxy](../proxy/README.md "proxy"), [Trust store](../trust-store/README.md "trust-store") and the card broadcast use it.
+**Signing.** `signRequest(method, path, body)` decrypts both private keys on each call and returns the `X-IDK-Signature`, `X-IDK-PublicKey`, and `X-IDK-Signature-PQ` headers. `getSignedCard()` signs the current card with both keys, with the time of the call as `issued_at`. The signature format is on the [Crypto](../crypto/README.md "crypto") page. The [Proxy](../proxy/README.md "proxy"), [Trust store](../trust-store/README.md "trust-store") and the card broadcast use it.
 
-**Public endpoint.** `getIdentity()` builds the contact card. It picks the one endpoint in this order:
+**Public endpoint.** `getIdentity()` builds the contact card, the node code, and the code text. It picks the one endpoint in this order:
 
 1. The endpoint that the admin saved in Settings (`nodeUrl`).
 2. `https://<hostname>.duckdns.org:<https port>`, when Duck DNS is set up.
 3. The `NODE_URL` environment variable (default `https://localhost:8443`).
 
-**Contact-card broadcast.** [`broadcastContactCard`](broadcast-card.ts) signs the current card and posts it to `/peer-rpc/contact-card-update` on every peer whose status is `trusted`. Other peers do not learn the new address. It runs after the admin saves a new endpoint, and from the connectivity loop when the detected IP changes. It sends only to peers who do not have the current card, and a loop tries again until each one confirms it (see [Address updates and gossip](../../../../docs/features/gossip.md "gossip")). The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
+**Contact-card broadcast.** [`broadcastContactCard`](broadcast-card.ts) signs the current card and posts `{signedCard}` to `/peer-rpc/contact-card-update` on every peer whose status is `trusted`. Each pass signs the card again. The digest that says whether a friend has the current card is over the unsigned card, so it changes only when the card changes. Other peers do not learn the new address. It runs after the admin saves a new endpoint, and from the connectivity loop when the detected IP changes. It sends only to peers who do not have the current card, and a loop tries again until each one confirms it (see [Address updates and gossip](../../../../docs/features/gossip.md "gossip")). The receiving side is on the [Peer RPC](../peer-rpc/README.md "peer-rpc") page.
 
 **Routes** ([routes.ts](routes.ts)). All `/identity/*` routes need an owner session, except two open GETs:
 
 | Route                                                                                         | Purpose                                                                                                                              |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /identity` (open)                                                                        | Nickname, public key, endpoint, contact card. The card is public.                                                                    |
+| `GET /identity` (open)                                                                        | Nickname, public key, endpoint, contact card, node code, and code text. They are public.                                             |
 | `GET /identity/ca-cert` (open)                                                                | Download the personal CA's public certificate as `idknet-ca.crt`, to install on a device one time.                                   |
 | `PUT /identity/nickname`                                                                      | Change the nickname.                                                                                                                 |
 | `PUT /identity/node-url`                                                                      | Save the public endpoint (http or https only), then broadcast the card.                                                              |
@@ -82,9 +84,9 @@ On the peer listener, `GET /internal/identity` gives only the nickname, to servi
 <details>
 <summary>Why it works this way</summary>
 
-- The public key is the real identity. The nickname is only a label, so a nickname change does not break trust. Peers identify you by public key.
-- The private key never leaves the database in clear text. An owner session can use the key to sign, but it cannot read the key (see [Security](../../../../docs/concerns/security.md "security")).
-- The broadcast goes only to trusted peers. Pending, blocked and failed peers have not accepted you, so they must not learn your current address.
+- The public keys are the real identity. The nickname is only a label, so a nickname change does not break trust. Friends identify you by node code and public key.
+- The private keys never leave the database in clear text. An owner session can use the keys to sign, but it cannot read them (see [Security](../../../../docs/concerns/security.md "security")).
+- The broadcast goes only to trusted friends. Invited, blocked and failed friends have not added you, so they must not learn your current address.
 
 </details>
 
@@ -106,7 +108,7 @@ On the peer listener, `GET /internal/identity` gives only the nickname, to servi
 Today there is no rotation. If a key is compromised, the owner must create a new identity and add all peers again by hand:
 
 1. The owner creates a new identity.
-2. The owner shares the new contact card with all peers out of band (QR, email).
+2. The owner shares the new code with all friends out of band (QR code or message).
 3. Each peer removes the old entry and adds the new one.
 
 Problems that the rotation design must solve:

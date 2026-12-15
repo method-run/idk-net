@@ -11,7 +11,7 @@ tags: [system/guides/contributing]
 
 ## Prerequisites
 
-- **Node.js 22+** (see `engines` in the root `package.json`). The Docker images run Node 24.
+- **Node.js 24+** (see `engines` in the root `package.json`). A node needs ML-DSA, which Node 22 does not have. The Docker images run Node 24.
 - **Docker + Docker Compose** (for running a node; not needed just to run tests)
 
 ## Install
@@ -46,7 +46,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on each pull requ
 
 - Lint, format, and docs, on Node 24.
 - Typecheck and build, for the servers and both clients, on Node 24.
-- Tests on Node 22 and 24, for the servers and the gateway client.
+- Tests on Node 24, for the servers and the gateway client.
 
 `npm run ci` runs the same steps on your machine.
 

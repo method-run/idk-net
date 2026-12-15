@@ -10,7 +10,7 @@ tags: [system/guides/getting-started]
 ---
 # Getting Started
 
-How to run an idk-net node and actually use it — from `docker compose up` to swapping contact cards with a friend and reading their guestbook.
+How to run an idk-net node and actually use it — from `docker compose up` to swapping codes with a friend and reading their guestbook.
 
 This is the middle of the road. The [README](../README.md) gets you booted in six lines; [CROSS_NETWORK_SETUP.md](CROSS_NETWORK_SETUP.md) walks two people through peering across the internet. This guide covers everything in between: what each screen is for, what the words mean, and what to do when something looks wrong.
 
@@ -67,7 +67,7 @@ This trips people up, so it's worth being explicit. The gateway listens on three
 | --- | --- | --- |
 | **8443** | Other people's nodes. Peer traffic, HTTPS, signature-authenticated. | **Yes** — this is the one. |
 | **8444** | You. The admin dashboard and your own services. | **No. Never.** |
-| **8080** | Legacy plain-HTTP peer traffic, for nodes too old to speak v3 contact cards. | Only if you have such a peer. |
+| **8080** | Legacy plain-HTTP peer traffic, for a friend whose endpoint is `http:`. | Only if you have such a peer. |
 
 The admin door<sup>[?](./glossary.md#admin-door "glossary")</sup> is safe because nothing outside your home can reach it, not because the node checks addresses. Docker rewrites the source address of every connection, so an address check would not be reliable. Leaving 8444 unforwarded is the lock. Treat it that way. See [Admin door](./features/admin-door.md "admin-door").
 
@@ -85,49 +85,46 @@ Then set a **nickname** in Settings. It's what your friends see next to your pos
 
 ---
 
-## 4. Your identity and your contact card
+## 4. Your identity and your code
 
-On first boot the node generated an **Ed25519 key pair**. The private half is encrypted at rest and never leaves the node. The public half *is* your identity — there's no registry, no username server, nothing to sign up for.
+On first boot the node generated two key pairs: **Ed25519** and the post-quantum **ML-DSA-87**. The private halves are encrypted at rest and never leave the node. The public halves *are* your identity — there's no registry, no username server, nothing to sign up for.
 
-The first 8 hex characters of the SHA-256 of your public key are your **hash domain**: something like `a3f9c012`. Your node's name on the network is `a3f9c012.idknet`. It's permanent, derived from the key, and unforgeable.
+The first 8 hex characters of the SHA-256 of your Ed25519 public key are your **hash domain**: something like `a3f9c012`. Your node's name on the network is `a3f9c012.idknet`. It's permanent, derived from the key, and unforgeable.
 
-Your **contact card**<sup>[?](./glossary.md#contact-card "glossary")</sup> is the shareable version. Settings shows it as JSON and as a QR code. It carries:
+Your **node code**<sup>[?](./glossary.md#node-code "glossary")</sup> is a hash of both public keys, 64 characters long. The Home page shows it under **My code**, as a QR code and as text:
 
-| Field | What it is |
-| --- | --- |
-| `public_key` | Your Ed25519 public key. The thing that proves it's you. |
-| `hash_domain` | The `a3f9c012` above. |
-| `endpoints` | Where to reach you, e.g. `https://203.0.113.7:8443`. |
-| `tls_ca` | Your node's certificate authority, so peers can verify your TLS without a public CA. |
-| `tls_fingerprint` | Older, narrower version of the same idea. Kept for compatibility. |
+```
+IDK4:<node code>;<your address>;<your nickname>
+```
 
-Sharing a contact card is the whole friend-request mechanism. It's public information — there's no secret in it — but it's also the only way anyone learns your node exists. Hand it out deliberately.
+The address is your public endpoint, where a friend's node reaches you. Your **contact card**<sup>[?](./glossary.md#contact-card "glossary")</sup> is the full, signed version: both public keys, your endpoints, and your two certificate authorities. It is too big for a QR code, so a friend's node fetches it from your node with your node code, and checks that the card matches the code.
+
+Your code is public information — there's no secret in it — but it's also the only way anyone learns your node exists. Hand it out deliberately.
 
 ---
 
 ## 5. Add your first friend
 
-Both people need each other's contact card. Swap them however you like — QR scan in person, a chat message, email.
+Both people add each other's code. In person, scan each other's QR codes. Far away, tap **Share my code** and send the message in any chat app.
 
-**You:** Settings → Peers → **Add peer** → paste their card.
+**You:** Peers → **Add a friend** → **Scan their code**, or paste their message. Check the name and address, then tap **Add friend**.
 
-Your node signs an invite and sends it to the endpoint in their card. Then:
+Your node fetches their card from their node, checks it against the code, and sends them an invite. Their node must be online and reachable. If it is not, you see the error, and nothing is stored. Try again later.
 
-**Them:** Settings → Peers → the invite shows as **pending inbound** → **Accept**.
+**Them:** the same steps with your code.
 
-Trust is mutual and signed in both directions. When it's done you each appear in the other's peer list as **trusted**.
+When the second person adds the first, both nodes show each other as **trusted**. Nobody accepts anything: each person shows trust by adding the other's code.
 
 ### What the peer statuses mean
 
 | Status | Meaning | What to do |
 | --- | --- | --- |
-| `invited` | You sent an invite; they haven't accepted. | Wait, or nudge them. |
-| `pending_inbound` | They invited you. | Accept or ignore. |
+| `invited` | You added their code; they haven't added yours yet. | Show or send them your code. |
 | `trusted` | Mutual. You can reach each other's services. | Nothing. |
 | `blocked` | You cut them off. Their requests are refused. | Unblock to restore. |
-| `invite_failed` | The invite couldn't be delivered. | Their endpoint is wrong or unreachable — see section 8. Retry after they fix it. |
+| `invite_failed` | Their node did not answer the invite. | Their endpoint is wrong or unreachable — see section 8. Click **Retry** after they fix it. |
 
-`invite_failed` is almost always a reachability problem, not a crypto problem. Nine times in ten it's a router that isn't forwarding 8443.
+An add that fails, or `invite_failed`, is almost always a reachability problem, not a crypto problem. Nine times in ten it's a router that isn't forwarding 8443.
 
 ### Blocking
 
@@ -142,7 +139,7 @@ The guestbook is the demo service — deliberately small, but it exercises the e
 - **Your own wall:** `https://<node>:8444/guestbook/`
 - **A friend's wall:** the peers view, or `/guestbook/peers/<their-hash-domain>`
 
-When you post to a friend's guestbook, your gateway signs the request with your Ed25519 key, opens an HTTPS connection to their node pinned to the CA in their contact card, and their gateway verifies the signature against its trust store before the guestbook ever sees it. If you aren't trusted, the request dies at their gateway.
+When you post to a friend's guestbook, your gateway signs the request with both node keys, opens an HTTPS connection to their node pinned to the node CA in their contact card, and their gateway verifies the signature against its trust store before the guestbook ever sees it. If you aren't trusted, the request dies at their gateway.
 
 Rate limit: one post per author per 2 seconds. The wall holds 10,000 entries and then evicts the oldest.
 
