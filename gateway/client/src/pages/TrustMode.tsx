@@ -135,6 +135,17 @@ export function onTheRoadNotice(devices: string[]): string {
 }
 
 /**
+ * Tell the owner which devices open the node by a Duck DNS name, before a switch to private.
+ * The name still leads to the node, but browsers stop trusting it, because only Let's Encrypt
+ * signs Duck DNS names.
+ *
+ * @complexity O(n) for n devices
+ */
+export function privateDuckdnsNotice(devices: string[]): string {
+  return `These trusted devices open your node by your Duck DNS name: ${devices.join(', ')}. In the private way, the name still leads to your node, but browsers do not trust it. On each one, paste your node's IP address on the road screen.`;
+}
+
+/**
  * The warning before you leave the easy way, by switching to private or by disconnecting
  * Duck DNS. Devices then need the personal CA. On a Duck DNS address, this address stops
  * working, so the warning links to the LAN address, and checks that this browser can open it.
@@ -143,8 +154,10 @@ export function LeaveEasyWarning(props: {
   lanIp: string | null;
   /** The trusted devices whose app has not shown that it trusts the personal CA. */
   devicesWithoutCa?: string[];
-  /** Only when you disconnect Duck DNS: the devices whose road screen uses the name. */
+  /** The devices whose road screen uses the Duck DNS name. */
   devicesOnDuckdns?: string[];
+  /** Disconnect: the name stops leading to the node. Switch: it leads there, but is not trusted. */
+  reason?: 'disconnect' | 'switch';
   location?: PageLocation;
   confirmLabel: string;
   onConfirm: () => void;
@@ -173,7 +186,11 @@ export function LeaveEasyWarning(props: {
         </p>
       )}
       {props.devicesOnDuckdns && props.devicesOnDuckdns.length > 0 && (
-        <p role="alert">{onTheRoadNotice(props.devicesOnDuckdns)}</p>
+        <p role="alert">
+          {props.reason === 'switch'
+            ? privateDuckdnsNotice(props.devicesOnDuckdns)
+            : onTheRoadNotice(props.devicesOnDuckdns)}
+        </p>
       )}
       {onDuckdns && (
         <p>
@@ -263,12 +280,21 @@ export function TrustModeSection(props: {
       </fieldset>
 
       {!props.hasDuckdns && !easy && <p>Set up Duck DNS under Host first.</p>}
+      {props.hasDuckdns && !easy && !leaving && (
+        <p role="note">
+          Browsers trust your Duck DNS name only in the easy way, because only Let&apos;s Encrypt signs it.
+          Friends&apos; nodes still reach you by it.{' '}
+          <button onClick={() => void choose('easy')}>Turn on the easy way</button>
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
 
       {leaving && (
         <LeaveEasyWarning
           lanIp={status.lanIp}
           devicesWithoutCa={status.devicesWithoutCa}
+          devicesOnDuckdns={status.devicesOnDuckdns}
+          reason="switch"
           location={props.location}
           confirmLabel="Switch to private"
           onConfirm={() => choose('private')}
@@ -283,8 +309,11 @@ export function TrustModeSection(props: {
           <p>
             {status.hasCert && status.notAfter
               ? `Certificate for ${status.names.join(' and ')}, valid until ${new Date(status.notAfter).toLocaleDateString()}.`
-              : 'No certificate yet.'}
+              : null}
           </p>
+          {!status.hasCert && (
+            <p role="alert">No certificate yet. Browsers show a warning for your Duck DNS name until it arrives.</p>
+          )}
           {adminHost && status.hasCert && !adminCovered && !status.lastError && (
             <p>Getting a certificate that also covers {adminHost}. This takes a minute or two.</p>
           )}

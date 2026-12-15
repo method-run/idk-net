@@ -556,7 +556,7 @@ export function Settings() {
             <p>
               <small>
                 A second Duck DNS name, with the same token. Your node keeps it at its LAN address. Use it to open this
-                admin page at home. In the easy way, one certificate covers both names.
+                admin page at home. It works only in the easy way, where one certificate covers both names.
               </small>
             </p>
             {duckdnsStatus?.admin && <AdminNameStatus admin={duckdnsStatus.admin} />}

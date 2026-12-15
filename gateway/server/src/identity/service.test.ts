@@ -475,18 +475,44 @@ test('ensureServingCert says whether it signed a new leaf, and follows the LAN a
   expect(san).not.toContain('IP Address:192.168.1.20');
 });
 
-test('ensureServingCert drops the Duck DNS names after you disconnect Duck DNS', async () => {
-  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+test('ensureServingCert leaves Duck DNS names off the personal-CA leaf, and does not re-sign for them each time', async () => {
+  const service = createIdentityService({
+    db: mockDb,
+    encryptionSecret: TEST_SECRET,
+    certExtraSans: ['nas.local', 'example.com'],
+  });
   await service.ensureIdentity();
   await service.ensureCustomCa();
   await service.setDuckdnsConfig({ hostname: 'mynode', adminHostname: 'mynode-admin', token: 'abc-123' });
-  await service.ensureServingCert();
-  expect(new X509Certificate((await service.getTlsCert())!.certPem).subjectAltName).toContain('mynode-admin');
-
-  await service.clearDuckdnsConfig();
 
   expect(await service.ensureServingCert()).toBe(true);
-  expect(new X509Certificate((await service.getTlsCert())!.certPem).subjectAltName).not.toContain('duckdns.org');
+  const names = new X509Certificate((await service.getTlsCert())!.certPem).subjectAltName!;
+
+  // The CA's name limit allows only .idknet, localhost, .local, .home.arpa, and IP addresses.
+  expect(names).not.toContain('duckdns.org');
+  expect(names).not.toContain('example.com');
+  expect(names).toContain('DNS:nas.local');
+  expect(names).toContain('DNS:localhost');
+  expect(names).toContain(`DNS:*.${mockDb._stored.hashDomain}.idknet`);
+  expect(await service.ensureServingCert()).toBe(false);
+});
+
+test('splitByNameLimit keeps IP addresses and names inside the limit, and lists the rest once', () => {
+  expect(
+    _test.splitByNameLimit([
+      'localhost',
+      '127.0.0.1',
+      'fd00::1',
+      'alice.duckdns.org',
+      'abcd1234.idknet',
+      '*.abcd1234.idknet',
+      'node.home.arpa',
+      'alice.duckdns.org',
+    ]),
+  ).toEqual({
+    kept: ['localhost', '127.0.0.1', 'fd00::1', 'abcd1234.idknet', '*.abcd1234.idknet', 'node.home.arpa'],
+    dropped: ['alice.duckdns.org'],
+  });
 });
 
 test('ensureServingCert includes operator-supplied extra SANs (e.g. the host LAN IP)', async () => {
@@ -907,7 +933,16 @@ test('a CA with an older key type gets the old-key-type warning', async () => {
   // A P-256 certificate stands in for an older CA: only its key type matters here.
   const old = await generateSelfSignedCert({ commonName: 'old CA', validityDays: 3650 });
 
-  expect(describeCaForOwner(old.certPem, new Date()).warnings).toEqual(['old-key-type']);
+  expect(describeCaForOwner(old.certPem, new Date()).warnings).toEqual(['old-key-type', 'no-name-limit']);
+});
+
+test('a CA with no name limit gets the no-name-limit warning, and a new CA gets none', async () => {
+  const { describeCaForOwner } = _test;
+  const old = await generateCa('alice personal CA', 'P-384', false);
+  const current = await generateCa('alice personal CA');
+
+  expect(describeCaForOwner(old.certPem, new Date()).warnings).toEqual(['no-name-limit']);
+  expect(describeCaForOwner(current.certPem, new Date()).warnings).toEqual([]);
 });
 
 test('a CA that runs out within a year gets the ends-soon warning', async () => {
