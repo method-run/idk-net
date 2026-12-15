@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 53% (253/476) · 2 blocked · 29 deferred · 43 dropped
+◐ 53% (254/477) · 2 blocked · 29 deferred · 43 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,7 +28,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 54% (232/424) · 17 deferred · 41 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 54% (233/425) · 17 deferred · 41 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 12 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ● 100% (1/1)
@@ -59,13 +59,13 @@ Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL wit
 The same pages, arranged by what you can do and by cross-cutting concern.
 
 <!-- idk-plans:trees:start (generated) -->
-**Features** ◐ 45% (158/348) · 25 deferred · 38 dropped
+**Features** ◐ 45% (159/349) · 25 deferred · 38 dropped
 
 - Apps ○ 0% (0/21) · 12 deferred
   - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 12 deferred
   - [Guestbook](./services/guestbook/README.md "guestbook") ○ 0% (0/1)
-- Connect ◐ 52% (81/154) · 3 deferred · 21 dropped
-  - [Add a friend](./docs/features/add-a-friend.md "add-a-friend") ◐ 90% (27/30) · 4 dropped
+- Connect ◐ 52% (82/155) · 3 deferred · 21 dropped
+  - [Add a friend](./docs/features/add-a-friend.md "add-a-friend") ◐ 90% (28/31) · 4 dropped
     - [Peer RPC](./gateway/server/src/peer-rpc/README.md "peer-rpc") ● 100% (7/7)
     - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (2/2)
   - [Address updates and gossip](./docs/features/gossip.md "gossip") ◐ 46% (22/47) · 7 dropped

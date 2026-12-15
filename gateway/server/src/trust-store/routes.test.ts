@@ -225,14 +225,30 @@ test('POST /peers fetches the card, checks it, stores the friend as invited afte
   expect(JSON.parse(inviteCall.body!)).toEqual({ signedCard: await mockIdentityService.getSignedCard() });
 });
 
-test('POST /peers makes the friend trusted when their node answers mutual', async () => {
+test('POST /peers makes the friend trusted when their node answers mutual, and sends them our card at once', async () => {
   friendDoor(MUTUAL);
   const app = await buildTestApp();
   const response = await postCode(app, friend.codeText());
 
-  await app.close();
   expect(response.statusCode).toBe(201);
   expect(response.json().status).toBe('trusted');
+
+  // Card fetch, invite, then our card, without waiting for the minute pass.
+  await vi.waitFor(() => expect(vi.mocked(pinnedRequest)).toHaveBeenCalledTimes(3));
+  await app.close();
+  expect(vi.mocked(pinnedRequest).mock.calls[2][0].url.toString()).toBe(
+    'https://203.0.113.20:8443/peer-rpc/contact-card-update',
+  );
+});
+
+test('POST /peers sends no card when the friend has not added us yet', async () => {
+  friendDoor(NOT_YET);
+  const app = await buildTestApp();
+  await postCode(app, friend.codeText());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await app.close();
+
+  expect(vi.mocked(pinnedRequest)).toHaveBeenCalledTimes(2);
 });
 
 test('POST /peers keeps the friend as invite_failed when the invite fails after the card fetch', async () => {

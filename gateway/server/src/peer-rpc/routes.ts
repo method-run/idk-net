@@ -5,7 +5,7 @@ import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { CARD_PATH, OWN_CARD_ERROR } from '../trust-store/invite.js';
-import { nudgeCardDelivery } from '../identity/broadcast-card.js';
+import { nudgeCardDelivery, sendCardSoon } from '../identity/broadcast-card.js';
 
 /**
  * Retrieve the raw request body captured by the custom content-type parser.
@@ -89,6 +89,9 @@ export async function registerPeerRpcRoutes(
       status: 'trusted',
       ...cardFields(card, issuedAt, existing.cardIssuedAt),
     });
+
+    // The friendship is mutual now: send our card at once, not at the next minute pass.
+    if (identityService) sendCardSoon({ identityService, trustStoreDb, log: request.log }, existing.id);
 
     return reply.status(200).send({ ok: true, mutual: true });
   });
