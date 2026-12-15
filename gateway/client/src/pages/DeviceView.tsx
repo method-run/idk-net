@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { getGatewayUrl, setGatewayUrl as saveGatewayUrl } from '../lib/gateway-url.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
 import { clearDeviceKey } from '../lib/device-key.ts';
+import { navigateTo } from '../lib/navigate.ts';
 import { ThisDevice } from './ThisDevice.tsx';
 import { QrScanner } from './QrScanner.tsx';
 
@@ -226,6 +227,23 @@ function OpenServices({
     };
   }, [gatewayUrl, keyPair, connected]);
 
+  // Open a service through a one-visit link from the node. The visit sets the session as
+  // the door's own cookie, which iOS keeps. iOS drops the cookie from the sign-in, because
+  // the app calls the door from another site. If the node can not give a link, the plain
+  // address still works where the sign-in cookie was kept, as on Android.
+  async function open(service: RoadService) {
+    try {
+      const res = await deviceFetch(gatewayUrl, keyPair, 'POST', '/device-rpc/open-link', { path: service.path });
+
+      if (!res.ok) throw new Error(`open-link returned ${res.status}`);
+
+      const { url } = (await res.json()) as { url: string };
+      navigateTo(`${gatewayUrl}${url}`);
+    } catch {
+      navigateTo(`${gatewayUrl}${service.path}`);
+    }
+  }
+
   return (
     <section>
       <h2>Your services</h2>
@@ -235,7 +253,15 @@ function OpenServices({
         <ul>
           {services.map((s) => (
             <li key={s.name}>
-              <a href={`${gatewayUrl}${s.path}`}>Open {s.name}</a>
+              <a
+                href={`${gatewayUrl}${s.path}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  void open(s);
+                }}
+              >
+                Open {s.name}
+              </a>
             </li>
           ))}
         </ul>

@@ -31,7 +31,10 @@ vi.mock('./QrScanner.tsx', () => ({
 
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async () => 'data:image/png;base64,QR') } }));
 
+vi.mock('../lib/navigate.ts', () => ({ navigateTo: vi.fn() }));
+
 import { DeviceView } from './DeviceView.tsx';
+import { navigateTo } from '../lib/navigate.ts';
 import { clearDeviceKey } from '../lib/device-key.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
 import { idbDelete, idbGet } from '../lib/idb.ts';
@@ -41,6 +44,7 @@ const dummyKey = {} as CryptoKeyPair;
 
 beforeEach(async () => {
   vi.mocked(deviceFetch).mockReset();
+  vi.mocked(navigateTo).mockClear();
   vi.mocked(deviceFetch).mockResolvedValue(okResponse());
   await idbDelete('config', 'gateway-url');
 });
@@ -74,6 +78,31 @@ test('lists the services from the node, each linked at the gateway where the dev
   const link = await screen.findByRole('link', { name: 'Open guestbook' });
   expect(link).toHaveAttribute('href', `${GATEWAY}/guestbook/`);
   expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'GET', '/device-rpc/services', null);
+});
+
+test('Open gets a one-visit link from the node and goes there, so iOS keeps the session cookie', async () => {
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  const link = await screen.findByRole('link', { name: 'Open guestbook' });
+  vi.mocked(deviceFetch).mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({ url: '/device-rpc/open?link=abc' }),
+  } as unknown as Response);
+
+  fireEvent.click(link);
+
+  await waitFor(() => expect(navigateTo).toHaveBeenCalledWith(`${GATEWAY}/device-rpc/open?link=abc`));
+  expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/open-link', { path: '/guestbook/' });
+});
+
+test('when the node gives no link, Open goes to the plain address', async () => {
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  const link = await screen.findByRole('link', { name: 'Open guestbook' });
+  vi.mocked(deviceFetch).mockRejectedValueOnce(new Error('network'));
+
+  fireEvent.click(link);
+
+  await waitFor(() => expect(navigateTo).toHaveBeenCalledWith(`${GATEWAY}/guestbook/`));
 });
 
 test('says when there are no services to open', async () => {
