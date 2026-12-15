@@ -11,7 +11,7 @@ tags: [system/guides/contributing]
 
 ## Prerequisites
 
-- **Node.js 22+** (see `engines` in the root `package.json`)
+- **Node.js 22+** (see `engines` in the root `package.json`). The Docker images run Node 24.
 - **Docker + Docker Compose** (for running a node; not needed just to run tests)
 
 ## Install
@@ -44,8 +44,8 @@ npm --prefix services/guestbook/client run build
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on each pull request, again in the merge queue, and on each push to `main`. Its jobs run at the same time:
 
-- Lint, format, and docs.
-- Typecheck and build, for the servers and both clients.
+- Lint, format, and docs, on Node 24.
+- Typecheck and build, for the servers and both clients, on Node 24.
 - Tests on Node 22 and 24, for the servers and the gateway client.
 
 `npm run ci` runs the same steps on your machine.
