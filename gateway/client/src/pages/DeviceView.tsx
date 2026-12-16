@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { getGatewayUrl, setGatewayUrl as saveGatewayUrl } from '../lib/gateway-url.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
 import { clearDeviceKey } from '../lib/device-key.ts';
@@ -6,6 +6,16 @@ import { navigateTo } from '../lib/navigate.ts';
 import { ThisDevice } from './ThisDevice.tsx';
 import { AddFriend, readAddFriendReply, type AddFriendReply } from './AddFriend.tsx';
 import { MyCode } from './MyCode.tsx';
+import { parseCodeText } from '../lib/code-text.ts';
+import {
+  dropHeldCode,
+  holdCode,
+  loadHeldCodes,
+  loadMyCode,
+  saveMyCode,
+  type HeldCode,
+  type SavedCode,
+} from '../lib/offline-codes.ts';
 
 // 'refused': the node answered and does not trust this phone any more.
 type Connection = 'connecting' | 'online' | 'offline' | 'refused';
@@ -32,10 +42,43 @@ export function DeviceView({
   // The name from the sign-in reply. Away from home it is the only source, because
   // the install address, where nodeNickname comes from, is out of reach.
   const [signedInNickname, setSignedInNickname] = useState<string | null>(null);
-  // Your node's code text, from the sign-in reply. The screen shows it as a QR code.
-  const [myCodeText, setMyCodeText] = useState<string | null>(null);
-  // Goes up by one when you save a new home address, so the screen signs in again there.
+  // Your node's code text. savedAt is set while it is the phone's saved copy, and null
+  // once a sign-in gives the current code.
+  const [myCode, setMyCode] = useState<{ codeText: string; savedAt: string | null } | null>(null);
+  const myCodeText = myCode?.codeText ?? null;
+  // Friends' codes that wait for your node, and what your node said about the ones sent.
+  const [held, setHeld] = useState<HeldCode[]>([]);
+  const [sent, setSent] = useState<SentCode[]>([]);
+  // Goes up by one when you save a new home address, or the phone comes back online,
+  // so the screen signs in again.
   const [signInRound, setSignInRound] = useState(0);
+  const connectionRef = useRef<Connection>('connecting');
+  connectionRef.current = connection;
+
+  // At start: show the saved code and the held codes at once, before sign-in answers.
+  useEffect(() => {
+    void loadMyCode().then((saved: SavedCode | null) => {
+      if (saved) setMyCode((live) => live ?? saved);
+    });
+    void loadHeldCodes().then(setHeld);
+  }, []);
+
+  // Sign in again when the phone comes back online or the app comes back to the front,
+  // but only while the screen has no connection to your node.
+  useEffect(() => {
+    const retry = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (connectionRef.current === 'offline') setSignInRound((n) => n + 1);
+    };
+
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', retry);
+
+    return () => {
+      window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', retry);
+    };
+  }, []);
 
   // Always act against the home address as saved now, because you may have just
   // changed it after an IP change. Fall back to the node's public address.
@@ -64,7 +107,12 @@ export function DeviceView({
       }
 
       setSignedInNickname(reply.nickname);
-      setMyCodeText(reply.codeText);
+
+      if (reply.codeText) {
+        setMyCode({ codeText: reply.codeText, savedAt: null });
+        void saveMyCode(reply.codeText);
+      }
+
       const moved = await followPublicAddress(url, reply.publicAddress, keyPair);
 
       if (cancelled) return;
@@ -72,6 +120,13 @@ export function DeviceView({
       if (moved) setGatewayUrl(moved);
 
       setConnection('online');
+      const answers = await sendHeldCodes(moved ?? url, keyPair);
+
+      if (cancelled) return;
+
+      if (answers.length > 0) setSent(answers);
+
+      setHeld(await loadHeldCodes());
     })();
 
     return () => {
@@ -80,14 +135,30 @@ export function DeviceView({
   }, [keyPair, resolveUrl, signInRound]);
 
   // Your phone sends the code to your own node; it never talks to your friend's node.
+  // When the phone can not reach your node, it holds the code and sends it at the next sign-in.
   const addFriend = async (code: string): Promise<AddFriendReply> => {
+    let response: Response;
+
     try {
-      const response = await deviceFetch(await resolveUrl(), keyPair, 'POST', '/device-rpc/peer-invite', { code });
-      return await readAddFriendReply(response);
+      response = await deviceFetch(await resolveUrl(), keyPair, 'POST', '/device-rpc/peer-invite', { code });
     } catch {
-      return { ok: false, error: 'Couldn’t reach your node.' };
+      const nickname = parseCodeText(code)?.nickname ?? '';
+
+      try {
+        setHeld(await holdCode(code, nickname));
+      } catch {
+        return { ok: false, error: 'Couldn’t reach your node, and couldn’t save the code on this phone.' };
+      }
+
+      return { ok: true, status: 'held', nickname };
     }
+
+    return readAddFriendReply(response);
   };
+
+  async function removeHeld(codeText: string) {
+    setHeld(await dropHeldCode(codeText));
+  }
 
   return (
     <>
@@ -113,11 +184,96 @@ export function DeviceView({
         <NewCa gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
         <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
         <AddFriend submit={addFriend} ownCodeText={myCodeText} />
-        {myCodeText && <MyCode codeText={myCodeText} />}
+        <HeldCodes
+          held={held}
+          sent={sent}
+          remove={(codeText) => {
+            void removeHeld(codeText);
+          }}
+        />
+        {myCode && <MyCode codeText={myCode.codeText} savedAt={myCode.savedAt} />}
         {/* The key makes the field show the address the screen switched to. */}
         <ThisDevice key={gatewayUrl} defaultUrl={defaultGatewayUrl} onSaved={() => setSignInRound((n) => n + 1)} />
       </main>
     </>
+  );
+}
+
+/** A held code that the phone sent at sign-in, and what your node answered. */
+interface SentCode {
+  nickname: string;
+  reply: AddFriendReply;
+}
+
+/**
+ * Send each held code to your node, oldest first, and stop holding each one that your
+ * node answers, even with an error: a code it refused now would be refused later too.
+ * Stop at the first code that can not reach your node. Used after each sign-in.
+ *
+ * @complexity O(n) network round trips in the number of held codes
+ */
+async function sendHeldCodes(url: string, keyPair: CryptoKeyPair): Promise<SentCode[]> {
+  const answers: SentCode[] = [];
+
+  for (const held of await loadHeldCodes()) {
+    let response: Response;
+
+    try {
+      response = await deviceFetch(url, keyPair, 'POST', '/device-rpc/peer-invite', { code: held.codeText });
+    } catch {
+      break;
+    }
+
+    const reply = await readAddFriendReply(response);
+    answers.push({ nickname: reply.ok && reply.nickname ? reply.nickname : held.nickname, reply });
+    await dropHeldCode(held.codeText);
+  }
+
+  return answers;
+}
+
+// What your node said about a held code, in one line.
+function sentText({ nickname, reply }: SentCode): string {
+  if (!reply.ok) return `${nickname}: ${reply.error}`;
+  if (reply.status === 'trusted') return `You and ${nickname} are friends.`;
+  if (reply.status === 'invite_failed') return `Sent ${nickname}'s code. Waiting for ${nickname}'s node.`;
+
+  return `Sent ${nickname}'s code. You are friends when ${nickname} adds you too.`;
+}
+
+/**
+ * The friends' codes that wait for your node, each with a Remove button, and what your
+ * node said about the codes sent at the last sign-in.
+ */
+function HeldCodes({ held, sent, remove }: { held: HeldCode[]; sent: SentCode[]; remove: (codeText: string) => void }) {
+  if (held.length === 0 && sent.length === 0) return null;
+
+  return (
+    <section>
+      <h2>Saved codes</h2>
+      {sent.length > 0 && (
+        <ul aria-label="Sent to your node">
+          {sent.map((answer, i) => (
+            <li key={i}>{sentText(answer)}</li>
+          ))}
+        </ul>
+      )}
+      {held.length > 0 && (
+        <>
+          <p>Your phone sends these to your node when it can reach it.</p>
+          <ul aria-label="Waiting to send">
+            {held.map((code) => (
+              <li key={code.codeText}>
+                {code.nickname || 'A friend'}, saved {new Date(code.heldAt).toLocaleDateString()}{' '}
+                <button type="button" onClick={() => remove(code.codeText)}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 

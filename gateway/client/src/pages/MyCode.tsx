@@ -6,7 +6,16 @@ import { shareMessage } from '../lib/code-text.ts';
  * Your code as a QR code, for a friend to scan, with a Share button for a friend far away.
  * Used on the dashboard home page, on the road screen, and after you add a friend.
  */
-export function MyCode({ codeText, heading = 'My code' }: { codeText: string; heading?: string }) {
+export function MyCode({
+  codeText,
+  heading = 'My code',
+  savedAt = null,
+}: {
+  codeText: string;
+  heading?: string;
+  /** Set when this is the phone's saved copy, not the code from a sign-in. */
+  savedAt?: string | null;
+}) {
   const [qr, setQr] = useState('');
   const [result, setResult] = useState('');
 
@@ -51,6 +60,7 @@ export function MyCode({ codeText, heading = 'My code' }: { codeText: string; he
     <section>
       <h2>{heading}</h2>
       <p>To make a friend, let them scan this code. Then scan theirs.</p>
+      {savedAt && <p role="note">Offline copy, saved {new Date(savedAt).toLocaleDateString()}</p>}
       {qr && <img src={qr} alt="My code as a QR code" style={{ width: '100%', maxWidth: '16rem' }} />}
       <p>
         <button

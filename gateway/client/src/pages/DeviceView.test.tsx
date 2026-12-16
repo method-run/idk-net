@@ -37,7 +37,7 @@ import { DeviceView } from './DeviceView.tsx';
 import { navigateTo } from '../lib/navigate.ts';
 import { clearDeviceKey } from '../lib/device-key.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
-import { idbDelete, idbGet } from '../lib/idb.ts';
+import { idbDelete, idbGet, idbSet } from '../lib/idb.ts';
 
 const GATEWAY = 'https://node.example:8443';
 const dummyKey = {} as CryptoKeyPair;
@@ -47,6 +47,8 @@ beforeEach(async () => {
   vi.mocked(navigateTo).mockClear();
   vi.mocked(deviceFetch).mockResolvedValue(okResponse());
   await idbDelete('config', 'gateway-url');
+  await idbDelete('config', 'myCode');
+  await idbDelete('config', 'heldCodes');
 });
 
 test('on start, signs in with the device key and shows connected', async () => {
@@ -373,4 +375,103 @@ test('with no new CA and no overlap, the road screen offers nothing', async () =
 
   await waitFor(() => expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'GET', '/device-rpc/ca', null));
   expect(screen.queryByRole('button', { name: 'Download the new CA' })).toBeNull();
+});
+
+// --- Offline: the phone keeps your code, and holds friends' codes for your node ---
+
+const OFFLINE = () => Promise.reject(new Error('network'));
+
+function friendsReply(status: string) {
+  return { ok: true, status: 201, json: async () => ({ nickname: 'bob', status }) } as unknown as Response;
+}
+
+test('with no connection, the screen shows your saved code, marked as an offline copy', async () => {
+  await idbSet('config', 'myCode', { codeText: MY_CODE, savedAt: '2026-12-14T12:00:00Z' });
+  vi.mocked(deviceFetch).mockImplementation(OFFLINE);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByText(MY_CODE)).toBeInTheDocument();
+  expect(screen.getByRole('note')).toHaveTextContent(/^Offline copy, saved /);
+  expect(screen.getByRole('button', { name: 'Share my code' })).toBeInTheDocument();
+});
+
+test('a sign-in replaces the offline copy with the current code, and saves it', async () => {
+  await idbSet('config', 'myCode', { codeText: 'IDK4:old', savedAt: '2026-12-14T12:00:00Z' });
+  signInWithMyCode();
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByText(MY_CODE)).toBeInTheDocument();
+  expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  await waitFor(async () =>
+    expect(await idbGet<{ codeText: string }>('config', 'myCode')).toMatchObject({ codeText: MY_CODE }),
+  );
+});
+
+test('an add with no connection holds the code, and says the phone sends it later', async () => {
+  vi.mocked(deviceFetch).mockImplementation(OFFLINE);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  await screen.findByText(/Can.t reach your node/);
+
+  scanText = BOB_CODE;
+  await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Fake scan' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
+
+  expect(
+    await screen.findByText(/Saved\. Your phone sends bob's code to your node when it can reach it\./),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('list', { name: 'Waiting to send' })).toHaveTextContent(/bob, saved /);
+  expect(await idbGet('config', 'heldCodes')).toEqual([expect.objectContaining({ codeText: BOB_CODE })]);
+});
+
+test('the next sign-in sends each held code, shows the answer, and stops holding it', async () => {
+  await idbSet('config', 'heldCodes', [{ codeText: BOB_CODE, nickname: 'bob', heldAt: '2026-12-14T12:00:00Z' }]);
+  vi.mocked(deviceFetch).mockImplementation(async (_url, _key, _method, path) =>
+    path === '/device-rpc/peer-invite' ? friendsReply('trusted') : okResponse(),
+  );
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByText('You and bob are friends.')).toBeInTheDocument();
+  expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', { code: BOB_CODE });
+  expect(screen.queryByRole('list', { name: 'Waiting to send' })).not.toBeInTheDocument();
+  expect(await idbGet('config', 'heldCodes')).toEqual([]);
+});
+
+test('a held code that your node refuses is shown with the reason, and not held again', async () => {
+  await idbSet('config', 'heldCodes', [{ codeText: BOB_CODE, nickname: 'bob', heldAt: '2026-12-14T12:00:00Z' }]);
+  vi.mocked(deviceFetch).mockImplementation(async (_url, _key, _method, path) =>
+    path === '/device-rpc/peer-invite'
+      ? ({
+          ok: false,
+          status: 409,
+          json: async () => ({ error: 'You already added this friend' }),
+        } as unknown as Response)
+      : okResponse(),
+  );
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByText('bob: You already added this friend')).toBeInTheDocument();
+  expect(await idbGet('config', 'heldCodes')).toEqual([]);
+});
+
+test('Remove stops holding a code', async () => {
+  await idbSet('config', 'heldCodes', [{ codeText: BOB_CODE, nickname: 'bob', heldAt: '2026-12-14T12:00:00Z' }]);
+  vi.mocked(deviceFetch).mockImplementation(OFFLINE);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Saved codes' })).not.toBeInTheDocument());
+  expect(await idbGet('config', 'heldCodes')).toEqual([]);
+});
+
+test('when the phone comes back online, the screen signs in again', async () => {
+  vi.mocked(deviceFetch).mockImplementation(OFFLINE);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  await screen.findByText(/Can.t reach your node/);
+
+  vi.mocked(deviceFetch).mockImplementation(async () => okResponse());
+  fireEvent(window, new Event('online'));
+
+  expect(await screen.findByText(/Trusted device — connected/)).toBeInTheDocument();
 });
