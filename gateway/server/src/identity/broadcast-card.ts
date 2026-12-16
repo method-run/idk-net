@@ -4,6 +4,7 @@ import type { IdentityService } from './service.js';
 import type { TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 import { primaryEndpoint, type ContactCard } from '../crypto/contact-card.js';
+import { sendInvite } from '../trust-store/invite.js';
 
 const UPDATE_PATH = '/peer-rpc/contact-card-update';
 
@@ -61,10 +62,16 @@ export function isBehind(peer: TrustStorePeer, digest: string): boolean {
   return peer.status === 'trusted' && peer.cardConfirmedDigest !== digest;
 }
 
+// A friend whose door did not answer the invite gets the card again, as an invite.
+function needsCard(peer: TrustStorePeer, digest: string): boolean {
+  return isBehind(peer, digest) || peer.status === 'invite_failed';
+}
+
 /**
  * Send the current contact card to each trusted peer who is behind and due, one send per peer.
- * A confirm records the digest; a failure schedules the next try from CARD_RETRY_DELAYS_MS.
- * Used by the minute loop, by broadcastContactCard, and by the "Send now" route (onlyPeerId).
+ * A friend whose invite got no answer gets the card as an invite again; their answer sets
+ * their status. A failure schedules the next try from CARD_RETRY_DELAYS_MS.
+ * Used by the minute loop, by broadcastContactCard, and by "Send now" and Retry (onlyPeerId).
  *
  * @complexity O(n) where n is the number of peers, plus one round-trip per peer sent to
  */
@@ -72,7 +79,7 @@ export async function deliverCardOnce(
   { identityService, trustStoreDb, log }: CardDeliveryDeps,
   options: {
     now?: Date;
-    /** Send to this one peer if it is behind, even when its next try is not due. */
+    /** Send to this one peer if it needs the card, even when its next try is not due. */
     onlyPeerId?: string;
   } = {},
 ): Promise<BroadcastResult> {
@@ -88,7 +95,7 @@ export async function deliverCardOnce(
   const digest = cardDigest(card);
   const peers = await trustStoreDb.listPeers();
   const targets = peers.filter((peer) => {
-    if (!isBehind(peer, digest) || inFlight.has(peer.id)) return false;
+    if (!needsCard(peer, digest) || inFlight.has(peer.id)) return false;
     if (options.onlyPeerId) return peer.id === options.onlyPeerId;
 
     return !peer.cardNextAttemptAt || peer.cardNextAttemptAt.getTime() <= now.getTime();
@@ -102,18 +109,45 @@ export async function deliverCardOnce(
 
   // One signed card for this pass. Its issued_at lets the friend refuse an older card later.
   const body = JSON.stringify({ signedCard: await identityService.getSignedCard() });
+  const nowFriends: string[] = [];
 
   try {
     const results = await Promise.all(
       targets.map(async (peer) => {
-        const error = await sendCardTo(peer, body, identityService);
-        await recordResult(trustStoreDb, peer, digest, error, now);
+        if (peer.status === 'invite_failed') {
+          const answer = await sendInvite(
+            identityService,
+            { endpoint: primaryEndpoint(peer), nodeCaPem: peer.nodeCaCertPem, hashDomain: peer.hashDomain },
+            log,
+            PER_PEER_TIMEOUT_MS,
+          );
 
-        if (error) {
-          log.warn({ peer: peer.hashDomain, err: error }, 'card delivery: send to peer failed');
+          if (answer.status === 'invite_failed') {
+            await recordFailure(trustStoreDb, peer, answer.error ?? 'No answer', now);
+            return false;
+          }
+
+          // The status change clears the schedule. "Not yet" waits for the friend to add us.
+          await trustStoreDb.updatePeer(peer.id, { status: answer.status });
+          if (answer.status === 'trusted') nowFriends.push(peer.id);
+          return true;
         }
 
-        return error === null;
+        const error = await sendCardTo(peer, body, identityService);
+
+        if (error === null) {
+          await trustStoreDb.updatePeer(peer.id, {
+            cardConfirmedDigest: digest,
+            cardNextAttemptAt: null,
+            cardFailedAttempts: 0,
+            cardLastError: null,
+          });
+          return true;
+        }
+
+        log.warn({ peer: peer.hashDomain, err: error }, 'card delivery: send to peer failed');
+        await recordFailure(trustStoreDb, peer, error, now);
+        return false;
       }),
     );
 
@@ -124,6 +158,9 @@ export async function deliverCardOnce(
     return { attempted: targets.length, succeeded, failed };
   } finally {
     for (const peer of targets) inFlight.delete(peer.id);
+
+    // A new friend has no card update yet: send it now, not at the next minute pass.
+    for (const id of nowFriends) sendCardSoon({ identityService, trustStoreDb, log }, id);
   }
 }
 
@@ -239,23 +276,13 @@ async function sendCardTo(
   }
 }
 
-async function recordResult(
+// Wait the next delay from CARD_RETRY_DELAYS_MS; the last delay repeats.
+async function recordFailure(
   trustStoreDb: TrustStoreDb,
   peer: TrustStorePeer,
-  digest: string,
-  error: string | null,
+  error: string,
   now: Date,
 ): Promise<void> {
-  if (error === null) {
-    await trustStoreDb.updatePeer(peer.id, {
-      cardConfirmedDigest: digest,
-      cardNextAttemptAt: null,
-      cardFailedAttempts: 0,
-      cardLastError: null,
-    });
-    return;
-  }
-
   const failedAttempts = peer.cardFailedAttempts + 1;
   const delay = CARD_RETRY_DELAYS_MS[Math.min(failedAttempts, CARD_RETRY_DELAYS_MS.length) - 1];
 

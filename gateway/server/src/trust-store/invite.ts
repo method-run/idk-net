@@ -32,6 +32,7 @@ interface SignedPeerRpcOptions {
   /** The friend's hash domain: the call asks for `node.<hash>.idknet` by name. */
   hashDomain: string;
   log: FastifyBaseLogger;
+  timeoutMs?: number;
 }
 
 /**
@@ -41,7 +42,7 @@ interface SignedPeerRpcOptions {
  * @complexity O(1) plus network round-trip and response body size
  */
 export async function sendSignedPeerRpc(options: SignedPeerRpcOptions): Promise<{ status: number; body: string }> {
-  const { identityService, endpoint, path, body, nodeCaPem, hashDomain, log } = options;
+  const { identityService, endpoint, path, body, nodeCaPem, hashDomain, log, timeoutMs } = options;
   const headers = await identityService.signRequest('POST', path, body);
   const url = new URL(`${endpoint}${path}`);
 
@@ -53,6 +54,7 @@ export async function sendSignedPeerRpc(options: SignedPeerRpcOptions): Promise<
       body,
       nodeCaPem,
       hashDomain,
+      timeoutMs,
     });
   } catch (err) {
     log.warn({ endpoint, path, err }, 'signed peer-RPC failed');
@@ -67,11 +69,20 @@ export interface InviteTarget {
   hashDomain: string;
 }
 
+/** The friend's answer to an invite, and a short error for the UI when there was none. */
+export interface InviteResult {
+  status: InviteStatus;
+  error: string | null;
+}
+
+// Errors are shown in the UI; keep them short.
+const MAX_ERROR_LENGTH = 200;
+
 /**
  * Send this node's signed card to a friend's door as an invite.
- * Returns 'trusted' when the friend's node already holds our node code (the "mutual"
+ * The status is 'trusted' when the friend's node already holds our node code (the "mutual"
  * answer), 'invited' when it answers "not yet", or 'invite_failed' when it can not be
- * reached. Used by inviteFriend and by POST /peers/:id/retry.
+ * reached. Used by inviteFriend and by the card delivery loop, which retries a failed invite.
  *
  * @complexity O(1) plus network round-trip
  */
@@ -79,11 +90,21 @@ export async function sendInvite(
   identityService: IdentityService,
   target: InviteTarget,
   log: FastifyBaseLogger,
-): Promise<InviteStatus> {
-  if (!target.endpoint || !target.nodeCaPem) return 'invite_failed';
+  /** Defaults to pinnedRequest's own timeout. */
+  timeoutMs?: number,
+): Promise<InviteResult> {
+  const failed = (error: string): InviteResult => ({
+    status: 'invite_failed',
+    error: error.slice(0, MAX_ERROR_LENGTH),
+  });
+
+  if (!target.endpoint) return failed('Friend has no address');
+  if (!target.nodeCaPem) return failed('Friend has no node CA');
+
+  let result: { status: number; body: string };
 
   try {
-    const result = await sendSignedPeerRpc({
+    result = await sendSignedPeerRpc({
       identityService,
       endpoint: target.endpoint,
       path: INVITE_PATH,
@@ -91,30 +112,31 @@ export async function sendInvite(
       nodeCaPem: target.nodeCaPem,
       hashDomain: target.hashDomain,
       log,
+      timeoutMs,
     });
-
-    if (result.status < 200 || result.status >= 300) {
-      log.warn({ endpoint: target.endpoint, status: result.status }, 'invite returned non-2xx');
-      return 'invite_failed';
-    }
-
-    let resBody: { ok: boolean; mutual?: boolean };
-
-    try {
-      resBody = JSON.parse(result.body) as { ok: boolean; mutual?: boolean };
-    } catch {
-      log.warn(
-        { endpoint: target.endpoint, bodyPreview: result.body.slice(0, 200) },
-        'invite response is not valid JSON',
-      );
-      return 'invite_failed';
-    }
-
-    return resBody.mutual ? 'trusted' : 'invited';
-  } catch {
-    // Error already logged by sendSignedPeerRpc
-    return 'invite_failed';
+  } catch (err) {
+    // Already logged by sendSignedPeerRpc
+    return failed(err instanceof Error ? err.message : String(err));
   }
+
+  if (result.status < 200 || result.status >= 300) {
+    log.warn({ endpoint: target.endpoint, status: result.status }, 'invite returned non-2xx');
+    return failed(`Friend answered ${result.status}`);
+  }
+
+  let resBody: { ok: boolean; mutual?: boolean };
+
+  try {
+    resBody = JSON.parse(result.body) as { ok: boolean; mutual?: boolean };
+  } catch {
+    log.warn(
+      { endpoint: target.endpoint, bodyPreview: result.body.slice(0, 200) },
+      'invite response is not valid JSON',
+    );
+    return failed('Friend sent an answer that is not JSON');
+  }
+
+  return { status: resBody.mutual ? 'trusted' : 'invited', error: null };
 }
 
 /** A friend's card, fetched from their door and checked against their node code. */
@@ -181,8 +203,8 @@ export type InviteFriendResult =
  * Add a friend from their code text: fetch their card, check it against the node code,
  * save them, and send them an invite. The friend ends as trusted (they already scanned
  * you), invited (they have not yet), or invite_failed (their door did not answer the
- * invite; retry later). Used by POST /peers on the dashboard and by the road screen's
- * POST /device-rpc/peer-invite.
+ * invite; the card delivery loop retries it). Used by POST /peers on the dashboard and by
+ * the road screen's POST /device-rpc/peer-invite.
  *
  * @complexity O(1) plus two network round trips
  */
@@ -235,7 +257,7 @@ export async function inviteFriend(
     notes: note ?? null,
   });
 
-  const status = await sendInvite(
+  const { status } = await sendInvite(
     deps.identityService,
     { endpoint: primaryEndpoint(card), nodeCaPem: card.node_ca, hashDomain: card.hash_domain },
     deps.log,

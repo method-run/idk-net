@@ -472,3 +472,88 @@ test("each send asks for the friend's <hash>.idknet name", async () => {
 
   expect(vi.mocked(pinnedRequest).mock.calls[0][0].hashDomain).toBe('12345678');
 });
+
+// --- A friend whose invite got no answer gets the invite again ---
+
+async function addUnansweredFriend() {
+  return mockTrust.addPeer({
+    nickname: 'carol',
+    publicKey: 'ed25519:cccccccccccccccccccccccccccccccccccccccccccc=',
+    hashDomain: 'cccc1234',
+    endpoints: ['https://carol.example.com:8443'],
+    nodeCaCertPem: 'c node CA',
+    status: 'invite_failed',
+  });
+}
+
+test('an invite with no answer is sent again to the invite path', async () => {
+  await addUnansweredFriend();
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 202, body: '{"ok":true,"mutual":false}' });
+
+  await deliverCardOnce({ identityService: makeIdentityService(), trustStoreDb: mockTrust, log: fakeLog });
+
+  const call = vi.mocked(pinnedRequest).mock.calls[0][0];
+  expect(call.url.toString()).toBe('https://carol.example.com:8443/peer-rpc/invite');
+  expect(call).toMatchObject({ nodeCaPem: 'c node CA', hashDomain: 'cccc1234' });
+});
+
+test('"not yet" makes the friend invited, and the loop stops trying', async () => {
+  const peer = await addUnansweredFriend();
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 202, body: '{"ok":true,"mutual":false}' });
+  const deps = { identityService: makeIdentityService(), trustStoreDb: mockTrust, log: fakeLog };
+
+  await deliverCardOnce(deps);
+  expect((await mockTrust.getPeerById(peer.id))?.status).toBe('invited');
+
+  vi.mocked(pinnedRequest).mockClear();
+  await deliverCardOnce(deps);
+  expect(vi.mocked(pinnedRequest)).not.toHaveBeenCalled();
+});
+
+test('"mutual" makes the friend trusted, and the card follows at once', async () => {
+  const peer = await addUnansweredFriend();
+  vi.mocked(pinnedRequest)
+    .mockResolvedValueOnce({ status: 200, body: '{"ok":true,"mutual":true}' })
+    .mockResolvedValue({ status: 200, body: '{"ok":true}' });
+
+  await deliverCardOnce({ identityService: makeIdentityService(), trustStoreDb: mockTrust, log: fakeLog });
+  await vi.waitFor(() => expect(vi.mocked(pinnedRequest)).toHaveBeenCalledTimes(2));
+
+  expect(vi.mocked(pinnedRequest).mock.calls[1][0].url.toString()).toContain('/peer-rpc/contact-card-update');
+  await vi.waitFor(async () => expect((await mockTrust.getPeerById(peer.id))?.cardConfirmedDigest).not.toBeNull());
+  expect((await mockTrust.getPeerById(peer.id))?.status).toBe('trusted');
+});
+
+test('an invite with no answer waits for the next delay, with the error kept', async () => {
+  const peer = await addUnansweredFriend();
+  const now = new Date('2026-12-16T00:00:00Z');
+  vi.mocked(pinnedRequest).mockRejectedValue(new Error('connect ECONNREFUSED'));
+  const deps = { identityService: makeIdentityService(), trustStoreDb: mockTrust, log: fakeLog };
+
+  await deliverCardOnce(deps, { now });
+
+  const after = await mockTrust.getPeerById(peer.id);
+  expect(after).toMatchObject({
+    status: 'invite_failed',
+    cardFailedAttempts: 1,
+    cardLastError: 'connect ECONNREFUSED',
+  });
+  expect(after?.cardNextAttemptAt?.getTime()).toBe(now.getTime() + CARD_RETRY_DELAYS_MS[0]);
+
+  vi.mocked(pinnedRequest).mockClear();
+  await deliverCardOnce(deps, { now: new Date(now.getTime() + CARD_RETRY_DELAYS_MS[0] - 1) });
+  expect(vi.mocked(pinnedRequest)).not.toHaveBeenCalled();
+});
+
+test('a new status clears the retry schedule, so card updates start with fresh delays', async () => {
+  const peer = await addUnansweredFriend();
+  await mockTrust.updatePeer(peer.id, {
+    cardFailedAttempts: 5,
+    cardNextAttemptAt: new Date('2027-01-01T00:00:00Z'),
+    cardLastError: 'old',
+  });
+
+  const after = await mockTrust.updatePeer(peer.id, { status: 'trusted' });
+
+  expect(after).toMatchObject({ cardFailedAttempts: 0, cardNextAttemptAt: null, cardLastError: null });
+});

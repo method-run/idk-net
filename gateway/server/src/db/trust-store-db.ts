@@ -5,7 +5,8 @@ import type * as schema from './schema.js';
 
 /**
  * invited: you scanned or pasted their node code, and their node has not added yours yet.
- * trusted: both of you added each other. invite_failed: their card could not be fetched or checked.
+ * trusted: both of you added each other. invite_failed: their door did not answer the invite,
+ * so the card delivery loop sends it again on the retry schedule.
  */
 export type PeerStatus = 'trusted' | 'blocked' | 'invited' | 'invite_failed';
 
@@ -49,6 +50,19 @@ export interface PeerCardFields {
 export type CardDeliveryUpdate = Partial<
   Pick<TrustStorePeer, 'cardConfirmedDigest' | 'cardNextAttemptAt' | 'cardFailedAttempts' | 'cardLastError'>
 >;
+
+/**
+ * Add a cleared retry schedule to an update that changes the status. One schedule serves
+ * the invite before the friendship and the card updates after it, so each status starts
+ * with fresh delays. Used by updatePeer in the real adapter and in the test mock.
+ *
+ * @complexity O(1)
+ */
+export function withScheduleReset<T extends { status?: PeerStatus } & CardDeliveryUpdate>(data: T): T {
+  if (data.status === undefined) return data;
+
+  return { cardNextAttemptAt: null, cardFailedAttempts: 0, cardLastError: null, ...data };
+}
 
 export interface TrustStoreDb {
   listPeers(): Promise<TrustStorePeer[]>;
@@ -105,7 +119,11 @@ export function createTrustStoreDb(db: PostgresJsDatabase<typeof schema>): Trust
     },
 
     async updatePeer(id, data) {
-      const [peer] = await db.update(trustedPeers).set(data).where(eq(trustedPeers.id, id)).returning();
+      const [peer] = await db
+        .update(trustedPeers)
+        .set(withScheduleReset(data))
+        .where(eq(trustedPeers.id, id))
+        .returning();
       return (peer as TrustStorePeer) ?? null;
     },
 

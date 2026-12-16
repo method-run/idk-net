@@ -1,4 +1,4 @@
-import type { TrustStoreDb, TrustStorePeer } from './trust-store-db.js';
+import { withScheduleReset, type TrustStoreDb, type TrustStorePeer } from './trust-store-db.js';
 import type { TrustedDevice, TrustedDevicesDb } from './trusted-devices-db.js';
 import type { EnrollCodesDb } from './enroll-codes-db.js';
 import type { Service, ServicesDb } from './services-db.js';
@@ -42,7 +42,8 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
       peers.push(peer);
       return peer;
     },
-    async updatePeer(id, data) {
+    async updatePeer(id, update) {
+      const data = withScheduleReset(update);
       const peer = peers.find((p) => p.id === id);
 
       if (!peer) return null;

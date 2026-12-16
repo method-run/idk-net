@@ -158,7 +158,7 @@ function AddResult({
     <div>
       <p role="status">
         {status === 'invite_failed'
-          ? `Added ${name}, but their node did not answer the invite. Retry from the Peers page on your dashboard. ${next}`
+          ? `Added ${name}. Waiting for ${name}'s node. Your node keeps trying. ${next}`
           : `${next} You are friends when ${name} adds you too.`}
       </p>
       {ownCodeText && <MyCode codeText={ownCodeText} heading="Your code" />}

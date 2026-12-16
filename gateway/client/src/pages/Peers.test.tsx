@@ -92,6 +92,15 @@ test('an add that the friend already answered says you are friends', async () =>
   expect(await screen.findByText('You and December-B are friends.')).toBeInTheDocument();
 });
 
+test('an add with no answer says your node keeps trying', async () => {
+  node(res({ nickname: 'December-B', status: 'invite_failed' }, true, 201));
+  render(<Peers />);
+  await scan(FRIEND_CODE);
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
+
+  expect(await screen.findByText(/Waiting for December-B's node\. Your node keeps trying\./)).toBeInTheDocument();
+});
+
 test('scan a QR code that is not a code, or your own code: says so, and sends nothing', async () => {
   node(res({}, true, 201));
   render(<Peers />);
@@ -180,4 +189,23 @@ test('Send now that fails shows the reason', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Send now' }));
 
   expect(await screen.findByText(/Could not send your card to December-B: Connection refused/)).toBeInTheDocument();
+});
+
+test('a friend whose node did not answer shows the next try and a Retry button; "not yet" shows neither', async () => {
+  fetchMock.mockImplementation(async () =>
+    res([
+      {
+        ...TRUSTED,
+        status: 'invite_failed',
+        cardNextAttemptAt: '2026-12-13T14:05:00Z',
+        cardLastError: 'Connection refused',
+      },
+      { ...TRUSTED, id: 'p2', nickname: 'Not-Yet', status: 'invited' },
+    ]),
+  );
+  render(<Peers />);
+
+  expect(await screen.findByText(/Waiting for .*'s node\. Next try at/)).toBeInTheDocument();
+  expect(screen.getByText(/Connection refused/)).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
 });
