@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 56% (275/490) · 2 blocked · 29 deferred · 46 dropped
+◐ 56% (276/491) · 2 blocked · 29 deferred · 46 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,7 +28,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 57% (249/435) · 17 deferred · 43 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 57% (250/436) · 17 deferred · 43 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 12 deferred · 2 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ● 100% (1/1)
@@ -81,9 +81,9 @@ The same pages, arranged by what you can do and by cross-cutting concern.
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 42% (6/14) · 1 dropped
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 85% (18/21) · 2 dropped
 
-**Concerns** ◐ 55% (175/316) · 2 blocked · 6 deferred · 25 dropped
+**Concerns** ◐ 55% (176/317) · 2 blocked · 6 deferred · 25 dropped
 
-- [Security](./docs/concerns/security.md "security") ◐ 69% (120/172) · 2 blocked · 3 deferred · 7 dropped
+- [Security](./docs/concerns/security.md "security") ◐ 69% (121/173) · 2 blocked · 3 deferred · 7 dropped
   - Input safety
   - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 46% (24/52) · 2 dropped
     - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
@@ -95,9 +95,9 @@ The same pages, arranged by what you can do and by cross-cutting concern.
     - [Proxy](./gateway/server/src/proxy/README.md "proxy") ◐ 25% (1/4)
     - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (3/3)
   - Secrets
-  - Transport ◐ 88% (56/63) · 1 deferred · 3 dropped
+  - Transport ◐ 89% (57/64) · 1 deferred · 3 dropped
     - [Let's Encrypt](./gateway/server/src/tls/letsencrypt.md "letsencrypt") ◐ 84% (21/25) · 1 dropped
-    - [TLS certificates](./gateway/server/src/tls/README.md "tls") ◐ 92% (35/38) · 1 deferred · 2 dropped
+    - [TLS certificates](./gateway/server/src/tls/README.md "tls") ◐ 92% (36/39) · 1 deferred · 2 dropped
 - Data safety ○ 0% (0/40)
   - [Backup and restore](./docs/features/backup-restore.md "backup-restore") ○ 0% (0/40)
 - Privacy
@@ -110,13 +110,13 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Notifications](./gateway/server/src/notification/README.md "notifications") ● 100% (1/1)
   - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
 
-**Workstreams** ◐ 61% (127/205) · 14 deferred · 15 dropped
+**Workstreams** ◐ 62% (128/206) · 14 deferred · 15 dropped
 
 - [Admin on its own door](./docs/work/admin-door.md "work-admin-door") ● 100% (3/3)
   - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
-- [Personal certificate authority](./docs/work/personal-ca.md "work-personal-ca") ◐ 87% (36/41) · 1 deferred · 3 dropped
+- [Personal certificate authority](./docs/work/personal-ca.md "work-personal-ca") ◐ 88% (37/42) · 1 deferred · 3 dropped
   - [LAN sidecar](./services/lan-sidecar/README.md "lan-sidecar") ◐ 33% (1/3) · 1 dropped
-  - [TLS certificates](./gateway/server/src/tls/README.md "tls") ◐ 92% (35/38) · 1 deferred · 2 dropped
+  - [TLS certificates](./gateway/server/src/tls/README.md "tls") ◐ 92% (36/39) · 1 deferred · 2 dropped
 - [No-install path](./docs/work/public-certificate.md "work-public-certificate") ◐ 84% (21/25) · 1 dropped
   - [Let's Encrypt](./gateway/server/src/tls/letsencrypt.md "letsencrypt") ◐ 84% (21/25) · 1 dropped
 - [Take it on the road](./docs/work/on-the-road.md "work-on-the-road") ◐ 71% (59/83) · 10 dropped

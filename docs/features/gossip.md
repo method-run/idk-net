@@ -50,7 +50,7 @@ The receiver ([peer-rpc/routes.ts](../../gateway/server/src/peer-rpc/routes.ts))
 3. Verifies both request signatures against the card's two keys (401 if invalid). The signatures cover method, path, timestamp, and body, so they cover every field of the card. The 300-second time window and the replay guard stop replays.
 4. Accepts only friends with status `trusted` or `invited` (403 otherwise).
 5. Confirms a card whose `issued_at` is not newer than the stored one (`{ok: true, stale: true}`), and changes nothing.
-6. Updates the nickname, endpoints, `tls_ca`, `node_ca`, and `issued_at`. The node code fixes both public keys and the hash domain, so they never change.
+6. Updates the nickname, endpoints, `node_ca`, and `issued_at`. The node code fixes both public keys and the hash domain, so they never change.
 
 **What is planned: finding a friend of a friend.** The same question, asked for a name you never had, is how you find the person behind a link in a friend's post. Each person sets how far they can be found, and the setting travels in their own contact card: friends only, ask through a friend, or open to friends of friends. A friend answers a question about them only as that setting allows: nothing, "I can introduce you", or the card. With "ask through a friend", your friend passes your card and a note to that person, who sees who asks and who vouches, and decides. Their card stays private until they say yes. A new node starts at "ask through a friend", so a dead end can always be asked about, and every request still needs a yes. Later, the owner of the node in the middle can decline to share one of their peers, and the setting can take a distance greater than two. The picture is on [How it works](../how-it-works.md).
 

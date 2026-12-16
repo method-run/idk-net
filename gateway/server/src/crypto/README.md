@@ -70,7 +70,6 @@ IDK4:<node code>;<address>;<URI-encoded nickname>
 | `mldsa_public_key` | The ML-DSA-87 key (`mldsa87:`).                                                                                                              |
 | `hash_domain`      | Must equal the value derived from `public_key`. Used for `.idknet` routing.                                                                  |
 | `endpoints`        | Where to reach the node. Every consumer uses `endpoints[0]` (`primaryEndpoint`).                                                             |
-| `tls_ca`           | The personal CA (P-384, PEM). The browsers on your own devices trust it. Friends' nodes do not use it.                                       |
 | `node_ca`          | The node CA (ML-DSA-87, PEM). Friends' nodes pin it for every call to your door. See [TLS certificates](../tls/README.md "tls").             |
 
 A card travels between nodes as a signed card:
@@ -99,7 +98,7 @@ A card travels between nodes as a signed card:
 - `hash_domain` derives from `public_key`. Without this check, a hostile card could carry the hash domain of a friend and take its place in routing and lookups.
 - Each endpoint has no control characters (checked before URL parsing, because the URL parser silently strips them and would let log-injection text through).
 - Each endpoint is `http:` or `https:` and is not `localhost`, `*.local`, `*.internal`, or a private or reserved IP (IPv4, IPv6, IPv4-mapped IPv6, CGNAT `100.64/10`). This stops SSRF. The IP rules are in `net/ip-classify.ts` (see [Network helpers](../net/README.md "net")).
-- `tls_ca` and `node_ca` are PEM certificates.
+- `node_ca` is an ML-DSA-87 CA certificate (PEM).
 
 The [Identity](../identity/README.md "identity") module builds and signs your card. The [Trust store](../trust-store/README.md "trust-store") and [Peer RPC](../peer-rpc/README.md "peer-rpc") modules check cards that arrive.
 
@@ -162,7 +161,7 @@ Neither function looks at the trust store. The caller gives the keys. For a frie
     - [x] Write the code text, and find and read it inside a longer message ([node-code.ts](node-code.ts))
     - [x] Apply the endpoint rules to the address in the code text, before the node fetches the card from it
   - [x] Contact card version 4: `{payload, sig_ed25519, sig_mldsa87}`, where `payload` is the exact JSON text that the node signed ([contact-card.ts](contact-card.ts))
-    - [x] Put the nickname, both public keys, the addresses, `tls_ca`, `node_ca`, and `issued_at` in the payload
+    - [x] Put the nickname, both public keys, the addresses, `node_ca`, and `issued_at` in the payload
     - [x] Check both signatures over the payload text, and check that the two public keys hash to the expected node code
     - [x] Refuse a card update that does not have a higher `issued_at` than the stored card
     - [-] Make `hash_domain` the first 8 hex characters of the node code (`hash_domain` stays tied to the Ed25519 key; the node code binds both keys)

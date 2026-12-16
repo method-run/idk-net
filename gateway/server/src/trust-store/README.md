@@ -46,7 +46,7 @@ Zoom in: [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"
 
 ### Peer record
 
-The `trusted_peers` table ([schema.ts](../db/schema.ts), [trust-store-db.ts](../db/trust-store-db.ts)) has: `id`, `nickname`, `public_key` (unique), `hash_domain`, `endpoints`, `status`, `notes`, `added_at`, `last_seen`, and `tls_ca_cert_pem`. From the friend's card version 4, it also has `node_code` (unique), `mldsa_public_key`, `node_ca_cert_pem`, and `card_issued_at`. A `card_pending` friend has no `public_key` and no `hash_domain` until the card arrives, so both may be null (migration `0027_scan_while_offline.sql`). The card delivery columns are on [Address updates and gossip](../../../../docs/features/gossip.md "gossip"). The old `tls_fingerprint` column stays, but nothing uses it.
+The `trusted_peers` table ([schema.ts](../db/schema.ts), [trust-store-db.ts](../db/trust-store-db.ts)) has: `id`, `nickname`, `public_key` (unique), `hash_domain`, `endpoints`, `status`, `notes`, `added_at`, and `last_seen`. From the friend's card version 4, it also has `node_code` (unique), `mldsa_public_key`, `node_ca_cert_pem`, and `card_issued_at`. A `card_pending` friend has no `public_key` and no `hash_domain` until the card arrives, so both may be null (migration `0027_scan_while_offline.sql`). The card delivery columns are on [Address updates and gossip](../../../../docs/features/gossip.md "gossip").
 
 The move to card version 4 deletes every row (migration `0026_post_quantum_identity.sql`). Older friends have no node code and no ML-DSA-87 key, so each owner swaps codes with each friend again.
 
