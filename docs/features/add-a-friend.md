@@ -23,12 +23,12 @@ tags: [system/gateway/trust-store/add-a-friend, feature/connect/add-a-friend]
 # Add a friend
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 95% (21/22) · 5 dropped
+● 100% (23/23) · 5 dropped
 <!-- idk-plans:progress:end -->
 
 To connect with a friend, you scan each other's QR codes. Your QR code holds your node code<sup>[?](../glossary.md#node-code "glossary")</sup>, your node's address, and your nickname. Your friend's node uses them to fetch your contact card<sup>[?](../glossary.md#contact-card "glossary")</sup> and to check that the card is really yours. There is no central directory, so this exchange is how your nodes first learn about each other.
 
-Both of you must scan. When both scans are done, both nodes trust each other, and each of you can use the other's services. A friend who is far away sends you their code as text in any message app, and you send yours back. Both nodes must be online when you scan, because your node fetches your friend's card at once. You can block or remove a friend at any time.
+Both of you must scan. When both scans are done, both nodes trust each other, and each of you can use the other's services. A friend who is far away sends you their code as text in any message app, and you send yours back. Your node fetches your friend's card at once. If your friend's node is offline, your node keeps the code and fetches the card later. You can block or remove a friend at any time.
 
 <details>
 <summary>How it works</summary>
@@ -82,11 +82,11 @@ After you scan or paste a friend's code, your node does these steps:
 
 1. **Read.** It finds the code in the text. Text with no code gets 400 ("not an idk-net code"). Your own node code gets 400. A node code or a key that the trust store already has gets 409.
 2. **Fetch.** It asks the friend's door for the card: `GET <address>/peer-rpc/card/<node code>`. A door answers only for its own node code, so a stranger who knows only the address gets no card (404). The connection uses the hybrid key exchange. The fetch needs no certificate check, because the next step checks the card itself.
-3. **Check.** The SHA-384 hash of the label and the two public keys in the card must equal the node code, and both signatures on the card must be valid. If the friend's node can not be reached, or the card does not match, your node answers 502 with the reason and stores nothing.
+3. **Check.** The SHA-384 hash of the label and the two public keys in the card must equal the node code, and both signatures on the card must be valid. If the friend's node can not be reached, or the card does not match, your node keeps only the code: the node code, the address, and the nickname, as `card_pending`. It stores nothing from a card that does not match. The card delivery loop fetches the card again on the retry schedule, and then goes on with step 4.
 4. **Store.** It stores the friend as `invited`, with the node code and every field of the card.
 5. **Invite.** It pins the friend's `node_ca` from the card (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")). It connects with the friend's `node.<hash>.idknet` name and sends `POST /peer-rpc/invite` with its own signed card, and both request signatures.
-6. **Answer.** The friend's door accepts an invite only from a node code that its owner scanned or pasted, which it holds as `invited`. If it holds the node code, it makes your node `trusted` and answers `{mutual: true}`, and your node makes the friend `trusted`. If not, it answers "not yet" (202) and stores nothing, and your node keeps the friend as `invited`. If the door gives no answer or an error, your node marks the friend `invite_failed`. When the friendship becomes mutual, each node sends its card to the other at once, so both Peers pages show "Has your latest card" in seconds, not at the next minute pass.
-7. **Retry.** You retry an `invited` or `invite_failed` friend from the Peers page (`POST /peers/:id/retry`).
+6. **Answer.** The friend's door accepts an invite only from a node code that its owner scanned or pasted, which it holds as `invited`, `invite_failed`, or `card_pending`. For a `card_pending` friend, the door stores the keys from the card in the invite, because they match the node code. If it holds the node code, it makes your node `trusted` and answers `{mutual: true}`, and your node makes the friend `trusted`. If not, it answers "not yet" (202) and stores nothing, and your node keeps the friend as `invited`. If the door gives no answer or an error, your node marks the friend `invite_failed`. When the friendship becomes mutual, each node sends its card to the other at once, so both Peers pages show "Has your latest card" in seconds, not at the next minute pass.
+7. **Retry.** The card delivery loop retries an `invite_failed` or a `card_pending` friend on its own. Retry on the Peers page tries now (`POST /peers/:id/retry`).
 
 ```mermaid
 sequenceDiagram
@@ -120,17 +120,18 @@ Zoom in: [Peer RPC](../../gateway/server/src/peer-rpc/README.md "peer-rpc")
 
 ### Edge cases
 
-- **Your friend's node is offline when you scan.** Your node can not fetch the card. It shows the error and stores nothing. The node code does not expire, so scan or paste the same code again when your friend's node is online.
+- **Your friend's node is offline when you scan.** Your node can not fetch the card, so it keeps the code as `card_pending` and fetches the card later, on the same delays as an invite. The Peers page shows "Waiting for \<name\>'s node". When your friend adds you first, their invite carries their card, and your door completes the friendship from it.
+- **The code holds an old address.** Your friend's IP changed after their phone saved the code. Your node keeps trying the old address. The friendship still completes when your friend adds you, because their invite brings their card. Or scan or paste a fresh code: your node takes the new address and tries at once.
 - **Your friend's node goes offline after the card fetch.** The invite gets no answer, so your node keeps the friend as `invite_failed` and sends the invite again later. It tries after 1 minute, 5 minutes, 15 minutes, 1 hour, 4 hours, and then once a day, until the friend's node answers. The Peers page shows "Waiting for \<name\>'s node" and the time of the next try. Retry sends it now.
 - **Your friend's node answers "not yet".** Your node does not send the invite again. The friend's own invite ends the wait, when they add you.
 - **Your phone can not reach your node.** The road screen shows your code from the last sign-in, marked "Offline copy, saved \<date\>". If your home address changed since then, the copy holds the old address. A friend's code that you add is held on the phone, under "Saved codes". The phone sends it to your node at the next sign-in, and shows your node's answer.
 - **Only one of you scans.** Bob scans Alice, but Alice does not scan Bob. Alice's door answers "not yet" and stores nothing. Bob's node keeps Alice as `invited`, and neither node gives any access. The friendship completes when Alice scans or pastes Bob's code.
 - **Someone sends an invite, and you did not scan their code.** Your door refuses it and stores nothing. There is no list of waiting invites, and no Accept button.
 - **Someone sends you a code in a message.** Nothing happens until you paste it. Paste it only when you trust the channel and the sender.
-- **The card does not match the code.** Your node stops, keeps no card, and shows an error. This happens when somebody on the path changed the card, or when the address belongs to a different node.
+- **The card does not match the code.** Your node keeps no part of that card. It keeps the code as `card_pending`, shows the error on the Peers page, and tries again later. This happens when somebody on the path changed the card, or when the address now belongs to a different node.
 - **Not a code.** The scanner and the paste box refuse text with no `IDK4:` part, and say so.
 - **Your own code.** Your node refuses it (400).
-- **Code already known.** Adding a node code or a key that is already in the trust store gives 409.
+- **Code already known.** Adding a node code or a key that is already in the trust store gives 409. A `card_pending` friend is the exception: a new scan updates the address and tries at once.
 
 After the exchange, each node keeps the other's address current with signed card updates (see [Identity](../../gateway/server/src/identity/README.md "identity") and [Peer RPC](../../gateway/server/src/peer-rpc/README.md "peer-rpc")). A card update changes the stored card only when its `issued_at` is higher, so an old card can not replace a new one. The full status lifecycle is on the [Trust store](../../gateway/server/src/trust-store/README.md "trust-store") page.
 
@@ -178,7 +179,7 @@ One part is not fixed: the door between your phone and your own node keeps its P
   - [x] "Share my code" opens the share sheet with the code text, or copies it, on the road screen and on the dashboard
   - [x] The paste box in "Add a friend" finds the `IDK4:` part inside a longer message, and refuses text with no code
   - [x] After a paste, say "Now send \<name\> your code", with the same Share button
-- [/] Your node fetches, checks, and invites
+- [x] Your node fetches, checks, and invites
   - [x] `POST /peers` and `POST /device-rpc/peer-invite` take the code text, not a card ([Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices"))
   - [x] Fetch the card, check it against the node code, and stop with an error when the friend's node can not be reached or the card does not match. Store nothing then ([invite.ts](../../gateway/server/src/trust-store/invite.ts), [Crypto](../../gateway/server/src/crypto/README.md "crypto"))
   - [x] Store the friend as `invited` with every field of the checked card
@@ -186,7 +187,8 @@ One part is not fixed: the door between your phone and your own node keeps its P
   - [x] Keep the friend as `invited` after "not yet", mark them `invite_failed` after no answer, and let the owner retry from the Peers page
   - [x] Retry an invite that got no answer in the background, on the card retry schedule, and show "Waiting for \<name\>'s node" meanwhile ([broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts))
   - [-] Retry an invite after "not yet" (a retry only gets "not yet" again; the friend's own invite ends the wait)
-  - [ ] Accept a scan while the friend's node is offline: store the node code and the address, and fetch the card later
+  - [x] Accept a scan while the friend's node is offline: store the node code and the address, and fetch the card later ([invite.ts](../../gateway/server/src/trust-store/invite.ts), [broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts))
+  - [x] Complete a friendship from the friend's invite when your node holds only their code ([Peer RPC](../../gateway/server/src/peer-rpc/README.md "peer-rpc"))
 - [x] Your door accepts an invite only from a node code that you scanned or pasted ([Peer RPC](../../gateway/server/src/peer-rpc/README.md "peer-rpc"))
 - [x] Remove the `pending_inbound` status, the list of incoming invites, the Accept button, and `/peer-rpc/accept` ([Trust store](../../gateway/server/src/trust-store/README.md "trust-store"))
 - [x] When the friendship becomes mutual, each node sends its card to the other at once, not at the next minute pass ([broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts) `sendCardSoon`)

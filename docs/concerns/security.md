@@ -14,7 +14,7 @@ tags: [system/security, concern/security]
 # Security
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 74% (20/27) · 2 blocked · 1 dropped
+◐ 77% (21/27) · 2 blocked · 1 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to your node must prove who sent it. There are three kinds of caller. You, the owner, log in with a password. A friend's node signs each request with its key. Your own services reach friends through the gateway, which signs for them. Anyone else can see only a few public pages, such as your contact card.
@@ -194,14 +194,14 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`, an
   - [x] On calls to a friend's node, offer only the hybrid SecP384r1MLKEM1024
   - [x] On the doors, refuse a key exchange that is not hybrid, after a test showed that your phone and laptop browsers connect with hybrid only. For a quick check of one door, use Homebrew's `curl` with `--curves X25519MLKEM768`
   - [x] Move the Docker images to Node 24, which has ML-DSA. The images run Node 24 with OpenSSL 3.5. CI still tests on Node 22 and 24, because a developer's machine may run Node 22
-  - [/] Sign as a node with Ed25519 and ML-DSA-87 together, and add a friend with a node code (the design is on [Add a friend](../features/add-a-friend.md "add-a-friend"))
+  - [x] Sign as a node with Ed25519 and ML-DSA-87 together, and add a friend with a node code (the design is on [Add a friend](../features/add-a-friend.md "add-a-friend"))
     - [x] Hold an ML-DSA-87 node key beside the Ed25519 key, and make the node code from both public keys ([Crypto](../../gateway/server/src/crypto/README.md "crypto"))
     - [x] Contact card version 4: a signed payload, both signatures, and `issued_at`, checked against a node code. Remove versions 2 and 3 ([Crypto](../../gateway/server/src/crypto/README.md "crypto"))
     - [x] Make `node_ca`, and send its leaf to a caller that asks for the `node.<hash>.idknet` name. Calls to a friend's node pin only `node_ca` ([TLS certificates](../../gateway/server/src/tls/README.md "tls"))
     - [x] Send `X-IDK-Signature-PQ` on every call between nodes, and make the doors need both signatures ([Crypto](../../gateway/server/src/crypto/README.md "crypto"))
     - [x] Serve `GET /peer-rpc/card/<node code>`, and fetch, check, and invite. The invite route accepts only a node code that the owner scanned or pasted. Remove `pending_inbound` and Accept ([Peer RPC](../../gateway/server/src/peer-rpc/README.md "peer-rpc"), [Add a friend](../features/add-a-friend.md "add-a-friend"))
     - [x] Retry an invite that got no answer in the background ([Add a friend](../features/add-a-friend.md "add-a-friend"))
-    - [ ] Accept a scan while the friend's node is offline ([Add a friend](../features/add-a-friend.md "add-a-friend"))
+    - [x] Accept a scan while the friend's node is offline ([Add a friend](../features/add-a-friend.md "add-a-friend"))
     - [x] Road screen and dashboard: a small QR code, the "now show your code" step, "Share my code", a paste box that finds `IDK4:`, and status text ([Mobile app (PWA)](../features/mobile-pwa.md "mobile-pwa"))
     - [x] Road screen: the QR code offline, and held codes ([Mobile app (PWA)](../features/mobile-pwa.md "mobile-pwa"))
     - [x] Run the node and CI on Node 24 only, and remove the Node 22 test job

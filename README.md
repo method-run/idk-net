@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 54% (265/482) · 2 blocked · 30 deferred · 45 dropped
+◐ 55% (269/484) · 2 blocked · 30 deferred · 45 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,11 +28,11 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 56% (242/429) · 17 deferred · 43 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 56% (245/431) · 17 deferred · 43 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 13 deferred · 1 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ● 100% (1/1)
-- [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 74% (20/27) · 2 blocked · 1 dropped
+- [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 77% (21/27) · 2 blocked · 1 dropped
 - [Glossary](./docs/glossary.md "glossary"): The words that idk-net uses in its own way, and the pictures we use to explain them. Other pages link here with a small [?] after a word.
 - [Guides](./docs/README.md "guides"): Step-by-step instructions for running, connecting, and changing a node.
 <!-- idk-plans:children:end -->
@@ -59,14 +59,14 @@ Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL wit
 The same pages, arranged by what you can do and by cross-cutting concern.
 
 <!-- idk-plans:trees:start (generated) -->
-**Features** ◐ 47% (165/350) · 26 deferred · 39 dropped
+**Features** ◐ 47% (168/352) · 26 deferred · 39 dropped
 
 - Apps ○ 0% (0/21) · 13 deferred
   - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 13 deferred
   - [Guestbook](./services/guestbook/README.md "guestbook") ○ 0% (0/1)
-- Connect ◐ 54% (84/155) · 3 deferred · 22 dropped
-  - [Add a friend](./docs/features/add-a-friend.md "add-a-friend") ◐ 96% (30/31) · 5 dropped
-    - [Peer RPC](./gateway/server/src/peer-rpc/README.md "peer-rpc") ● 100% (7/7)
+- Connect ◐ 55% (87/157) · 3 deferred · 22 dropped
+  - [Add a friend](./docs/features/add-a-friend.md "add-a-friend") ● 100% (33/33) · 5 dropped
+    - [Peer RPC](./gateway/server/src/peer-rpc/README.md "peer-rpc") ● 100% (8/8)
     - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (2/2)
   - [Address updates and gossip](./docs/features/gossip.md "gossip") ◐ 46% (22/47) · 7 dropped
   - [Network connectivity](./docs/features/network-connectivity.md "network-connectivity") ◐ 57% (30/52) · 3 deferred · 10 dropped
@@ -81,9 +81,9 @@ The same pages, arranged by what you can do and by cross-cutting concern.
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 42% (6/14) · 1 dropped
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 90% (18/20) · 2 dropped
 
-**Concerns** ◐ 54% (168/310) · 2 blocked · 6 deferred · 25 dropped
+**Concerns** ◐ 54% (169/310) · 2 blocked · 6 deferred · 25 dropped
 
-- [Security](./docs/concerns/security.md "security") ◐ 68% (113/166) · 2 blocked · 3 deferred · 7 dropped
+- [Security](./docs/concerns/security.md "security") ◐ 68% (114/166) · 2 blocked · 3 deferred · 7 dropped
   - Input safety
   - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 47% (24/51) · 2 dropped
     - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
