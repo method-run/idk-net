@@ -11,7 +11,7 @@ tags: [system/gateway]
 # Gateway
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 55% (236/428) · 17 deferred · 42 dropped
+◐ 55% (238/428) · 17 deferred · 43 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to or from your node goes through the gateway. It holds your identity and the list of people you trust. It checks each request from a friend's node, and it signs each request that your node sends. You manage it in the admin dashboard.
@@ -31,7 +31,7 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Admin dashboard](./client/README.md "admin-dashboard"): The web app where you manage your node. You add friends, open your services, and change settings here. ◐ 57% (43/75) · 9 dropped
+- [Admin dashboard](./client/README.md "admin-dashboard"): The web app where you manage your node. You add friends, open your services, and change settings here. ◐ 58% (44/75) · 9 dropped
 - [Admin door](../docs/features/admin-door.md "admin-door"): The admin dashboard and the owner login get their own port, 8444, that only your home network can reach. ● 100% (3/3)
 - [Crypto](./server/src/crypto/README.md "crypto"): Holds the cryptographic building blocks of your node. It signs and checks requests, defines the contact card, and encrypts secrets at rest. ◐ 83% (10/12) · 2 deferred · 1 dropped
 - [Identity](./server/src/identity/README.md "identity"): Gives your node its own key pairs, its name on the network, and its node code. It also builds and signs the contact card that friends' nodes fetch. ◐ 2% (1/48)
@@ -42,7 +42,7 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 - [Proxy](./server/src/proxy/README.md "proxy"): Carries requests between your services and your friends' services. It signs requests that go out and checks requests that come in. ◐ 10% (3/29)
 - [Service registry](./server/src/services/README.md "service-registry"): Keeps the list of services that your node offers. The gateway uses the list to send each request to the right service and to show your services in the app. ◐ 75% (6/8) · 1 deferred
 - [TLS certificates](./server/src/tls/README.md "tls"): Encrypts the traffic between your node, your friends' nodes, and your devices. Your node runs its own small certificate authorities, so it needs no outside service. ◐ 88% (55/62) · 1 deferred · 3 dropped
-- [Trust store](./server/src/trust-store/README.md "trust-store"): Keeps the list of peers that you know, with their public keys and their status. Only trusted peers can use your services. ◐ 87% (21/24) · 4 dropped
+- [Trust store](./server/src/trust-store/README.md "trust-store"): Keeps the list of peers that you know, with their public keys and their status. Only trusted peers can use your services. ◐ 91% (22/24) · 5 dropped
 - [Trusted devices](./server/src/device-rpc/README.md "trusted-devices"): Lets your phone manage your node and open your services when you are away from home. You enroll the phone one time at home, and it then signs each request. ◐ 90% (18/20) · 2 dropped
 <!-- idk-plans:children:end -->
 

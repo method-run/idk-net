@@ -122,7 +122,7 @@ When the second person adds the first, both nodes show each other as **trusted**
 | `invited` | You added their code; they haven't added yours yet. | Show or send them your code. |
 | `trusted` | Mutual. You can reach each other's services. | Nothing. |
 | `blocked` | You cut them off. Their requests are refused. | Unblock to restore. |
-| `invite_failed` | Their node did not answer the invite. | Their endpoint is wrong or unreachable — see section 8. Click **Retry** after they fix it. |
+| `invite_failed` | Their node did not answer the invite. | Their endpoint is wrong or unreachable — see section 8. Your node tries again on its own; click **Retry** to try now. |
 
 An add that fails, or `invite_failed`, is almost always a reachability problem, not a crypto problem. Nine times in ten it's a router that isn't forwarding 8443.
 
