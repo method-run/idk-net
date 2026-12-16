@@ -171,7 +171,7 @@ The peer then appears in your peer list with one of these statuses:
 | **Invite Failed** | Their node did not answer the invite (see below) |
 | **Trusted** | Mutual trust established — you can access each other's services |
 
-**If the add or the invite fails:** verify that your friend's code has a public IP or name (not `localhost` or `192.168.x.x`), that their port forwarding is active, and that their software firewall allows incoming connections on the port. Try the reachability test from step 7 against their address. For **Invite Failed**, click **Retry** on the peer after they fix their setup.
+**If the add or the invite fails:** verify that your friend's code has a public IP or name (not `localhost` or `192.168.x.x`), that their port forwarding is active, and that their software firewall allows incoming connections on the port. Try the reachability test from step 7 against their address. For **Invite Failed**, your node sends the invite again on its own, first after 1 minute, then with longer waits up to once a day. Click **Retry** to send it now, after they fix their setup.
 
 Once both people have added each other's code, the status shows **Trusted** on both sides.
 

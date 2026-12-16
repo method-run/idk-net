@@ -16,7 +16,7 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 60% (37/61) · 8 dropped
+◐ 62% (38/61) · 8 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your code as a QR code and lets you scan or paste a friend's code, but you can not install it as an app.
@@ -161,6 +161,6 @@ Planned offline scope (epic): cache only static files and your own code text. Do
   - [x] Find the `IDK4:` part of a pasted message, and after a paste say "Now send \<name\> your code" with the Share button
   - [x] Send the code text, not a card, to your own node with the signed `POST /device-rpc/peer-invite` ([Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices"))
   - [x] Show "You and \<name\> are friends" when the friend already added you
-  - [ ] Show "Waiting for \<name\>'s node" while your node retries the invite
+  - [x] Show "Waiting for \<name\>'s node" after an add when the invite got no answer, and your node retries it ([AddFriend.tsx](../../gateway/client/src/pages/AddFriend.tsx))
   - [ ] Keep your own code text on the phone, keep it current at each sign-in, and show your QR code with no connection
   - [ ] Queue a friend's code when the phone can not reach your node, and send it at the next sign-in

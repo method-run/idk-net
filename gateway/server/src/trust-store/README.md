@@ -19,7 +19,7 @@ tags: [system/gateway/trust-store, feature/connect/add-a-friend/trust-store, con
 # Trust store
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 87% (21/24) · 4 dropped
+◐ 91% (22/24) · 5 dropped
 <!-- idk-plans:progress:end -->
 
 The trust store is your node's list of peers. Each entry has the peer's public key, nickname, address and status. When a request comes from another node, the gateway checks the trust store. If the peer is not trusted, the gateway refuses the request.
@@ -38,7 +38,7 @@ Zoom in: [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"): You and a friend scan each other's QR codes, and then your nodes trust each other. After that, each of you can use the other's services. ◐ 86% (19/22) · 4 dropped
+- [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"): You and a friend scan each other's QR codes, and then your nodes trust each other. After that, each of you can use the other's services. ◐ 90% (20/22) · 5 dropped
 <!-- idk-plans:children:end -->
 
 <details>
@@ -59,7 +59,7 @@ stateDiagram-v2
   [*] --> trusted: you add a code, the friend already added you (mutual)
   invite_failed --> invited: retry, "not yet"
   invite_failed --> trusted: retry, mutual
-  invited --> trusted: the friend's invite arrives, or retry finds mutual
+  invited --> trusted: the friend's invite arrives
   invited --> blocked: you block
   trusted --> blocked: you block
   blocked --> trusted: you unblock
@@ -76,7 +76,7 @@ A friend's invite never adds a row. It only moves a friend that you added from `
 | `GET /peers`                  | List all peers, each with `cardUpToDate`: whether the peer confirmed your current contact card.                                                                                                                                                                                                                                                 |
 | `POST /peers` `{code, note?}` | Read the code text (400 when there is none), refuse your own node code (400) and a known node code or key (409). Fetch the friend's card and check it against the node code (502 with the reason, and nothing stored, when that fails). Store the friend as `invited`, send a signed invite, and keep the result status (201). The road screen's invite runs the same steps ([invite.ts](invite.ts)). |
 | `PUT /peers/:id`              | Change the local nickname or notes.                                                                                                                                                                                                                                                                                                             |
-| `POST /peers/:id/retry`       | Resend the invite for `invite_failed` or `invited`. 502 if it fails again.                                                                                                                                                                                                                                                                      |
+| `POST /peers/:id/retry`       | Send the invite again now, for `invite_failed` only. A failure keeps its place in the retry schedule: 502 with the error and the next try.                                                                                                                                                                                                                                                                      |
 | `POST /peers/:id/block`       | `trusted` or `invited` → `blocked`.                                                                                                                                                                                                                                                                                                             |
 | `POST /peers/:id/unblock`            | `blocked` → `trusted`.                                                                                                                                                                                                                                          |
 | `POST /peers/:id/send-card`          | Send your current card to a `trusted` peer now, outside the retry schedule. 502 with the error if the send fails.                                                                                                                                               |
