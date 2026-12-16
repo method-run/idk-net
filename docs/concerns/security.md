@@ -14,7 +14,7 @@ tags: [system/security, concern/security]
 # Security
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 70% (19/27) · 2 blocked · 1 dropped
+◐ 74% (20/27) · 2 blocked · 1 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to your node must prove who sent it. There are three kinds of caller. You, the owner, log in with a password. A friend's node signs each request with its key. Your own services reach friends through the gateway, which signs for them. Anyone else can see only a few public pages, such as your contact card.
@@ -203,7 +203,7 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`, an
     - [x] Retry an invite that got no answer in the background ([Add a friend](../features/add-a-friend.md "add-a-friend"))
     - [ ] Accept a scan while the friend's node is offline ([Add a friend](../features/add-a-friend.md "add-a-friend"))
     - [x] Road screen and dashboard: a small QR code, the "now show your code" step, "Share my code", a paste box that finds `IDK4:`, and status text ([Mobile app (PWA)](../features/mobile-pwa.md "mobile-pwa"))
-    - [ ] Road screen: the QR code offline, and queued codes ([Mobile app (PWA)](../features/mobile-pwa.md "mobile-pwa"))
+    - [x] Road screen: the QR code offline, and held codes ([Mobile app (PWA)](../features/mobile-pwa.md "mobile-pwa"))
     - [x] Run the node and CI on Node 24 only, and remove the Node 22 test job
   - [ ] Move the device keys from P-256 to ML-DSA #blocked waiting for ML-DSA in WebCrypto in Safari (Chrome has it; Firefox plans it)
   - [ ] Move the personal CA and the TLS certificates to post-quantum signatures #blocked waiting for browsers to accept post-quantum certificates from a CA you install. Chrome's public path is Merkle Tree Certificates, targeted for 2027

@@ -16,7 +16,7 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 # Mobile app (PWA)
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 62% (38/61) · 8 dropped
+◐ 66% (41/62) · 8 dropped
 <!-- idk-plans:progress:end -->
 
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your code as a QR code and lets you scan or paste a friend's code, but you can not install it as an app.
@@ -154,7 +154,7 @@ Planned offline scope (epic): cache only static files and your own code text. Do
   - [ ] Write down how to turn them on later
 - [ ] Open the road screen at once on a trusted device, and offer the full dashboard when the device is on the home network
 - [ ] Show friends on the road screen, each with its status
-- [/] Add a friend with a node code on the road screen (the design is on [Add a friend](./add-a-friend.md "add-a-friend"))
+- [x] Add a friend with a node code on the road screen (the design is on [Add a friend](./add-a-friend.md "add-a-friend"))
   - [x] Show your code as a small QR code, `IDK4:<node code>;<address>;<nickname>`, after sign-in
   - [x] Read a scanned code, and refuse a QR code with no `IDK4:` part
   - [x] After a scan, say "Now show \<name\> your code" and show your QR code
@@ -162,5 +162,6 @@ Planned offline scope (epic): cache only static files and your own code text. Do
   - [x] Send the code text, not a card, to your own node with the signed `POST /device-rpc/peer-invite` ([Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices"))
   - [x] Show "You and \<name\> are friends" when the friend already added you
   - [x] Show "Waiting for \<name\>'s node" after an add when the invite got no answer, and your node retries it ([AddFriend.tsx](../../gateway/client/src/pages/AddFriend.tsx))
-  - [ ] Keep your own code text on the phone, keep it current at each sign-in, and show your QR code with no connection
-  - [ ] Queue a friend's code when the phone can not reach your node, and send it at the next sign-in
+  - [x] Keep your own code text on the phone, keep it current at each sign-in, and show your QR code with no connection, marked "Offline copy, saved \<date\>" ([offline-codes.ts](../../gateway/client/src/lib/offline-codes.ts))
+  - [x] Hold a friend's code when the phone can not reach your node, list it under "Saved codes" with Remove, and send it at the next sign-in
+  - [x] Sign in again when the phone comes back online or the app comes back to the front
