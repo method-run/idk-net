@@ -14,7 +14,7 @@ tags: [system/security, concern/security]
 # Security
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 77% (21/27) · 2 blocked · 1 dropped
+◐ 79% (23/29) · 2 blocked · 1 dropped
 <!-- idk-plans:progress:end -->
 
 Every request to your node must prove who sent it. There are three kinds of caller. You, the owner, log in with a password. A friend's node signs each request with its key. Your own services reach friends through the gateway, which signs for them. Anyone else can see only a few public pages, such as your contact card.
@@ -185,7 +185,10 @@ So a call between two current idk-net nodes always uses `SecP384r1MLKEM1024`, an
   - [ ] Reject low-entropy secrets (all the same character, sequential patterns)
 - [ ] Let the owner allow or deny each service for each peer (`access_policy`, `service_exceptions`)
 - [x] Refuse a default database password (`idk`, `postgres`, `password`, or empty) outside dev ([secrets.ts](../../gateway/server/src/secrets.ts))
-- [ ] Put the gateway database on its own Docker network, so that services can not reach it (see [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon"))
+- [/] Put the gateway database on its own Docker network, so that services can not reach it (see [Services](../../services/README.md "services"))
+  - [x] Put each database on its own `internal` network with its one app, and remove the database port on the host, which any Docker network on the machine could reach
+  - [x] Check the compose file in CI ([compose.test.ts](../../gateway/server/src/compose.test.ts)), and a running node with `npm run test:isolation`
+  - [ ] Run `npm run test:isolation` in an optional CI job that starts the node with Docker
 - [/] Get ready for post-quantum cryptography
   - [x] Write down which parts are post-quantum today: TLS key exchange uses hybrid X25519MLKEM768 by default (Node 22 with OpenSSL 3.5), and the signatures (Ed25519 for nodes, P-256 for devices and the CA) do not
   - [x] Add a check that fails when TLS stops using the hybrid key exchange

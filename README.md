@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 55% (270/486) · 2 blocked · 29 deferred · 46 dropped
+◐ 55% (272/488) · 2 blocked · 29 deferred · 46 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -32,7 +32,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
 - [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 12 deferred · 2 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ● 100% (1/1)
-- [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 77% (21/27) · 2 blocked · 1 dropped
+- [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 79% (23/29) · 2 blocked · 1 dropped
 - [Glossary](./docs/glossary.md "glossary"): The words that idk-net uses in its own way, and the pictures we use to explain them. Other pages link here with a small [?] after a word.
 - [Guides](./docs/README.md "guides"): Step-by-step instructions for running, connecting, and changing a node.
 <!-- idk-plans:children:end -->
@@ -81,9 +81,9 @@ The same pages, arranged by what you can do and by cross-cutting concern.
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 42% (6/14) · 1 dropped
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 85% (18/21) · 2 dropped
 
-**Concerns** ◐ 54% (170/312) · 2 blocked · 6 deferred · 25 dropped
+**Concerns** ◐ 54% (172/314) · 2 blocked · 6 deferred · 25 dropped
 
-- [Security](./docs/concerns/security.md "security") ◐ 68% (115/168) · 2 blocked · 3 deferred · 7 dropped
+- [Security](./docs/concerns/security.md "security") ◐ 68% (117/170) · 2 blocked · 3 deferred · 7 dropped
   - Input safety
   - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 46% (24/52) · 2 dropped
     - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)

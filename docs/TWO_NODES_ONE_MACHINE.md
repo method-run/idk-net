@@ -34,7 +34,6 @@ The two nodes reach each other through your public address, the same way a frien
 | Public door | 8443 | 9443 |
 | Admin door | 8444 | 9444 |
 | Plain HTTP | 8080 | 9080 |
-| Database port on the machine | 5482 | 5483 |
 | Docker network | 10.10.0.x | 10.10.1.x |
 | Settings file | `.env` | `.env.node-b.local` |
 | Open the dashboard at | `https://localhost:8444/admin/` | `https://127.0.0.1:9444/admin/` |
