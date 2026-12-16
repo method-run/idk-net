@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 89% (57/64) · 1 deferred · 3 dropped
+◐ 88% (59/67) · 1 deferred · 3 dropped
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -144,7 +144,10 @@ The overlap lasts 30 days. You can end it early or extend it. An extension signs
   - [x] Make new CAs and the leaves they sign with P-384, and sign with the curve and hash of the issuer's key, not a fixed P-256 and SHA-256
   - [x] Give each new CA its own name, with the year in it, and a subject key ID, and put the authority key ID in each leaf. Two CAs with the same name break the cross-signed path. Never give a CA a path length limit, because it breaks the cross-signed path too
   - [x] Give each new CA a critical DNS name limit (`idknet`, `localhost`, `local`, `home.arpa`; IP addresses open), copy it into the cross-signed copy, leave names outside it off the leaf, and warn in Settings about a CA with no limit ([custom-ca.ts](custom-ca.ts) `dnsNameAllowed`, [service.ts](../identity/service.ts))
-  - [ ] Check that iOS Safari, macOS Safari, Chrome, Firefox, and Android each accept a leaf inside the name limit from an installed CA, and refuse one outside it
+  - [/] Check that browsers accept a leaf inside the name limit from an installed CA, and refuse one outside it
+    - [x] macOS Safari, iPadOS Safari, and Chrome on Android accept a leaf inside the limit
+    - [ ] Chrome and Firefox on a Mac accept a leaf inside the limit
+    - [ ] Each browser refuses a leaf for a name outside the limit
   - [x] Show the CA's key type, start date, and end date in Settings
   - [x] Show install steps for a Mac, an iPhone or iPad, and Android under each CA download, and say that iOS installs the CA on one Settings page and trusts it on another ([CaInstallSteps.tsx](../../../client/src/pages/CaInstallSteps.tsx))
   - [x] Warn in Settings and on the dashboard when the key type is older than P-384, or the CA runs out within a year
