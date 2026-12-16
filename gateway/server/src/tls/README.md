@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 88% (56/63) · 1 deferred · 3 dropped
+◐ 89% (57/64) · 1 deferred · 3 dropped
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -92,7 +92,7 @@ You replace the personal CA in Settings, in two steps. You can replace it when i
 **The steps.**
 
 1. **Prepare.** The node makes a P-384 CA with the role "next". You install it on your computers and phones. A device can trust both CAs at once, so this breaks nothing. Install the new CA on each browser you use before you switch. If you forget one, click past the warning once, sign in, and download it from Settings → Personal CA.
-2. **Switch.** The current CA becomes "previous", and "next" becomes current. The node signs new door certificates with the new CA, swaps them into the running doors, and sends your new card to every friend (see [Address updates and gossip](../../../../docs/features/gossip.md "gossip")).
+2. **Switch.** The current CA becomes "previous", and "next" becomes current. The node signs new door certificates with the new CA, and swaps them into the running doors. Your card does not carry the personal CA, so friends' nodes see no change.
 3. **Overlap.** The old CA signs a copy of the new CA, which runs out when the overlap ends. The public door sends its certificate with this cross-signed copy. A caller that trusts only the old CA follows the chain to the old CA. A caller that trusts the new CA stops at the new CA. The admin door sends the new chain only, so a browser or phone at home that misses the new CA shows it at once, while you are at home to fix it.
 4. **End.** The node deletes the old CA key and the cross-signed copy. The public door then sends the new chain only.
 
@@ -150,7 +150,7 @@ The overlap lasts 30 days. You can end it early or extend it. An extension signs
   - [x] In the easy mode, show a device as "not needed" only when its app and its road screen get Let's Encrypt, because a door sends the CA leaf to an IP address in every mode
 - [x] Replace the CA in two steps, with an overlap for the old one
   - [x] Prepare a next CA, offer its download, and let the owner cancel it ([CaPanel.tsx](../../../client/src/pages/CaPanel.tsx))
-  - [x] Switch: sign new leaves with the new CA, swap them into the running doors, and send the new card to every friend ([routes.ts](../identity/routes.ts))
+  - [x] Switch: sign new leaves with the new CA, and swap them into the running doors ([routes.ts](../identity/routes.ts))
   - [x] Sign a cross-signed copy of the new CA with the old one, and send it on the public door only ([custom-ca.ts](custom-ca.ts), [door-certs.ts](door-certs.ts))
   - [x] End the overlap on its date, or at once from Settings: delete the old key and the cross-signed copy ([ca-overlap.ts](ca-overlap.ts))
   - [x] Extend the overlap with a new cross-signed copy, no later than the old CA's own end date
@@ -168,6 +168,7 @@ The overlap lasts 30 days. You can end it early or extend it. An extension signs
   - [x] Send the node leaf to a caller that asks for the `node.<hash>.idknet` name, and the P-384 chain to every other caller ([door-certs.ts](door-certs.ts))
   - [x] Move the node leaf from the bare `<hash>.idknet` to `node.<hash>.idknet`, so browsers that ask for the bare name get a certificate they can check; reserve `node` as a service name; re-sign an older node's leaf at boot ([idknet-host.ts](../proxy/idknet-host.ts) `nodeLeafName`, [node-ca.ts](node-ca.ts) `signNodeLeaf`)
   - [x] Put `node_ca` in the contact card, and pin only `node_ca` on calls to a friend's node ([pinned-fetch.ts](../net/pinned-fetch.ts))
+  - [x] Take the personal CA (`tls_ca`) off the contact card, and drop the old `tls_fingerprint` and `tls_ca_cert_pem` columns of a friend, which nothing read ([contact-card.ts](../crypto/contact-card.ts), migration `0029_drop_dead_peer_tls.sql`)
   - [x] Fetch a friend's card with the hybrid key exchange and no certificate check, for the one route `GET /peer-rpc/card/<node code>` only ([Peer RPC](../peer-rpc/README.md "peer-rpc"))
   - [x] Test over real TLS: a caller that asks for `node.<hash>.idknet` gets the ML-DSA-87 leaf, a browser gets the P-384 chain, and a call to a friend's node fails when the door sends only the P-384 chain ([node-ca.test.ts](node-ca.test.ts), [door-certs.test.ts](door-certs.test.ts), [pinned-fetch.test.ts](../net/pinned-fetch.test.ts))
   - [ ] Decide how to replace `node_ca`, and whether it follows the two-step replacement of the personal CA
