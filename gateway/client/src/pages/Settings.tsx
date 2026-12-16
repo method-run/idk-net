@@ -47,32 +47,20 @@ interface WebhookState {
   lastKind: 'ip' | 'duckdns' | null;
 }
 
-const STUN_TIMEOUT_MS = 5000;
-const PRIVATE_IPV4_PATTERN =
-  /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
+/**
+ * Ask your node for its public IPv4. The node asks, not the browser, because the
+ * browser's address can differ: a phone may go out through iCloud Private Relay or a VPN.
+ * Used by the Detect button.
+ *
+ * @complexity O(1) network round trip
+ */
+async function detectPublicIp(): Promise<string> {
+  const res = await fetch('/identity/public-ip/detect', { method: 'POST' });
+  const body = (await res.json().catch(() => null)) as { ip?: string; error?: string } | null;
 
-async function detectPublicIpViaStun(): Promise<string> {
-  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-  pc.createDataChannel('');
-  await pc.setLocalDescription(await pc.createOffer());
+  if (!res.ok || !body?.ip) throw new Error(body?.error ?? 'Your node could not find its public address');
 
-  return new Promise<string>((resolve, reject) => {
-    const t = setTimeout(() => {
-      pc.close();
-      reject(new Error('STUN timed out'));
-    }, STUN_TIMEOUT_MS);
-    pc.onicecandidate = (e) => {
-      if (!e.candidate) return;
-
-      const m = e.candidate.candidate.match(/(?:\d{1,3}\.){3}\d{1,3}/);
-
-      if (m && !PRIVATE_IPV4_PATTERN.test(m[0])) {
-        clearTimeout(t);
-        pc.close();
-        resolve(m[0]);
-      }
-    };
-  });
+  return body.ip;
 }
 
 function parseNodeUrl(url: string | null): { host: string; port: string } {
@@ -267,11 +255,12 @@ export function Settings() {
 
   async function handleDetect() {
     setDetecting(true);
+    setHostError('');
 
     try {
-      setStaticIp(await detectPublicIpViaStun());
-    } catch {
-      setError('IP detection failed');
+      setStaticIp(await detectPublicIp());
+    } catch (err) {
+      setHostError(err instanceof Error ? err.message : String(err));
     } finally {
       setDetecting(false);
     }

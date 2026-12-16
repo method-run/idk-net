@@ -233,3 +233,32 @@ test("saving the host also updates this device's home address", async () => {
     expect(await idbGet('config', 'gateway-url')).toBe(MOVED);
   });
 });
+
+test('Detect asks your node for its public IP, and fills the field', async () => {
+  answerPageLoads(PRIVATE);
+  const pageLoads = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === '/identity/public-ip/detect' ? res({ ip: '203.0.113.7' }) : pageLoads(input, init),
+  );
+  render(<Settings />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Detect' }));
+
+  expect(fetchMock).toHaveBeenCalledWith('/identity/public-ip/detect', { method: 'POST' });
+  await waitFor(() => expect(screen.getByLabelText('Public IP')).toHaveValue('203.0.113.7'));
+});
+
+test('when your node can not find its public IP, Detect says so', async () => {
+  answerPageLoads(PRIVATE);
+  const pageLoads = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === '/identity/public-ip/detect'
+      ? res({ error: 'Your node could not find its public address' }, false, 502)
+      : pageLoads(input, init),
+  );
+  render(<Settings />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Detect' }));
+
+  expect(await screen.findByText('Your node could not find its public address')).toBeInTheDocument();
+});

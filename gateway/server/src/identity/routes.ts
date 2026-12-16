@@ -15,6 +15,7 @@ import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { getCaReplacementStatus, listDevicesOnDuckdns, listDevicesWithoutCa } from './ca-status.js';
 import type { NotificationService } from '../notification/service.js';
 import { validateWebhookUrl } from '../net/url-safety.js';
+import { detectPublicIp } from '../net/public-ip.js';
 import { authenticatePasswordSession } from '../auth/middleware.js';
 import { requireInternalCaller } from '../internal-guard.js';
 
@@ -71,6 +72,8 @@ export interface IdentityRouteOptions {
   caOverlap?: { sync(): Promise<void> };
   /** Trusted devices, for the list of who has the new CA during the overlap. */
   trustedDevicesDb?: TrustedDevicesDb;
+  /** Finds the node's public IPv4. Tests replace it; the default asks public services. */
+  detectPublicIp?: () => Promise<{ ip: string }>;
 }
 
 // The overlap for Settings, without the copy itself.
@@ -424,6 +427,19 @@ export async function registerIdentityRoutes(
 
   app.get('/identity/connectivity', async () => {
     return identityService.getConnectivityState();
+  });
+
+  // The Detect button in Settings. The node asks for its own address, because the
+  // browser's address can differ: a phone may go out through iCloud Private Relay or a VPN.
+  // It changes nothing; the owner saves the address.
+  app.post('/identity/public-ip/detect', async (request, reply) => {
+    try {
+      const { ip } = await (options.detectPublicIp ?? detectPublicIp)();
+      return { ip };
+    } catch (err) {
+      request.log.warn({ err }, 'public-ip detect failed');
+      return reply.status(502).send({ error: 'Your node could not find its public address' });
+    }
   });
 
   app.post('/identity/connectivity/check', async () => {

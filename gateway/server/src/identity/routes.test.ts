@@ -281,6 +281,7 @@ async function buildTestApp(opts?: {
   servingCert?: { refresh(): Promise<void> };
   caOverlap?: { sync(): Promise<void> };
   trustedDevicesDb?: ReturnType<typeof createMockTrustedDevicesDb>;
+  detectPublicIp?: () => Promise<{ ip: string }>;
 }) {
   const app = Fastify();
   await app.register(cookie);
@@ -299,6 +300,7 @@ async function buildTestApp(opts?: {
       servingCert: opts?.servingCert,
       caOverlap: opts?.caOverlap,
       trustedDevicesDb: opts?.trustedDevicesDb,
+      detectPublicIp: opts?.detectPublicIp,
     });
   });
   await app.ready();
@@ -1244,4 +1246,47 @@ test('GET /identity/ca needs a sign-in, and says when there is no CA', async () 
   await app.close();
   expect(noAuth.statusCode).toBe(401);
   expect(noCa.statusCode).toBe(404);
+});
+
+test('POST /identity/public-ip/detect answers with the address that your node finds for itself', async () => {
+  const app = await buildTestApp({ detectPublicIp: async () => ({ ip: '203.0.113.7' }) });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/identity/public-ip/detect',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ ip: '203.0.113.7' });
+});
+
+test('POST /identity/public-ip/detect says so when your node can not find its address', async () => {
+  const app = await buildTestApp({
+    detectPublicIp: async () => {
+      throw new Error('No public-IP provider returned a valid IPv4 address');
+    },
+  });
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/identity/public-ip/detect',
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(502);
+  expect(response.json()).toEqual({ error: 'Your node could not find its public address' });
+});
+
+test('POST /identity/public-ip/detect needs a password session', async () => {
+  const app = await buildTestApp({ detectPublicIp: async () => ({ ip: '203.0.113.7' }) });
+
+  const response = await app.inject({ method: 'POST', url: '/identity/public-ip/detect' });
+
+  await app.close();
+  expect(response.statusCode).toBe(401);
 });
