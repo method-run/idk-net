@@ -253,5 +253,4 @@ At home, an app from the old IP reaches the node through your public address. Th
 - [How the system is built](../README.md "idk-net"): the map of the whole system, starting at the top.
 - [How requests are authenticated](./concerns/security.md "security"), and [how requests reach services](../gateway/server/src/proxy/README.md "proxy").
 - [CROSS_NETWORK_SETUP.md](CROSS_NETWORK_SETUP.md) — peer with a friend across the internet.
-- [MIGRATING_TO_HTTPS.md](MIGRATING_TO_HTTPS.md) — for nodes predating encrypted peer traffic.
 - [Hosting federated apps](./features/mastodon.md "mastodon") — where this is heading: hosting real federated apps like GoToSocial, reachable at your `.idknet` identity, federating only with your peers.

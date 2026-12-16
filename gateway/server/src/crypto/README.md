@@ -17,7 +17,7 @@ tags: [system/gateway/crypto, concern/security/peer-auth/crypto]
 # Crypto
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 84% (11/13) · 2 deferred · 1 dropped
+◐ 92% (12/13) · 2 deferred · 1 dropped
 <!-- idk-plans:progress:end -->
 
 This module holds the small, tested functions that the rest of the gateway trusts. They make keys, sign requests, check signatures, and encrypt secrets. Other modules call these functions. They do not do their own cryptography.
@@ -155,7 +155,7 @@ Neither function looks at the trust store. The caller gives the keys. For a frie
 
 - [>] Bind each signature to its audience (the target node) in the signed payload (review A3). Needs a coordinated wire change; folded into the [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon") M4.1 nonce change.
 - [>] Use a per-node salt for at-rest key derivation ([encryption.ts](encryption.ts) still uses a fixed salt)
-- [/] Sign as a node with Ed25519 and ML-DSA-87 together (the design is on [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend") and [Security](../../../../docs/concerns/security.md "security"))
+- [x] Sign as a node with Ed25519 and ML-DSA-87 together (the design is on [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend") and [Security](../../../../docs/concerns/security.md "security"))
   - [x] Make an ML-DSA-87 node key beside the Ed25519 key, with its own key prefix, and keep its private key encrypted at rest ([node-code.ts](node-code.ts), [Identity](../identity/README.md "identity"))
   - [x] Make the node code: SHA-384 over a fixed label, the Ed25519 public key, and the ML-DSA-87 public key, written as 64 base64url characters ([node-code.ts](node-code.ts))
   - [x] Write and read the code text `IDK4:<node code>;<address>;<nickname>`, and find it inside a longer message
@@ -169,6 +169,6 @@ Neither function looks at the trust store. The caller gives the keys. For a frie
     - [x] Remove versions 2 and 3
   - [x] Add the `X-IDK-Signature-PQ` header: the ML-DSA-87 signature over the same string as `X-IDK-Signature`. It is about 6.2 KB in base64, which fits Node's 16 KB limit for headers ([signing.ts](signing.ts))
   - [x] Need both signatures on every door route that a friend's node calls, and refuse a request that has only one (`verifyNodeRequest` in [verification.ts](verification.ts))
-  - [ ] Remove `verifyPinnedFingerprint` from [tls-cert.ts](tls-cert.ts), which nothing calls now
+  - [x] Remove `verifyPinnedFingerprint` from [tls-cert.ts](tls-cert.ts), which nothing calls now
 - [x] Key the replay guard on the ML-DSA-87 signature bytes, so two identical requests in one second both pass, and a re-encoded header does not ([verification.ts](verification.ts))
 - [ ] Decide whether to make `hash_domain` longer than 8 hex characters

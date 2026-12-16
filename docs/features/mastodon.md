@@ -93,9 +93,9 @@ Rules and traps:
 
 ActivityPub server-to-server traffic is WebFinger (`/.well-known/webfinger`), host-meta, nodeinfo, actor fetches, and inbox/outbox POSTs. Each carries an RSA **HTTP Signature** over `(request-target) host date digest`.
 
-- **Outbound (our instance → peer).** The instance resolves `<peerhash>.idknet` (CoreDNS wildcard → gateway, see [DNS](../../dns/README.md "dns")) and dials it over HTTPS. The outbound proxy ([proxy/outbound.ts](../../gateway/server/src/proxy/outbound.ts)) looks up the peer in the trust store, signs with the node's Ed25519 key, and forwards CA-pinned. It refuses any peer whose status is not `trusted`. This is the peer-scoping gate.
-- **Inbound (peer → us).** The inbound router ([proxy/inbound.ts](../../gateway/server/src/proxy/inbound.ts)) verifies the Ed25519 signature, checks the caller is a trusted peer, and forwards to the local instance.
-- **Two signing layers, never mixed.** The Ed25519 relay signature is the transport and trust gate. The instance's RSA HTTP Signature is the application identity. The relay must carry **both** and be byte-transparent to the inner one: the ingress verifies the peer signature, strips `x-peer-*`, and hands a clean AP request to the instance. **Trap:** "just let AP-signed traffic through" without the peer check would open the ingress to the whole internet.
+- **Outbound (our instance → peer).** The instance resolves `<peerhash>.idknet` (CoreDNS wildcard → gateway, see [DNS](../../dns/README.md "dns")) and dials it over HTTPS. The outbound proxy ([proxy/outbound.ts](../../gateway/server/src/proxy/outbound.ts)) looks up the peer in the trust store, signs with both node keys (Ed25519 and ML-DSA-87), and forwards pinned to the friend's `node_ca`. It refuses any peer whose status is not `trusted`. This is the peer-scoping gate.
+- **Inbound (peer → us).** The inbound router ([proxy/inbound.ts](../../gateway/server/src/proxy/inbound.ts)) verifies both node signatures, checks the caller is a trusted peer, and forwards to the local instance.
+- **Two signing layers, never mixed.** The node signatures (Ed25519 and ML-DSA-87) on the relay are the transport and trust gate. The instance's RSA HTTP Signature is the application identity. The relay must carry **both** and be byte-transparent to the inner one: the ingress verifies the peer signature, strips `x-peer-*`, and hands a clean AP request to the instance. **Trap:** "just let AP-signed traffic through" without the peer check would open the ingress to the whole internet.
 
 Flow: Alice's instance → HTTPS → Alice's gateway (TLS ends, Ed25519 signs) → Bob's gateway (Ed25519 verified) → Bob's instance.
 
@@ -200,7 +200,7 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
     - [ ] Put each service on `internal: true` networks and set the SSRF posture (F7) **[H]**
   - [ ] Route the apex federation identity (M4.4, F2)
     - [ ] Route bare `<hash>.idknet` from peers to the federation upstream
-    - [ ] Make the instance trust the node CA and serve WebFinger and the actor at the apex **[H]**
+    - [ ] Make the instance trust the personal CA and serve WebFinger and the actor at the apex **[H]**
   - [ ] Federate two real nodes (M4.5)
     - [ ] Sync the trust store to the instance allowlist and revoke both on block
     - [ ] Show `@alice@A.idknet` following `@bob@B.idknet`, with boosts and replies both ways **[H]**

@@ -33,7 +33,7 @@ Each device trusts your node's certificate authority one time, in one guided ste
 
 ### The idea
 
-The "two-origin problem" (an app's absolute URLs point at `<hash>.idknet`, but a phone cannot load that name) is a symptom of the device being unable to resolve `.idknet`. Resolve it on the owner's enrolled devices, serve it under the node CA that the device already trusts, and the symptom is gone for every app at once. This is app-agnostic: GoToSocial, Mastodon, PeerTube, Lemmy, or a bespoke server all work with zero per-app work.
+The "two-origin problem" (an app's absolute URLs point at `<hash>.idknet`, but a phone cannot load that name) is a symptom of the device being unable to resolve `.idknet`. Resolve it on the owner's enrolled devices, serve it under the personal CA that the device already trusts, and the symptom is gone for every app at once. This is app-agnostic: GoToSocial, Mastodon, PeerTube, Lemmy, or a bespoke server all work with zero per-app work.
 
 ```mermaid
 flowchart LR
@@ -59,7 +59,7 @@ The target: **enroll once → the device reaches every service natively at `.idk
 
 ### Certificates and device trust
 
-**One CA per node; a device trusts exactly one thing, exactly once.** Today the node serves one self-signed leaf, made at first boot by `generateSelfSignedCert` in [identity/service.ts](../../gateway/server/src/identity/service.ts), and peers pin its fingerprint (contact-card `tlsFingerprint`). The plan: the node generates a personal CA at boot (key encrypted at rest). It signs the serving leaf, including the `<hash>.idknet` and `*.<hash>.idknet` names. Peers pin the CA instead of the leaf. Anyone can fetch it at `GET /identity/ca-cert`. Resolution-first adds **no new CA**: the `.idknet` names are more SANs under the same CA.
+**One CA for your devices; a device trusts exactly one thing, exactly once.** The node makes a personal CA (P-384) at first boot, with its key encrypted at rest. It signs the leaf that your browsers see, including the `<hash>.idknet` and `*.<hash>.idknet` names. Its name limit lets it sign only `.idknet`, `localhost`, and LAN names. Anyone can fetch it at `GET /identity/ca-cert`. Resolution-first adds **no new CA**: the `.idknet` names are more SANs under the same CA. Friends' nodes never see the personal CA. They check `node_ca`, a separate ML-DSA-87 CA from your contact card, with its leaf at `node.<hash>.idknet` (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")).
 
 The hard step is the device *trusting* that CA, and there is no in-app flow for it. Trusting a CA cannot and should not be silent on a personal device. Every platform asks for a conscious action:
 
@@ -74,7 +74,7 @@ A tool that silently installed a trusted root would be an anti-pattern. Trusting
 - Generation is automatic.
 - Serve the CA plus a short, copy-pasteable per-OS walkthrough at enrollment.
 - Bundle: on iOS, one `.mobileconfig` carries the CA cert, the `.idknet` DNS payload, and (M2) the WireGuard VPN payload. DNS and VPN payloads need no trust toggle; only the CA does. On desktop, one installer script with the sudo/UAC prompt.
-- Never add per-purpose CAs made at different times, each needing its own trust. Every leaf (serving, `.idknet`, federation) rides under the one CA.
+- Never add per-purpose CAs made at different times, each needing its own trust on your devices. Every leaf that your devices see (serving, `.idknet`) rides under the one personal CA. `node_ca` is the only other CA, and no device trusts it.
 
 Optional later: a **root plus intermediates**. The device trusts the root once; intermediates rotate freely and can separate owner-facing and federation leaves. Smaller blast radius on a leaf or intermediate compromise, at the cost of PKI complexity. Not required; the invariant stays the same.
 

@@ -22,7 +22,7 @@ Try this order before reaching for a tunnel — each path is simpler than what c
 
 ## Important: how tunnels affect your encryption story
 
-idk-net encrypts peer traffic with TLS. Your friends' nodes get your node CA from your contact card, and on every connection they trust only that CA. They ask for your `<hash>.idknet` name, and your node answers with a certificate that the node CA signed.
+idk-net encrypts peer traffic with TLS. Your friends' nodes get your node CA from your contact card, and on every connection they trust only that CA. They ask for your `node.<hash>.idknet` name, and your node answers with a certificate that the node CA signed.
 
 **Some tunnels preserve this. Some don't.** It comes down to where TLS is decrypted:
 
@@ -32,11 +32,11 @@ Peer A ───TLS─── Your node     (end-to-end, node CA pinning works)
 Peer A ───TLS─── Tunnel ───TCP─── Your node     (TCP-passthrough tunnels: pinning works)
 
 Peer A ───TLS─── Tunnel ──plain HTTP── Your node     (HTTP-terminating tunnels:
-                                                       tunnel operator sees everything;
-                                                       node CA pinning fails)
+                                                       friends' nodes refuse the tunnel's
+                                                       certificate)
 ```
 
-Tunnels in the second camp (TCP-passthrough) keep your peer-to-peer encryption end-to-end — the tunnel just forwards bytes it can't decrypt. Tunnels in the third camp (HTTP-terminating) terminate TLS at the relay edge, meaning the relay operator can read all your peer traffic in plaintext. The Ed25519 and ML-DSA-87 signatures still prevent tampering, but confidentiality is lost.
+Tunnels in the second camp (TCP-passthrough) keep your peer-to-peer encryption end-to-end — the tunnel just forwards bytes it can't decrypt. Tunnels in the third camp (HTTP-terminating) terminate TLS at the relay edge with the relay's own certificate. Your friends' nodes trust only your node CA, so they refuse that certificate, and calls between nodes fail. Such a tunnel can still carry your own browser to your node, but the relay operator can read that traffic. For friends, use a TCP-passthrough tunnel.
 
 If you're going to use a tunnel, **prefer TCP-passthrough**.
 
@@ -55,7 +55,7 @@ If you're going to use a tunnel, **prefer TCP-passthrough**.
 bore local 8443 --to bore.pub
 ```
 
-That prints a line like `connected to bore.pub, listening at bore.pub:34521`. Put `https://bore.pub:34521` in your Settings → Public Endpoint, then share your updated contact card with peers.
+That prints a line like `connected to bore.pub, listening at bore.pub:34521`. Put `https://bore.pub:34521` in your Settings → Public Endpoint, and your node sends its new card to your friends.
 
 **Real caveat:** the assigned port changes every time you reconnect. If your laptop sleeps or bore restarts, you get a new port and your contact card is stale until you update it. Workable for testing or temporary use; painful for "set and forget." For a stable port, self-host `bore server` on a $5/month VPS (one-line install, official Docker image available).
 
@@ -95,7 +95,7 @@ The strongest values match for the project's "no centralized services" stance �
 cloudflared tunnel --url https://localhost:8443
 ```
 
-**Real trade-off:** Cloudflare decrypts and re-encrypts all your peer traffic. They can see every guestbook post, every federated message, every byte of content. Ed25519 signatures still prevent tampering, but confidentiality is gone — you're trading "internet at large" for "Cloudflare." If that's an acceptable trade-off, the UX is excellent: stable URL, reliable, no port-forwarding configuration. If it isn't, choose differently.
+**It does not work for friends.** Cloudflare answers with its own certificate, and your friends' nodes trust only your node CA, so they refuse it. Cloudflare Tunnel can carry only your own browser to your node, and Cloudflare can read that traffic. For friends, choose a TCP-passthrough tunnel.
 
 ### Tailscale Funnel (middle ground)
 
@@ -110,7 +110,7 @@ cloudflared tunnel --url https://localhost:8443
 tailscale funnel 8443
 ```
 
-**Real trade-off:** same TLS-termination story as Cloudflare, with Tailscale Inc. as the operator instead. The coordination server (the part that holds your tailnet state and authenticates devices) is closed-source — Headscale is a community-maintained OSS alternative if you want to self-host that piece. Better values posture than Cloudflare; significantly worse than bore-self-hosted or Tor.
+**It does not work for friends,** for the same reason as Cloudflare: Funnel answers with its own certificate. Tailscale Inc. is the operator. The coordination server (the part that holds your tailnet state and authenticates devices) is closed-source — Headscale is a community-maintained OSS alternative if you want to self-host that piece. Better values posture than Cloudflare; significantly worse than bore-self-hosted or Tor.
 
 ### localtunnel (legacy / development use)
 
@@ -125,7 +125,7 @@ tailscale funnel 8443
 lt --port 8443 --subdomain mynode
 ```
 
-**Real trade-off:** open-source operator, but small-team-run free relay. Same TLS-termination caveat as Cloudflare/Tailscale. Reliability has historically had ups and downs. Reasonable for development and quick testing, not great for the place you want your federated identity to live for years.
+**It does not work for friends,** for the same reason as Cloudflare. It has an open-source operator, but a small-team-run free relay. Reliability has historically had ups and downs. Reasonable for development and quick testing, not great for the place you want your federated identity to live for years.
 
 ### Self-hosted alternatives
 
@@ -138,22 +138,19 @@ If you have access to a $5/month VPS (or any always-on machine with a public IP 
 ## Quick decision tree
 
 ```
-Do you want to keep peer-to-peer TLS end-to-end?
-├─ Yes
-│  ├─ Can you tolerate Tor latency?            → Tor hidden services
-│  ├─ Comfortable with VPS + self-host?        → bore self-hosted / frp
-│  └─ Just testing, OK with random ports?      → bore.pub free tier
-│
-└─ No (OK with tunnel operator seeing traffic)
-   ├─ Want easiest UX?                          → Cloudflare Tunnel
-   ├─ Slightly better governance, similar UX?   → Tailscale Funnel
-   └─ Want OSS-only?                            → localtunnel
+Friends need a TCP-passthrough tunnel:
+├─ Can you tolerate Tor latency?            → Tor hidden services
+├─ Comfortable with VPS + self-host?        → bore self-hosted / frp in TCP mode
+└─ Just testing, OK with random ports?      → bore.pub free tier
+
+Cloudflare Tunnel, Tailscale Funnel, and localtunnel terminate TLS,
+so they carry only your own browser, never your friends' nodes.
 ```
 
 ## What to do once your tunnel is up
 
 1. The tunnel gives you a URL (or onion address). Copy it.
-2. Go to your node's admin Settings page (`http://localhost:8081/admin/settings`, or whatever you're using).
+2. Go to your node's admin Settings page (`https://localhost:8444/admin/settings`, or whatever you're using).
 3. Paste the tunnel URL into **Update Public Endpoint** and click Save.
 4. Your node sends its new contact card to your friends' nodes, so they use the tunnel URL instead of your home IP. A new friend gets the tunnel URL in your code.
 
