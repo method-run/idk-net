@@ -60,12 +60,14 @@ Zoom in: [Guestbook](./guestbook/README.md "guestbook") · [UPnP sidecar](./upnp
 |---|---|---|
 | `dns` (CoreDNS) | 10.10.0.2 | `.idknet` resolution |
 | `gateway` | 10.10.0.10 | Only container with host ports: 8080, 8443, 8444 |
-| `gateway-db` | 10.10.0.20 | Postgres, bound to `127.0.0.1:5482` on the host |
-| `guestbook` | assigned by Docker | Listens on 3001 |
-| `guestbook-db` | 10.10.0.30 | The guestbook's own Postgres |
+| `gateway-db` | own `gateway-db` network, shared only with the gateway | Postgres. No port on the host: use `docker compose exec gateway-db psql -U idk idk_gateway` |
+| `guestbook` | assigned by Docker | Listens on 3001. Also on its own `guestbook-db` network |
+| `guestbook-db` | own `guestbook-db` network, shared only with the guestbook | The guestbook's own Postgres |
 | `upnp` | host network | Opt-in compose profile |
 
-These are the default addresses. `IDK_SUBNET_BASE` in `.env` moves them all to another private network, and `IDK_GATEWAY_DB_HOST_PORT` changes the database's laptop port. See [.env.example](../.env.example).
+These are the default addresses. `IDK_SUBNET_BASE` in `.env` moves them all to another private network. See [.env.example](../.env.example).
+
+Each database is on its own `internal` network with the one container that uses it, so an app on `idknet` can not reach another app's database, or the gateway's, even with the password. A database has no port on the host, because Docker accepts a published port from every Docker network on the machine, not only from the host. `npm run test:isolation` checks this on a running node ([check-db-isolation.sh](../scripts/check-db-isolation.sh)), and [compose.test.ts](../gateway/server/src/compose.test.ts) checks the compose file in CI.
 
 Services reach each other by Docker DNS names (`http://guestbook:3001`). Nothing outside the Docker network can reach a service directly.
 

@@ -28,7 +28,7 @@ The DNS server sends every `.idknet` name to the [Gateway](../gateway/README.md 
 <details>
 <summary>How it works</summary>
 
-CoreDNS 1.12 runs as the `dns` container at 10.10.0.2 on the `idknet` bridge (10.10.0.0/24). The gateway and the guestbook use it through `dns:` in [docker-compose.yml](../docker-compose.yml). To use another private network, set `IDK_SUBNET_BASE` in `.env`, for example `10.10.1`. Compose then builds every fixed address from it, and the gateway's `INTERNAL_CIDRS` with them.
+CoreDNS 1.12 runs as the `dns` container at 10.10.0.2 on the `idknet` bridge (10.10.0.0/24). The databases are not on `idknet`; each has its own network (see [Services](../services/README.md "services")), where Docker's own resolver finds it by name. The gateway and the guestbook use it through `dns:` in [docker-compose.yml](../docker-compose.yml). To use another private network, set `IDK_SUBNET_BASE` in `.env`, for example `10.10.1`. Compose then builds every fixed address from it, and the gateway's `INTERNAL_CIDRS` with them.
 
 [Corefile](Corefile) answers `idknet` and every `*.idknet` name with the gateway's fixed address, 10.10.0.10. Compose passes that address in as `IDK_GATEWAY_IP`. An IPv6 lookup gets "no record". All other names go to Docker's resolver (127.0.0.11), then 8.8.8.8 and 8.8.4.4.
 
