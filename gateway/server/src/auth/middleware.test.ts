@@ -44,6 +44,7 @@ function createMockTrustStoreDb(peers: Map<string, { nickname: string; status: P
         mldsaPublicKey: TEST_MLDSA.publicKey,
         nodeCaCertPem: null,
         cardIssuedAt: null,
+        statusBeforeBlock: null,
       };
     },
     async listPeers() {

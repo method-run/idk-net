@@ -200,6 +200,8 @@ export const trustedPeers = pgTable('trusted_peers', {
   hashDomain: varchar('hash_domain', { length: 8 }),
   endpoints: jsonb('endpoints').notNull().$type<string[]>().default([]),
   status: varchar('status', { length: 20 }).notNull().default('trusted'),
+  // The status before a block: trusted or invited. Unblock gives it back.
+  statusBeforeBlock: varchar('status_before_block', { length: 20 }),
   notes: text('notes'),
   addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeen: timestamp('last_seen', { withTimezone: true }),
