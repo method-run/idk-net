@@ -24,8 +24,6 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
         publicKey: data.publicKey,
         hashDomain: data.hashDomain ?? null,
         endpoints: data.endpoints,
-        tlsFingerprint: data.tlsFingerprint ?? null,
-        tlsCaCertPem: data.tlsCaCertPem ?? null,
         status: data.status ?? 'trusted',
         statusBeforeBlock: null,
         notes: data.notes ?? null,
@@ -54,8 +52,6 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
       if (data.nickname !== undefined) peer.nickname = data.nickname;
       if (data.notes !== undefined) peer.notes = data.notes;
       if (data.endpoints !== undefined) peer.endpoints = data.endpoints;
-      if (data.tlsFingerprint !== undefined) peer.tlsFingerprint = data.tlsFingerprint;
-      if (data.tlsCaCertPem !== undefined) peer.tlsCaCertPem = data.tlsCaCertPem;
       if (data.cardConfirmedDigest !== undefined) peer.cardConfirmedDigest = data.cardConfirmedDigest;
       if (data.cardNextAttemptAt !== undefined) peer.cardNextAttemptAt = data.cardNextAttemptAt;
       if (data.cardFailedAttempts !== undefined) peer.cardFailedAttempts = data.cardFailedAttempts;

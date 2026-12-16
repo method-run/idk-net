@@ -62,7 +62,6 @@ beforeEach(() => {
           mldsa_public_key: 'mldsa87:mock',
           hash_domain: '00000000',
           endpoints: ['http://localhost:8080'],
-          tls_ca: 'personal CA',
           node_ca: 'node CA',
         },
         nodeCode: 'n'.repeat(64),

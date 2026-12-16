@@ -24,7 +24,6 @@ const MOCK_CONTACT_CARD: ContactCard = {
   mldsa_public_key: 'mldsa87:mock',
   hash_domain: 'abcd1234',
   endpoints: ['http://localhost:9999'],
-  tls_ca: 'personal CA',
   node_ca: 'node CA',
 };
 const OWN_NODE_CODE = 'o'.repeat(64);

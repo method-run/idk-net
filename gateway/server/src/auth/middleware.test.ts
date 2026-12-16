@@ -30,8 +30,6 @@ function createMockTrustStoreDb(peers: Map<string, { nickname: string; status: P
         nickname: peer.nickname,
         hashDomain: '',
         endpoints: [],
-        tlsFingerprint: null,
-        tlsCaCertPem: null,
         status: peer.status,
         notes: null,
         addedAt: new Date(),

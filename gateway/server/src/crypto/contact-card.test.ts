@@ -1,5 +1,7 @@
+import 'reflect-metadata'; // must load before @peculiar/x509 (tsyringe) — see custom-ca.ts
 import { test, expect, beforeAll } from 'vitest';
 import { openSignedCard, primaryEndpoint, validateContactCard, type ContactCard } from './contact-card.js';
+import { generateCa } from '../tls/custom-ca.js';
 import { createTestNode, type TestNode } from './test-helpers.js';
 
 let node: TestNode;
@@ -35,7 +37,6 @@ test('validateContactCard refuses older versions and bad fields, and collects ev
       'Missing mldsa_public_key',
       'Invalid hash_domain format: must be 8 lowercase hex chars',
       'Missing endpoints',
-      'Invalid tls_ca: must be a PEM certificate',
       'Invalid node_ca: must be an ML-DSA-87 CA certificate (PEM)',
     ]),
   );
@@ -47,8 +48,10 @@ test('validateContactCard refuses a hash_domain that does not derive from public
   );
 });
 
-test('validateContactCard refuses a node_ca that is not an ML-DSA-87 CA', () => {
-  expect(validateContactCard({ ...node.card, node_ca: node.card.tls_ca })).toContain(
+test('validateContactCard refuses a node_ca that is not an ML-DSA-87 CA', async () => {
+  const personalCa = await generateCa('a P-384 CA');
+
+  expect(validateContactCard({ ...node.card, node_ca: personalCa.certPem })).toContain(
     'Invalid node_ca: must be an ML-DSA-87 CA certificate (PEM)',
   );
   expect(validateContactCard({ ...node.card, node_ca: node.nodeCa.leaf.certPem })).toContain(

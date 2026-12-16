@@ -312,7 +312,6 @@ function savedCardFields(card: ContactCard, issuedAt: Date) {
     publicKey: card.public_key,
     hashDomain: card.hash_domain,
     endpoints: card.endpoints,
-    tlsCaCertPem: card.tls_ca,
     mldsaPublicKey: card.mldsa_public_key,
     nodeCaCertPem: card.node_ca,
     cardIssuedAt: issuedAt,

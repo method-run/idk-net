@@ -158,7 +158,6 @@ function cardFields(card: ContactCard, issuedAt: Date, storedIssuedAt: Date | nu
   return {
     nickname: card.nickname,
     endpoints: card.endpoints,
-    tlsCaCertPem: card.tls_ca,
     nodeCaCertPem: card.node_ca,
     cardIssuedAt: issuedAt,
   };
