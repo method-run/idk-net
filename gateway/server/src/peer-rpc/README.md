@@ -17,7 +17,7 @@ tags: [system/gateway/peer-rpc, feature/connect/add-a-friend/peer-rpc]
 # Peer RPC
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 53% (29/54) · 7 dropped
+◐ 54% (30/55) · 7 dropped
 <!-- idk-plans:progress:end -->
 
 Nodes talk to each other directly. When a friend scans or pastes your code, their node fetches your contact card from your node and sends your node an invite. When your friend's address changes, their node sends you their new contact card. Peer RPC is the part of your node that receives these messages.
@@ -47,7 +47,7 @@ Zoom in: [Address updates and gossip](../../../../docs/features/gossip.md "gossi
 | Route                                | Body           | Result                                                                                                                                                                                                                                                                       |
 | ------------------------------------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /peer-rpc/card/:nodeCode`       | none           | This node's own node code: 200 with this node's signed card. Every other code: 404, so a stranger who knows only the address gets no card.                                                                                                                                  |
-| `POST /peer-rpc/invite`              | `{signedCard}` | Checks the card and the two request signatures by the card's keys. This node's own card: 400. A node code held as `invited`: set `trusted`, store the newer card fields, answer 200 `{ok: true, mutual: true}`. Already `trusted`: the same answer. Unknown or `blocked`: 202 `{ok: true, mutual: false}` ("not yet"), and store nothing. |
+| `POST /peer-rpc/invite`              | `{signedCard}` | Checks the card and the two request signatures by the card's keys. This node's own card: 400. A node code held as `invited`, `invite_failed`, or `card_pending`: set `trusted`, store the newer card fields (and the keys, for `card_pending`), answer 200 `{ok: true, mutual: true}`. Already `trusted`: the same answer. Unknown or `blocked`: 202 `{ok: true, mutual: false}` ("not yet"), and store nothing. |
 | `POST /peer-rpc/contact-card-update` | `{signedCard}` | Checks the card. Finds the friend by node code (404 if unknown). Checks the two request signatures by the card's keys. A friend that is not `trusted` or `invited`: 403. An older or the same `issued_at`: 200 `{ok: true, stale: true}`, and nothing changes. A newer card: update the nickname, endpoints, `tls_ca`, `node_ca`, and `issued_at`. |
 
 The card check is `openSignedCard` ([Crypto](../crypto/README.md "crypto")): version 4, valid fields, and both card signatures. The request check is `verifyNodeRequest`, over the raw body: it needs both `X-IDK-Signature` and `X-IDK-Signature-PQ`. An invalid card returns 400 with all validation errors. Bad signatures return 401 with the reason.
@@ -73,6 +73,7 @@ The sending side is in the [Trust store](../trust-store/README.md "trust-store")
 - [x] Change the routes for the node code flow (the design is on [Add a friend](../../../../docs/features/add-a-friend.md "add-a-friend"))
   - [x] Serve `GET /peer-rpc/card/<node code>`: answer with this node's version 4 card for its own node code only, and give no card for every other code
   - [x] Accept an invite only from a node code that the owner scanned or pasted, stored as `invited`: make the friend `trusted` and answer `{mutual: true}`
+  - [x] Complete a `card_pending` friend from the card in their invite, which matches the node code that the owner scanned
   - [x] Answer "not yet" to every other invite, and store nothing
   - [x] Check the invite's card against the sender's node code, with both card signatures ([Crypto](../crypto/README.md "crypto"))
   - [x] Need both request signatures, `X-IDK-Signature` and `X-IDK-Signature-PQ`, on every `POST` route
