@@ -54,6 +54,8 @@ export function DeviceView({
   const [signInRound, setSignInRound] = useState(0);
   const connectionRef = useRef<Connection>('connecting');
   connectionRef.current = connection;
+  // The held codes being sent now. A newer sign-in waits for it, so no code goes twice.
+  const sendingRef = useRef<Promise<void>>(Promise.resolve());
 
   // At start: show the saved code and the held codes at once, before sign-in answers.
   useEffect(() => {
@@ -120,11 +122,18 @@ export function DeviceView({
       if (moved) setGatewayUrl(moved);
 
       setConnection('online');
-      const answers = await sendHeldCodes(moved ?? url, keyPair);
+
+      // Show the answers even when a newer sign-in has started: the phone no longer
+      // holds these codes, so no later sign-in can show them.
+      const sending = sendingRef.current
+        .then(() => sendHeldCodes(moved ?? url, keyPair))
+        .then((answers) => {
+          if (answers.length > 0) setSent((shown) => [...shown, ...answers]);
+        });
+      sendingRef.current = sending.catch(() => {});
+      await sending;
 
       if (cancelled) return;
-
-      if (answers.length > 0) setSent(answers);
 
       setHeld(await loadHeldCodes());
     })();
