@@ -3,8 +3,8 @@ const EVICTION_INTERVAL_MS = 60_000;
 
 /**
  * In-memory cache of seen request signatures to prevent replay attacks.
- * Signatures are keyed by `timestamp:signatureBase64` and auto-evicted
- * after the time window expires. Used by verifySignature.
+ * verifyNodeRequest keys it by `timestamp:<SHA-256 of the ML-DSA-87 signature bytes>`.
+ * Entries are evicted after the time window expires.
  *
  * @complexity O(1) for has/add, O(n) for eviction sweep
  */
@@ -37,12 +37,12 @@ export function createReplayGuard(windowMs: number = 300_000) {
      *
      * @complexity O(1)
      */
-    reserve(signatureHeader: string): boolean {
+    reserve(key: string): boolean {
       evict();
 
-      if (seen.has(signatureHeader)) return false;
+      if (seen.has(key)) return false;
 
-      seen.set(signatureHeader, Date.now());
+      seen.set(key, Date.now());
       return true;
     },
 
@@ -52,8 +52,8 @@ export function createReplayGuard(windowMs: number = 300_000) {
      *
      * @complexity O(1)
      */
-    remove(signatureHeader: string): void {
-      seen.delete(signatureHeader);
+    remove(key: string): void {
+      seen.delete(key);
     },
 
     /** Test-only: current cache size. */

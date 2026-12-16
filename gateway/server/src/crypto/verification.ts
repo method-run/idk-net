@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { hashBody } from './hash.js';
 import { createSignaturePayload } from './signing.js';
@@ -16,6 +17,23 @@ const ED25519_SIGNATURE_SIZE = 64;
 
 // Module-level replay guard — shared across all verification calls.
 const defaultReplayGuard = createReplayGuard();
+
+// A signature timestamp is whole seconds, digits only. parseInt alone would read "0170…"
+// and "170…x" as the same time, and a replay could pass as a new request.
+const TIMESTAMP_PATTERN = /^\d{1,15}$/;
+
+// Read the "<timestamp>:<base64>" form of a signature header, or null when it is not one.
+function splitSignatureHeader(header: string): { timestamp: number; signatureBase64: string } | null {
+  const colonIndex = header.indexOf(':');
+
+  if (colonIndex === -1) return null;
+
+  const timestampStr = header.slice(0, colonIndex);
+
+  if (!TIMESTAMP_PATTERN.test(timestampStr)) return null;
+
+  return { timestamp: Number(timestampStr), signatureBase64: header.slice(colonIndex + 1) };
+}
 
 /**
  * Result of timestamp validation.
@@ -71,9 +89,9 @@ export interface VerificationResult {
 }
 
 /**
- * Verify a request signature.
- * Core authentication for inter-node communication — proves the request
- * came from someone controlling the private key matching the claimed public key.
+ * Verify an Ed25519 request signature and its time window. It does not check for a
+ * replay: verifyNodeRequest does that, keyed on the ML-DSA-87 signature.
+ * Proves the request came from someone holding the private key for the claimed public key.
  *
  * @complexity O(n) where n is body length, plus Ed25519 verification ops
  */
@@ -84,19 +102,14 @@ export async function verifySignature(
   signatureHeader: string | undefined,
   publicKeyHeader: string | undefined,
   timeWindowSeconds: number = DEFAULT_TIME_WINDOW_SECONDS,
-  replayGuard: ReplayGuard = defaultReplayGuard,
 ): Promise<VerificationResult> {
-  if (!signatureHeader) {
+  if (!signatureHeader || !publicKeyHeader) {
     return { valid: false, reason: 'missing_header' };
   }
 
-  if (!publicKeyHeader) {
-    return { valid: false, reason: 'missing_header' };
-  }
+  const parts = splitSignatureHeader(signatureHeader);
 
-  const colonIndex = signatureHeader.indexOf(':');
-
-  if (colonIndex === -1) {
+  if (!parts) {
     return { valid: false, reason: 'invalid_format' };
   }
 
@@ -109,14 +122,7 @@ export async function verifySignature(
     return { valid: false, reason: 'unknown_key_format' };
   }
 
-  const timestampStr = signatureHeader.slice(0, colonIndex);
-  const signatureBase64 = signatureHeader.slice(colonIndex + 1);
-  const timestamp = parseInt(timestampStr, 10);
-
-  if (!Number.isFinite(timestamp) || timestamp < 0) {
-    return { valid: false, reason: 'invalid_format' };
-  }
-
+  const { timestamp, signatureBase64 } = parts;
   const timestampResult = validateTimestamp(timestamp, timeWindowSeconds);
 
   if (!timestampResult.valid) {
@@ -131,26 +137,9 @@ export async function verifySignature(
     return { valid: false, reason: 'invalid_format' };
   }
 
-  // Claim the signature synchronously, BEFORE the async verify below. Reserving
-  // (rather than check-now-record-later) closes a TOCTOU race: otherwise N
-  // concurrent requests bearing the same captured signature each pass a separate
-  // duplicate check before any records, and all succeed. If anything after this
-  // fails, we remove() the claim so an invalid signature doesn't poison the cache.
-  if (!replayGuard.reserve(signatureHeader)) {
-    return { valid: false, reason: 'replayed' };
-  }
+  const signature = new Uint8Array(Buffer.from(signatureBase64, 'base64'));
 
-  let signature: Uint8Array;
-
-  try {
-    signature = new Uint8Array(Buffer.from(signatureBase64, 'base64'));
-
-    if (signature.length !== ED25519_SIGNATURE_SIZE) {
-      replayGuard.remove(signatureHeader);
-      return { valid: false, reason: 'invalid_format' };
-    }
-  } catch {
-    replayGuard.remove(signatureHeader);
+  if (signature.length !== ED25519_SIGNATURE_SIZE) {
     return { valid: false, reason: 'invalid_format' };
   }
 
@@ -159,14 +148,10 @@ export async function verifySignature(
   const payloadBytes = new TextEncoder().encode(payload);
 
   try {
-    const isValid = await ed.verifyAsync(signature, payloadBytes, publicKey);
-
-    if (!isValid) {
-      replayGuard.remove(signatureHeader);
+    if (!(await ed.verifyAsync(signature, payloadBytes, publicKey))) {
       return { valid: false, reason: 'signature_invalid' };
     }
   } catch {
-    replayGuard.remove(signatureHeader);
     return { valid: false, reason: 'signature_invalid' };
   }
 
@@ -180,9 +165,9 @@ export interface NodeSignatureHeaders {
 }
 
 /**
- * Check a node-to-node request: the Ed25519 signature (time window, replay) and the
- * ML-DSA-87 signature over the same string, with the same timestamp. Both must pass.
- * Used by every door route that a friend's node calls.
+ * Check a node-to-node request: the Ed25519 signature (time window), the ML-DSA-87
+ * signature over the same string with the same timestamp, and the replay guard. Both
+ * signatures must pass. Used by every door route that a friend's node calls.
  *
  * @complexity O(n) where n is body length, plus one Ed25519 and one ML-DSA-87 verification
  */
@@ -196,31 +181,39 @@ export async function verifyNodeRequest(
 ): Promise<VerificationResult> {
   if (!headers.pqSignature || !keys.mldsaPublicKey) return { valid: false, reason: 'missing_header' };
 
-  const colonIndex = headers.pqSignature.indexOf(':');
+  const pq = splitSignatureHeader(headers.pqSignature);
 
-  if (colonIndex === -1) return { valid: false, reason: 'invalid_format' };
+  if (!pq) return { valid: false, reason: 'invalid_format' };
 
-  const result = await verifySignature(
-    method,
-    path,
-    body,
-    headers.signature,
-    keys.ed25519PublicKey,
-    DEFAULT_TIME_WINDOW_SECONDS,
-    replayGuard,
-  );
+  const pqSignature = Buffer.from(pq.signatureBase64, 'base64');
 
-  if (!result.valid) return result;
+  // Key the guard on the ML-DSA-87 signature bytes. Node signs ML-DSA with fresh
+  // randomness, so two identical requests in one second get two keys (Ed25519 is
+  // deterministic and would give one). ML-DSA is strongly unforgeable, so a seen
+  // signature can not be turned into a second valid one. The decoded bytes, not the
+  // header text, so a re-encoded copy of the same signature is the same key.
+  const replayKey = `${pq.timestamp}:${createHash('sha256').update(pqSignature).digest('base64')}`;
 
-  const pqTimestamp = parseInt(headers.pqSignature.slice(0, colonIndex), 10);
+  // Claim it synchronously, BEFORE the async checks below. Reserving (rather than
+  // check-now-record-later) closes a race in which N concurrent copies of one request
+  // each pass a separate duplicate check. A failed check releases the claim, so an
+  // invalid request does not block a valid one.
+  if (!replayGuard.reserve(replayKey)) return { valid: false, reason: 'replayed' };
 
-  if (pqTimestamp !== result.timestamp) return { valid: false, reason: 'invalid_format' };
+  const fail = (result: VerificationResult): VerificationResult => {
+    replayGuard.remove(replayKey);
+    return result;
+  };
 
-  const payload = createSignaturePayload(pqTimestamp, method, path, hashBody(body));
-  const pqSignature = Buffer.from(headers.pqSignature.slice(colonIndex + 1), 'base64');
+  const result = await verifySignature(method, path, body, headers.signature, keys.ed25519PublicKey);
+
+  if (!result.valid) return fail(result);
+  if (pq.timestamp !== result.timestamp) return fail({ valid: false, reason: 'invalid_format' });
+
+  const payload = createSignaturePayload(pq.timestamp, method, path, hashBody(body));
 
   if (!mldsaVerify(new TextEncoder().encode(payload), pqSignature, keys.mldsaPublicKey)) {
-    return { valid: false, reason: 'signature_invalid' };
+    return fail({ valid: false, reason: 'signature_invalid' });
   }
 
   return result;
