@@ -55,7 +55,7 @@ A few pillars of the plan:
 
 These principles come from how the project is built, not only from what the docs say. When a change conflicts with one of them, the principle wins, or the change says why.
 
-1. **No central dependency.** Every convenience that adds an outside service is optional and can be removed: Duck DNS, STUN, UPnP, tunnels. A node works without all of them.
+1. **No central dependency.** Every convenience that adds an outside service is optional and can be removed: Duck DNS, public-IP lookup, UPnP, tunnels. A node works without all of them.
 2. **Each step ships whole.** A "demo" slice is real software: schema, service, client, tests, and docs land together.
 3. **Security and correctness come first.** See [Security](./docs/concerns/security.md "security").
 4. **Tests prove behavior.** New behavior comes with tests that fail without it.
