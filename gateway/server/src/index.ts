@@ -206,7 +206,7 @@ async function main() {
       await remindAboutCaOverlap({
         identityService,
         notificationService,
-        getStatus: () => getCaReplacementStatus({ identityService, trustStoreDb, trustedDevicesDb }),
+        getStatus: () => getCaReplacementStatus({ identityService, trustedDevicesDb }),
         log: bootLogger as any,
       });
     },

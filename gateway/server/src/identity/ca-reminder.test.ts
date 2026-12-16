@@ -7,10 +7,6 @@ const { reminderEmail } = _test;
 const DAY_MS = 86_400_000;
 const NOW = new Date('2027-03-11T12:00:00Z');
 const NOT_YET: CaReplacementStatus = {
-  friends: [
-    { nickname: 'bob', hasNewCa: true },
-    { nickname: 'carol', hasNewCa: false },
-  ],
   devices: [
     { nickname: 'tablet', state: 'not-yet', home: null, road: null },
     { nickname: 'pad', state: 'not-tested', home: null, road: null },
@@ -69,7 +65,7 @@ test('after the reminder for this end, the node sends nothing more', async () =>
 });
 
 test('when everyone has the new CA, the node sends nothing', async () => {
-  const { notificationService, run } = setup({ status: { friends: [], devices: [], everyone: true } });
+  const { notificationService, run } = setup({ status: { devices: [], everyone: true } });
 
   await run();
 
@@ -95,12 +91,13 @@ test('a failed send still counts, so the node does not retry at each check', asy
   expect(log.warn).toHaveBeenCalled();
 });
 
-test('the email names the end, each friend and device on "not yet", and how to extend', () => {
+test('the email names the end, each device on "not yet", and how to extend, and says friends are not affected', () => {
   const email = reminderEmail(new Date('2027-03-14T00:00:00Z'), NOT_YET);
 
   expect(email.subject).toBe('[idk-net] Your old CA stops working on Sun, 14 Mar 2027 00:00:00 GMT');
-  expect(email.text).toContain('- Friend: carol\n- Device: tablet\n- Device: pad (its app can not run the CA test)');
-  expect(email.text).not.toContain('bob');
+  expect(email.text).toContain('- Device: tablet\n- Device: pad (its app can not run the CA test)');
+  expect(email.text).not.toContain('Friend:');
+  expect(email.text).toContain("Friends' nodes are not affected.");
   expect(email.text).not.toContain('laptop');
   expect(email.text).toContain('"Extend by 30 days"');
 });

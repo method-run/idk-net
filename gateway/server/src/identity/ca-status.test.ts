@@ -2,14 +2,11 @@ import 'reflect-metadata'; // must load before @peculiar/x509 (tsyringe) — see
 import { test, expect } from 'vitest';
 import { X509Certificate } from 'node:crypto';
 import { generateCa } from '../tls/custom-ca.js';
-import { cardDigest } from './broadcast-card.js';
 import { getCaReplacementStatus, listDevicesOnDuckdns, listDevicesWithoutCa, _test } from './ca-status.js';
 import type { IdentityService } from './service.js';
-import type { TrustStorePeer } from '../db/trust-store-db.js';
 import type { DoorUse, TrustedDevice } from '../db/trusted-devices-db.js';
 
 const { deviceCaState } = _test;
-const CARD = { version: 3, nickname: 'alice', public_key: 'pk', hash_domain: 'abcd1234', endpoints: [] };
 const OVERLAP = {
   endsAt: new Date('2027-01-12'),
   latestEnd: new Date('2036-11-27'),
@@ -25,11 +22,8 @@ async function setup(opts: { overlap?: typeof OVERLAP | null } = {}) {
   const fingerprint = new X509Certificate(ca.certPem).fingerprint256;
   const identityService = {
     getCaOverlap: async () => (opts.overlap === undefined ? OVERLAP : opts.overlap),
-    getIdentity: async () => ({ contactCard: CARD }),
     getCustomCaCert: async () => ca.certPem,
   } as unknown as IdentityService;
-  const peer = (nickname: string, digest: string | null, status = 'trusted') =>
-    ({ nickname, status, cardConfirmedDigest: digest }) as unknown as TrustStorePeer;
   const device = (
     nickname: string,
     fp: string | null,
@@ -43,15 +37,14 @@ async function setup(opts: { overlap?: typeof OVERLAP | null } = {}) {
       adminDoor: doors.home ?? null,
       publicDoor: doors.road ?? null,
     }) as unknown as TrustedDevice;
-  return { identityService, fingerprint, peer, device, digest: cardDigest(CARD as never) };
+  return { identityService, fingerprint, device };
 }
 
-test('during the overlap, a friend has the new CA once they confirm the current card, a device once it passes the CA test', async () => {
-  const { identityService, fingerprint, peer, device, digest } = await setup();
+test('during the overlap, a device has the new CA once it passes the CA test; friends are not listed', async () => {
+  const { identityService, fingerprint, device } = await setup();
 
   const status = await getCaReplacementStatus({
     identityService,
-    trustStoreDb: { listPeers: async () => [peer('bob', digest), peer('carol', 'old'), peer('dave', null, 'blocked')] },
     trustedDevicesDb: {
       list: async () => [
         device('pixel', fingerprint, { home: LAN, road: PUBLIC_IP }),
@@ -62,10 +55,6 @@ test('during the overlap, a friend has the new CA once they confirm the current 
   });
 
   expect(status).toEqual({
-    friends: [
-      { nickname: 'bob', hasNewCa: true },
-      { nickname: 'carol', hasNewCa: false },
-    ],
     devices: [
       { nickname: 'pixel', state: 'has-new-ca', home: LAN, road: PUBLIC_IP },
       { nickname: 'tablet', state: 'not-yet', home: LAN, road: null },
@@ -75,11 +64,10 @@ test('during the overlap, a friend has the new CA once they confirm the current 
 });
 
 test('a device that gets Let’s Encrypt at every address it uses does not need the new CA, and counts toward everyone', async () => {
-  const { identityService, fingerprint, peer, device, digest } = await setup();
+  const { identityService, fingerprint, device } = await setup();
 
   const status = await getCaReplacementStatus({
     identityService,
-    trustStoreDb: { listPeers: async () => [peer('bob', digest)] },
     trustedDevicesDb: {
       list: async () => [device('pixel', fingerprint, { home: LAN }), device('pad', null, { home: DUCK, road: DUCK })],
     },
@@ -117,7 +105,6 @@ test('with no overlap, there is no status', async () => {
   expect(
     await getCaReplacementStatus({
       identityService,
-      trustStoreDb: { listPeers: async () => [] },
       trustedDevicesDb: { list: async () => [] },
     }),
   ).toBeNull();

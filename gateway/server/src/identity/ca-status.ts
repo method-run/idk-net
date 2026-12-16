@@ -1,20 +1,13 @@
-// Who has the new CA, during the overlap after the owner replaces the CA. A friend has it
-// when they confirmed the card the node sends now: it carries the new CA. A trusted device
-// has it when its app passed the CA test on the admin door. A device that gets Let's
-// Encrypt on every door it uses does not need the personal CA at all.
+// Which devices have the new CA, during the overlap after the owner replaces the CA. A
+// trusted device has it when its app passed the CA test on the admin door. A device that
+// gets Let's Encrypt on every door it uses does not need the personal CA at all. Friends'
+// nodes are not listed: they check your node_ca, never the personal CA.
 
 import { X509Certificate } from 'node:crypto';
 import type { IdentityService } from './service.js';
-import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { DoorUse, TrustedDevice, TrustedDevicesDb } from '../db/trusted-devices-db.js';
-import { cardDigest } from './broadcast-card.js';
 
 const DUCKDNS_SUFFIX = '.duckdns.org';
-
-export interface CaHolder {
-  nickname: string;
-  hasNewCa: boolean;
-}
 
 /**
  * has-new-ca: the app passed the CA test with the current CA. not-yet: it uses the personal
@@ -34,36 +27,25 @@ export interface DeviceCaRow {
 }
 
 export interface CaReplacementStatus {
-  friends: CaHolder[];
   devices: DeviceCaRow[];
-  /** True when every friend has the new CA, and every device has it or does not need it. */
+  /** True when every device has the new CA or does not need it. */
   everyone: boolean;
 }
 
 /**
- * List each friend and trusted device as having the new CA or not, during the overlap.
+ * List each trusted device as having the new CA or not, during the overlap.
  * Null when there is no overlap. Used by the CA panel, the Home notice, and the reminder.
  *
- * @complexity O(f + d) for f friends and d devices
+ * @complexity O(d) for d devices
  */
 export async function getCaReplacementStatus(deps: {
   identityService: IdentityService;
-  trustStoreDb: Pick<TrustStoreDb, 'listPeers'>;
   trustedDevicesDb: Pick<TrustedDevicesDb, 'list'>;
 }): Promise<CaReplacementStatus | null> {
-  const { identityService, trustStoreDb, trustedDevicesDb } = deps;
-  const [overlap, identity, caCertPem] = await Promise.all([
-    identityService.getCaOverlap(),
-    identityService.getIdentity(),
-    identityService.getCustomCaCert(),
-  ]);
+  const { identityService, trustedDevicesDb } = deps;
+  const [overlap, caCertPem] = await Promise.all([identityService.getCaOverlap(), identityService.getCustomCaCert()]);
 
-  if (!overlap || !identity || !caCertPem) return null;
-
-  const digest = cardDigest(identity.contactCard);
-  const friends = (await trustStoreDb.listPeers())
-    .filter((peer) => peer.status === 'trusted')
-    .map((peer) => ({ nickname: peer.nickname, hasNewCa: peer.cardConfirmedDigest === digest }));
+  if (!overlap || !caCertPem) return null;
 
   const fingerprint = new X509Certificate(caCertPem).fingerprint256;
   const devices = (await trustedDevicesDb.list())
@@ -75,9 +57,8 @@ export async function getCaReplacementStatus(deps: {
       road: device.publicDoor,
     }));
 
-  const everyone =
-    friends.every((f) => f.hasNewCa) && devices.every((d) => d.state === 'has-new-ca' || d.state === 'not-needed');
-  return { friends, devices, everyone };
+  const everyone = devices.every((d) => d.state === 'has-new-ca' || d.state === 'not-needed');
+  return { devices, everyone };
 }
 
 /**

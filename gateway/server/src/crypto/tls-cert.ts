@@ -4,7 +4,6 @@
 import 'reflect-metadata';
 import * as x509 from '@peculiar/x509';
 import { webcrypto, createHash } from 'node:crypto';
-import type { TLSSocket } from 'node:tls';
 
 x509.cryptoProvider.set(webcrypto as Crypto);
 // Node's WebCrypto, typed as the DOM's, the same types @peculiar/x509 uses.
@@ -75,27 +74,6 @@ export async function generateSelfSignedCert(options: {
 export function computeCertFingerprint(certPem: string): string {
   const der = pemToDer(certPem);
   return createHash(FINGERPRINT_HASH_ALGORITHM).update(der).digest('hex');
-}
-
-/**
- * Verify the leaf certificate fingerprint of an established TLS socket
- * against an expected SHA-256 (lowercase hex). Throws on mismatch.
- * Used by the outbound proxy to pin peer certs without CA chain validation.
- *
- * @complexity O(n) where n is leaf cert DER length
- */
-export function verifyPinnedFingerprint(socket: TLSSocket, expectedFingerprint: string): void {
-  const peerCert = socket.getPeerCertificate(false);
-
-  if (!peerCert || !peerCert.raw) {
-    throw new Error('No peer certificate available');
-  }
-
-  const actual = createHash(FINGERPRINT_HASH_ALGORITHM).update(peerCert.raw).digest('hex');
-
-  if (actual !== expectedFingerprint) {
-    throw new Error(`TLS fingerprint mismatch: expected ${expectedFingerprint}, got ${actual}`);
-  }
 }
 
 /** Decode a PEM block's base64 body to DER bytes. Shared by the custom-CA module. */

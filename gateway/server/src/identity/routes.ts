@@ -201,7 +201,7 @@ export async function registerIdentityRoutes(
   app.get('/identity/ca/overlap/status', async () => {
     if (!options.trustedDevicesDb) return null;
 
-    return getCaReplacementStatus({ identityService, trustStoreDb, trustedDevicesDb: options.trustedDevicesDb });
+    return getCaReplacementStatus({ identityService, trustedDevicesDb: options.trustedDevicesDb });
   });
 
   app.post('/identity/ca/overlap/extend', async (_request, reply) => {

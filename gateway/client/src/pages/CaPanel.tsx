@@ -65,11 +65,6 @@ interface Overlap {
   latestEnd: string;
 }
 
-interface CaHolder {
-  nickname: string;
-  hasNewCa: boolean;
-}
-
 interface DoorUse {
   name: string;
   letsEncrypt: boolean;
@@ -87,7 +82,6 @@ interface DeviceCaRow {
 }
 
 interface ReplacementStatus {
-  friends: CaHolder[];
   devices: DeviceCaRow[];
   everyone: boolean;
 }
@@ -133,29 +127,9 @@ function DeviceRows({ devices }: { devices: DeviceCaRow[] }) {
   );
 }
 
-// The list of friends, each with or without the new CA.
-function Holders({ title, holders }: { title: string; holders: CaHolder[] }) {
-  return (
-    <>
-      <h5>{title}</h5>
-      {holders.length === 0 ? (
-        <p>None.</p>
-      ) : (
-        <ul>
-          {holders.map((h) => (
-            <li key={h.nickname}>
-              {h.nickname}: {h.hasNewCa ? 'has the new CA' : 'not yet'}
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
 /**
- * Who has the new CA during the overlap: each friend, and each trusted device. When
- * everyone has it, the owner can end the overlap early.
+ * Which trusted devices have the new CA during the overlap. When every device has it, the
+ * owner can end the overlap early. Friends' nodes check node_ca, so they are not listed.
  */
 function OverlapStatus() {
   const [status] = useLoad<ReplacementStatus>('/identity/ca/overlap/status');
@@ -164,9 +138,8 @@ function OverlapStatus() {
 
   return (
     <div role="group" aria-label="Who has the new CA">
-      <Holders title="Friends" holders={status.friends} />
       <DeviceRows devices={status.devices} />
-      {status.everyone && <p role="status">Everyone has the new CA. You can end the overlap now.</p>}
+      {status.everyone && <p role="status">Every device has the new CA. You can end the overlap now.</p>}
     </div>
   );
 }
@@ -226,8 +199,8 @@ function ReplaceCa(props: { onSwitched: () => void }) {
 
   async function switchCa() {
     const ok = window.confirm(
-      'Switch to the new CA? Your friends get your new card at once. For 30 days, the public door also lets in ' +
-        'friends and phones that have only the old CA. At home, every device needs the new CA.',
+      'Switch to the new CA? For 30 days, the public door also lets in phones that have only the old CA. ' +
+        'At home, every device needs the new CA. Friends are not affected.',
     );
 
     if (!ok) return;
@@ -251,8 +224,8 @@ function ReplaceCa(props: { onSwitched: () => void }) {
 
   async function end() {
     const ok = window.confirm(
-      'End the overlap now? The old CA key is deleted. Friends and phones that have only the old CA can no ' +
-        'longer reach your node.',
+      'End the overlap now? The old CA key is deleted. Phones that have only the old CA can no longer reach ' +
+        'your node.',
     );
 
     if (ok && (await call('DELETE', '/identity/ca/overlap', 'Could not end the overlap.'))) setOverlap(null);
@@ -276,7 +249,7 @@ function ReplaceCa(props: { onSwitched: () => void }) {
         <>
           <p>
             You switched to the new CA. Until {new Date(overlap.endsAt).toLocaleDateString()}, the public door also lets
-            in friends and phones that have only the old CA. After that, the node deletes the old CA key.
+            in phones that have only the old CA. After that, the node deletes the old CA key.
           </p>
           <OverlapStatus />
           <button
@@ -292,8 +265,8 @@ function ReplaceCa(props: { onSwitched: () => void }) {
       ) : next === null ? (
         <>
           <p>
-            Prepare a new P-384 CA, and install it on each computer and phone. Nothing uses it yet, so your devices and
-            friends keep working.
+            Prepare a new P-384 CA, and install it on each computer and phone. Nothing uses it yet, so your devices keep
+            working. Friends are not affected: their nodes check your node CA, not this one.
           </p>
           <button onClick={() => void prepare()} disabled={busy}>
             {busy ? 'Preparing…' : 'Prepare a new CA'}
@@ -329,10 +302,7 @@ export function CaNotice() {
   const [info] = useLoad<CaInfo>('/identity/ca');
   const [overlap] = useLoad<Overlap>('/identity/ca/overlap');
   const [status] = useLoad<ReplacementStatus>('/identity/ca/overlap/status');
-  const waiting = status
-    ? status.friends.filter((f) => !f.hasNewCa).length +
-      status.devices.filter((d) => WAITING_STATES.includes(d.state)).length
-    : 0;
+  const waiting = status ? status.devices.filter((d) => WAITING_STATES.includes(d.state)).length : 0;
 
   if ((!info || info.warnings.length === 0) && !overlap) return null;
 
@@ -346,8 +316,8 @@ export function CaNotice() {
         <p>
           Your node is replacing its CA. The old CA works until {new Date(overlap.endsAt).toLocaleDateString()}.{' '}
           {status?.everyone
-            ? 'Everyone has the new CA. You can end the overlap now.'
-            : `${waiting} ${waiting === 1 ? 'friend or device does' : 'friends and devices do'} not have the new CA yet.`}
+            ? 'Every device has the new CA. You can end the overlap now.'
+            : `${waiting} ${waiting === 1 ? 'device does' : 'devices do'} not have the new CA yet.`}
         </p>
       )}
       <p>
