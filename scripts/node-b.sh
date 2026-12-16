@@ -15,12 +15,11 @@ if [ ! -f "$ENV_FILE" ]; then
   umask 077
   cat > "$ENV_FILE" <<SETTINGS
 # Node B: a second node on this machine. Made by scripts/node-b.sh.
-# Its own private network, ports, and database port, so it runs next to your node.
+# Its own private network and ports, so it runs next to your node.
 IDK_SUBNET_BASE=10.10.1
 IDK_PORT=9080
 IDK_HTTPS_PORT=9443
 IDK_ADMIN_HTTPS_PORT=9444
-IDK_GATEWAY_DB_HOST_PORT=5483
 # Friends can't use a localhost address. Set the Public Endpoint in node B's Settings.
 IDK_NODE_URL=https://localhost:9443
 IDK_JWT_SECRET=$(openssl rand -hex 32)
