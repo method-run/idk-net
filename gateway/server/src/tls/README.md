@@ -146,6 +146,7 @@ The overlap lasts 30 days. You can end it early or extend it. An extension signs
   - [x] Give each new CA a critical DNS name limit (`idknet`, `localhost`, `local`, `home.arpa`; IP addresses open), copy it into the cross-signed copy, leave names outside it off the leaf, and warn in Settings about a CA with no limit ([custom-ca.ts](custom-ca.ts) `dnsNameAllowed`, [service.ts](../identity/service.ts))
   - [ ] Check that iOS Safari, macOS Safari, Chrome, Firefox, and Android each accept a leaf inside the name limit from an installed CA, and refuse one outside it
   - [x] Show the CA's key type, start date, and end date in Settings
+  - [x] Show install steps for a Mac, an iPhone or iPad, and Android under each CA download, and say that iOS installs the CA on one Settings page and trusts it on another ([CaInstallSteps.tsx](../../../client/src/pages/CaInstallSteps.tsx))
   - [x] Warn in Settings and on the dashboard when the key type is older than P-384, or the CA runs out within a year
   - [x] In the easy mode, show a device as "not needed" only when its app and its road screen get Let's Encrypt, because a door sends the CA leaf to an IP address in every mode
 - [x] Replace the CA in two steps, with an overlap for the old one
