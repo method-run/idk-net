@@ -23,7 +23,7 @@ tags: [system/gateway/trust-store/add-a-friend, feature/connect/add-a-friend]
 # Add a friend
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 90% (20/22) · 5 dropped
+◐ 95% (21/22) · 5 dropped
 <!-- idk-plans:progress:end -->
 
 To connect with a friend, you scan each other's QR codes. Your QR code holds your node code<sup>[?](../glossary.md#node-code "glossary")</sup>, your node's address, and your nickname. Your friend's node uses them to fetch your contact card<sup>[?](../glossary.md#contact-card "glossary")</sup> and to check that the card is really yours. There is no central directory, so this exchange is how your nodes first learn about each other.
@@ -123,7 +123,7 @@ Zoom in: [Peer RPC](../../gateway/server/src/peer-rpc/README.md "peer-rpc")
 - **Your friend's node is offline when you scan.** Your node can not fetch the card. It shows the error and stores nothing. The node code does not expire, so scan or paste the same code again when your friend's node is online.
 - **Your friend's node goes offline after the card fetch.** The invite gets no answer, so your node keeps the friend as `invite_failed` and sends the invite again later. It tries after 1 minute, 5 minutes, 15 minutes, 1 hour, 4 hours, and then once a day, until the friend's node answers. The Peers page shows "Waiting for \<name\>'s node" and the time of the next try. Retry sends it now.
 - **Your friend's node answers "not yet".** Your node does not send the invite again. The friend's own invite ends the wait, when they add you.
-- **Your phone can not reach your node.** The road screen can not sign in, so it shows no code and can not add a friend. Try again when the phone reaches your node.
+- **Your phone can not reach your node.** The road screen shows your code from the last sign-in, marked "Offline copy, saved \<date\>". If your home address changed since then, the copy holds the old address. A friend's code that you add is held on the phone, under "Saved codes". The phone sends it to your node at the next sign-in, and shows your node's answer.
 - **Only one of you scans.** Bob scans Alice, but Alice does not scan Bob. Alice's door answers "not yet" and stores nothing. Bob's node keeps Alice as `invited`, and neither node gives any access. The friendship completes when Alice scans or pastes Bob's code.
 - **Someone sends an invite, and you did not scan their code.** Your door refuses it and stores nothing. There is no list of waiting invites, and no Accept button.
 - **Someone sends you a code in a message.** Nothing happens until you paste it. Paste it only when you trust the channel and the sender.
@@ -191,5 +191,5 @@ One part is not fixed: the door between your phone and your own node keeps its P
 - [x] Remove the `pending_inbound` status, the list of incoming invites, the Accept button, and `/peer-rpc/accept` ([Trust store](../../gateway/server/src/trust-store/README.md "trust-store"))
 - [x] When the friendship becomes mutual, each node sends its card to the other at once, not at the next minute pass ([broadcast-card.ts](../../gateway/server/src/identity/broadcast-card.ts) `sendCardSoon`)
 - [x] Start every node with an empty friend list after the move to card version 4, because older friends have no node code. Each owner swaps codes with each friend again ([0026_post_quantum_identity.sql](../../gateway/server/drizzle/0026_post_quantum_identity.sql))
-- [ ] Keep your code text on the phone, and queue a friend's code when the phone can not reach your node ([Mobile app (PWA)](./mobile-pwa.md "mobile-pwa"))
+- [x] Keep your code text on the phone, and hold a friend's code when the phone can not reach your node ([Mobile app (PWA)](./mobile-pwa.md "mobile-pwa"))
 - [x] Change the setup guides to the new flow ([Getting started](../GETTING_STARTED.md "getting-started"), [Cross-network setup](../CROSS_NETWORK_SETUP.md "cross-network-setup"), [Two nodes on one machine](../TWO_NODES_ONE_MACHINE.md "two-nodes-one-machine"))
