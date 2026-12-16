@@ -9,6 +9,7 @@ import {
   type PublicIdentity,
 } from '../identity/service.js';
 import { createMockTrustStoreDb, createMockServicesDb } from '../db/test-helpers.js';
+import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { TrustedDevice, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { deviceSigningString } from '../device-crypto/verify.js';
 import { _test as DEVICE_HEADERS, registerCaCheckRoute } from './routes.js';
@@ -113,7 +114,11 @@ afterAll(async () => {
   await upstream.close();
 });
 
-function buildApp(trustedDevicesDb: TrustedDevicesDb, identity: Partial<IdentityService> = {}): FastifyInstance {
+function buildApp(
+  trustedDevicesDb: TrustedDevicesDb,
+  identity: Partial<IdentityService> = {},
+  trustStoreDb: TrustStoreDb = createMockTrustStoreDb(),
+): FastifyInstance {
   return buildPeerApp({
     identityService: {
       ...createIdentityService({ db: stubIdentityDb, encryptionSecret: JWT_SECRET }),
@@ -122,7 +127,7 @@ function buildApp(trustedDevicesDb: TrustedDevicesDb, identity: Partial<Identity
       getSignedCard: async () => ({ version: 4, payload: '{}', sig_ed25519: 'e', sig_mldsa87: 'm' }),
       ...identity,
     },
-    trustStoreDb: createMockTrustStoreDb(),
+    trustStoreDb,
     trustedDevicesDb,
     ownHashDomain: 'abcd1234',
     servicesDb: createMockServicesDb([
@@ -652,4 +657,129 @@ test('the public door’s start page tells a visitor with no session to open the
   expect(refused.headers.location).toBe('/');
   expect(start.statusCode).toBe(200);
   expect(start.body).toContain("open your node's app, and tap Open next to the service");
+});
+
+/** Send a signed road request with no body, as the phone does. */
+async function signedRoadRequest(
+  app: FastifyInstance,
+  privateKey: CryptoKey,
+  jwk: string,
+  method: 'GET' | 'POST',
+  url: string,
+) {
+  const ts = Date.now();
+  const signature = await signDeviceRequest(privateKey, method, url, ts, null);
+  return app.inject({ method, url, headers: signedHeaders(signature, jwk, ts) });
+}
+
+const FRIEND_KEY = 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+
+test('GET /device-rpc/peers lists your friends and invites for the road, without blocked friends or keys', async () => {
+  const trustStore = createMockTrustStoreDb();
+  await trustStore.addPeer({
+    nickname: 'bob',
+    hashDomain: null,
+    publicKey: FRIEND_KEY,
+    endpoints: ['https://bob.example:8443'],
+  });
+  await trustStore.addPeer({
+    nickname: 'carol',
+    hashDomain: null,
+    publicKey: 'ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
+    endpoints: ['https://carol.example:8443'],
+    status: 'invite_failed',
+  });
+  await trustStore.addPeer({
+    nickname: 'mallory',
+    hashDomain: null,
+    publicKey: 'ed25519:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=',
+    endpoints: ['https://mallory.example:8443'],
+    status: 'blocked',
+  });
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)), {}, trustStore);
+  await app.ready();
+
+  const res = await signedRoadRequest(app, privateKey, jwk, 'GET', '/device-rpc/peers');
+  await app.close();
+
+  expect(res.statusCode).toBe(200);
+  const peers = res.json().peers as { nickname: string }[];
+  expect(peers.map((p) => p.nickname).sort()).toEqual(['bob', 'carol']);
+  expect(Object.keys(peers[0]).sort()).toEqual(['cardUpToDate', 'id', 'nextAttemptAt', 'nickname', 'status']);
+});
+
+test('POST /device-rpc/peers/:id/retry sends a failed invite again, as the Peers page does', async () => {
+  vi.mocked(pinnedRequest).mockReset();
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true,"mutual":true}' });
+  const trustStore = createMockTrustStoreDb();
+  const peer = await trustStore.addPeer({
+    nickname: 'carol',
+    publicKey: FRIEND_KEY,
+    hashDomain: 'abcd5678',
+    endpoints: ['https://carol.example:8443'],
+    nodeCaCertPem: 'node CA',
+    status: 'invite_failed',
+  });
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)), {}, trustStore);
+  await app.ready();
+
+  const res = await signedRoadRequest(app, privateKey, jwk, 'POST', `/device-rpc/peers/${peer.id}/retry`);
+  await app.close();
+
+  expect(res.statusCode).toBe(200);
+  expect(res.json()).toEqual({ ok: true, status: 'trusted' });
+});
+
+test('POST /device-rpc/peers/:id/retry refuses a friend who is not waiting, and an unsigned request', async () => {
+  const trustStore = createMockTrustStoreDb();
+  const peer = await trustStore.addPeer({
+    nickname: 'bob',
+    hashDomain: null,
+    publicKey: FRIEND_KEY,
+    endpoints: ['https://bob.example:8443'],
+  });
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)), {}, trustStore);
+  await app.ready();
+
+  const signed = await signedRoadRequest(app, privateKey, jwk, 'POST', `/device-rpc/peers/${peer.id}/retry`);
+  const unsigned = await app.inject({ method: 'POST', url: `/device-rpc/peers/${peer.id}/retry` });
+  await app.close();
+
+  expect(signed.statusCode).toBe(400);
+  expect(unsigned.statusCode).toBe(401);
+});
+
+test('POST /device-rpc/peers/:id/send-card sends your card to a friend now, and refuses one who is not trusted', async () => {
+  vi.mocked(pinnedRequest).mockReset();
+  vi.mocked(pinnedRequest).mockResolvedValue({ status: 200, body: '{"ok":true}' });
+  const trustStore = createMockTrustStoreDb();
+  const bob = await trustStore.addPeer({
+    nickname: 'bob',
+    hashDomain: 'abcd5678',
+    publicKey: FRIEND_KEY,
+    endpoints: ['https://bob.example:8443'],
+    nodeCaCertPem: 'node CA',
+  });
+  const carol = await trustStore.addPeer({
+    nickname: 'carol',
+    hashDomain: null,
+    publicKey: 'ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
+    endpoints: ['https://carol.example:8443'],
+    status: 'invited',
+  });
+  const { privateKey, jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)), {}, trustStore);
+  await app.ready();
+
+  const sent = await signedRoadRequest(app, privateKey, jwk, 'POST', `/device-rpc/peers/${bob.id}/send-card`);
+  const refused = await signedRoadRequest(app, privateKey, jwk, 'POST', `/device-rpc/peers/${carol.id}/send-card`);
+  await app.close();
+
+  expect(vi.mocked(pinnedRequest)).toHaveBeenCalled();
+  expect([200, 502]).toContain(sent.statusCode);
+  expect(sent.json()).toHaveProperty('cardUpToDate');
+  expect(refused.statusCode).toBe(400);
 });

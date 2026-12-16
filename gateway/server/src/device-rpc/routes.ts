@@ -7,7 +7,8 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { ServicesDb } from '../db/services-db.js';
 import { verifyDeviceSignature, isFreshTimestamp } from '../device-crypto/verify.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
-import { inviteFriend } from '../trust-store/invite.js';
+import { inviteFriend, retryFriend } from '../trust-store/invite.js';
+import { cardDigest, sendCardNow } from '../identity/broadcast-card.js';
 import { SESSION_COOKIE } from '../constants.js';
 import { caFileIdentity, caFileName } from '../identity/ca-file-name.js';
 
@@ -64,8 +65,8 @@ interface DeviceRpcOptions {
 /**
  * Register the /device-rpc/* routes on the peer door. A trusted device signs each
  * request with its key, and the node checks the signature before it does anything.
- * Only the road actions are here: sign in, list services, invite a friend, and
- * sign out. The node keeps its own public address, so a device can not change it.
+ * Only the road actions are here: sign in, list services, invite a friend, list
+ * friends, retry an invite, send your card, and sign out. The node keeps its own public address, so a device can not change it.
  *
  * @complexity O(1) per route registration
  */
@@ -237,6 +238,43 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
       // The phone saves the CA under this name, so its Downloads folder tells nodes apart.
       fileName: caFileName(fileIdentity, next ? 'new' : 'current'),
     };
+  });
+
+  // Action: list your friends and the invites that wait, for the road screen's Friends page.
+  // Blocked friends stay on the dashboard, and so do keys and addresses: the phone needs
+  // only a name, a status, whether the friend has your latest card, and the time of the next try.
+  app.get('/device-rpc/peers', async () => {
+    const [peers, identity] = await Promise.all([trustStoreDb.listPeers(), identityService.getIdentity()]);
+    const digest = identity ? cardDigest(identity.contactCard) : null;
+
+    return {
+      peers: peers
+        .filter((p) => p.status !== 'blocked')
+        .map((p) => ({
+          id: p.id,
+          nickname: p.nickname,
+          status: p.status,
+          cardUpToDate: digest !== null && p.cardConfirmedDigest === digest,
+          nextAttemptAt: p.cardNextAttemptAt,
+        })),
+    };
+  });
+
+  // Action: send your card to one friend now, as Send card on the Peers page does. It only
+  // gives the friend your current address and CA, so it is safe from the road.
+  app.post('/device-rpc/peers/:id/send-card', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const result = await sendCardNow({ identityService, trustStoreDb, log: request.log }, id);
+
+    return reply.status(result.statusCode).send(result.body);
+  });
+
+  // Action: send a waiting invite again now, as Retry on the Peers page does.
+  app.post('/device-rpc/peers/:id/retry', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const result = await retryFriend({ identityService, trustStoreDb, log: request.log }, id);
+
+    return reply.status(result.statusCode).send(result.body);
   });
 
   // Action: add a friend from their code. The body is the scanned or pasted code text and

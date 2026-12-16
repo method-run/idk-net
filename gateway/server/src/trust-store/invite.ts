@@ -4,7 +4,7 @@ import { parseCodeText } from '../crypto/node-code.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 import type { PeerStatus, TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
-import { sendCardSoon } from '../identity/broadcast-card.js';
+import { deliverCardOnce, sendCardSoon } from '../identity/broadcast-card.js';
 
 // Adding a friend from their code: fetch their card, check it against the node code, and
 // send them an invite. The Peers page and the road screen both add a friend, so both
@@ -337,4 +337,45 @@ async function inviteSavedFriend(
   if (status === 'invited') return { status, peer: current };
 
   return { status, peer: (await deps.trustStoreDb.updatePeer(peer.id, { status })) ?? current };
+}
+
+/** The HTTP reply for a retry: the friend's new status, or why it did not work. */
+export type RetryFriendResult =
+  | { statusCode: 200; body: { ok: true; status: PeerStatus } }
+  | { statusCode: 400 | 404; body: { error: string } }
+  | { statusCode: 502; body: { error: string; cardLastError: string | null; cardNextAttemptAt: Date | null } };
+
+/**
+ * Send a waiting invite again now: to an invite_failed friend, or fetch the card of a
+ * card_pending one. It is the same send as the background retry, so a failure keeps its
+ * place in the schedule. Used by POST /peers/:id/retry and POST /device-rpc/peers/:id/retry.
+ *
+ * @complexity O(1) plus up to two network round trips
+ */
+export async function retryFriend(deps: InviteFriendDeps, id: string): Promise<RetryFriendResult> {
+  const peer = await deps.trustStoreDb.getPeerById(id);
+
+  if (!peer) return { statusCode: 404, body: { error: 'Peer not found' } };
+
+  // After "not yet", a retry only gets "not yet" again: the friend's own invite ends the wait.
+  if (peer.status !== 'invite_failed' && peer.status !== 'card_pending') {
+    return { statusCode: 400, body: { error: `Cannot retry peer with status '${peer.status}'` } };
+  }
+
+  await deliverCardOnce(deps, { onlyPeerId: id });
+
+  const updated = await deps.trustStoreDb.getPeerById(id);
+
+  if (!updated || updated.status === 'invite_failed' || updated.status === 'card_pending') {
+    return {
+      statusCode: 502,
+      body: {
+        error: 'Invite delivery failed',
+        cardLastError: updated?.cardLastError ?? null,
+        cardNextAttemptAt: updated?.cardNextAttemptAt ?? null,
+      },
+    };
+  }
+
+  return { statusCode: 200, body: { ok: true, status: updated.status } };
 }

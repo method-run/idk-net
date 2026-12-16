@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { CaInstallSteps } from './CaInstallSteps.tsx';
+import { RoadFriends, useRoadFriends } from './RoadFriends.tsx';
 import { getGatewayUrl, setGatewayUrl as saveGatewayUrl } from '../lib/gateway-url.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
 import { clearDeviceKey } from '../lib/device-key.ts';
@@ -53,6 +54,14 @@ export function DeviceView({
   // Goes up by one when you save a new home address, or the phone comes back online,
   // so the screen signs in again.
   const [signInRound, setSignInRound] = useState(0);
+  // The road screen's two pages: Home, with your services and the add box, and Friends.
+  const [page, setPage] = useState<'home' | 'friends'>('home');
+  // False while the answers for the codes sent at sign-in wait for you on the Friends page.
+  const [sentSeen, setSentSeen] = useState(true);
+  const { friends, reload: reloadFriends } = useRoadFriends(gatewayUrl, keyPair, connection === 'online');
+  // The sign-in reads the newest reload through this, so a new address does not sign in again.
+  const reloadFriendsRef = useRef(reloadFriends);
+  reloadFriendsRef.current = reloadFriends;
   const connectionRef = useRef<Connection>('connecting');
   connectionRef.current = connection;
   // The held codes being sent now. A newer sign-in waits for it, so no code goes twice.
@@ -129,7 +138,11 @@ export function DeviceView({
       const sending = sendingRef.current
         .then(() => sendHeldCodes(moved ?? url, keyPair))
         .then((answers) => {
-          if (answers.length > 0) setSent((shown) => [...shown, ...answers]);
+          if (answers.length === 0) return;
+
+          setSent((shown) => [...shown, ...answers]);
+          setSentSeen(false);
+          void reloadFriendsRef.current();
         });
       sendingRef.current = sending.catch(() => {});
       await sending;
@@ -166,6 +179,16 @@ export function DeviceView({
     return readAddFriendReply(response);
   };
 
+  // What waits for you on the Friends page: invites, held codes, and new answers.
+  const waitingCount =
+    (friends ?? []).filter((f) => f.status !== 'trusted').length + held.length + (sentSeen ? 0 : sent.length);
+
+  function openFriends() {
+    setPage('friends');
+    setSentSeen(true);
+    void reloadFriends();
+  }
+
   async function removeHeld(codeText: string) {
     setHeld(await dropHeldCode(codeText));
   }
@@ -189,22 +212,43 @@ export function DeviceView({
             Enroll this phone again
           </button>
         )}
+        <nav>
+          <button type="button" aria-pressed={page === 'home'} onClick={() => setPage('home')}>
+            Home
+          </button>{' '}
+          <button type="button" aria-pressed={page === 'friends'} onClick={openFriends}>
+            {waitingCount > 0 ? `Friends (${waitingCount})` : 'Friends'}
+          </button>
+        </nav>
       </header>
-      <main>
-        <NewCa gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
-        <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
-        <AddFriend submit={addFriend} ownCodeText={myCodeText} />
-        <HeldCodes
-          held={held}
-          sent={sent}
-          remove={(codeText) => {
-            void removeHeld(codeText);
-          }}
-        />
-        {myCode && <MyCode codeText={myCode.codeText} savedAt={myCode.savedAt} />}
-        {/* The key makes the field show the address the screen switched to. */}
-        <ThisDevice key={gatewayUrl} defaultUrl={defaultGatewayUrl} onSaved={() => setSignInRound((n) => n + 1)} />
-      </main>
+      {page === 'friends' ? (
+        <main>
+          <RoadFriends
+            gatewayUrl={gatewayUrl}
+            keyPair={keyPair}
+            connected={connection === 'online'}
+            friends={friends}
+            reload={reloadFriends}
+          >
+            <HeldCodes
+              held={held}
+              sent={sent}
+              remove={(codeText) => {
+                void removeHeld(codeText);
+              }}
+            />
+          </RoadFriends>
+        </main>
+      ) : (
+        <main>
+          <NewCa gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
+          <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
+          <AddFriend submit={addFriend} ownCodeText={myCodeText} />
+          {myCode && <MyCode codeText={myCode.codeText} savedAt={myCode.savedAt} />}
+          {/* The key makes the field show the address the screen switched to. */}
+          <ThisDevice key={gatewayUrl} defaultUrl={defaultGatewayUrl} onSaved={() => setSignInRound((n) => n + 1)} />
+        </main>
+      )}
     </>
   );
 }

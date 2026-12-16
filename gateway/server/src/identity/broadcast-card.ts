@@ -334,3 +334,45 @@ async function recordFailure(
     cardLastError: error,
   });
 }
+
+/** The HTTP reply for a card sent now: whether the friend has your latest card. */
+export type SendCardNowResult =
+  | {
+      statusCode: 200 | 502;
+      body: { ok: boolean; cardUpToDate: boolean; cardLastError: string | null; cardNextAttemptAt: Date | null };
+    }
+  | { statusCode: 400 | 404; body: { error: string } };
+
+/**
+ * Send your current card to one trusted friend now, outside the retry schedule, and say
+ * whether they have it. Used by POST /peers/:id/send-card and POST /device-rpc/peers/:id/send-card.
+ *
+ * @complexity O(1) plus one network round trip
+ */
+export async function sendCardNow(deps: CardDeliveryDeps, id: string): Promise<SendCardNowResult> {
+  const peer = await deps.trustStoreDb.getPeerById(id);
+
+  if (!peer) return { statusCode: 404, body: { error: 'Peer not found' } };
+
+  if (peer.status !== 'trusted') {
+    return { statusCode: 400, body: { error: `Cannot send a card to a peer with status '${peer.status}'` } };
+  }
+
+  await deliverCardOnce(deps, { onlyPeerId: id });
+
+  const [updated, identity] = await Promise.all([
+    deps.trustStoreDb.getPeerById(id),
+    deps.identityService.getIdentity(),
+  ]);
+  const cardUpToDate = !!updated && !!identity && updated.cardConfirmedDigest === cardDigest(identity.contactCard);
+
+  return {
+    statusCode: cardUpToDate ? 200 : 502,
+    body: {
+      ok: cardUpToDate,
+      cardUpToDate,
+      cardLastError: updated?.cardLastError ?? null,
+      cardNextAttemptAt: updated?.cardNextAttemptAt ?? null,
+    },
+  };
+}

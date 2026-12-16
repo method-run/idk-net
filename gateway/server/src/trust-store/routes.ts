@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { primaryEndpoint } from '../crypto/contact-card.js';
-import { inviteFriend } from './invite.js';
+import { inviteFriend, retryFriend } from './invite.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { requireSessionJson } from '../auth/middleware.js';
 import { requireInternalCaller } from '../internal-guard.js';
-import { cardDigest, deliverCardOnce } from '../identity/broadcast-card.js';
+import { cardDigest, sendCardNow } from '../identity/broadcast-card.js';
 
 /**
  * Register the internal trust-store routes (Docker-network-only lookups).
@@ -93,27 +93,9 @@ export async function registerTrustStoreAdminRoutes(
     // Send your current card to one friend now, outside the retry schedule.
     app.post('/peers/:id/send-card', async (request, reply) => {
       const { id } = request.params as { id: string };
-      const peer = await trustStoreDb.getPeerById(id);
+      const result = await sendCardNow({ identityService, trustStoreDb, log: request.log }, id);
 
-      if (!peer) {
-        return reply.status(404).send({ error: 'Peer not found' });
-      }
-
-      if (peer.status !== 'trusted') {
-        return reply.status(400).send({ error: `Cannot send a card to a peer with status '${peer.status}'` });
-      }
-
-      await deliverCardOnce({ identityService, trustStoreDb, log: request.log }, { onlyPeerId: id });
-
-      const [updated, identity] = await Promise.all([trustStoreDb.getPeerById(id), identityService.getIdentity()]);
-      const cardUpToDate = !!updated && !!identity && updated.cardConfirmedDigest === cardDigest(identity.contactCard);
-
-      return reply.status(cardUpToDate ? 200 : 502).send({
-        ok: cardUpToDate,
-        cardUpToDate,
-        cardLastError: updated?.cardLastError ?? null,
-        cardNextAttemptAt: updated?.cardNextAttemptAt ?? null,
-      });
+      return reply.status(result.statusCode).send(result.body);
     });
 
     app.post('/peers', async (request, reply) => {
@@ -142,31 +124,9 @@ export async function registerTrustStoreAdminRoutes(
 
     app.post('/peers/:id/retry', async (request, reply) => {
       const { id } = request.params as { id: string };
-      const peer = await trustStoreDb.getPeerById(id);
+      const result = await retryFriend({ identityService, trustStoreDb, log: request.log }, id);
 
-      if (!peer) {
-        return reply.status(404).send({ error: 'Peer not found' });
-      }
-
-      // After "not yet", a retry only gets "not yet" again: the friend's own invite ends the wait.
-      if (peer.status !== 'invite_failed' && peer.status !== 'card_pending') {
-        return reply.status(400).send({ error: `Cannot retry peer with status '${peer.status}'` });
-      }
-
-      // The same send as the background retry, so a failure keeps its place in the schedule.
-      await deliverCardOnce({ identityService, trustStoreDb, log: request.log }, { onlyPeerId: id });
-
-      const updated = await trustStoreDb.getPeerById(id);
-
-      if (!updated || updated.status === 'invite_failed' || updated.status === 'card_pending') {
-        return reply.status(502).send({
-          error: 'Invite delivery failed',
-          cardLastError: updated?.cardLastError ?? null,
-          cardNextAttemptAt: updated?.cardNextAttemptAt ?? null,
-        });
-      }
-
-      return { ok: true, status: updated.status };
+      return reply.status(result.statusCode).send(result.body);
     });
 
     app.post('/peers/:id/block', async (request, reply) => {

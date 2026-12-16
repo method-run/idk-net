@@ -397,6 +397,11 @@ test('with no new CA and no overlap, the road screen offers nothing', async () =
 
 const OFFLINE = () => Promise.reject(new Error('network'));
 
+/** The held codes and their answers are on the Friends page. */
+async function openFriendsPage() {
+  await userEvent.click(await screen.findByRole('button', { name: /^Friends/ }));
+}
+
 function friendsReply(status: string) {
   return { ok: true, status: 201, json: async () => ({ nickname: 'bob', status }) } as unknown as Response;
 }
@@ -436,6 +441,7 @@ test('an add with no connection holds the code, and says the phone sends it late
   expect(
     await screen.findByText(/Saved\. Your phone sends bob's code to your node when it can reach it\./),
   ).toBeInTheDocument();
+  await openFriendsPage();
   expect(screen.getByRole('list', { name: 'Waiting to send' })).toHaveTextContent(/bob, saved /);
   expect(await idbGet('config', 'heldCodes')).toEqual([expect.objectContaining({ codeText: BOB_CODE })]);
 });
@@ -447,6 +453,7 @@ test('the next sign-in sends each held code, shows the answer, and stops holding
   );
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
+  await openFriendsPage();
   expect(await screen.findByText('You and bob are friends.')).toBeInTheDocument();
   expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', { code: BOB_CODE });
   expect(screen.queryByRole('list', { name: 'Waiting to send' })).not.toBeInTheDocument();
@@ -466,6 +473,7 @@ test('a held code that your node refuses is shown with the reason, and not held 
   );
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
+  await openFriendsPage();
   expect(await screen.findByText('bob: You already added this friend')).toBeInTheDocument();
   expect(await idbGet('config', 'heldCodes')).toEqual([]);
 });
@@ -475,6 +483,7 @@ test('Remove stops holding a code', async () => {
   vi.mocked(deviceFetch).mockImplementation(OFFLINE);
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
+  await openFriendsPage();
   await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
 
   await waitFor(() => expect(screen.queryByRole('heading', { name: 'Saved codes' })).not.toBeInTheDocument());
@@ -509,9 +518,41 @@ test('a sign-in that a newer one cancels still shows the answers for the codes i
   rerender(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl="https://node.example:9443" />);
   answerInvite(friendsReply('trusted'));
 
+  await openFriendsPage();
   expect(await screen.findByText('You and bob are friends.')).toBeInTheDocument();
   await waitFor(() => expect(screen.getByText(/Trusted device — connected/)).toBeInTheDocument());
   expect(vi.mocked(deviceFetch).mock.calls.filter(([, , , path]) => path === '/device-rpc/peer-invite')).toHaveLength(
     1,
   );
+});
+
+test('the Friends button shows the Friends page, and Home goes back', async () => {
+  vi.mocked(deviceFetch).mockImplementation(async (_url, _key, _method, path) =>
+    path === '/device-rpc/peers'
+      ? ({
+          ok: true,
+          status: 200,
+          json: async () => ({ peers: [{ id: 'p1', nickname: 'bob', status: 'trusted', nextAttemptAt: null }] }),
+        } as unknown as Response)
+      : okResponse(),
+  );
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  await screen.findByText(/Trusted device — connected/);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Friends' }));
+
+  expect(await screen.findByRole('list', { name: 'Friends' })).toHaveTextContent('bob');
+  expect(screen.queryByRole('button', { name: 'Scan their code' })).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Home' }));
+
+  expect(screen.getByRole('button', { name: 'Scan their code' })).toBeInTheDocument();
+});
+
+test('the Friends button counts the codes the phone holds', async () => {
+  await idbSet('config', 'heldCodes', [{ codeText: BOB_CODE, nickname: 'bob', heldAt: '2026-12-14T12:00:00Z' }]);
+  vi.mocked(deviceFetch).mockImplementation(OFFLINE);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByRole('button', { name: 'Friends (1)' })).toBeInTheDocument();
 });
