@@ -16,7 +16,7 @@ tags: [system/gateway/tls, concern/security/transport/tls, work/work-personal-ca
 # TLS certificates
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 88% (55/62) · 1 deferred · 3 dropped
+◐ 88% (56/63) · 1 deferred · 3 dropped
 <!-- idk-plans:progress:end -->
 
 Your node encrypts its traffic with HTTPS. On first start, the node makes its own certificate authority, a personal CA. The personal CA signs the certificate that the node serves. You install the personal CA one time on each of your devices. After that, your browser trusts your node with no warnings, also when your address changes.
@@ -98,9 +98,8 @@ You replace the personal CA in Settings, in two steps. You can replace it when i
 
 The two CAs must have different names, or the chain checks fail. Each new CA has the year in its name.
 
-The overlap lasts 30 days. You can end it early or extend it. An extension signs a new cross-signed copy, and it can not go past the old CA's own end date. The panel lists your friends and trusted devices, each with "has the new CA" or "not yet". A friend has it when they confirm your new card. A phone has it when it passes the test on the admin door. A phone whose app and road screen get Let's Encrypt shows "not needed" (see [Trusted devices](../device-rpc/README.md "trusted-devices")). When everyone has it, the panel and the dashboard offer to end the overlap. If you set up email, the node emails you 3 days before the end when anyone is still on "not yet".
+The overlap lasts 30 days. You can end it early or extend it. An extension signs a new cross-signed copy, and it can not go past the old CA's own end date. The panel lists your trusted devices, each with "has the new CA" or "not yet". Friends are not listed: their nodes check your node CA, never the personal CA, so a new personal CA does not affect them. A phone has it when it passes the test on the admin door. A phone whose app and road screen get Let's Encrypt shows "not needed" (see [Trusted devices](../device-rpc/README.md "trusted-devices")). When every device has it, the panel and the dashboard offer to end the overlap. If you set up email, the node emails you 3 days before the end when a device is still on "not yet".
 
-A friend's node that is offline past the end can not reach your public door. But your node's sends go to the friend's own door, under the friend's CA, so your new card still reaches them when they come back.
 
 </details>
 
@@ -117,7 +116,7 @@ A friend's node that is offline past the end can not reach your public door. But
 
 **CA-leak blast radius.** A leaked node CA lets an attacker in a network-MITM position impersonate that one node to its friends. It cannot forge any other name or node. Requests between nodes are also signed with both node keys, so a CA leak alone cannot forge authenticated content as the node. A leaked personal CA does not reach friends' nodes at all, because they do not use it. With the name limit, a leaked personal CA can fake only `.idknet`, `localhost`, `.local`, and `.home.arpa` names, and IP addresses, to the owner's devices. Without it (an older CA), it is the usual risk of any installed root, limited to MITM on those devices. To recover, replace the personal CA and end the overlap at once. Both CA keys are encrypted with the encryption secret, so a database dump alone does not leak them.
 
-**A cross-signed overlap, not a hard switch.** Friends' nodes and phones on the road learn about a new CA at different times. The cross-signed copy lets both CAs work on the public door at once, so nobody is cut off while the new card and the new CA reach them. Let's Encrypt moved browsers to its own root the same way. The owner sets the end, because only the owner knows when every computer and phone has the new CA.
+**A cross-signed overlap, not a hard switch.** Phones on the road learn about a new CA at different times. The cross-signed copy lets both CAs work on the public door at once, so no phone is cut off while the new CA reaches it. Let's Encrypt moved browsers to its own root the same way. The owner sets the end, because only the owner knows when every computer and phone has the new CA.
 
 **Transport encryption, not app-layer encryption.** Encryption at the application layer was rejected, because it breaks ActivityPub interop for services such as [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon").
 
@@ -158,6 +157,7 @@ A friend's node that is offline past the end can not reach your public door. But
   - [x] Offer the new CA on the road screen, to trusted devices only, so a phone that does not trust the admin door's new certificate yet can install it ([DeviceView.tsx](../../../client/src/pages/DeviceView.tsx))
   - [x] Test the road-screen download on an iPhone or iPad, which installs a CA only as a profile, and change the steps if needed (tested on iPadOS 26.5: iOS offers the file as a profile)
   - [x] List friends and trusted devices with "has the new CA" or "not yet", and offer to end the overlap when everyone has it ([ca-status.ts](../identity/ca-status.ts))
+  - [x] List only devices: friends' nodes check `node_ca`, so the personal CA's overlap does not concern them ([ca-status.ts](../identity/ca-status.ts), [CaPanel.tsx](../../../client/src/pages/CaPanel.tsx))
   - [x] Email the owner 3 days before the end when anyone is still on "not yet", once for each end date ([ca-reminder.ts](../identity/ca-reminder.ts))
   - [x] Test over real TLS ([ca-overlap.test.ts](ca-overlap.test.ts)): during the overlap a caller with either CA, or both, connects to the public door, after the end only the new CA works, and the admin door never accepts the old CA. Check only that the call connects or fails, because the client does not report the path it checked
 - [>] Pin the resolved address against DNS rebinding on the peer connection path

@@ -1,7 +1,7 @@
 ---
 id: work-public-certificate
 title: No-install path
-summary: With Duck DNS and Let's Encrypt, your browsers and phones trust your node with nothing to install. Your node keeps its personal CA only for friends' nodes, where you never see it.
+summary: With Duck DNS and Let's Encrypt, your browsers and phones trust your node with nothing to install. Friends' nodes use your node CA, which you never see.
 parent: work
 kind: plan
 order: 3
@@ -16,7 +16,7 @@ You choose the way in Settings. The private way is the default.
 
 **What you do on the easy way.** You make two names on duckdns.org, such as `alice` and `alice-admin`, and paste them and your token into Settings. Your node keeps `alice` at your public IP and `alice-admin` at its LAN address. It gets one Let's Encrypt certificate for both names. At first setup, you click past one browser warning on the LAN address and set your password. Then you choose the easy way in Settings. After the certificate comes, Settings tests `https://alice-admin.duckdns.org:8444` in your browser and links you there. After that, no device shows a warning.
 
-**What stays on the personal CA.** Your friends' nodes still pin your personal CA from your contact card. They call your Duck DNS name, but ask for `<hash>.idknet` by name, so your public door sends them the personal-CA certificate. You never install or see this CA. Traffic between friends then does not depend on Let's Encrypt or Duck DNS, and does not stop when a renewal fails. When you replace the CA, only friends' nodes move, and they move by themselves.
+**What friends' nodes use.** Your friends' nodes pin your node CA (`node_ca`, ML-DSA-87) from your contact card. They call your Duck DNS name, but ask for `node.<hash>.idknet` by name, so your public door sends them the node-CA certificate. You never install or see this CA. Traffic between friends then does not depend on Let's Encrypt or Duck DNS, and does not stop when a renewal fails. The personal CA is only for your own devices, and the easy way needs it only for `.idknet` names.
 
 **Where it can fail.**
 
@@ -24,13 +24,13 @@ You choose the way in Settings. The private way is the default.
 - If renewal fails until the certificate runs out, browsers warn. The personal CA is always there as the fallback.
 - `.idknet` names in your own browser still need the personal CA, because Let's Encrypt can not sign them.
 
-**Waits for:** [Admin on its own door](./admin-door.md "work-admin-door") (landed). The public door can send Let's Encrypt only after friends' nodes ask for `<hash>.idknet`, which ships one release earlier. **Unblocks:** nothing. The personal CA covers every node that does not use this.
+**Waits for:** [Admin on its own door](./admin-door.md "work-admin-door") (landed). The public door can send Let's Encrypt only after friends' nodes ask for their own name (now `node.<hash>.idknet`), which shipped one release earlier. **Unblocks:** nothing. The personal CA covers every node that does not use this.
 
 | Order | Milestone | Owner |
 |---|---|---|
 | 1 | Prove a Duck DNS name to Let's Encrypt with a DNS record | [Let's Encrypt](../../gateway/server/src/tls/letsencrypt.md "letsencrypt") |
 | 2 | Get the certificate, keep it, serve it on the admin door, and renew it before it ends | [Let's Encrypt](../../gateway/server/src/tls/letsencrypt.md "letsencrypt") |
-| 3 | Friends' nodes ask for `<hash>.idknet` by name when they call | [TLS certificates](../../gateway/server/src/tls/README.md "tls") |
+| 3 | Friends' nodes ask for their own name when they call (`<hash>.idknet` then, `node.<hash>.idknet` now) | [TLS certificates](../../gateway/server/src/tls/README.md "tls") |
 | 4 | Both doors pick their certificate by the name the caller asks for | [Let's Encrypt](../../gateway/server/src/tls/letsencrypt.md "letsencrypt") |
 | 5 | A trust mode, Let's Encrypt without an email address, and one certificate for both names | [Let's Encrypt](../../gateway/server/src/tls/letsencrypt.md "letsencrypt") |
 | 6 | Keep a second Duck DNS name at the node's LAN address | [Network connectivity](../features/network-connectivity.md "network-connectivity") |
