@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { primaryEndpoint } from '../crypto/contact-card.js';
-import { inviteFriend, sendInvite } from './invite.js';
+import { inviteFriend } from './invite.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { requireSessionJson } from '../auth/middleware.js';
 import { requireInternalCaller } from '../internal-guard.js';
-import { cardDigest, deliverCardOnce, sendCardSoon } from '../identity/broadcast-card.js';
+import { cardDigest, deliverCardOnce } from '../identity/broadcast-card.js';
 
 /**
  * Register the internal trust-store routes (Docker-network-only lookups).
@@ -148,31 +148,25 @@ export async function registerTrustStoreAdminRoutes(
         return reply.status(404).send({ error: 'Peer not found' });
       }
 
-      if (peer.status !== 'invite_failed' && peer.status !== 'invited') {
+      // After "not yet", a retry only gets "not yet" again: the friend's own invite ends the wait.
+      if (peer.status !== 'invite_failed') {
         return reply.status(400).send({ error: `Cannot retry peer with status '${peer.status}'` });
       }
 
-      const endpoint = primaryEndpoint(peer);
+      // The same send as the background retry, so a failure keeps its place in the schedule.
+      await deliverCardOnce({ identityService, trustStoreDb, log: request.log }, { onlyPeerId: id });
 
-      if (!endpoint) {
-        return reply.status(400).send({ error: 'Peer has no endpoints' });
+      const updated = await trustStoreDb.getPeerById(id);
+
+      if (!updated || updated.status === 'invite_failed') {
+        return reply.status(502).send({
+          error: 'Invite delivery failed',
+          cardLastError: updated?.cardLastError ?? null,
+          cardNextAttemptAt: updated?.cardNextAttemptAt ?? null,
+        });
       }
 
-      const newStatus = await sendInvite(
-        identityService,
-        { endpoint, nodeCaPem: peer.nodeCaCertPem, hashDomain: peer.hashDomain },
-        request.log,
-      );
-
-      if (newStatus === 'invite_failed') {
-        return reply.status(502).send({ error: 'Invite delivery failed' });
-      }
-
-      await trustStoreDb.updatePeer(id, { status: newStatus });
-
-      // The friendship is mutual now: send our card at once, not at the next minute pass.
-      if (newStatus === 'trusted') sendCardSoon({ identityService, trustStoreDb, log: request.log }, id);
-      return { ok: true, status: newStatus };
+      return { ok: true, status: updated.status };
     });
 
     app.post('/peers/:id/block', async (request, reply) => {

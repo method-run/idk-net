@@ -16,19 +16,36 @@ interface Peer {
   cardLastError?: string | null;
 }
 
+// The time of the node's next try, for example "14:05", or null when it tries soon.
+function nextTryTime(peer: Peer): string | null {
+  return peer.cardNextAttemptAt
+    ? new Date(peer.cardNextAttemptAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : null;
+}
+
 /** Say whether a friend has your latest card, and when your node tries again if not. */
 function CardStatus({ peer }: { peer: Peer }) {
   if (peer.cardUpToDate) {
     return <small>Has your latest card</small>;
   }
 
-  const nextTry = peer.cardNextAttemptAt
-    ? new Date(peer.cardNextAttemptAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : null;
+  const nextTry = nextTryTime(peer);
 
   return (
     <small>
       {nextTry ? `Not yet. Next try at ${nextTry}.` : 'Not yet. Sending soon.'}
+      {peer.cardLastError && ` Last error: ${peer.cardLastError}`}
+    </small>
+  );
+}
+
+/** Say that your node keeps sending the invite to a friend whose node did not answer. */
+function InviteRetryStatus({ peer }: { peer: Peer }) {
+  const nextTry = nextTryTime(peer);
+
+  return (
+    <small>
+      Waiting for {peer.nickname}'s node. {nextTry ? `Next try at ${nextTry}.` : 'Trying soon.'}
       {peer.cardLastError && ` Last error: ${peer.cardLastError}`}
     </small>
   );
@@ -208,8 +225,12 @@ export function Peers() {
             {invited.map((p) => (
               <li key={p.id}>
                 <strong>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
-                {p.status === 'invite_failed' && <small>(their node did not answer)</small>}{' '}
-                <button onClick={() => action(`/peers/${p.id}/retry`, 'POST', 'Failed to retry')}>Retry</button>{' '}
+                {p.status === 'invite_failed' && (
+                  <>
+                    <InviteRetryStatus peer={p} />{' '}
+                    <button onClick={() => action(`/peers/${p.id}/retry`, 'POST', 'Failed to retry')}>Retry</button>
+                  </>
+                )}{' '}
                 <button
                   onClick={() =>
                     confirmAction(

@@ -589,8 +589,8 @@ test('POST /peers/:id/retry returns 400 for non-retryable status', async () => {
   expect(response.statusCode).toBe(400);
 });
 
-test('POST /peers/:id/retry allows retry from invited status', async () => {
-  vi.mocked(pinnedRequest).mockResolvedValueOnce({ status: 200, body: '{"ok":true,"mutual":true}' });
+test('POST /peers/:id/retry refuses a friend who answered "not yet"', async () => {
+  vi.mocked(pinnedRequest).mockReset();
   const app = await buildTestApp();
   const token = app.jwt.sign({ username: 'owner' });
 
@@ -610,9 +610,35 @@ test('POST /peers/:id/retry allows retry from invited status', async () => {
   });
 
   await app.close();
-  expect(response.statusCode).toBe(200);
-  expect(response.json().status).toBe('trusted');
-  expect(mockDb._peers[0].status).toBe('trusted');
+  expect(response.statusCode).toBe(400);
+  expect(vi.mocked(pinnedRequest)).not.toHaveBeenCalled();
+});
+
+test('a failed Retry keeps its place in the schedule and returns the error', async () => {
+  vi.mocked(pinnedRequest).mockRejectedValueOnce(new Error('Connection refused'));
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const peer = await mockDb.addPeer({
+    nickname: 'failed-peer',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:9999'],
+    nodeCaCertPem: 'node CA',
+    status: 'invite_failed',
+  });
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${peer.id}/retry`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(502);
+  expect(response.json().cardLastError).toBe('Connection refused');
+  expect(mockDb._peers[0].cardFailedAttempts).toBe(1);
+  expect(mockDb._peers[0].cardNextAttemptAt).not.toBeNull();
 });
 
 test('POST /peers/:id/retry returns 404 for unknown peer', async () => {
