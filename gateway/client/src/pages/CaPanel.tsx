@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from '@tanstack/react-router';
 import { canOpen } from './TrustMode.tsx';
+import { CaInstallSteps } from './CaInstallSteps.tsx';
 
 type CaWarning = 'old-key-type' | 'ends-soon' | 'no-name-limit';
 
@@ -53,6 +54,7 @@ export function CaPanel() {
           <p>
             <a href="/identity/ca-cert">Download the CA</a>
           </p>
+          <CaInstallSteps />
           <ReplaceCa onSwitched={reload} />
         </>
       )}
