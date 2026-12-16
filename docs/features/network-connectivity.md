@@ -42,7 +42,7 @@ Your router must let friends' connections in. You can set up port forwarding on 
 
 `POST /identity/connectivity/check` and the Duck DNS save/check routes run a tick on demand ([routes.ts](../../gateway/server/src/identity/routes.ts)). Saving a new endpoint by hand in Settings also broadcasts the card.
 
-**Browser-side detection.** The Settings "Detect" button finds the public IP in the browser with a WebRTC STUN query to `stun.l.google.com:19302` ([Settings.tsx](../../gateway/client/src/pages/Settings.tsx)) and pre-fills the endpoint. Some browsers block this; then the owner types the IP.
+**Detect button.** The Settings "Detect" button calls `POST /identity/public-ip/detect`, which runs the same detection as step 1 and changes nothing ([routes.ts](../../gateway/server/src/identity/routes.ts)). It fills in the Public IP field, and the owner saves it. The node asks, not the browser, because the browser's address can differ: a phone may go out through iCloud Private Relay or a VPN.
 
 **UPnP.** The [UPnP sidecar](../../services/upnp/README.md "upnp-sidecar") runs [upnp-keepalive.mjs](../../scripts/upnp-keepalive.mjs) with `nat-upnp` (UPnP IGD only). It asks the router to forward `IDK_HTTPS_PORT` (default 8443) with a 1-hour lease, refreshes every 25 minutes, and removes the mapping on SIGINT/SIGTERM. It needs real LAN multicast, so it runs either as the Linux sidecar with `network_mode: host` (`docker compose --profile upnp up -d`) or as `npm run upnp` on the host. Docker Desktop on Mac and Windows runs containers in a VM, so host networking there does not see the real router. The script reports results only in its own log; the gateway does not know the UPnP state.
 
@@ -87,7 +87,7 @@ Your router must let friends' connections in. You can set up port forwarding on 
   - [x] Report an error, without stopping the loop, when all providers fail ([connectivity-loop.ts](../../gateway/server/src/identity/connectivity-loop.ts))
   - [x] Work behind standard NAT by asking external providers ([public-ip.ts](../../gateway/server/src/net/public-ip.ts))
   - [x] Reject private and reserved addresses from providers ([ip-classify.ts](../../gateway/server/src/net/ip-classify.ts))
-  - [x] Detect the public IP from the browser with STUN in Settings ([Settings.tsx](../../gateway/client/src/pages/Settings.tsx))
+  - [x] Detect the public IP from Settings, with the node's own check ([Settings.tsx](../../gateway/client/src/pages/Settings.tsx))
 - [/] Act when the public IP changes
   - [-] Emit an `ip_changed` event (replaced: the loop acts in the same tick)
   - [x] Report the old and the new address ([connectivity-loop.ts](../../gateway/server/src/identity/connectivity-loop.ts))

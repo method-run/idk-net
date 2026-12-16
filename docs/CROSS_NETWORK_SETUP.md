@@ -90,9 +90,9 @@ Your node needs to be reachable from the internet so your friend's node can conn
 
 ### 5. Find your public IP
 
-On the **Settings** page, click the **Detect IP** button. This uses a STUN protocol query to discover your public IP address and pre-fills the endpoint field with `https://<your-ip>:8443`.
+On the **Settings** page, click **Detect**. Your node asks public "what is my IP" services for its own address, and fills in the **Public IP** field. The answer is the same on every device, because your node asks, not your browser.
 
-If detection doesn't work (some browsers or network configurations block WebRTC STUN queries), find your public IP manually by searching "what is my IP" in your browser. Enter `https://<your-ip>:8443` in the **Public Endpoint** field.
+If detection doesn't work, your node can't reach those services. Find your public IP by hand: on a computer at home, with any VPN off, search "what is my IP". Enter it in the **Public IP** field.
 
 Click **Save Endpoint**.
 

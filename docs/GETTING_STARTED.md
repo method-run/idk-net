@@ -178,7 +178,7 @@ Everything past that point is **optional and opt-in** — the node works fully w
 
 | Helper | What it's for |
 | --- | --- |
-| **Detect IP** (Settings) | Uses STUN to fill in your current public IP. |
+| **Detect** (Settings) | Your node asks public "what is my IP" services for its address, and fills it in. |
 | **Duck DNS** | A free stable hostname that tracks your changing home IP. |
 | **UPnP** | Asks your router to forward 8443 for you. `docker compose --profile upnp up -d` on Linux, or `npm run upnp` from the host on Mac/Windows. |
 | **Tunnels** | See [TUNNEL_OPTIONS.md](TUNNEL_OPTIONS.md) — read the TLS-termination trade-off there before choosing one. |
