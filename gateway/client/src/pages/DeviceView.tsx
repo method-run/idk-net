@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { CaInstallSteps } from './CaInstallSteps.tsx';
 import { getGatewayUrl, setGatewayUrl as saveGatewayUrl } from '../lib/gateway-url.ts';
 import { deviceFetch } from '../lib/device-rpc.ts';
 import { clearDeviceKey } from '../lib/device-key.ts';
@@ -352,20 +353,8 @@ function NewCa({ gatewayUrl, keyPair, connected }: { gatewayUrl: string; keyPair
         </p>
       )}
       <button onClick={() => saveCaFile(pem, fileName)}>Download the new CA</button>
-      <details>
-        <summary>How to install it</summary>
-        <ul>
-          <li>
-            Android: open Settings → Security &amp; privacy → More security &amp; privacy → Encryption &amp; credentials
-            → Install a certificate → CA certificate, and pick {fileName} from Downloads.
-          </li>
-          <li>
-            iPhone or iPad: tap Allow, then open Settings → General → VPN &amp; Device Management and install the
-            profile. Then turn on full trust in Settings → General → About → Certificate Trust Settings.
-          </li>
-        </ul>
-        <p>Then close this app fully and open it again.</p>
-      </details>
+      <CaInstallSteps fileName={fileName} />
+      <p>After you install it, close this app fully and open it again.</p>
     </section>
   );
 }

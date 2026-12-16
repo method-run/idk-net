@@ -247,3 +247,16 @@ test('the CA panel says which names the CA works for, and warns about a CA with 
   expect(await screen.findByRole('alert')).toHaveTextContent(/can sign any name.*Replace it when you can/);
   expect(screen.getByText(/works for .idknet, localhost, .local, and .home.arpa names/)).toBeInTheDocument();
 });
+
+test('the CA panel says how to install the CA, and that iOS trusts it on a second Settings page', async () => {
+  fetchMock.mockResolvedValueOnce(res(P384));
+  render(<CaPanel />);
+
+  await userEvent.click(await screen.findByText('How to install it'));
+
+  expect(screen.getByText(/Mac:/)).toHaveTextContent(/Always Trust/);
+  expect(screen.getByText(/iPhone or iPad:/)).toHaveTextContent(
+    /two Settings pages.*VPN & Device Management.*Certificate Trust Settings/,
+  );
+  expect(screen.getByText(/Android:/)).toHaveTextContent(/CA certificate/);
+});
