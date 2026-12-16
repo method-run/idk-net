@@ -4,17 +4,21 @@ import { trustedPeers } from './schema.js';
 import type * as schema from './schema.js';
 
 /**
- * invited: you scanned or pasted their node code, and their node has not added yours yet.
+ * card_pending: you scanned or pasted their node code, but their node did not give its card,
+ * so you have no keys yet; the card delivery loop fetches it on the retry schedule.
+ * invited: you have their card, and their node has not added yours yet.
  * trusted: both of you added each other. invite_failed: their door did not answer the invite,
  * so the card delivery loop sends it again on the retry schedule.
  */
-export type PeerStatus = 'trusted' | 'blocked' | 'invited' | 'invite_failed';
+export type PeerStatus = 'trusted' | 'blocked' | 'invited' | 'invite_failed' | 'card_pending';
 
 export interface TrustStorePeer {
   id: string;
   nickname: string;
-  publicKey: string;
-  hashDomain: string;
+  /** Null while card_pending. */
+  publicKey: string | null;
+  /** Null while card_pending. */
+  hashDomain: string | null;
   endpoints: string[];
   tlsFingerprint: string | null;
   tlsCaCertPem: string | null;
@@ -69,8 +73,8 @@ export interface TrustStoreDb {
   addPeer(
     data: {
       nickname: string;
-      publicKey: string;
-      hashDomain: string;
+      publicKey: string | null;
+      hashDomain: string | null;
       endpoints: string[];
       tlsFingerprint?: string | null;
       tlsCaCertPem?: string | null;

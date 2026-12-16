@@ -190,6 +190,13 @@
       "when": 1803000000000,
       "tag": "0026_post_quantum_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1804000000000,
+      "tag": "0027_scan_while_offline",
+      "breakpoints": true
     }
   ]
 }

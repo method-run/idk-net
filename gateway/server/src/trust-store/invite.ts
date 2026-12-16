@@ -66,7 +66,7 @@ export async function sendSignedPeerRpc(options: SignedPeerRpcOptions): Promise<
 export interface InviteTarget {
   endpoint: string | undefined;
   nodeCaPem: string | null;
-  hashDomain: string;
+  hashDomain: string | null;
 }
 
 /** The friend's answer to an invite, and a short error for the UI when there was none. */
@@ -99,7 +99,7 @@ export async function sendInvite(
   });
 
   if (!target.endpoint) return failed('Friend has no address');
-  if (!target.nodeCaPem) return failed('Friend has no node CA');
+  if (!target.nodeCaPem || !target.hashDomain) return failed('Friend has no card');
 
   let result: { status: number; body: string };
 
@@ -149,7 +149,12 @@ export type FetchCardResult = { ok: true; card: ContactCard; issuedAt: Date } | 
  *
  * @complexity O(n) in the card size, plus one network round trip
  */
-export async function fetchFriendCard(address: string, nodeCode: string): Promise<FetchCardResult> {
+export async function fetchFriendCard(
+  address: string,
+  nodeCode: string,
+  /** Defaults to pinnedRequest's own timeout. */
+  timeoutMs?: number,
+): Promise<FetchCardResult> {
   let url: URL;
 
   try {
@@ -161,7 +166,7 @@ export async function fetchFriendCard(address: string, nodeCode: string): Promis
   let response: { status: number; body: string };
 
   try {
-    response = await pinnedRequest({ url, method: 'GET', headers: {}, unverified: true });
+    response = await pinnedRequest({ url, method: 'GET', headers: {}, unverified: true, timeoutMs });
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `Could not reach your friend's node: ${reason}` };
@@ -196,15 +201,18 @@ export interface InviteFriendDeps {
 
 /** The HTTP reply for an invite: the saved friend, or why the code was refused. */
 export type InviteFriendResult =
-  | { statusCode: 201; body: TrustStorePeer }
-  | { statusCode: 400 | 409 | 502; body: { error: string; details?: string[] } };
+  { statusCode: 201; body: TrustStorePeer } | { statusCode: 400 | 409; body: { error: string; details?: string[] } };
+
+const ALREADY_ADDED = 'You already added this friend';
 
 /**
  * Add a friend from their code text: fetch their card, check it against the node code,
  * save them, and send them an invite. The friend ends as trusted (they already scanned
- * you), invited (they have not yet), or invite_failed (their door did not answer the
- * invite; the card delivery loop retries it). Used by POST /peers on the dashboard and by
- * the road screen's POST /device-rpc/peer-invite.
+ * you), invited (they have not yet), invite_failed (their door did not answer the invite),
+ * or card_pending (their node did not give its card). The card delivery loop retries the
+ * last two. Scanning the code of a card_pending friend again takes its new address and
+ * tries at once. Used by POST /peers on the dashboard and by the road screen's
+ * POST /device-rpc/peer-invite.
  *
  * @complexity O(1) plus two network round trips
  */
@@ -228,50 +236,106 @@ export async function inviteFriend(
   if (addressError)
     return { statusCode: 400, body: { error: `The address in the code can not be used: ${addressError}` } };
 
-  if (await deps.trustStoreDb.getPeerByNodeCode(code.nodeCode)) {
-    return { statusCode: 409, body: { error: 'You already added this friend' } };
-  }
+  const known = await deps.trustStoreDb.getPeerByNodeCode(code.nodeCode);
+
+  if (known && known.status !== 'card_pending') return { statusCode: 409, body: { error: ALREADY_ADDED } };
 
   const fetched = await fetchFriendCard(code.address, code.nodeCode);
 
-  if (!fetched.ok) return { statusCode: 502, body: { error: fetched.error } };
+  if (!fetched.ok) {
+    // Keep the code, so the card delivery loop fetches the card when their node is back.
+    const fields = { nickname: code.nickname, endpoints: [code.address] };
+    const pending = known
+      ? await deps.trustStoreDb.updatePeer(known.id, fields)
+      : await deps.trustStoreDb.addPeer({
+          ...fields,
+          publicKey: null,
+          hashDomain: null,
+          nodeCode: code.nodeCode,
+          status: 'card_pending',
+          notes: note ?? null,
+        });
 
-  const { card, issuedAt } = fetched;
+    const saved = await deps.trustStoreDb.updatePeer(pending!.id, { cardLastError: fetched.error });
 
-  if (await deps.trustStoreDb.getPeerByPublicKey(card.public_key)) {
-    return { statusCode: 409, body: { error: 'You already added this friend' } };
+    return { statusCode: 201, body: saved ?? pending! };
   }
 
+  const { card, issuedAt } = fetched;
+  const holder = await deps.trustStoreDb.getPeerByPublicKey(card.public_key);
+
+  if (holder && holder.id !== known?.id) return { statusCode: 409, body: { error: ALREADY_ADDED } };
+
   // Save first: the friend's invite may arrive while ours is on the way, and it must find us.
-  const peer = await deps.trustStoreDb.addPeer({
+  const fields = savedCardFields(card, issuedAt);
+  const peer = known
+    ? (await deps.trustStoreDb.updatePeer(known.id, { ...fields, status: 'invited' }))!
+    : await deps.trustStoreDb.addPeer({ ...fields, nodeCode: code.nodeCode, status: 'invited', notes: note ?? null });
+
+  const { status, peer: current } = await inviteSavedFriend(deps, peer);
+
+  // The friendship is mutual now: send our card at once, not at the next minute pass.
+  if (status === 'trusted') sendCardSoon(deps, peer.id);
+
+  return { statusCode: 201, body: current };
+}
+
+/**
+ * Finish adding a card_pending friend once the card delivery loop has fetched their card:
+ * store the card, then invite. Refuses a card whose key another friend already holds.
+ * The caller sends the card when the friend ends trusted.
+ *
+ * @complexity O(1) plus one network round trip
+ */
+export async function completePendingFriend(
+  deps: InviteFriendDeps,
+  peer: TrustStorePeer,
+  card: ContactCard,
+  issuedAt: Date,
+  /** Defaults to pinnedRequest's own timeout. */
+  timeoutMs?: number,
+): Promise<{ ok: true; status: InviteStatus } | { ok: false; error: string }> {
+  const holder = await deps.trustStoreDb.getPeerByPublicKey(card.public_key);
+
+  if (holder && holder.id !== peer.id) return { ok: false, error: `${holder.nickname} already has this key` };
+
+  const saved = await deps.trustStoreDb.updatePeer(peer.id, { ...savedCardFields(card, issuedAt), status: 'invited' });
+  const { status } = await inviteSavedFriend(deps, saved ?? peer, timeoutMs);
+
+  return { ok: true, status };
+}
+
+// Every field of a checked card that the trust store keeps.
+function savedCardFields(card: ContactCard, issuedAt: Date) {
+  return {
     nickname: card.nickname,
     publicKey: card.public_key,
     hashDomain: card.hash_domain,
     endpoints: card.endpoints,
     tlsCaCertPem: card.tls_ca,
-    nodeCode: code.nodeCode,
     mldsaPublicKey: card.mldsa_public_key,
     nodeCaCertPem: card.node_ca,
     cardIssuedAt: issuedAt,
-    status: 'invited',
-    notes: note ?? null,
-  });
+  };
+}
 
+// Send the invite to a friend whose card is saved, and store the answer. The friend's own
+// invite may make them trusted while ours is on the way; then they stay trusted.
+async function inviteSavedFriend(
+  deps: InviteFriendDeps,
+  peer: TrustStorePeer,
+  timeoutMs?: number,
+): Promise<{ status: InviteStatus; peer: TrustStorePeer }> {
   const { status } = await sendInvite(
     deps.identityService,
-    { endpoint: primaryEndpoint(card), nodeCaPem: card.node_ca, hashDomain: card.hash_domain },
+    { endpoint: primaryEndpoint(peer), nodeCaPem: peer.nodeCaCertPem, hashDomain: peer.hashDomain },
     deps.log,
+    timeoutMs,
   );
+  const current = (await deps.trustStoreDb.getPeerById(peer.id)) ?? peer;
 
-  // The friend's own invite may have made them trusted while ours was on the way.
-  const current = await deps.trustStoreDb.getPeerById(peer.id);
+  if (current.status === 'trusted') return { status: 'trusted', peer: current };
+  if (status === 'invited') return { status, peer: current };
 
-  if (current?.status === 'trusted' || status === 'invited') return { statusCode: 201, body: current ?? peer };
-
-  const updated = await deps.trustStoreDb.updatePeer(peer.id, { status });
-
-  // The friendship is mutual now: send our card at once, not at the next minute pass.
-  if (status === 'trusted') sendCardSoon(deps, peer.id);
-
-  return { statusCode: 201, body: updated ?? peer };
+  return { status, peer: (await deps.trustStoreDb.updatePeer(peer.id, { status })) ?? current };
 }

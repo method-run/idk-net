@@ -149,7 +149,7 @@ export async function registerTrustStoreAdminRoutes(
       }
 
       // After "not yet", a retry only gets "not yet" again: the friend's own invite ends the wait.
-      if (peer.status !== 'invite_failed') {
+      if (peer.status !== 'invite_failed' && peer.status !== 'card_pending') {
         return reply.status(400).send({ error: `Cannot retry peer with status '${peer.status}'` });
       }
 
@@ -158,7 +158,7 @@ export async function registerTrustStoreAdminRoutes(
 
       const updated = await trustStoreDb.getPeerById(id);
 
-      if (!updated || updated.status === 'invite_failed') {
+      if (!updated || updated.status === 'invite_failed' || updated.status === 'card_pending') {
         return reply.status(502).send({
           error: 'Invite delivery failed',
           cardLastError: updated?.cardLastError ?? null,

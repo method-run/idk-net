@@ -58,7 +58,7 @@ export async function registerPeerRpcRoutes(
 
   // A friend's node sends its card here after its owner scanned or pasted this node's code.
   // The door accepts it only when this node's owner did the same for that node: the friend
-  // is then stored as invited, with the same node code. Else the answer is "not yet", and
+  // is then stored with the same node code, with or without their card. Else the answer is "not yet", and
   // the door stores nothing.
   app.post('/peer-rpc/invite', async (request, reply) => {
     const opened = await openSignedCard((request.body as { signedCard?: unknown } | undefined)?.signedCard);
@@ -85,8 +85,16 @@ export async function registerPeerRpcRoutes(
       return reply.status(202).send({ ok: true, mutual: false });
     }
 
+    // A friend you scanned while their node was offline has no card yet. The node code
+    // matched the keys in this card, so the card is theirs: store its keys too.
+    const keys =
+      existing.status === 'card_pending'
+        ? { publicKey: card.public_key, hashDomain: card.hash_domain, mldsaPublicKey: card.mldsa_public_key }
+        : {};
+
     await trustStoreDb.updatePeer(existing.id, {
       status: 'trusted',
+      ...keys,
       ...cardFields(card, issuedAt, existing.cardIssuedAt),
     });
 

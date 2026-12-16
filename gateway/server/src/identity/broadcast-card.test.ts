@@ -7,6 +7,7 @@ import {
   CARD_RETRY_DELAYS_MS,
 } from './broadcast-card.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
+import { createTestNode } from '../crypto/test-helpers.js';
 import type { IdentityService } from './service.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 import type { FastifyBaseLogger } from 'fastify';
@@ -556,4 +557,70 @@ test('a new status clears the retry schedule, so card updates start with fresh d
   const after = await mockTrust.updatePeer(peer.id, { status: 'trusted' });
 
   expect(after).toMatchObject({ cardFailedAttempts: 0, cardNextAttemptAt: null, cardLastError: null });
+});
+
+// --- A friend scanned while their node was offline: fetch the card, then invite ---
+
+async function addPendingFriend() {
+  const node = await createTestNode({ nickname: 'dave', endpoints: ['https://dave.example.com:8443'] });
+  const peer = await mockTrust.addPeer({
+    nickname: 'dave',
+    publicKey: null,
+    hashDomain: null,
+    endpoints: ['https://dave.example.com:8443'],
+    nodeCode: node.nodeCode,
+    status: 'card_pending',
+  });
+
+  return { node, peer };
+}
+
+test('a card_pending friend gets a card fetch, then the invite, and their keys are saved', async () => {
+  const { node, peer } = await addPendingFriend();
+  vi.mocked(pinnedRequest).mockImplementation(async (options) =>
+    options.method === 'GET'
+      ? { status: 200, body: JSON.stringify(await node.signedCard()) }
+      : { status: 202, body: '{"ok":true,"mutual":false}' },
+  );
+
+  await deliverCardOnce({ identityService: makeIdentityService(), trustStoreDb: mockTrust, log: fakeLog });
+
+  const calls = vi.mocked(pinnedRequest).mock.calls.map((c) => c[0].url.toString());
+  expect(calls).toEqual([
+    `https://dave.example.com:8443/peer-rpc/card/${node.nodeCode}`,
+    'https://dave.example.com:8443/peer-rpc/invite',
+  ]);
+  expect(await mockTrust.getPeerById(peer.id)).toMatchObject({
+    status: 'invited',
+    publicKey: node.publicKey,
+    hashDomain: node.hashDomain,
+    nodeCaCertPem: node.card.node_ca,
+  });
+});
+
+test('a card_pending friend whose node is still offline waits for the next delay', async () => {
+  const { peer } = await addPendingFriend();
+  const now = new Date('2026-12-16T00:00:00Z');
+  vi.mocked(pinnedRequest).mockRejectedValue(new Error('connect ETIMEDOUT'));
+
+  await deliverCardOnce({ identityService: makeIdentityService(), trustStoreDb: mockTrust, log: fakeLog }, { now });
+
+  const after = await mockTrust.getPeerById(peer.id);
+  expect(after).toMatchObject({ status: 'card_pending', cardFailedAttempts: 1 });
+  expect(after?.cardLastError).toContain('ETIMEDOUT');
+  expect(after?.cardNextAttemptAt?.getTime()).toBe(now.getTime() + CARD_RETRY_DELAYS_MS[0]);
+});
+
+test('a friend whose invite made them trusted during the card fetch stays trusted', async () => {
+  const { node, peer } = await addPendingFriend();
+  vi.mocked(pinnedRequest).mockImplementation(async () => {
+    // The friend's own invite lands while our fetch is on the way.
+    await mockTrust.updatePeer(peer.id, { status: 'trusted', publicKey: node.publicKey, hashDomain: node.hashDomain });
+    return { status: 200, body: JSON.stringify(await node.signedCard()) };
+  });
+
+  await deliverCardOnce({ identityService: makeIdentityService(), trustStoreDb: mockTrust, log: fakeLog });
+
+  expect(vi.mocked(pinnedRequest)).toHaveBeenCalledTimes(1);
+  expect((await mockTrust.getPeerById(peer.id))?.status).toBe('trusted');
 });

@@ -132,6 +132,48 @@ test('POST /peer-rpc/invite from a scanned node makes it trusted, with the card 
   });
 });
 
+test('POST /peer-rpc/invite completes a friend you scanned while their node was offline, keys and all', async () => {
+  const app = await buildTestApp();
+  const peer = await mockDb.addPeer({
+    nickname: 'scanned',
+    publicKey: null,
+    hashDomain: null,
+    endpoints: ['https://198.51.100.1:8443'],
+    nodeCode: friend.nodeCode,
+    status: 'card_pending',
+  });
+  const response = await post(app, '/peer-rpc/invite', friend, await inviteBody(friend));
+
+  await app.close();
+  expect(response.json()).toEqual({ ok: true, mutual: true });
+  expect(mockDb._peers[0]).toMatchObject({
+    id: peer.id,
+    status: 'trusted',
+    publicKey: friend.publicKey,
+    hashDomain: friend.hashDomain,
+    mldsaPublicKey: friend.mldsaPublicKey,
+    nodeCaCertPem: friend.card.node_ca,
+    endpoints: friend.card.endpoints,
+  });
+});
+
+test('POST /peer-rpc/invite from another node leaves a card_pending friend alone', async () => {
+  const app = await buildTestApp();
+  await mockDb.addPeer({
+    nickname: 'scanned',
+    publicKey: null,
+    hashDomain: null,
+    endpoints: ['https://198.51.100.1:8443'],
+    nodeCode: friend.nodeCode,
+    status: 'card_pending',
+  });
+  const response = await post(app, '/peer-rpc/invite', stranger, await inviteBody(stranger));
+
+  await app.close();
+  expect(response.statusCode).toBe(202);
+  expect(mockDb._peers[0]).toMatchObject({ status: 'card_pending', publicKey: null });
+});
+
 test('POST /peer-rpc/invite that makes the friendship mutual sends our card to the friend at once', async () => {
   const app = await buildTestApp();
   const peer = await addScanned(friend);

@@ -237,7 +237,7 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
         headers: outboundHeaders,
         body,
         nodeCaPem: peer.nodeCaCertPem ?? undefined,
-        hashDomain: peer.hashDomain,
+        hashDomain: parsed.hashDomain,
       });
 
       reply.status(peerResponse.statusCode);

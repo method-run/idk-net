@@ -6,7 +6,7 @@ interface Peer {
   id: string;
   nickname: string;
   publicKey: string;
-  status: 'trusted' | 'blocked' | 'invited' | 'invite_failed';
+  status: 'trusted' | 'blocked' | 'invited' | 'invite_failed' | 'card_pending';
   endpoints: string[];
   notes: string | null;
   addedAt: string;
@@ -134,7 +134,9 @@ export function Peers() {
   }
 
   const trusted = peers.filter((p) => p.status === 'trusted');
-  const invited = peers.filter((p) => p.status === 'invited' || p.status === 'invite_failed');
+  const invited = peers.filter(
+    (p) => p.status === 'invited' || p.status === 'invite_failed' || p.status === 'card_pending',
+  );
   const blocked = peers.filter((p) => p.status === 'blocked');
 
   // Loading is mutually exclusive with the sections below: otherwise the four
@@ -225,24 +227,29 @@ export function Peers() {
             {invited.map((p) => (
               <li key={p.id}>
                 <strong>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
-                {p.status === 'invite_failed' && (
+                {(p.status === 'invite_failed' || p.status === 'card_pending') && (
                   <>
                     <InviteRetryStatus peer={p} />{' '}
                     <button onClick={() => action(`/peers/${p.id}/retry`, 'POST', 'Failed to retry')}>Retry</button>
                   </>
                 )}{' '}
-                <button
-                  onClick={() =>
-                    confirmAction(
-                      `Block ${p.nickname}? Their node can not become your friend while blocked.`,
-                      `/peers/${p.id}/block`,
-                      'POST',
-                      'Failed to block',
-                    )
-                  }
-                >
-                  Block
-                </button>{' '}
+                {/* Your node can block only a friend whose node answered "not yet". */}
+                {p.status === 'invited' && (
+                  <>
+                    <button
+                      onClick={() =>
+                        confirmAction(
+                          `Block ${p.nickname}? Their node can not become your friend while blocked.`,
+                          `/peers/${p.id}/block`,
+                          'POST',
+                          'Failed to block',
+                        )
+                      }
+                    >
+                      Block
+                    </button>{' '}
+                  </>
+                )}
                 <button
                   onClick={() =>
                     confirmAction(
