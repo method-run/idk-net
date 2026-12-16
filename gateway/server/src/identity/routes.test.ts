@@ -1175,7 +1175,7 @@ test('the owner prepares a new CA, anyone on the LAN can download it, and the ow
   // Public, like the current CA, so a phone can fetch it with no login.
   const download = await app.inject({ method: 'GET', url: '/identity/ca-cert/next' });
   expect(download.statusCode).toBe(200);
-  expect(download.headers['content-disposition']).toContain('idknet-ca-new.crt');
+  expect(download.headers['content-disposition']).toMatch(/filename="idk-net-[^"]*-ca-new\.crt"/);
   expect(download.body).toContain('BEGIN CERTIFICATE');
   expect(download.body).not.toBe((await app.inject({ method: 'GET', url: '/identity/ca-cert' })).body);
 

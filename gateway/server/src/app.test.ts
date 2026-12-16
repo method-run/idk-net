@@ -523,7 +523,7 @@ test('GET /identity/ca-cert serves the CA cert as a download (open, no auth) onc
   await app.close();
 
   expect(response.statusCode).toBe(200);
-  expect(response.headers['content-disposition']).toContain('idknet-ca.crt');
+  expect(response.headers['content-disposition']).toMatch(/filename="idk-net-[0-9a-f]{8}-[a-z0-9-]+-ca\.crt"/);
   expect(response.body).toContain('BEGIN CERTIFICATE');
 });
 

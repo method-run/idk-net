@@ -117,6 +117,8 @@ test('each new CA has its own name, with the year in it, and a subject key ID', 
   const year = String(new Date().getUTCFullYear());
 
   expect(a.subject).toContain(`alice personal CA ${year}`);
+  // Android lists a CA by its organization, with the name on a second line.
+  expect(a.subject).toContain('O=idk-net');
   expect(a.subject).not.toBe(b.subject);
   expect(a.getExtension(x509.SubjectKeyIdentifierExtension)?.keyId).toMatch(/^[0-9a-f]+$/);
 });

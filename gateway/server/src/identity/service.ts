@@ -473,10 +473,12 @@ export function createIdentityService(options: {
     });
   };
 
-  // Make a personal CA, named after the node. Only the key is secret; the certificate is
+  // Make a personal CA, named after the node's .idknet name. A device shows this name in its
+  // list of CAs. The nickname is "my-node" on every fresh node and can change, so it can not
+  // tell two nodes apart; the .idknet name can. Only the key is secret; the certificate is
   // public (downloadable). The key is encrypted at rest like the node's other private keys.
-  const makeStoredCa = async (nickname: string) => {
-    const ca = await generateCa(`${nickname} personal CA`);
+  const makeStoredCa = async (publicKey: string) => {
+    const ca = await generateCa(`${computeHashDomain(publicKey)}.idknet personal CA`);
     const { encrypted, iv } = encryptPrivateKey(Buffer.from(ca.keyPem, 'utf-8'), encryptionSecret);
     return { certPem: ca.certPem, keyEncrypted: encrypted, keyIv: iv };
   };
@@ -666,7 +668,7 @@ export function createIdentityService(options: {
 
       if (await db.getCurrentCa()) return; // a node keeps its CA until the owner replaces it
 
-      await db.addCurrentCa(await makeStoredCa(row.nickname));
+      await db.addCurrentCa(await makeStoredCa(row.publicKey));
     },
 
     async prepareNextCa() {
@@ -680,7 +682,7 @@ export function createIdentityService(options: {
 
       if (!row) throw new Error('prepareNextCa called before ensureIdentity — no node identity exists');
 
-      const ca = await makeStoredCa(row.nickname);
+      const ca = await makeStoredCa(row.publicKey);
       await db.addNextCa(ca);
       return describeCaForOwner(ca.certPem, new Date());
     },

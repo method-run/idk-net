@@ -340,17 +340,31 @@ test("a refused add shows the node's reason", async () => {
 });
 
 // Answer the road screen's calls, with these CAs for /device-rpc/ca.
-function answerWithCas(cas: { current: string | null; next: string | null; overlapEndsAt: string | null }) {
+function answerWithCas(cas: {
+  current: string | null;
+  next: string | null;
+  overlapEndsAt: string | null;
+  fileName?: string;
+}) {
   vi.mocked(deviceFetch).mockImplementation(async (_url, _key, _method, path) => {
     const body = path === '/device-rpc/ca' ? cas : SERVICES;
     return { ok: true, status: 200, json: async () => body } as unknown as Response;
   });
 }
 
-test('during the overlap, the road screen offers the new CA as a file, with the end date', async () => {
-  answerWithCas({ current: 'NEW PEM', next: null, overlapEndsAt: '2027-01-12T00:00:00Z' });
+test('during the overlap, the road screen offers the new CA as a file named after the node, with the end date', async () => {
+  answerWithCas({
+    current: 'NEW PEM',
+    next: null,
+    overlapEndsAt: '2027-01-12T00:00:00Z',
+    fileName: 'idk-net-abcd1234-home-ca.crt',
+  });
   const createObjectURL = vi.fn(() => 'blob:ca');
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+  const saved: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    saved.push(this.download);
+  });
   render(<DeviceView keyPair={dummyKey} nodeNickname="Home" defaultGatewayUrl={GATEWAY} />);
 
   expect(await screen.findByText(/Your node switched to a new CA/)).toHaveTextContent(
@@ -360,6 +374,8 @@ test('during the overlap, the road screen offers the new CA as a file, with the 
 
   const blob = (createObjectURL.mock.calls[0] as unknown[])[0] as Blob;
   expect(await blob.text()).toBe('NEW PEM');
+  expect(saved).toEqual(['idk-net-abcd1234-home-ca.crt']);
+  click.mockRestore();
 });
 
 test('before the switch, the road screen offers the prepared CA', async () => {

@@ -9,6 +9,7 @@ import { verifyDeviceSignature, isFreshTimestamp } from '../device-crypto/verify
 import { primaryEndpoint } from '../crypto/contact-card.js';
 import { inviteFriend } from '../trust-store/invite.js';
 import { SESSION_COOKIE } from '../constants.js';
+import { caFileIdentity, caFileName } from '../identity/ca-file-name.js';
 
 const DEVICE_SIGNATURE_HEADER = 'x-device-signature';
 const DEVICE_PUBLIC_KEY_HEADER = 'x-device-public-key';
@@ -222,13 +223,20 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
   // the old CA during the overlap, so the phone reaches this with no warning. The CAs are
   // public, but only your trusted devices get them here, as with every road action.
   app.get('/device-rpc/ca', async () => {
-    const [current, next, overlap] = await Promise.all([
+    const [current, next, overlap, fileIdentity] = await Promise.all([
       identityService.getCustomCaCert(),
       identityService.getNextCaCert(),
       identityService.getCaOverlap(),
+      caFileIdentity(identityService),
     ]);
 
-    return { current, next, overlapEndsAt: overlap?.endsAt ?? null };
+    return {
+      current,
+      next,
+      overlapEndsAt: overlap?.endsAt ?? null,
+      // The phone saves the CA under this name, so its Downloads folder tells nodes apart.
+      fileName: caFileName(fileIdentity, next ? 'new' : 'current'),
+    };
   });
 
   // Action: add a friend from their code. The body is the scanned or pasted code text and

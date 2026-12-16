@@ -34,6 +34,9 @@ const NEW_CA_CURVE: CaCurve = 'P-384';
 const HASH_FOR_CURVE: Record<CaCurve, string> = { 'P-256': 'SHA-256', 'P-384': 'SHA-384' };
 // A short random code in each CA name. Two CAs with one name break a cross-signed chain.
 const CA_NAME_CODE_BYTES = 2;
+// The organization in each CA's subject. Android lists a CA by its organization, with the
+// name below it, so idk-net CAs group together. iOS and macOS show only the name.
+const CA_ORGANIZATION = 'idk-net';
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const SERIAL_NUMBER_BYTES = 16;
 
@@ -127,7 +130,7 @@ export async function generateCa(
 
   const cert = await x509.X509CertificateGenerator.createSelfSigned({
     serialNumber: randomSerial(),
-    name: `CN=${name}`,
+    name: `CN=${name}, O=${CA_ORGANIZATION}`,
     notBefore,
     notAfter,
     signingAlgorithm: { name: 'ECDSA', hash: HASH_FOR_CURVE[curve] },

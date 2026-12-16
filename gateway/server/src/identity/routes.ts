@@ -9,6 +9,7 @@ import {
 } from './service.js';
 import type { ConnectivityLoop } from './connectivity-loop.js';
 import { broadcastContactCard } from './broadcast-card.js';
+import { caFileIdentity, caFileName } from './ca-file-name.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { getCaReplacementStatus, listDevicesOnDuckdns, listDevicesWithoutCa } from './ca-status.js';
@@ -134,7 +135,7 @@ export async function registerIdentityRoutes(
 
     return reply
       .header('content-type', 'application/x-pem-file')
-      .header('content-disposition', 'attachment; filename="idknet-ca.crt"')
+      .header('content-disposition', `attachment; filename="${caFileName(await caFileIdentity(identityService))}"`)
       .send(caCertPem);
   });
 
@@ -160,7 +161,10 @@ export async function registerIdentityRoutes(
 
     return reply
       .header('content-type', 'application/x-pem-file')
-      .header('content-disposition', 'attachment; filename="idknet-ca-new.crt"')
+      .header(
+        'content-disposition',
+        `attachment; filename="${caFileName(await caFileIdentity(identityService), 'new')}"`,
+      )
       .send(caCertPem);
   });
 
