@@ -23,7 +23,8 @@
     "docs:fix": "idk-plans fix",
     "docs:tree": "idk-plans tree",
     "docs:site": "idk-plans site --out _site",
-    "docs:publish": "sh scripts/publish-docs-site.sh"
+    "docs:publish": "sh scripts/publish-docs-site.sh",
+    "test:isolation": "sh scripts/check-db-isolation.sh"
   },
   "engines": {
     "node": ">=24.0.0"

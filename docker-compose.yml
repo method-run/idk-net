@@ -58,13 +58,13 @@ services:
     networks:
       idknet:
         ipv4_address: ${IDK_SUBNET_BASE:-10.10.0}.10
+      gateway-db:
 
   gateway-db:
     image: postgres:16-alpine
-    # Bound to loopback so host-local tools (psql, Drizzle Studio) can reach it,
-    # without exposing the DB — default creds and all — on every host interface.
-    ports:
-      - "127.0.0.1:${IDK_GATEWAY_DB_HOST_PORT:-5482}:5432"
+    # No published port. Docker accepts a published port from every Docker network on
+    # the machine, not only from the host, so a port here would let any app container
+    # reach this database. For psql: docker compose exec gateway-db psql -U idk idk_gateway
     environment:
       - POSTGRES_USER=idk
       - POSTGRES_PASSWORD=${IDK_GATEWAY_DB_PASSWORD:-idk}
@@ -76,9 +76,10 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    # Only the gateway can reach this database. It holds your keys and your friends, so
+    # an app on idknet must not reach it, even with the password.
     networks:
-      idknet:
-        ipv4_address: ${IDK_SUBNET_BASE:-10.10.0}.20
+      - gateway-db
 
   guestbook:
     build:
@@ -99,6 +100,7 @@ services:
       - ${IDK_SUBNET_BASE:-10.10.0}.2
     networks:
       idknet:
+      guestbook-db:
 
   guestbook-db:
     image: postgres:16-alpine
@@ -113,9 +115,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    # Only the guestbook can reach its database. Each app gets its own database network.
     networks:
-      idknet:
-        ipv4_address: ${IDK_SUBNET_BASE:-10.10.0}.30
+      - guestbook-db
 
   # Opt-in UPnP sidecar. Enable with: docker compose --profile upnp up -d
   # Asks the local router to forward IDK_HTTPS_PORT (default 8443) automatically,
@@ -163,6 +165,15 @@ networks:
     ipam:
       config:
         - subnet: ${IDK_SUBNET_BASE:-10.10.0}.0/24
+  # One network for each database and the one container that uses it. Docker picks the
+  # subnets. Docker does not route between two bridge networks, so the apps on idknet
+  # can not reach these databases. "internal" also gives them no way out to the internet.
+  gateway-db:
+    driver: bridge
+    internal: true
+  guestbook-db:
+    driver: bridge
+    internal: true
 
 volumes:
   gateway_postgres_data:
