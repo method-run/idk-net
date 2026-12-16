@@ -22,7 +22,7 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
         id: crypto.randomUUID(),
         nickname: data.nickname,
         publicKey: data.publicKey,
-        hashDomain: data.hashDomain ?? '',
+        hashDomain: data.hashDomain ?? null,
         endpoints: data.endpoints,
         tlsFingerprint: data.tlsFingerprint ?? null,
         tlsCaCertPem: data.tlsCaCertPem ?? null,

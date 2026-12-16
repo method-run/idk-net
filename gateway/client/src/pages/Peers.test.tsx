@@ -209,3 +209,23 @@ test('a friend whose node did not answer shows the next try and a Retry button; 
   expect(screen.getByText(/Connection refused/)).toBeInTheDocument();
   expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
 });
+
+test('a friend whose card your node is still fetching shows the wait and Retry, but no Block', async () => {
+  fetchMock.mockImplementation(async () =>
+    res([{ ...TRUSTED, status: 'card_pending', publicKey: null, cardLastError: "Could not reach your friend's node" }]),
+  );
+  render(<Peers />);
+
+  expect(await screen.findByText(/Waiting for December-B's node\./)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Block' })).not.toBeInTheDocument();
+});
+
+test('an add that stored only the code says your node keeps trying', async () => {
+  node(res({ nickname: 'December-B', status: 'card_pending' }, true, 201));
+  render(<Peers />);
+  await scan(FRIEND_CODE);
+  await userEvent.click(screen.getByRole('button', { name: 'Add friend' }));
+
+  expect(await screen.findByText(/Waiting for December-B's node\. Your node keeps trying\./)).toBeInTheDocument();
+});

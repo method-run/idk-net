@@ -195,8 +195,9 @@ export const nodeCas = pgTable('node_cas', {
 export const trustedPeers = pgTable('trusted_peers', {
   id: uuid('id').primaryKey().defaultRandom(),
   nickname: varchar('nickname', { length: 64 }).notNull(),
-  publicKey: text('public_key').notNull().unique(),
-  hashDomain: varchar('hash_domain', { length: 8 }).notNull().default(''),
+  // Null while the friend is card_pending: you have their node code, but not their card.
+  publicKey: text('public_key').unique(),
+  hashDomain: varchar('hash_domain', { length: 8 }),
   endpoints: jsonb('endpoints').notNull().$type<string[]>().default([]),
   status: varchar('status', { length: 20 }).notNull().default('trusted'),
   notes: text('notes'),

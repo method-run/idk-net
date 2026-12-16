@@ -261,28 +261,76 @@ test('POST /peers keeps the friend as invite_failed when the invite fails after 
   expect(response.json().status).toBe('invite_failed');
 });
 
-test("POST /peers stores nothing when the friend's node can not be reached", async () => {
+test("POST /peers keeps the code as card_pending when the friend's node can not be reached", async () => {
   vi.mocked(pinnedRequest).mockReset();
   vi.mocked(pinnedRequest).mockRejectedValue(new Error('Connection refused'));
   const app = await buildTestApp();
   const response = await postCode(app, friend.codeText());
 
   await app.close();
-  expect(response.statusCode).toBe(502);
-  expect(response.json().error).toContain('Could not reach');
-  expect(mockDb._peers).toHaveLength(0);
+  expect(response.statusCode).toBe(201);
+  expect(response.json()).toMatchObject({ status: 'card_pending', nickname: 'alice', publicKey: null });
+  expect(mockDb._peers).toHaveLength(1);
+  expect(mockDb._peers[0]).toMatchObject({
+    nodeCode: friend.nodeCode,
+    endpoints: ['https://203.0.113.20:8443'],
+    hashDomain: null,
+    cardLastError: expect.stringContaining('Could not reach'),
+  });
 });
 
-test('POST /peers stores nothing when the card does not match the code', async () => {
+test('POST /peers keeps only the code when the card does not match it', async () => {
   friendDoor(MUTUAL, () => stranger);
   const app = await buildTestApp();
   const response = await postCode(app, friend.codeText());
 
   await app.close();
-  expect(response.statusCode).toBe(502);
-  expect(response.json().error).toContain('does not match');
-  expect(mockDb._peers).toHaveLength(0);
+  expect(response.statusCode).toBe(201);
+  expect(mockDb._peers[0]).toMatchObject({
+    status: 'card_pending',
+    publicKey: null,
+    mldsaPublicKey: null,
+    nodeCaCertPem: null,
+    cardLastError: expect.stringContaining('does not match'),
+  });
   expect(vi.mocked(pinnedRequest)).toHaveBeenCalledTimes(1);
+});
+
+test('scanning a card_pending friend again takes the new address and adds them at once', async () => {
+  vi.mocked(pinnedRequest).mockReset();
+  vi.mocked(pinnedRequest).mockRejectedValue(new Error('Connection refused'));
+  const app = await buildTestApp();
+  await postCode(app, friend.codeText('https://203.0.113.99:8443'));
+
+  friendDoor(NOT_YET);
+  const response = await postCode(app, friend.codeText());
+
+  await app.close();
+  expect(response.statusCode).toBe(201);
+  expect(mockDb._peers).toHaveLength(1);
+  expect(mockDb._peers[0]).toMatchObject({
+    status: 'invited',
+    publicKey: friend.card.public_key,
+    hashDomain: friend.card.hash_domain,
+    nodeCaCertPem: friend.card.node_ca,
+    cardLastError: null,
+  });
+});
+
+test('Block refuses a card_pending friend, so unblock can not trust a friend with no card', async () => {
+  vi.mocked(pinnedRequest).mockReset();
+  vi.mocked(pinnedRequest).mockRejectedValue(new Error('Connection refused'));
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const added = (await postCode(app, friend.codeText())).json();
+  const response = await app.inject({
+    method: 'POST',
+    url: `/peers/${added.id}/block`,
+    cookies: { idk_session: token },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(400);
 });
 
 test('POST /peers refuses text with no code', async () => {

@@ -4,7 +4,7 @@ import type { IdentityService } from './service.js';
 import type { TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 import { primaryEndpoint, type ContactCard } from '../crypto/contact-card.js';
-import { sendInvite } from '../trust-store/invite.js';
+import { completePendingFriend, fetchFriendCard, sendInvite } from '../trust-store/invite.js';
 
 const UPDATE_PATH = '/peer-rpc/contact-card-update';
 
@@ -62,9 +62,10 @@ export function isBehind(peer: TrustStorePeer, digest: string): boolean {
   return peer.status === 'trusted' && peer.cardConfirmedDigest !== digest;
 }
 
-// A friend whose door did not answer the invite gets the card again, as an invite.
+// A friend whose door did not answer the invite gets the card again, as an invite. A friend
+// whose node did not give its card gets a new fetch, then the invite.
 function needsCard(peer: TrustStorePeer, digest: string): boolean {
-  return isBehind(peer, digest) || peer.status === 'invite_failed';
+  return isBehind(peer, digest) || peer.status === 'invite_failed' || peer.status === 'card_pending';
 }
 
 /**
@@ -76,13 +77,14 @@ function needsCard(peer: TrustStorePeer, digest: string): boolean {
  * @complexity O(n) where n is the number of peers, plus one round-trip per peer sent to
  */
 export async function deliverCardOnce(
-  { identityService, trustStoreDb, log }: CardDeliveryDeps,
+  deps: CardDeliveryDeps,
   options: {
     now?: Date;
     /** Send to this one peer if it needs the card, even when its next try is not due. */
     onlyPeerId?: string;
   } = {},
 ): Promise<BroadcastResult> {
+  const { identityService, trustStoreDb, log } = deps;
   const now = options.now ?? new Date();
   const identity = await identityService.getIdentity();
 
@@ -114,6 +116,17 @@ export async function deliverCardOnce(
   try {
     const results = await Promise.all(
       targets.map(async (peer) => {
+        if (peer.status === 'card_pending') {
+          const error = await fetchAndInvite(deps, peer, nowFriends);
+
+          if (error) {
+            log.warn({ peer: peer.nodeCode, err: error }, 'card delivery: card fetch failed');
+            await recordFailure(trustStoreDb, peer, error, now);
+          }
+
+          return error === null;
+        }
+
         if (peer.status === 'invite_failed') {
           const answer = await sendInvite(
             identityService,
@@ -261,7 +274,7 @@ async function sendCardTo(
       headers: { 'Content-Type': 'application/json', ...headers },
       body,
       nodeCaPem: peer.nodeCaCertPem ?? undefined,
-      hashDomain: peer.hashDomain,
+      hashDomain: peer.hashDomain ?? undefined,
       timeoutMs: PER_PEER_TIMEOUT_MS,
     });
 
@@ -274,6 +287,35 @@ async function sendCardTo(
     const message = err instanceof Error ? err.message : String(err);
     return message.slice(0, MAX_ERROR_LENGTH);
   }
+}
+
+// Fetch a card_pending friend's card from the address in their code, then invite them.
+// Returns null when the card is saved, else a short error for the UI. Adds the friend
+// to nowFriends when the invite finds them already mutual.
+async function fetchAndInvite(
+  deps: CardDeliveryDeps,
+  peer: TrustStorePeer,
+  nowFriends: string[],
+): Promise<string | null> {
+  const address = primaryEndpoint(peer);
+
+  if (!address || !peer.nodeCode) return 'Friend has no address';
+
+  const fetched = await fetchFriendCard(address, peer.nodeCode, PER_PEER_TIMEOUT_MS);
+
+  if (!fetched.ok) return fetched.error.slice(0, MAX_ERROR_LENGTH);
+
+  // The friend's own invite may have brought the card while this fetch was on the way.
+  const current = await deps.trustStoreDb.getPeerById(peer.id);
+
+  if (current?.status !== 'card_pending') return null;
+
+  const result = await completePendingFriend(deps, current, fetched.card, fetched.issuedAt, PER_PEER_TIMEOUT_MS);
+
+  if (!result.ok) return result.error;
+  if (result.status === 'trusted') nowFriends.push(peer.id);
+
+  return null;
 }
 
 // Wait the next delay from CARD_RETRY_DELAYS_MS; the last delay repeats.

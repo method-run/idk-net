@@ -182,7 +182,14 @@ export async function readAddFriendReply(response: Response): Promise<AddFriendR
 
   if (!response.ok) return { ok: false, error: body?.error ?? `Your node answered ${response.status}` };
 
-  const status = body?.status === 'trusted' || body?.status === 'invite_failed' ? body.status : 'invited';
+  // card_pending: your node has the code but not the card yet. To you it is the same wait
+  // as an invite with no answer: your node keeps trying.
+  const status =
+    body?.status === 'trusted'
+      ? 'trusted'
+      : body?.status === 'invite_failed' || body?.status === 'card_pending'
+        ? 'invite_failed'
+        : 'invited';
 
   return { ok: true, status, nickname: body?.nickname ?? '' };
 }
