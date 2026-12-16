@@ -25,8 +25,8 @@ interface AppContextType {
   identity: Identity | null;
   /** True when the node couldn't be reached (e.g. still booting on first plug-in). */
   authError: boolean;
-  /** This install's device key, if enrolled. A key with no password session means the road screen. */
-  deviceKey: CryptoKeyPair | null;
+  /** This install's device key, if enrolled. Undefined while the app reads it, at start. */
+  deviceKey: CryptoKeyPair | null | undefined;
   checkAuth: () => Promise<AuthStatus>;
   refreshIdentity: () => Promise<void>;
 }
@@ -35,7 +35,7 @@ const AppContext = createContext<AppContextType>({
   auth: null,
   identity: null,
   authError: false,
-  deviceKey: null,
+  deviceKey: undefined,
   checkAuth: async () => ({ setup: false, loggedIn: false }),
   refreshIdentity: async () => {},
 });
@@ -48,7 +48,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [authError, setAuthError] = useState(false);
-  const [deviceKey, setDeviceKey] = useState<CryptoKeyPair | null>(null);
+  const [deviceKey, setDeviceKey] = useState<CryptoKeyPair | null | undefined>(undefined);
 
   const refreshIdentity = useCallback(async () => {
     try {
@@ -74,16 +74,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // can offer a retry. A phone with a device key still gets the road screen,
       // because the road screen talks to the gateway URL, not the install address.
       setAuthError(true);
-      setDeviceKey(await findDeviceKey());
       return { setup: false, loggedIn: false };
     }
 
     setAuth(status);
-
-    // No password session at this address? Then look for a device key. With one,
-    // the app is on the road: it shows the road screen and talks to the configured
-    // gateway URL instead of a login page.
-    setDeviceKey(status.loggedIn ? null : await findDeviceKey());
+    // Read the key again: you may have just enrolled this device.
+    setDeviceKey(await findDeviceKey());
 
     try {
       const fetched = await fetchIdentity();
@@ -100,7 +96,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return status;
   }, []);
 
+  // Read the device key at once, without waiting for the home address: with a key,
+  // the app shows the road screen while the home address may take seconds to answer.
   useEffect(() => {
+    void findDeviceKey().then(setDeviceKey);
     checkAuth();
   }, [checkAuth]);
 
