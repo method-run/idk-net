@@ -1,4 +1,4 @@
-// The email before the overlap ends. Three days before the end, when a friend or device
+// The email before the overlap ends. Three days before the end, when a device
 // still has only the old CA, the node emails the owner once. The owner can then extend the
 // overlap, which clears the reminder for the new end.
 
@@ -19,7 +19,7 @@ const CA_REMINDER_BEFORE_MS = 3 * 24 * 60 * 60 * 1000;
  * failed send still counts, and Settings shows the error. Called after each connectivity
  * check. Never throws.
  *
- * @complexity O(f + d) for f friends and d devices, plus one email
+ * @complexity O(d) for d devices, plus one email
  */
 export async function remindAboutCaOverlap(deps: {
   identityService: Pick<IdentityService, 'getCaOverlap' | 'markCaOverlapReminded'>;
@@ -57,7 +57,6 @@ export async function remindAboutCaOverlap(deps: {
 function _reminderEmail(endsAt: Date, status: CaReplacementStatus): { subject: string; text: string } {
   const end = endsAt.toUTCString();
   const notYet = [
-    ...status.friends.filter((f) => !f.hasNewCa).map((f) => `- Friend: ${f.nickname}`),
     ...status.devices
       .filter((d) => d.state === 'not-yet' || d.state === 'not-tested')
       .map((d) => `- Device: ${d.nickname}${d.state === 'not-tested' ? ' (its app can not run the CA test)' : ''}`),
@@ -65,12 +64,11 @@ function _reminderEmail(endsAt: Date, status: CaReplacementStatus): { subject: s
 
   return {
     subject: `[idk-net] Your old CA stops working on ${end}`,
-    text: `Your node is replacing its personal CA. The old CA stops working on ${end}. After that, friends and devices that have only the old CA can not reach your node.
+    text: `Your node is replacing its personal CA. The old CA stops working on ${end}. After that, devices that have only the old CA can not reach your node. Friends' nodes are not affected.
 
 These do not have the new CA yet:
 ${notYet.join('\n')}
 
-A friend's node gets the new CA when it confirms your contact card, so it must come online.
 A phone gets the new CA from the road screen. It shows "has the new CA" after the app opens at home.
 
 To give them more time, open Settings, then Personal CA, and click "Extend by 30 days".`,
