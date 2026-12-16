@@ -2,7 +2,12 @@ import { test, expect, beforeAll, afterAll, vi } from 'vitest';
 import { webcrypto, X509Certificate } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildPeerApp } from '../app.js';
-import { createIdentityService, type IdentityDb, type IdentityService } from '../identity/service.js';
+import {
+  createIdentityService,
+  type IdentityDb,
+  type IdentityService,
+  type PublicIdentity,
+} from '../identity/service.js';
 import { createMockTrustStoreDb, createMockServicesDb } from '../db/test-helpers.js';
 import type { TrustedDevice, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { deviceSigningString } from '../device-crypto/verify.js';
@@ -240,6 +245,8 @@ test('GET /device-rpc/ca gives a trusted device the current CA, the new CA, and 
     getCustomCaCert: async () => 'CURRENT PEM',
     getNextCaCert: async () => null,
     getCaOverlap: async () => ({ endsAt, latestEnd: endsAt, crossSignedPem: 'COPY', remindedAt: null }),
+    getIdentity: async () =>
+      ({ nickname: 'alice', contactCard: { hash_domain: 'abcd1234' } }) as unknown as PublicIdentity,
   });
   await app.ready();
 
@@ -251,7 +258,12 @@ test('GET /device-rpc/ca gives a trusted device the current CA, the new CA, and 
   await app.close();
 
   expect(res.statusCode).toBe(200);
-  expect(res.json()).toEqual({ current: 'CURRENT PEM', next: null, overlapEndsAt: endsAt.toISOString() });
+  expect(res.json()).toEqual({
+    current: 'CURRENT PEM',
+    next: null,
+    overlapEndsAt: endsAt.toISOString(),
+    fileName: 'idk-net-abcd1234-alice-ca.crt',
+  });
   expect(unsigned.statusCode).toBe(401);
 });
 

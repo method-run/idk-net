@@ -582,13 +582,17 @@ test('getCustomCaCert is null before a CA is generated', async () => {
   expect(await service.getCustomCaCert()).toBeNull();
 });
 
-test('ensureCustomCa generates + persists a personal CA (key encrypted at rest), idempotently', async () => {
+test('ensureCustomCa generates + persists a personal CA named after the .idknet name (key encrypted at rest), idempotently', async () => {
   const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
   await service.ensureIdentity();
 
   await service.ensureCustomCa();
   const caCert = await service.getCustomCaCert();
   expect(caCert).toContain('BEGIN CERTIFICATE');
+  const { hash_domain: hashDomain } = (await service.getIdentity())!.contactCard;
+  expect(new X509Certificate(caCert!).subject).toMatch(
+    new RegExp(`^CN=${hashDomain}\\.idknet personal CA \\d{4} [0-9a-f]{4}\\nO=idk-net$`),
+  );
   // The private key is stored encrypted, never as plaintext PEM.
   expect(mockDb._ca.keyEncrypted).toBeTruthy();
   expect(mockDb._ca.keyEncrypted).not.toContain('BEGIN');

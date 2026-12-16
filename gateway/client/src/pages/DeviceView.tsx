@@ -281,14 +281,19 @@ interface NodeCas {
   current: string | null;
   next: string | null;
   overlapEndsAt: string | null;
+  /** Such as "idk-net-56dccf74-my-node-ca-new.crt"; an older node sends none. */
+  fileName?: string;
 }
 
+// An older node sends no file name.
+const FALLBACK_CA_FILE_NAME = 'idk-net-ca-new.crt';
+
 // Save a CA certificate as a file, so the phone can install it from its settings.
-function saveCaFile(pem: string) {
+function saveCaFile(pem: string, fileName: string) {
   const url = URL.createObjectURL(new Blob([pem], { type: 'application/x-x509-ca-cert' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'idknet-ca-new.crt';
+  link.download = fileName;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -322,6 +327,7 @@ function NewCa({ gatewayUrl, keyPair, connected }: { gatewayUrl: string; keyPair
 
   // Before the switch: the prepared CA. During the overlap: the CA now in use.
   const pem = cas?.next ?? (cas?.overlapEndsAt ? cas.current : null);
+  const fileName = cas?.fileName ?? FALLBACK_CA_FILE_NAME;
 
   if (!pem) return null;
 
@@ -336,13 +342,13 @@ function NewCa({ gatewayUrl, keyPair, connected }: { gatewayUrl: string; keyPair
           {new Date(cas!.overlapEndsAt!).toLocaleDateString()}. After that, this phone needs it to reach your node.
         </p>
       )}
-      <button onClick={() => saveCaFile(pem)}>Download the new CA</button>
+      <button onClick={() => saveCaFile(pem, fileName)}>Download the new CA</button>
       <details>
         <summary>How to install it</summary>
         <ul>
           <li>
             Android: open Settings → Security &amp; privacy → More security &amp; privacy → Encryption &amp; credentials
-            → Install a certificate → CA certificate, and pick idknet-ca-new.crt from Downloads.
+            → Install a certificate → CA certificate, and pick {fileName} from Downloads.
           </li>
           <li>
             iPhone or iPad: tap Allow, then open Settings → General → VPN &amp; Device Management and install the
