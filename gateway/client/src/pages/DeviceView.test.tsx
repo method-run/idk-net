@@ -491,3 +491,27 @@ test('when the phone comes back online, the screen signs in again', async () => 
 
   expect(await screen.findByText(/Trusted device — connected/)).toBeInTheDocument();
 });
+
+test('a sign-in that a newer one cancels still shows the answers for the codes it sent', async () => {
+  await idbSet('config', 'heldCodes', [{ codeText: BOB_CODE, nickname: 'bob', heldAt: '2026-12-14T12:00:00Z' }]);
+
+  // Your node answers the code slowly, so the second sign-in starts while the first sends.
+  let answerInvite: (response: Response) => void = () => {};
+  vi.mocked(deviceFetch).mockImplementation(async (_url, _key, _method, path) =>
+    path === '/device-rpc/peer-invite' ? new Promise<Response>((resolve) => (answerInvite = resolve)) : okResponse(),
+  );
+  const { rerender } = render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  await waitFor(() =>
+    expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', { code: BOB_CODE }),
+  );
+
+  // The app learns the node's public address after the screen starts, so it signs in again.
+  rerender(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl="https://node.example:9443" />);
+  answerInvite(friendsReply('trusted'));
+
+  expect(await screen.findByText('You and bob are friends.')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText(/Trusted device — connected/)).toBeInTheDocument());
+  expect(vi.mocked(deviceFetch).mock.calls.filter(([, , , path]) => path === '/device-rpc/peer-invite')).toHaveLength(
+    1,
+  );
+});
