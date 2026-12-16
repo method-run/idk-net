@@ -885,30 +885,32 @@ test('POST /peers/:id/block requires auth', async () => {
   expect(response.statusCode).toBe(401);
 });
 
-test('POST /peers/:id/unblock transitions blocked to trusted', async () => {
-  const app = await buildTestApp();
-  const token = app.jwt.sign({ username: 'owner' });
+test.each(['trusted', 'invited'] as const)(
+  'block, then unblock, gives a %s friend back the same status',
+  async (before) => {
+    const app = await buildTestApp();
+    const token = app.jwt.sign({ username: 'owner' });
+    const peer = await mockDb.addPeer({
+      nickname: 'friend',
+      publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      hashDomain: 'abcd1234',
+      endpoints: ['http://localhost:9999'],
+      nodeCaCertPem: 'node CA',
+      status: before,
+    });
+    const post = (action: string) =>
+      app.inject({ method: 'POST', url: `/peers/${peer.id}/${action}`, cookies: { idk_session: token } });
 
-  const peer = await mockDb.addPeer({
-    nickname: 'blocked-peer',
-    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-    hashDomain: 'abcd1234',
-    endpoints: ['http://localhost:9999'],
-    nodeCaCertPem: 'node CA',
-    status: 'blocked',
-  });
+    await post('block');
+    expect(mockDb._peers[0].status).toBe('blocked');
 
-  const response = await app.inject({
-    method: 'POST',
-    url: `/peers/${peer.id}/unblock`,
-    cookies: { idk_session: token },
-  });
+    const response = await post('unblock');
 
-  await app.close();
-  expect(response.statusCode).toBe(200);
-  expect(response.json().ok).toBe(true);
-  expect(mockDb._peers[0].status).toBe('trusted');
-});
+    await app.close();
+    expect(response.json()).toEqual({ ok: true, status: before });
+    expect(mockDb._peers[0]).toMatchObject({ status: before, statusBeforeBlock: null });
+  },
+);
 
 test('POST /peers/:id/unblock returns 400 for non-blocked peer', async () => {
   const app = await buildTestApp();

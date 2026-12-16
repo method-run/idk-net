@@ -181,7 +181,7 @@ export async function registerTrustStoreAdminRoutes(
         return reply.status(400).send({ error: `Cannot block peer with status '${peer.status}'` });
       }
 
-      await trustStoreDb.updatePeer(id, { status: 'blocked' });
+      await trustStoreDb.updatePeer(id, { status: 'blocked', statusBeforeBlock: peer.status });
       return { ok: true };
     });
 
@@ -197,8 +197,12 @@ export async function registerTrustStoreAdminRoutes(
         return reply.status(400).send({ error: `Cannot unblock peer with status '${peer.status}'` });
       }
 
-      await trustStoreDb.updatePeer(id, { status: 'trusted' });
-      return { ok: true };
+      // Give back the status from before the block, and no more. A friend who had only
+      // "invited" did not add you, so unblock must not make them trusted.
+      const status = peer.statusBeforeBlock === 'trusted' ? 'trusted' : 'invited';
+
+      await trustStoreDb.updatePeer(id, { status, statusBeforeBlock: null });
+      return { ok: true, status };
     });
 
     app.delete('/peers/:id', async (request, reply) => {

@@ -23,6 +23,8 @@ export interface TrustStorePeer {
   tlsFingerprint: string | null;
   tlsCaCertPem: string | null;
   status: PeerStatus;
+  /** The status before a block, which unblock gives back; null when not blocked. */
+  statusBeforeBlock: PeerStatus | null;
   notes: string | null;
   addedAt: Date;
   lastSeen: Date | null;
@@ -86,6 +88,7 @@ export interface TrustStoreDb {
     id: string,
     data: {
       status?: PeerStatus;
+      statusBeforeBlock?: PeerStatus | null;
       nickname?: string;
       notes?: string | null;
       endpoints?: string[];
