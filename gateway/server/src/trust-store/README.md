@@ -19,7 +19,7 @@ tags: [system/gateway/trust-store, feature/connect/add-a-friend/trust-store, con
 # Trust store
 
 <!-- idk-plans:progress:start (generated) -->
-● 100% (25/25) · 5 dropped
+● 100% (26/26) · 5 dropped
 <!-- idk-plans:progress:end -->
 
 The trust store is your node's list of peers. Each entry has the peer's public key, nickname, address and status. When a request comes from another node, the gateway checks the trust store. If the peer is not trusted, the gateway refuses the request.
@@ -66,7 +66,8 @@ stateDiagram-v2
   invited --> trusted: the friend's invite arrives
   invited --> blocked: you block
   trusted --> blocked: you block
-  blocked --> trusted: you unblock
+  blocked --> trusted: you unblock a friend who was trusted
+  blocked --> invited: you unblock a friend who was invited
 ```
 
 A friend's invite never adds a row. It only moves a friend that you added from `invited` to `trusted`. Any peer can be removed (`DELETE`). After removal, you must swap codes again to reconnect.
@@ -81,8 +82,8 @@ A friend's invite never adds a row. It only moves a friend that you added from `
 | `POST /peers` `{code, note?}` | Read the code text (400 when there is none), refuse your own node code (400) and a known node code or key (409). Fetch the friend's card and check it against the node code. When that fails, store only the code as `card_pending`, with the reason in `card_last_error` (201); a new scan of a `card_pending` code takes its new address and tries again. Store the friend as `invited`, send a signed invite, and keep the result status (201). The road screen's invite runs the same steps ([invite.ts](invite.ts)). |
 | `PUT /peers/:id`              | Change the local nickname or notes.                                                                                                                                                                                                                                                                                                             |
 | `POST /peers/:id/retry`       | Send the invite again now, for `invite_failed` only. A failure keeps its place in the retry schedule: 502 with the error and the next try.                                                                                                                                                                                                                                                                      |
-| `POST /peers/:id/block`       | `trusted` or `invited` → `blocked`.                                                                                                                                                                                                                                                                                                             |
-| `POST /peers/:id/unblock`            | `blocked` → `trusted`.                                                                                                                                                                                                                                          |
+| `POST /peers/:id/block`       | `trusted` or `invited` → `blocked`. The node keeps the status from before the block.                                                                                                                                                                                                                                                                                                             |
+| `POST /peers/:id/unblock`            | `blocked` → the status from before the block, `trusted` or `invited`. A friend who never added you stays `invited`.                                                                                                                                                                                                                                          |
 | `POST /peers/:id/send-card`          | Send your current card to a `trusted` peer now, outside the retry schedule. 502 with the error if the send fails.                                                                                                                                               |
 | `DELETE /peers/:id`                  | Remove the peer.                                                                                                                                                                                                                                                |
 
@@ -104,3 +105,4 @@ The card fetch has no certificate check, because the node code checks the card. 
 
 - [x] Require an owner session for all trust-store changes over HTTP ([routes.ts](routes.ts), `requireSessionJson` on `/peers/*`)
 - [x] Send the invite to the friend's node from the road screen too, with the same code as the Peers page ([invite.ts](invite.ts))
+- [x] Unblock gives back the status from before the block, so an invited friend does not become trusted ([routes.ts](routes.ts))
