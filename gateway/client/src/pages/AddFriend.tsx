@@ -3,9 +3,11 @@ import { QrScanner } from './QrScanner.tsx';
 import { MyCode } from './MyCode.tsx';
 import { parseCodeText, type CodeText } from '../lib/code-text.ts';
 
+/** How an add ended. 'held': the phone could not reach your node, and keeps the code to send later. */
+export type AddStatus = 'trusted' | 'invited' | 'invite_failed' | 'held';
+
 /** What the node answered when you added a friend. */
-export type AddFriendReply =
-  { ok: true; status: 'trusted' | 'invited' | 'invite_failed'; nickname: string } | { ok: false; error: string };
+export type AddFriendReply = { ok: true; status: AddStatus; nickname: string } | { ok: false; error: string };
 
 const NOT_A_CODE = 'That is not an idk-net code. It must contain "IDK4:".';
 const OWN_CODE = 'That is your own code. Scan or paste your friend’s code instead.';
@@ -33,7 +35,7 @@ export function AddFriend({
   const [error, setError] = useState('');
   const [done, setDone] = useState<{
     name: string;
-    status: 'trusted' | 'invited' | 'invite_failed';
+    status: AddStatus;
     how: 'scan' | 'paste';
   } | null>(null);
   const ownNodeCode = ownCodeText ? parseCodeText(ownCodeText)?.nodeCode : null;
@@ -146,7 +148,7 @@ function AddResult({
   ownCodeText,
 }: {
   name: string;
-  status: 'trusted' | 'invited' | 'invite_failed';
+  status: AddStatus;
   how: 'scan' | 'paste';
   ownCodeText: string | null;
 }) {
@@ -157,9 +159,9 @@ function AddResult({
   return (
     <div>
       <p role="status">
-        {status === 'invite_failed'
-          ? `Added ${name}. Waiting for ${name}'s node. Your node keeps trying. ${next}`
-          : `${next} You are friends when ${name} adds you too.`}
+        {status === 'invite_failed' && `Added ${name}. Waiting for ${name}'s node. Your node keeps trying. ${next}`}
+        {status === 'invited' && `${next} You are friends when ${name} adds you too.`}
+        {status === 'held' && `Saved. Your phone sends ${name}'s code to your node when it can reach it. ${next}`}
       </p>
       {ownCodeText && <MyCode codeText={ownCodeText} heading="Your code" />}
     </div>
