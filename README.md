@@ -1,7 +1,7 @@
 # idk-net
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 55% (269/484) · 2 blocked · 30 deferred · 45 dropped
+◐ 55% (270/486) · 2 blocked · 29 deferred · 46 dropped
 <!-- idk-plans:progress:end -->
 
 A private, peer-to-peer internet. Each person runs their own node. Only the friends you accept can reach your services. There are no central servers and no accounts on someone else's platform.
@@ -28,9 +28,9 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 <!-- idk-plans:children:start (generated) -->
 - [Vision](./ABOUT.md "vision"): Why idk-net exists, and the experience that it should give people.
 - [How it works](./docs/how-it-works.md "how-it-works"): The story of how the pieces fit together, for a person who will run a node, not change the code.
-- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 56% (245/431) · 17 deferred · 43 dropped
+- [Gateway](./gateway/README.md "gateway"): The front door of your node. It proves who you are, decides who may come in, and sends each request to the right place. ◐ 56% (246/433) · 17 deferred · 43 dropped
 - [Workstreams](./docs/work/README.md "work"): The work we are about to do, cut into independent streams, with the order they land in and what each one waits for.
-- [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 13 deferred · 1 dropped
+- [Services](./services/README.md "services"): The apps and helpers that run next to the gateway. Apps are what you and your friends use. Helpers make your node easier to reach. ◐ 8% (2/25) · 12 deferred · 2 dropped
 - [DNS](./dns/README.md "dns"): Resolves the private .idknet names inside your node. Every .idknet name points to the gateway, so a service can call a friend's service by name. ● 100% (1/1)
 - [Security](./docs/concerns/security.md "security"): Explains how your node decides who may do what. It covers the three ways to prove identity, what a trusted peer may use, and how secrets stay apart. ◐ 77% (21/27) · 2 blocked · 1 dropped
 - [Glossary](./docs/glossary.md "glossary"): The words that idk-net uses in its own way, and the pictures we use to explain them. Other pages link here with a small [?] after a word.
@@ -59,10 +59,10 @@ Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL wit
 The same pages, arranged by what you can do and by cross-cutting concern.
 
 <!-- idk-plans:trees:start (generated) -->
-**Features** ◐ 47% (168/352) · 26 deferred · 39 dropped
+**Features** ◐ 47% (168/353) · 25 deferred · 40 dropped
 
-- Apps ○ 0% (0/21) · 13 deferred
-  - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 13 deferred
+- Apps ○ 0% (0/21) · 12 deferred · 1 dropped
+  - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 12 deferred · 1 dropped
   - [Guestbook](./services/guestbook/README.md "guestbook") ○ 0% (0/1)
 - Connect ◐ 55% (87/157) · 3 deferred · 22 dropped
   - [Add a friend](./docs/features/add-a-friend.md "add-a-friend") ● 100% (33/33) · 5 dropped
@@ -75,22 +75,22 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
 - Safety ○ 0% (0/40)
   - [Backup and restore](./docs/features/backup-restore.md "backup-restore") ○ 0% (0/40)
-- Setup ◐ 60% (81/134) · 10 deferred · 17 dropped
+- Setup ◐ 60% (81/135) · 10 deferred · 17 dropped
   - [First-boot setup](./docs/features/first-boot-setup.md "first-boot-setup") ◐ 42% (16/38) · 10 deferred · 6 dropped
-  - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 67% (65/96) · 11 dropped
+  - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 67% (65/97) · 11 dropped
     - [Admin dashboard](./gateway/client/README.md "admin-dashboard") ◐ 42% (6/14) · 1 dropped
-    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 90% (18/20) · 2 dropped
+    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 85% (18/21) · 2 dropped
 
-**Concerns** ◐ 54% (169/310) · 2 blocked · 6 deferred · 25 dropped
+**Concerns** ◐ 54% (170/312) · 2 blocked · 6 deferred · 25 dropped
 
-- [Security](./docs/concerns/security.md "security") ◐ 68% (114/166) · 2 blocked · 3 deferred · 7 dropped
+- [Security](./docs/concerns/security.md "security") ◐ 68% (115/168) · 2 blocked · 3 deferred · 7 dropped
   - Input safety
-  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 47% (24/51) · 2 dropped
+  - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth") ◐ 46% (24/52) · 2 dropped
     - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
     - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
-    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 90% (18/20) · 2 dropped
-  - Peer auth ◐ 53% (14/26) · 2 deferred · 1 dropped
-    - [Crypto](./gateway/server/src/crypto/README.md "crypto") ◐ 83% (10/12) · 2 deferred · 1 dropped
+    - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 85% (18/21) · 2 dropped
+  - Peer auth ◐ 55% (15/27) · 2 deferred · 1 dropped
+    - [Crypto](./gateway/server/src/crypto/README.md "crypto") ◐ 84% (11/13) · 2 deferred · 1 dropped
     - [Identity](./gateway/server/src/identity/README.md "identity") ◐ 12% (1/8)
     - [Proxy](./gateway/server/src/proxy/README.md "proxy") ◐ 25% (1/4)
     - [Trust store](./gateway/server/src/trust-store/README.md "trust-store") ● 100% (2/2)
@@ -110,7 +110,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Notifications](./gateway/server/src/notification/README.md "notifications") ● 100% (1/1)
   - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar") ● 100% (1/1)
 
-**Workstreams** ◐ 62% (126/203) · 15 deferred · 14 dropped
+**Workstreams** ◐ 61% (126/204) · 14 deferred · 15 dropped
 
 - [Admin on its own door](./docs/work/admin-door.md "work-admin-door") ● 100% (3/3)
   - [Admin door](./docs/features/admin-door.md "admin-door") ● 100% (3/3)
@@ -119,15 +119,15 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [TLS certificates](./gateway/server/src/tls/README.md "tls") ◐ 91% (34/37) · 1 deferred · 2 dropped
 - [No-install path](./docs/work/public-certificate.md "work-public-certificate") ◐ 84% (21/25) · 1 dropped
   - [Let's Encrypt](./gateway/server/src/tls/letsencrypt.md "letsencrypt") ◐ 84% (21/25) · 1 dropped
-- [Take it on the road](./docs/work/on-the-road.md "work-on-the-road") ◐ 71% (59/82) · 10 dropped
+- [Take it on the road](./docs/work/on-the-road.md "work-on-the-road") ◐ 71% (59/83) · 10 dropped
   - [Mobile app (PWA)](./docs/features/mobile-pwa.md "mobile-pwa") ◐ 66% (41/62) · 8 dropped
-  - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 90% (18/20) · 2 dropped
+  - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices") ◐ 85% (18/21) · 2 dropped
 - [Hosting apps](./docs/work/hosting-apps.md "work-hosting-apps") ◐ 75% (6/8) · 1 deferred
   - [Service registry](./gateway/server/src/services/README.md "service-registry") ◐ 75% (6/8) · 1 deferred
 - [Reach your own apps by name](./docs/work/owner-access.md "work-owner-access") ◐ 8% (2/25)
   - [Owner access](./docs/features/owner-access.md "owner-access") ◐ 8% (2/25)
-- [Federated apps](./docs/work/federated-apps.md "work-federated-apps") ○ 0% (0/20) · 13 deferred
-  - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 13 deferred
+- [Federated apps](./docs/work/federated-apps.md "work-federated-apps") ○ 0% (0/20) · 12 deferred · 1 dropped
+  - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon") ○ 0% (0/20) · 12 deferred · 1 dropped
 <!-- idk-plans:trees:end -->
 
 ## Quick Start (Local)

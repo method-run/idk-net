@@ -17,7 +17,7 @@ tags: [system/gateway/crypto, concern/security/peer-auth/crypto]
 # Crypto
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 83% (10/12) · 2 deferred · 1 dropped
+◐ 84% (11/13) · 2 deferred · 1 dropped
 <!-- idk-plans:progress:end -->
 
 This module holds the small, tested functions that the rest of the gateway trusts. They make keys, sign requests, check signatures, and encrypt secrets. Other modules call these functions. They do not do their own cryptography.
@@ -125,21 +125,21 @@ The body hash stops a man in the middle from changing the body while the signatu
 
 ### Verification
 
-[verification.ts](verification.ts) `verifySignature` runs these checks in order. Each failure returns `valid: false` with a reason:
+[verification.ts](verification.ts) `verifyNodeRequest` checks a request from a node. Every door route that a friend's node calls uses it. It runs these checks in order. Each failure returns `valid: false` with a reason:
 
-1. Both headers are present (`missing_header`), and the signature header has a colon (`invalid_format`).
-2. The public key parses (`unknown_key_format`).
-3. The timestamp is at most 5 minutes old (`timestamp_expired`) and at most 60 seconds in the future (`timestamp_future`).
-4. The replay guard reserves the signature header. If it was seen before: `replayed`.
-5. The signature is 64 bytes and verifies over the payload (`signature_invalid`). On any failure after step 4, the reservation is removed, so a bad signature does not stay in the cache.
+1. `X-IDK-Signature-PQ` is present, and there is an ML-DSA-87 key to check it with (`missing_header`). The header is `<timestamp>:<base64>`, and the timestamp is digits only (`invalid_format`).
+2. The replay guard reserves the ML-DSA-87 signature. If it was seen before: `replayed`.
+3. `verifySignature` checks the Ed25519 signature: both headers are present (`missing_header`), the header is `<timestamp>:<base64>` with a digits-only timestamp (`invalid_format`), the public key parses (`unknown_key_format`), the timestamp is at most 5 minutes old (`timestamp_expired`) and at most 60 seconds in the future (`timestamp_future`), and the signature is 64 bytes and verifies over the payload (`signature_invalid`).
+4. Both headers have the same timestamp (`invalid_format`).
+5. The ML-DSA-87 signature verifies over the same payload (`signature_invalid`).
 
-`verifyNodeRequest` checks a request from a node. It runs `verifySignature` for the Ed25519 signature, and then checks the ML-DSA-87 signature over the same payload. It needs both. A missing `X-IDK-Signature-PQ`, or no ML-DSA-87 key to check it with, is `missing_header`. A different timestamp in the two headers is `invalid_format`. A bad ML-DSA-87 signature is `signature_invalid`. Every door route that a friend's node calls uses it.
+On any failure after step 2, the reservation is removed, so a bad request does not block a good one.
 
 Neither function looks at the trust store. The caller gives the keys. For a friend, the ML-DSA-87 key comes from the stored card, so a key that the trust store does not have fails as unsigned (401). For an invite or a card update, the keys come from the card in the body. See [Owner authentication](../auth/README.md "owner-auth"), [Proxy](../proxy/README.md "proxy") and [Peer RPC](../peer-rpc/README.md "peer-rpc").
 
 ### Replay guard
 
-[replay-guard.ts](replay-guard.ts) is an in-memory map of `timestamp:signature` keys. `reserve()` is synchronous, so the check and the record are one step. Without this, many copies of one captured signature sent at the same time could all pass a separate "seen?" check. Entries older than the 5-minute window are swept at most once a minute. The cache is per process and is empty after a restart; the timestamp window limits what a restart allows.
+[replay-guard.ts](replay-guard.ts) is an in-memory map. Each key is the timestamp and the SHA-256 of the decoded ML-DSA-87 signature bytes. Node signs ML-DSA-87 with fresh randomness, so two identical requests in the same second get two keys; the Ed25519 signature is deterministic, and would give one key and drop the second request. ML-DSA-87 is strongly unforgeable, so nobody can make a second valid signature from one they saw. The key uses the decoded bytes, not the header text, so the same signature written another way (for example, without base64 padding) is the same key. A unit test fails if Node starts to sign ML-DSA-87 the same way twice. `reserve()` is synchronous, so the check and the record are one step. Without this, many copies of one captured signature sent at the same time could all pass a separate "seen?" check. Entries older than the 5-minute window are swept at most once a minute. The cache is per process and is empty after a restart; the timestamp window limits what a restart allows.
 
 ### At-rest encryption
 
@@ -170,4 +170,5 @@ Neither function looks at the trust store. The caller gives the keys. For a frie
   - [x] Add the `X-IDK-Signature-PQ` header: the ML-DSA-87 signature over the same string as `X-IDK-Signature`. It is about 6.2 KB in base64, which fits Node's 16 KB limit for headers ([signing.ts](signing.ts))
   - [x] Need both signatures on every door route that a friend's node calls, and refuse a request that has only one (`verifyNodeRequest` in [verification.ts](verification.ts))
   - [ ] Remove `verifyPinnedFingerprint` from [tls-cert.ts](tls-cert.ts), which nothing calls now
+- [x] Key the replay guard on the ML-DSA-87 signature bytes, so two identical requests in one second both pass, and a re-encoded header does not ([verification.ts](verification.ts))
 - [ ] Decide whether to make `hash_domain` longer than 8 hex characters

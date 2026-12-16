@@ -23,7 +23,7 @@ tags:
 # Trusted devices
 
 <!-- idk-plans:progress:start (generated) -->
-◐ 90% (18/20) · 2 dropped
+◐ 85% (18/21) · 2 dropped
 <!-- idk-plans:progress:end -->
 
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
@@ -95,6 +95,7 @@ The warning before you leave the easy mode also uses the CA test. It names each 
 ## Tasks
 
 - [-] Mark `trusted_devices.origin_kind` as audit-only, not used for auth (the column does not land; the key alone identifies a device)
+- [ ] Decide whether device requests need a replay guard. Today they have only the 5-minute time window. Key it on a nonce, not on the signature, because a P-256 ECDSA signature can be changed into a second valid one
 - [x] Check a device's signature, and keep the list of enrolled devices
   - [x] Verify a P-256 signature over the method, path, time, and body, and refuse old timestamps
   - [x] Keep enrolled devices in a table, with a nickname, the public key, and a status
