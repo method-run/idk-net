@@ -20,8 +20,6 @@ export interface TrustStorePeer {
   /** Null while card_pending. */
   hashDomain: string | null;
   endpoints: string[];
-  tlsFingerprint: string | null;
-  tlsCaCertPem: string | null;
   status: PeerStatus;
   /** The status before a block, which unblock gives back; null when not blocked. */
   statusBeforeBlock: PeerStatus | null;
@@ -78,8 +76,6 @@ export interface TrustStoreDb {
       publicKey: string | null;
       hashDomain: string | null;
       endpoints: string[];
-      tlsFingerprint?: string | null;
-      tlsCaCertPem?: string | null;
       status?: PeerStatus;
       notes?: string | null;
     } & PeerCardFields,
@@ -92,8 +88,6 @@ export interface TrustStoreDb {
       nickname?: string;
       notes?: string | null;
       endpoints?: string[];
-      tlsFingerprint?: string | null;
-      tlsCaCertPem?: string | null;
       hashDomain?: string;
       publicKey?: string;
     } & CardDeliveryUpdate &

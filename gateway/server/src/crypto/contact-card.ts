@@ -21,8 +21,6 @@ export interface ContactCard {
   /** The `.idknet` name: the first 8 hex characters of SHA-256 over the Ed25519 key. */
   hash_domain: string;
   endpoints: string[];
-  /** The personal CA (P-384, PEM). Browsers on your devices trust it; friends' nodes do not use it. */
-  tls_ca: string;
   /** The node CA (ML-DSA-87, PEM). Friends' nodes pin it for calls to your door. */
   node_ca: string;
 }
@@ -70,7 +68,6 @@ export function createContactCard(identity: {
   publicKey: string;
   mldsaPublicKey: string;
   endpoints?: string[];
-  caCertPem: string;
   nodeCaCertPem: string;
 }): ContactCard {
   return {
@@ -80,7 +77,6 @@ export function createContactCard(identity: {
     mldsa_public_key: identity.mldsaPublicKey,
     hash_domain: computeHashDomain(identity.publicKey),
     endpoints: identity.endpoints ?? [],
-    tls_ca: identity.caCertPem,
     node_ca: identity.nodeCaCertPem,
   };
 }
@@ -240,10 +236,6 @@ export function validateContactCard(card: unknown): string[] {
 
       if (error) errors.push(error);
     }
-  }
-
-  if (typeof c.tls_ca !== 'string' || !c.tls_ca.includes('-----BEGIN CERTIFICATE-----')) {
-    errors.push('Invalid tls_ca: must be a PEM certificate');
   }
 
   if (typeof c.node_ca !== 'string' || !isMldsaCaCert(c.node_ca)) {

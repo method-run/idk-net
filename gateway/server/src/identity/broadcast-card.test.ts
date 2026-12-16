@@ -45,7 +45,6 @@ function makeIdentityService(): IdentityService {
           mldsa_public_key: 'mldsa87:mock',
           hash_domain: '00000000',
           endpoints: ['https://mynode.example.com:8443'],
-          tls_ca: 'personal CA',
           node_ca: 'node CA',
         },
         nodeCode: 'm'.repeat(64),
@@ -300,7 +299,7 @@ test('cardDigest changes when any field of the card changes', async () => {
 
   expect(cardDigest(card)).toBe(cardDigest({ ...card }));
   expect(cardDigest({ ...card, endpoints: ['https://new.example.com:8443'] })).not.toBe(cardDigest(card));
-  expect(cardDigest({ ...card, tls_ca: 'new CA' })).not.toBe(cardDigest(card));
+  expect(cardDigest({ ...card, node_ca: 'new CA' })).not.toBe(cardDigest(card));
 });
 
 test('a confirmed card is recorded, and the next pass sends nothing', async () => {

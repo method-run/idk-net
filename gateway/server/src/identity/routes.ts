@@ -179,8 +179,8 @@ export async function registerIdentityRoutes(
   app.post('/identity/ca/switch', async (_request, reply) => {
     try {
       const overlap = await identityService.switchToNextCa();
-      // The current leaf is signed by the old CA, so this always signs a new one. The node
-      // then sends friends its card, which now carries the new CA, and they take it at once.
+      // The current leaf is signed by the old CA, so this always signs a new one. The card
+      // does not carry the personal CA, so friends do not notice.
       await refreshServingCert(reply);
       await options.caOverlap?.sync();
       return overlapForOwner(overlap);

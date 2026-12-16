@@ -618,8 +618,6 @@ export function createIdentityService(options: {
 
       effectiveUrl = effectiveUrl || nodeUrl;
       const endpoints = effectiveUrl ? [effectiveUrl] : [];
-      const ca = await db.getCurrentCa();
-
       if (!row.mldsaPublicKey || !row.nodeCaCertPem) {
         throw new Error('The node has no post-quantum key yet — call ensureIdentity first');
       }
@@ -629,8 +627,6 @@ export function createIdentityService(options: {
         publicKey: row.publicKey,
         mldsaPublicKey: row.mldsaPublicKey,
         endpoints,
-        // Every node makes its personal CA at boot; only a test may read the card before.
-        caCertPem: ca?.certPem ?? '',
         nodeCaCertPem: row.nodeCaCertPem,
       });
       const nodeCode = computeNodeCode(row.publicKey, row.mldsaPublicKey);

@@ -204,6 +204,13 @@
       "when": 1805000000000,
       "tag": "0028_status_before_block",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1806000000000,
+      "tag": "0029_drop_dead_peer_tls",
+      "breakpoints": true
     }
   ]
 }

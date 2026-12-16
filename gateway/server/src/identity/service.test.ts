@@ -858,14 +858,14 @@ async function serviceWithNextCa() {
   return { service, oldPem, newPem };
 }
 
-test('switchToNextCa makes the new CA current, puts it on the card, and signs a 30-day copy with the old CA', async () => {
+test('switchToNextCa makes the new CA current, leaves the card alone, and signs a 30-day copy with the old CA', async () => {
   const { service, oldPem, newPem } = await serviceWithNextCa();
 
   const overlap = await service.switchToNextCa();
 
   expect(await service.getCustomCaCert()).toBe(newPem);
   expect(await service.getNextCaCert()).toBeNull();
-  expect((await service.getIdentity())!.contactCard.tls_ca).toBe(newPem);
+  expect((await service.getIdentity())!.contactCard).not.toHaveProperty('tls_ca');
   const copy = new X509Certificate(overlap.crossSignedPem);
   expect(copy.subject).toBe(new X509Certificate(newPem).subject);
   expect(copy.verify(new X509Certificate(oldPem).publicKey)).toBe(true);
