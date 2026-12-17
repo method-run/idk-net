@@ -11,17 +11,30 @@
 
 import crypto from 'node:crypto';
 
+// A signed request is good for five minutes, and at most thirty seconds in the future.
+export const FRESH_WINDOW_MS = 5 * 60 * 1000;
+export const FUTURE_SKEW_MS = 30_000;
+
+// Each request carries a fresh random id: 16 bytes, as 32 lowercase hex characters.
+export const NONCE_PATTERN = /^[0-9a-f]{32}$/;
+
 /**
- * Build the canonical string the client must sign. Same shape as peer-rpc
- * signing (method + path + timestamp + body hash), so reasoning about the
- * two systems stays uniform. Body hash is empty string for no body.
+ * Build the canonical string the client must sign: method, path, time, the
+ * request's random id (nonce), and the body hash ('' for no body). The nonce
+ * lets the node refuse a second use of the same request.
  *
  * @complexity O(n) where n is body length
  */
-export function deviceSigningString(method: string, path: string, ts: number, body: string | null): string {
+export function deviceSigningString(
+  method: string,
+  path: string,
+  ts: number,
+  nonce: string,
+  body: string | null,
+): string {
   const bodyHash = body ? crypto.createHash('sha256').update(body).digest('hex') : '';
 
-  return `${method.toUpperCase()}\n${path}\n${ts}\n${bodyHash}`;
+  return `${method.toUpperCase()}\n${path}\n${ts}\n${nonce}\n${bodyHash}`;
 }
 
 /**
@@ -36,6 +49,7 @@ export function verifyDeviceSignature(opts: {
   method: string;
   path: string;
   ts: number;
+  nonce: string;
   body: string | null;
   signatureHex: string;
 }): { ok: true } | { ok: false; reason: string } {
@@ -56,7 +70,7 @@ export function verifyDeviceSignature(opts: {
     return { ok: false, reason: 'bad signature hex' };
   }
 
-  const signingString = deviceSigningString(opts.method, opts.path, opts.ts, opts.body);
+  const signingString = deviceSigningString(opts.method, opts.path, opts.ts, opts.nonce, opts.body);
   // The PWA signs raw, so we choose the IEEE P1363 format (r || s, 64 bytes
   // for P-256). Node's crypto.verify defaults to DER; we pass dsaEncoding: 'ieee-p1363'
   // to match WebCrypto's output format.
@@ -73,11 +87,11 @@ export function verifyDeviceSignature(opts: {
 /**
  * Reject requests whose timestamp is too far from the node's clock. A signed
  * request is good for five minutes, and at most thirty seconds in the future,
- * so a captured request cannot be replayed later.
+ * so a captured request cannot be replayed later. The nonce store refuses a
+ * replay inside that window.
  *
  * @complexity O(1)
  */
-export function isFreshTimestamp(ts: number, now: number = Date.now(), windowMs = 5 * 60 * 1000): boolean {
-  const FUTURE_SKEW_MS = 30_000;
+export function isFreshTimestamp(ts: number, now: number = Date.now(), windowMs = FRESH_WINDOW_MS): boolean {
   return ts <= now + FUTURE_SKEW_MS && now - ts < windowMs;
 }

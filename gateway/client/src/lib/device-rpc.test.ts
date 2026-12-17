@@ -17,12 +17,14 @@ function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-test('deviceSigningString matches the server contract (METHOD\\npath\\nts\\nbodyHash)', async () => {
-  expect(await deviceSigningString('post', '/device-rpc/login', 1700000000000, null)).toBe(
-    'POST\n/device-rpc/login\n1700000000000\n',
+const NONCE = '0123456789abcdef0123456789abcdef';
+
+test('deviceSigningString matches the server contract (METHOD\\npath\\nts\\nnonce\\nbodyHash)', async () => {
+  expect(await deviceSigningString('post', '/device-rpc/login', 1700000000000, NONCE, null)).toBe(
+    `POST\n/device-rpc/login\n1700000000000\n${NONCE}\n`,
   );
-  const withBody = await deviceSigningString('PUT', '/x', 1, '{"a":1}');
-  expect(withBody.split('\n')[3]).toMatch(/^[0-9a-f]{64}$/); // hex SHA-256 of the body
+  const withBody = await deviceSigningString('PUT', '/x', 1, NONCE, '{"a":1}');
+  expect(withBody.split('\n')[4]).toMatch(/^[0-9a-f]{64}$/); // hex SHA-256 of the body
 });
 
 test('deviceSignedHeaders emits x-device-* and a signature that verifies against the sent JWK', async () => {
@@ -43,9 +45,18 @@ test('deviceSignedHeaders emits x-device-* and a signature that verifies against
     ECDSA,
     importedPub,
     hexToBytes(headers['x-device-signature']),
-    new TextEncoder().encode('POST\n/device-rpc/login\n1700000000000\n'),
+    new TextEncoder().encode(`POST\n/device-rpc/login\n1700000000000\n${headers['x-device-nonce']}\n`),
   );
   expect(ok).toBe(true);
+});
+
+test('each signed request carries a fresh nonce, so the node can refuse a replay', async () => {
+  const keyPair = await generateDeviceKeyPair();
+  const a = await deviceSignedHeaders(keyPair, 'GET', '/device-rpc/services', 1, null);
+  const b = await deviceSignedHeaders(keyPair, 'GET', '/device-rpc/services', 1, null);
+
+  expect(a['x-device-nonce']).toMatch(/^[0-9a-f]{32}$/);
+  expect(b['x-device-nonce']).not.toBe(a['x-device-nonce']);
 });
 
 test('deviceFetch with a null body signs over an EMPTY body hash (regression: not the string "null")', async () => {
@@ -72,7 +83,7 @@ test('deviceFetch with a null body signs over an EMPTY body hash (regression: no
       ECDSA,
       pub,
       hexToBytes(headers['x-device-signature']),
-      new TextEncoder().encode(`POST\n/device-rpc/login\n${ts}\n`),
+      new TextEncoder().encode(`POST\n/device-rpc/login\n${ts}\n${headers['x-device-nonce']}\n`),
     );
     expect(ok).toBe(true);
   } finally {
@@ -86,7 +97,9 @@ test('the signature is bound to the request (a tampered path fails to verify)', 
   const jwk = JSON.parse(headers['x-device-public-key']);
   const importedPub = await crypto.subtle.importKey('jwk', jwk, P256, false, ['verify']);
 
-  const tampered = new TextEncoder().encode('POST\n/device-rpc/peer-invite\n1700000000000\n');
+  const tampered = new TextEncoder().encode(
+    `POST\n/device-rpc/peer-invite\n1700000000000\n${headers['x-device-nonce']}\n`,
+  );
   const ok = await crypto.subtle.verify(ECDSA, importedPub, hexToBytes(headers['x-device-signature']), tampered);
   expect(ok).toBe(false);
 });
