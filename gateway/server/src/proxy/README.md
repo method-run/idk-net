@@ -20,6 +20,8 @@ Your services do not need to know about keys or signatures. A service on your no
 
 The proxy only talks to friends that you trust. A request for any other node fails.
 
+The proxy passes a request through byte for byte: the body, and every header that the service sent. So a federated app's own signature (an ActivityPub HTTP Signature) still checks out on your friend's node.
+
 <details>
 <summary>How it works</summary>
 
@@ -33,6 +35,8 @@ The `Host` header decides the direction. [idknet-host.ts](idknet-host.ts) `parse
 | `<service>.<own hash>.idknet`   | Inbound: verify and route to a local service.   | [inbound.ts](inbound.ts)                        |
 | Other host, path `/<service>/…` | Service prefix proxy, dual auth.                | `registerServiceProxies` in [app.ts](../app.ts) |
 
+On the peer door, the service prefix proxy answers 404 to any `.idknet` Host, such as the bare `<own hash>.idknet`. A friend's node reaches a service only at `<service>.<hash>.idknet`.
+
 ```mermaid
 flowchart LR
   svcA[Alice's service] -->|Host: guestbook.bob-hash.idknet| outA[Alice gateway: outbound]
@@ -42,27 +46,49 @@ flowchart LR
 
 ### Outbound
 
-1. Look up the hash domain in the [Trust store](../trust-store/README.md "trust-store"). Not found or not `trusted`: 502.
-2. Read the body (non-GET/HEAD), at most 1 MB ([body.ts](body.ts)); larger: 413.
-3. Sign method, URL and body with both node keys ([Identity](../identity/README.md "identity"), format on [Crypto](../crypto/README.md "crypto")).
-4. Send to `endpoints[0]` + the same path with `createPinnedHttpRequest` ([Network helpers](../net/README.md "net")). It trusts only the friend's node CA, and asks for the friend's `<hash>.idknet` name (see [TLS certificates](../tls/README.md "tls")). An HTTPS friend with no node CA on file gets 502.
-5. Give up if the peer does not connect within 5 seconds. A node that is off fails fast. Wait at most 30 seconds in all, and read at most 10 MB of response.
-6. Relay the raw bytes. Drop hop-by-hop headers, `content-length` and `set-cookie` (a peer must not set cookies on your gateway's origin). Keep `content-encoding`, because the bytes are still encoded.
+The hook checks only the caller: it must be a container on this node, else 403. `relayToFriend` in [outbound.ts](outbound.ts) does the rest, so the planned egress listener can call it behind its own check.
+
+1. The request target must be a path, else 400. `node.<hash>.idknet` gets 404.
+2. Look up the hash domain in the [Trust store](../trust-store/README.md "trust-store"). Not found or not `trusted`: 502.
+3. Read the body (non-GET/HEAD) as raw bytes, at most 1 MB ([body.ts](body.ts)); larger: 413.
+4. Sign method, URL and the body bytes with both node keys ([Identity](../identity/README.md "identity"), format on [Crypto](../crypto/README.md "crypto")).
+5. Copy the service's headers as they are, with the friend policy in "Which headers cross" below. Then set `Host` (the same name the service asked for), `Content-Length`, and the node signatures.
+6. Send to `endpoints[0]` + the same path with `createPinnedHttpRequest` ([Network helpers](../net/README.md "net")). It trusts only the friend's node CA, and asks for the friend's `<hash>.idknet` name (see [TLS certificates](../tls/README.md "tls")). An HTTPS friend with no node CA on file gets 502.
+7. Give up if the peer does not connect within 5 seconds. A node that is off fails fast. Wait at most 30 seconds in all, and read at most 10 MB of response. Stop the call when the service hangs up. On failure, log the friend, the service, and the reason, and answer 502.
+8. Relay the raw bytes. Drop hop-by-hop headers, `content-length` and `set-cookie` (a peer must not set cookies on your gateway's origin). Keep `content-encoding`, because the bytes are still encoded.
 
 The outbound proxy uses `http.request`, not `fetch`, because Node's `fetch` (undici) drops a custom `Host` header (commit d1775d4).
 
 ### Inbound
 
-1. Host must be `<service>.<own hash>.idknet`, and `service` must be in the service map (else 502). The map is built at boot from the enabled rows of the [Service registry](../services/README.md "service-registry") in [index.ts](../index.ts).
-2. Read the body (1 MB limit).
-3. Require `X-IDK-Signature` and `X-IDK-PublicKey` (else 401).
-4. Look up the key in the [Trust store](../trust-store/README.md "trust-store"), and verify both signatures, `X-IDK-Signature` and `X-IDK-Signature-PQ`, with the friend's two keys ([Crypto](../crypto/README.md "crypto")). An unknown key has no ML-DSA-87 key on file, so it gets 401, the same as a bad signature. A known friend that is not `trusted` gets 403.
-5. Build new request headers from nothing: `x-peer-publickey`, `x-peer-nickname`, and `Content-Type`. No header from the caller is copied, so a caller cannot spoof `x-peer-*`.
-6. Forward to `<service upstream><path>` and relay the response as raw bytes, without `transfer-encoding`, `content-encoding` and `content-length` (fetch already decompressed it).
+1. Host must be `<service>.<own hash>.idknet`, and `service` must be in the service map (else 502). The map is built at boot from the enabled rows of the [Service registry](../services/README.md "service-registry") in [index.ts](../index.ts). Host is read in any case, with or without a trailing dot.
+2. The request target must be a path (origin form), else 400. An absolute URL or a bare authority never reaches the app.
+3. Read the body as raw bytes (1 MB limit).
+4. Require `X-IDK-Signature` and `X-IDK-PublicKey` (else 401).
+5. Look up the key in the [Trust store](../trust-store/README.md "trust-store"), and verify both signatures, `X-IDK-Signature` and `X-IDK-Signature-PQ`, with the friend's two keys ([Crypto](../crypto/README.md "crypto")). An unknown key has no ML-DSA-87 key on file, so it gets 401, the same as a bad signature. A known friend that is not `trusted` gets 403.
+6. Refuse the paths that belong to you, not to federation, with 403 ([friend-paths.ts](friend-paths.ts)). The first path segment must not be `auth` (sign-in), `oauth`, `api` (the client API), `settings`, `admin`, or `metrics` (GoToSocial's Prometheus page). The check decodes the path the way an app does, so `/%61pi/` and `//api` are refused too. Each refusal logs an info line with the friend, the service, and the path.
+7. Copy the friend's headers as they are, with the friend policy in "Which headers cross" below. Then set `Host` (the name the friend asked for, not the upstream address), `Content-Length`, `X-Forwarded-Proto: https`, `x-peer-publickey`, and `x-peer-nickname`. The caller's own `x-peer-*` never pass.
+8. Forward the body bytes to `<service upstream><path>` with `http.request`. Node's `fetch` would change `Host` to the upstream address and decode the response.
+9. Give up after 30 seconds, when the response is over 10 MB, or when the friend hangs up. On failure, log the friend, the service, and the reason, and answer 502. Relay the response as raw bytes, still encoded, without hop-by-hop headers, `content-length`, and `set-cookie` (a friend's node never holds a session in your app).
+
+### Which headers cross
+
+[relay.ts](relay.ts) has two rules:
+
+- **The shared rule** (`withoutHopByHop`) drops hop-by-hop headers (`Connection`, `Keep-Alive`, `Transfer-Encoding`, `Upgrade`, `TE`, `Trailer`, `Proxy-*`), and each header that `Connection` names. Every hop uses it, and both directions use it for responses.
+- **The friend policy** (`friendRequestHeaders`) is for requests between nodes only. A planned route for your own devices needs the app's cookies, so it must use a policy of its own.
+
+The friend policy is a deny list, not an allow list: an app's signature can cover any header, so every header the app sent must arrive. On top of the shared rule, it drops only these:
+
+- `Host`, `Content-Length`, and `Expect`: the relay sets the first two itself, and has already read the body.
+- `Cookie`: a call between nodes carries no browser session, so `idk_session` never leaves your node and never reaches an app.
+- `Forwarded`, `X-Forwarded-*`, and `X-Real-IP`: only the ingress says how a request arrived.
+- `X-HTTP-Method-Override`, `X-Method-Override`, `X-Original-URL`, and `X-Rewrite-URL`: some apps act on these in place of the method or the path. The signatures cover the method and the path, and the refuse list checks the path, so these could turn a signed GET into a DELETE, or reach a refused path.
+- `x-idk-*` and `x-peer-*`: the node signatures and the sender's name. Only the gateway sets them, after the caller's copy is gone.
 
 ### Service prefix proxy
 
-For each service, `/<name>/*` is proxied to the upstream URL with the prefix removed (`GET /guestbook/entries` → `http://guestbook:3001/entries`). Its pre-handler first deletes every incoming `x-peer-*` header, then runs dual auth (see [Owner authentication](../auth/README.md "owner-auth")), then adds `x-peer-*` headers only for a verified peer. It runs on both the peer and admin listeners.
+For each service, `/<name>/*` is proxied to the upstream URL with the prefix removed (`GET /guestbook/entries` → `http://guestbook:3001/entries`). On the peer door, its pre-handler first answers 404 to any `.idknet` Host, and logs a debug line. Then it deletes every incoming `x-peer-*` header, then runs dual auth (see [Owner authentication](../auth/README.md "owner-auth")), then adds `x-peer-*` headers only for a verified peer. It runs on both the peer and admin listeners.
 
 ### Owner `.idknet` routing
 
@@ -76,6 +102,10 @@ Today a request for `<service>.<own hash>.idknet` without a peer signature gets 
 - The outbound proxy dials only trusted peers. This is a network invariant: a local service cannot use the gateway to sign requests to arbitrary hosts.
 - The outbound proxy serves only callers on this node: loopback and the Docker network in `INTERNAL_CIDRS`, but not the bridge gateway address, where published-port traffic can appear. The door that carries it is open to the internet, and the proxy signs as your node, so any other caller gets 403. The check runs before the friend lookup, so a stranger can not learn who your friends are. A service on its own network outside `INTERNAL_CIDRS` (planned for managed apps) needs its own allow rule on the planned egress listener.
 - Services trust `x-peer-*` headers because only the gateway can set them, after it verifies the signature. This depends on services being reachable only on the Docker network (see [Security](../../../../docs/concerns/security.md "security")).
+- The relay passes the body as bytes, never as text. Decoding to text changes any byte that is not valid UTF-8, and an app's `Digest` header covers the exact bytes. The node signature hashes the same bytes. A text body and its UTF-8 bytes hash the same, so the signing format did not change.
+- The service prefix proxy on the peer door refuses `.idknet` names. Its dual auth re-encodes a JSON body and the proxy cuts the `/<service>` prefix, so a federation request would reach the app changed. The admin door keeps `.idknet` names for you.
+- A friend's node can reach the whole app at `<service>.<hash>.idknet`, so the inbound router refuses the paths where you sign in and manage the app. A short refuse list breaks less than a full allow list. One list serves every service; a list for each service in the service registry can replace it.
+- The node signature covers the method, the path, and the body, but not `Host`. So a signed request is not bound to one service: a friend could send the same signed request to another service name. The replay guard stops a second use of the same signature.
 - Timeouts and size limits exist because a slow or hostile peer could otherwise hold a handler open forever or use up the gateway's memory.
 
 </details>

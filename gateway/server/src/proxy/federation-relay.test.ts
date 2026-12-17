@@ -9,11 +9,10 @@ import {
   type ReceivedRequest,
 } from './test-helpers.js';
 
-// The M4.1 go/no-go harness. App A (an ActivityPub instance) sends a signed request
-// through the real gateways to app B. Each test names the fix (F1–F7 on
-// docs/features/mastodon.md) that it checks. A `test.fails` is a red baseline: it states
-// the behavior federation needs, it fails on today's relay, and it turns green (so vitest
-// reports it) when M4.2 fixes the relay. Then change it to a plain `test`.
+// The go/no-go harness for federation. App A (an ActivityPub instance) sends a signed
+// request through the real gateways to app B. Each test names the fix (F1–F7 on
+// docs/features/mastodon.md) that it checks. Mark a new red baseline `test.fails`, and
+// change it to a plain `test` when the relay is fixed.
 
 const INBOX_PATH = '/users/bob/inbox';
 const ACTIVITY_JSON = 'application/activity+json';
@@ -54,7 +53,7 @@ beforeEach(() => {
   });
 });
 
-/** The Host that app A uses for app B today: a service label on node B. */
+/** The Host that app A uses for app B: a service label on node B. */
 function appBHost(): string {
   return `${relay.serviceName}.${relay.nodeB.hashDomain}.idknet`;
 }
@@ -158,7 +157,7 @@ describe('two hops: app A → gateway A → gateway B → app B', () => {
     await relay.sendFromAppA({ ...request, headers: { ...request.headers, 'x-peer-nickname': 'mallory' } });
     const atAppB = onlyAtAppB();
 
-    // M4.2 must keep this: the ingress verifies the node signatures and strips them.
+    // The ingress verifies the node signatures and strips them.
     expect(atAppB.headers['x-peer-publickey']).toBe(relay.nodeA.publicKey);
     expect(atAppB.headers['x-peer-nickname']).toBe('alice');
     expect(atAppB.headers['x-idk-signature']).toBeUndefined();
@@ -166,8 +165,8 @@ describe('two hops: app A → gateway A → gateway B → app B', () => {
     expect(atAppB.headers['x-idk-publickey']).toBeUndefined();
   });
 
-  // F3, outbound: gateway A sends only Host, the node signatures, and Content-Type.
-  test.fails('F3: gateway A passes Signature, Date, Digest, Accept, and User-Agent to gateway B verbatim', async () => {
+  // F3, outbound: gateway A copies the app's headers, so the ones the signature covers arrive.
+  test('F3: gateway A passes Signature, Date, Digest, Accept, and User-Agent to gateway B verbatim', async () => {
     const request = signedInboxPost();
     await relay.sendFromAppA(request);
 
@@ -183,10 +182,10 @@ describe('two hops: app A → gateway A → gateway B → app B', () => {
     expect(atGatewayB.headers['user-agent']).toBe(USER_AGENT);
   });
 
-  // F3, inbound: gateway B builds new headers with only x-peer-* and Content-Type, and
-  // fetch() sets Host to the upstream address. This test calls gateway B directly with
-  // every header present, so it checks the inbound hop alone.
-  test.fails('F3: gateway B passes Host, Signature, Date, and Digest to app B verbatim', async () => {
+  // F3, inbound: gateway B copies the friend's headers and keeps Host as the friend asked
+  // for it. This test calls gateway B directly with every header present, so it checks the
+  // inbound hop alone.
+  test('F3: gateway B passes Host, Signature, Date, and Digest to app B verbatim', async () => {
     const request = signedInboxPost();
     const nodeHeaders = await relay.nodeA.sign('POST', INBOX_PATH, request.body.toString('utf-8'));
 
@@ -206,7 +205,7 @@ describe('two hops: app A → gateway A → gateway B → app B', () => {
   });
 
   // F3: the go/no-go check. Every byte the RSA signature covers must arrive unchanged.
-  test.fails('F3: app B gets the signed request byte for byte, and the RSA signature verifies', async () => {
+  test('F3: app B gets the signed request byte for byte, and the RSA signature verifies', async () => {
     const request = signedInboxPost();
     await relay.sendFromAppA(request);
     const atAppB = onlyAtAppB();
@@ -223,7 +222,7 @@ describe('two hops: app A → gateway A → gateway B → app B', () => {
 
   // F3, GET: a friend's app fetches an actor or an outbox page with a signed GET. The
   // signature covers the path with its query string, and has no Digest.
-  test.fails('F3: a signed GET with a query string reaches app B, and the RSA signature verifies', async () => {
+  test('F3: a signed GET with a query string reaches app B, and the RSA signature verifies', async () => {
     const host = appBHost();
     const path = '/users/bob/outbox?page=true&min_id=01ABC';
     const signed = signCavageRequest({ actor, method: 'GET', path, host, body: null });
@@ -235,14 +234,81 @@ describe('two hops: app A → gateway A → gateway B → app B', () => {
     expect(verifyCavageRequest(atAppB, actor.publicKey)).toEqual({ valid: true });
   });
 
-  // F3, body: both gateways read the body as a UTF-8 string (proxy/body.ts), so bytes
-  // that are not valid UTF-8 become U+FFFD. ActivityPub JSON is UTF-8, so this does not
-  // break inbox POSTs, but the relay must be byte-transparent.
-  test.fails('F3: a body that is not valid UTF-8 reaches app B byte for byte', async () => {
+  // F3, body: both gateways read the body as bytes, never as text, so bytes that are not
+  // valid UTF-8 arrive unchanged.
+  test('F3: a body that is not valid UTF-8 reaches app B byte for byte', async () => {
     const body = Buffer.from([0x7b, 0xff, 0xfe, 0x80, 0x7d]);
     await relay.sendFromAppA(signedInboxPost({ body }));
 
     expect(onlyAtAppB().body.equals(body)).toBe(true);
+  });
+
+  test("gateway B says the request came over HTTPS, and drops the caller's forwarding claims and cookies", async () => {
+    const request = signedInboxPost();
+    await relay.sendFromAppA({
+      ...request,
+      headers: {
+        ...request.headers,
+        'X-Forwarded-For': '203.0.113.9',
+        'X-Forwarded-Proto': 'http',
+        Cookie: 'idk_session=secret',
+      },
+    });
+    const atAppB = onlyAtAppB();
+
+    expect(atAppB.headers['x-forwarded-proto']).toBe('https');
+    expect(atAppB.headers['x-forwarded-for']).toBeUndefined();
+    expect(atAppB.headers.cookie).toBeUndefined();
+    expect(verifyCavageRequest(atAppB, actor.publicKey)).toEqual({ valid: true });
+  });
+
+  test("a friend's node never reaches app B's sign-in, OAuth, client API, settings, or metrics", async () => {
+    for (const path of [
+      '/auth/sign_in',
+      '/oauth/token',
+      '/api/v1/accounts',
+      '/settings/user',
+      '/metrics',
+      '/%61pi/v1/accounts',
+    ]) {
+      const response = await relay.sendFromAppA(signedInboxPost({ path }));
+
+      expect(response.status, path).toBe(403);
+    }
+
+    expect(relay.appB.received).toHaveLength(0);
+  });
+
+  test("gateway B drops app B's set-cookie, so a friend's node never gets a session in the app", async () => {
+    relay.appB.setHandler((_request, res) => {
+      res.writeHead(200, { 'Content-Type': ACTIVITY_JSON, 'Set-Cookie': 'app_session=secret' });
+      res.end('{}');
+    });
+
+    const nodeHeaders = await relay.nodeA.sign('GET', '/users/bob', null);
+    const response = await relay.gatewayB.inject({
+      method: 'GET',
+      url: '/users/bob',
+      headers: { host: appBHost(), ...nodeHeaders },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['set-cookie']).toBeUndefined();
+  });
+
+  test("gateway B relays app B's response bytes still encoded", async () => {
+    const encoded = Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0xff, 0x00]);
+
+    relay.appB.setHandler((_request, res) => {
+      res.writeHead(200, { 'Content-Type': ACTIVITY_JSON, 'Content-Encoding': 'gzip' });
+      res.end(encoded);
+    });
+
+    const response = await relay.sendFromAppA({ method: 'GET', path: '/users/bob', headers: { Host: appBHost() } });
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-encoding']).toBe('gzip');
+    expect(response.body.equals(encoded)).toBe(true);
   });
 
   // F2: gateway B routes only `<service>.<hash>.idknet`. An app lives at its service name,
@@ -254,20 +320,21 @@ describe('two hops: app A → gateway A → gateway B → app B', () => {
     expect(relay.appB.received).toHaveLength(0);
   });
 
-  // F4: gateway B does not route the apex, so `<hash>.idknet` + `/<service>/…` falls into
-  // the `/<service>/` path proxy. Its dual auth re-encodes a JSON body (Digest breaks) and
-  // the proxy strips the prefix (the path breaks). An `application/activity+json` body
-  // gets a 500 there instead. A federation request must never reach app B changed.
-  test.fails('F4: an apex POST to /<service>/… never reaches app B with a changed path or body', async () => {
+  // F4: gateway B does not route the apex, so `<hash>.idknet` + `/<service>/…` reaches the
+  // `/<service>/` path proxy. Its dual auth re-encodes a JSON body (Digest breaks) and the
+  // proxy strips the prefix (the path breaks). So the peer door's path proxy refuses every
+  // `.idknet` name, and the request never reaches app B.
+  test('F4: an apex POST to /<service>/… never reaches app B with a changed path or body', async () => {
     const path = `/${relay.serviceName}${INBOX_PATH}`;
     const request = signedInboxPost({ host: `${relay.nodeB.hashDomain}.idknet`, path });
 
-    await relay.sendFromAppA({ ...request, headers: { ...request.headers, 'Content-Type': 'application/json' } });
+    const response = await relay.sendFromAppA({
+      ...request,
+      headers: { ...request.headers, 'Content-Type': 'application/json' },
+    });
 
-    for (const atAppB of relay.appB.received) {
-      expect(atAppB.url).toBe(path);
-      expect(atAppB.body.equals(ACTIVITY)).toBe(true);
-    }
+    expect(response.status).toBe(404);
+    expect(relay.appB.received).toHaveLength(0);
   });
 
   // F5 is fixed: the replay guard keys on the ML-DSA-87 signature, which is new for each
@@ -298,8 +365,7 @@ describe('two hops: app A → gateway A → gateway B → app B', () => {
     expect(relay.appB.received[0].body.equals(relay.appB.received[1].body)).toBe(true);
   });
 
-  // F6 today: gateway A refuses a request body over 1 MB. This is the current limit,
-  // not a red baseline. Inbox activities are small.
+  // F6: gateway A refuses a request body over 1 MB. Inbox activities are small.
   test('F6: gateway A refuses a request body over 1 MB with 413', async () => {
     const body = Buffer.alloc(ONE_MB + 1, 0x20);
     const response = await relay.sendFromAppA(signedInboxPost({ body }));
@@ -308,7 +374,7 @@ describe('two hops: app A → gateway A → gateway B → app B', () => {
     expect(relay.appB.received).toHaveLength(0);
   });
 
-  // F6 today: gateway A stops reading a friend's response at 10 MB and answers 502.
+  // F6: gateway A stops reading a friend's response at 10 MB and answers 502.
   test('F6: a response over 10 MB from app B gets 502 at app A', async () => {
     relay.appB.setHandler((_request, res) => {
       res.writeHead(200, { 'Content-Type': 'video/mp4' });
@@ -324,9 +390,9 @@ describe('two hops: app A → gateway A → gateway B → app B', () => {
     expect(response.status).toBe(502);
   });
 
-  // F6: gateway B reads the local service response with arrayBuffer() and no cap, so a
-  // hostile or broken app can use up the gateway's memory. M4.2 adds an inbound cap.
-  test.fails('F6: gateway B refuses a response over 10 MB from app B', async () => {
+  // F6: gateway B stops reading the app's response at 10 MB, so a hostile or broken app
+  // can not use up the gateway's memory.
+  test('F6: gateway B refuses a response over 10 MB from app B', async () => {
     relay.appB.setHandler((_request, res) => {
       res.writeHead(200, { 'Content-Type': 'video/mp4' });
       res.end(Buffer.alloc(11 * ONE_MB));

@@ -17,3 +17,13 @@ test('hashBody treats null as empty string', () => {
 test('hashBody treats empty string same as null', () => {
   expect(hashBody('')).toBe(hashBody(null));
 });
+
+test('hashBody gives a string and its UTF-8 bytes the same hash, so the signing contract holds', () => {
+  const text = '{"summary":"Grüße, 你好"}';
+  expect(hashBody(Buffer.from(text, 'utf-8'))).toBe(hashBody(text));
+});
+
+test('hashBody hashes bytes that are not valid UTF-8 as they are', () => {
+  const bytes = Buffer.from([0x7b, 0xff, 0xfe, 0x80, 0x7d]);
+  expect(hashBody(bytes)).not.toBe(hashBody(bytes.toString('utf-8')));
+});

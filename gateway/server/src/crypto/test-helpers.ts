@@ -18,7 +18,7 @@ export interface TestNode {
   card: ContactCard;
   keys: NodeSigningKeys;
   /** Sign a request as this node, with both keys. */
-  sign(method: string, path: string, body: string | null, timestamp?: number): Promise<SignedHeaders>;
+  sign(method: string, path: string, body: string | Buffer | null, timestamp?: number): Promise<SignedHeaders>;
   /** This node's card, signed. Overrides change the card before it is signed. */
   signedCard(overrides?: Partial<ContactCard>, issuedAt?: Date): Promise<SignedCard>;
   /** The code text that this node's QR code shows. */

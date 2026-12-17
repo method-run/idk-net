@@ -25,16 +25,28 @@ export interface ParsedIdknetHost {
 }
 
 /**
+ * The host name from a Host header: no port, no trailing dot, in lower case. DNS names
+ * are not case-sensitive, so `Social.ABCD1234.idknet.` is the same name as
+ * `social.abcd1234.idknet`.
+ *
+ * @complexity O(n) where n is the length of the Host header
+ */
+function _normalizeHostName(host: string): string {
+  return host.split(':')[0].toLowerCase().replace(/\.$/, '');
+}
+
+/**
  * Parse the hash domain (and optional service subdomain) from an .idknet Host header.
  * Handles a bare hash (abcd1234.idknet) and a service subdomain (svc.abcd1234.idknet);
- * strips any :port. Returns null for non-.idknet hosts or more than two labels.
+ * strips any :port and a trailing dot, and reads the name in lower case. Returns null for
+ * non-.idknet hosts or more than two labels.
  * The single parser for both the outbound proxy (accepts bare or service) and the
  * inbound router (which additionally requires `service` to be present).
  *
  * @complexity O(1)
  */
 export function parseIdknetHost(host: string): ParsedIdknetHost | null {
-  const hostOnly = host.split(':')[0];
+  const hostOnly = _normalizeHostName(host);
 
   if (!hostOnly.endsWith(IDKNET_SUFFIX)) return null;
 
@@ -50,6 +62,23 @@ export function parseIdknetHost(host: string): ParsedIdknetHost | null {
   }
 
   return null;
+}
+
+/**
+ * Tell if a Host header names any `.idknet` name, in any case, with or without a port or
+ * a trailing dot, and with any number of labels. Wider than parseIdknetHost on purpose:
+ * it is a guard, so a name that parseIdknetHost refuses (such as `A.B.<hash>.IDKNET`)
+ * still counts. Used by the peer door to keep `.idknet` names out of the `/<service>/`
+ * path proxy.
+ *
+ * @complexity O(n) where n is the length of the Host header
+ */
+export function isIdknetName(host: string | undefined): boolean {
+  if (!host) return false;
+
+  const hostOnly = _normalizeHostName(host);
+
+  return hostOnly === IDKNET_SUFFIX.slice(1) || hostOnly.endsWith(IDKNET_SUFFIX);
 }
 
 /**

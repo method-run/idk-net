@@ -3,7 +3,8 @@ import { Readable } from 'node:stream';
 import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
-import { collectBody } from '../proxy/body.js';
+import { collectBodyText } from '../proxy/body.js';
+import { RELAY_MAX_REQUEST_BYTES } from '../proxy/relay.js';
 import { SESSION_COOKIE } from '../constants.js';
 
 /**
@@ -150,7 +151,7 @@ export function createDualAuthMiddleware(
         } else if (request.body instanceof Readable) {
           // @fastify/http-proxy sets body to the raw stream — consume it
           try {
-            rawBody = await collectBody(request.body);
+            rawBody = await collectBodyText(request.body, RELAY_MAX_REQUEST_BYTES);
           } catch {
             return reply.status(413).send({ error: 'Request body too large' });
           }

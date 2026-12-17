@@ -272,7 +272,7 @@ function identityServiceFor(node: TestNode, nodeSignatures: SignedHeaders[]): Id
 
   return {
     ...createIdentityService({ db: stubDb, encryptionSecret: JWT_SECRET }),
-    async signRequest(method: string, path: string, body: string | null) {
+    async signRequest(method: string, path: string, body: string | Buffer | null) {
       const signed = await node.sign(method, path, body);
 
       nodeSignatures.push(signed);

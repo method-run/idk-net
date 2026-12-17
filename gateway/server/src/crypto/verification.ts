@@ -98,7 +98,7 @@ export interface VerificationResult {
 export async function verifySignature(
   method: string,
   path: string,
-  body: string | null,
+  body: string | Buffer | null,
   signatureHeader: string | undefined,
   publicKeyHeader: string | undefined,
   timeWindowSeconds: number = DEFAULT_TIME_WINDOW_SECONDS,
@@ -174,7 +174,7 @@ export interface NodeSignatureHeaders {
 export async function verifyNodeRequest(
   method: string,
   path: string,
-  body: string | null,
+  body: string | Buffer | null,
   headers: NodeSignatureHeaders,
   keys: { ed25519PublicKey: string; mldsaPublicKey: string | null },
   replayGuard: ReplayGuard = defaultReplayGuard,
