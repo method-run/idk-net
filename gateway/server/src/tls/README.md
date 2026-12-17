@@ -54,7 +54,7 @@ If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md
 
 The node then leaves out each DNS name outside the CA's name limit (below): Duck DNS names, a domain in the node URL, and extra names outside `.local` and `.home.arpa`. One such name would make devices refuse the whole leaf. It logs each name it leaves out. Let's Encrypt serves the Duck DNS names in the easy mode.
 
-**The name limit.** A new personal CA carries a critical name constraint. It may sign DNS names under `idknet`, `localhost`, `local`, and `home.arpa`, and any IP address, because the constraint lists no IP rule. Your devices refuse any other DNS name from it, so a stolen CA key can not fake a real website to them. It can still fake `.idknet` names, but only to a device whose DNS points `.idknet` at the attacker. All of `.idknet` is allowed, not only this node's hash, so the planned per-friend leaves can work. The cross-signed copy carries the same limit. A CA made before the limit gets the `no-name-limit` warning in Settings; replace it to get the limit. Some platforms may ignore a name limit on an installed root; they are then no worse off than with no limit.
+**The name limit.** A new personal CA carries a critical name constraint. It may sign DNS names under `idknet`, `localhost`, `local`, and `home.arpa`, and any IP address, because the constraint lists no IP rule. Your devices refuse any other DNS name from it, so a stolen CA key can not fake a real website to them. It can still fake `.idknet` names, but only to a device whose DNS points `.idknet` at the attacker. All of `.idknet` is allowed, not only this node's hash, so the planned per-friend leaves can work. The cross-signed copy carries the same limit. A CA made before the limit gets the `no-name-limit` warning in Settings; replace it to get the limit. Android ignores the limit on a CA you install: Chrome and Vivaldi on a Pixel accept a name outside it. An Android phone is then no worse off than with no limit. macOS and iPadOS enforce it.
 
 **Re-signing while the node runs.** The node signs a new leaf when the current one is not signed by the CA, has fewer than 30 days left, misses a SAN, or has one the node no longer has, such as a Duck DNS name after you disconnect Duck DNS. It checks at boot, after each connectivity check (every 5 minutes), and as soon as you save an address or disconnect Duck DNS in Settings ([serving-cert-refresh.ts](serving-cert-refresh.ts)). Both running doors get the new leaf at once, with no restart. The doors close their idle connections, and the reply to a save closes its own, so a browser meets the new leaf on its next call. A browser that clicked past the warning accepted only the old leaf, so its calls then fail. Settings checks this after each save, and asks you to reload and accept the warning again ([Settings.tsx](../../../client/src/pages/Settings.tsx)). The name check that picks Let's Encrypt stays. The contact card does not carry the leaf, so friends' nodes see no change.
 
@@ -135,15 +135,17 @@ The overlap lasts 30 days. You can end it early or extend it. An extension signs
   - [x] Drop names the node no longer has, such as the Duck DNS names after you disconnect Duck DNS. Today the node re-signs only when the leaf misses a name, so an old name stays in it
   - [x] Swap the new leaf into the running doors without a restart, and keep the name check that picks Let's Encrypt ([door-certs.ts](door-certs.ts))
   - [ ] Keep leaves short (weeks, not 397 days) once the scheduled re-sign works
-- [/] Show the CA in Settings, and make new CAs with P-384
+- [x] Show the CA in Settings, and make new CAs with P-384
   - [x] Keep the node's CAs in a table with a role, and move the `custom_ca_*` columns into it, so an existing node keeps its CA
   - [x] Make new CAs and the leaves they sign with P-384, and sign with the curve and hash of the issuer's key, not a fixed P-256 and SHA-256
   - [x] Give each new CA its own name, with the year in it, and a subject key ID, and put the authority key ID in each leaf. Two CAs with the same name break the cross-signed path. Never give a CA a path length limit, because it breaks the cross-signed path too
   - [x] Give each new CA a critical DNS name limit (`idknet`, `localhost`, `local`, `home.arpa`; IP addresses open), copy it into the cross-signed copy, leave names outside it off the leaf, and warn in Settings about a CA with no limit ([custom-ca.ts](custom-ca.ts) `dnsNameAllowed`, [service.ts](../identity/service.ts))
-  - [/] Check that browsers accept a leaf inside the name limit from an installed CA, and refuse one outside it
+  - [x] Check that browsers accept a leaf inside the name limit from an installed CA, and refuse one outside it
     - [x] macOS Safari, iPadOS Safari, and Chrome on Android accept a leaf inside the limit
-    - [ ] Chrome and Firefox on a Mac accept a leaf inside the limit
-    - [ ] Each browser refuses a leaf for a name outside the limit
+    - [x] Safari, Chrome, and Firefox on a Mac accept `localhost`, a DNS name inside the limit
+    - [x] Safari, Chrome, and Firefox on a Mac refuse a leaf for `lvh.me`, a name outside the limit that points to 127.0.0.1. The node's own CA signed the leaf, in a one-time script
+    - [x] iPadOS Safari accepts `<mac>.local`, a name inside the limit, and refuses a leaf for `<lan-ip>.sslip.io`, a name outside it
+    - [x] Chrome and Vivaldi on Android (a Pixel) accept a leaf for a name outside the limit: Android ignores the limit
   - [x] Show the CA's key type, start date, and end date in Settings
   - [x] Show install steps for a Mac, an iPhone or iPad, and Android under each CA download, and say that iOS installs the CA on one Settings page and trusts it on another ([CaInstallSteps.tsx](../../../client/src/pages/CaInstallSteps.tsx))
   - [x] Warn in Settings and on the dashboard when the key type is older than P-384, or the CA runs out within a year
