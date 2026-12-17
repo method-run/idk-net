@@ -3,7 +3,7 @@ id: owner-access
 title: Owner access
 summary: >-
   Planned: open your own services at your node's permanent `<hash>.idknet` name from your trusted devices.
-  It will work at home through LAN DNS and on the road through a WireGuard tunnel.
+  It will work at home and on the road through a WireGuard tunnel to your node.
 parent: proxy
 parents:
   feature: connect
@@ -20,9 +20,9 @@ tags: [system/gateway/proxy/owner-access, feature/connect/owner-access, concern/
 
 You host apps on your node, such as a social server. You want to open them from your laptop and your phone at their real name, `<hash>.idknet`, at home and when you travel. This page is the plan for that.
 
-idk-net does not rewrite each app and does not ship a client for each app. Your trusted devices learn to find `.idknet` names instead. At home, your LAN DNS answers them. On the road, a personal WireGuard tunnel to your own node answers them. No third party is in the path. When the name resolves, every app works as it was built: web pages, API, media, sign-in, and live updates.
+idk-net does not rewrite each app and does not ship a client for each app. Your trusted devices learn to find `.idknet` names instead. A personal WireGuard tunnel to your own node answers them, at home and on the road. No third party is in the path. When the name resolves, every app works as it was built: web pages, API, media, sign-in, and live updates.
 
-Each device trusts your node's certificate authority one time, in one guided step. The same step gives the device `.idknet` name lookup and, later, the tunnel. Apps that have their own login keep using it. idk-net only finds and routes the traffic.
+Each device trusts your node's certificate authority one time, in one guided step. The same step gives the device the tunnel, and the tunnel gives it `.idknet` name lookup. Apps that have their own login keep using it. idk-net only finds and routes the traffic.
 
 <details>
 <summary>How it works</summary>
@@ -33,25 +33,25 @@ The "two-origin problem" (an app's absolute URLs point at `<hash>.idknet`, but a
 
 ```mermaid
 flowchart LR
-  home[Device at home] -- "LAN DNS: .idknet → node LAN IP" --> listener[Owner listener on LAN / tunnel]
-  road[Device on the road] -- "WireGuard tunnel, DNS pushed: .idknet → node tunnel IP" --> listener
+  home[Device at home] -- "WireGuard tunnel, DNS pushed: .idknet → node tunnel IP" --> listener[Owner listener on the tunnel]
+  road[Device on the road] -- "same tunnel, same address" --> listener
   listener -- "svc.hash.idknet" --> app[Hosted app, own login]
 ```
 
-### Two contexts
+### One way in: the tunnel
 
-**Home, or a network you control.** The node will serve `<svc>.<hash>.idknet` on a LAN-reachable listener with a leaf that carries the `.idknet` names (the planned SANs are on the [TLS certificates](../../gateway/server/src/tls/README.md "tls") page). Offer two resolution options:
+A personal **WireGuard tunnel to the owner's own node** is the way in on every device, at home and on the road. The endpoint is the node, so there is no third party (a Tailscale-style coordination server would only be an opt-in variant). The tunnel carries only traffic to the node, and it pushes a DNS server: the node's tunnel IP, which answers `.idknet`. At home, the device reaches the node's public address through the router's NAT loopback. The admin panel issues the tunnel as a QR code, reusing the enrollment-QR flow planned for [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices"). The node serves `<svc>.<hash>.idknet` on the tunnel with a leaf that carries the `.idknet` names (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")).
 
-- **Node as LAN resolver.** Point the router's DNS, or a DHCP option, at the node's CoreDNS. CoreDNS answers `.idknet` with the node's **LAN IP**. Today [DNS](../../dns/README.md "dns") answers with the Docker-internal gateway address `10.10.0.10`, which only works on the Docker bridge. Zero per-device setup; every LAN device resolves.
-- **Per-machine installer.** Write `/etc/resolver/idknet` on macOS (a per-TLD resolver pointing at the node IP), or the systemd-resolved (Linux) or NRPT (Windows) equivalent. Works on any network, one device at a time. Cleaner than `/etc/hosts`: it covers every subdomain and is scriptable.
+Two shortcuts stay for a computer at home:
 
-**On the road, or a network you do not control.** A personal **WireGuard tunnel to the owner's own node**. The endpoint is the node, so there is no third party (a Tailscale-style coordination server would only be an opt-in variant). The tunnel pushes a DNS route: `.idknet` → the node's tunnel IP. The road then behaves like home. The admin panel issues the tunnel as a QR profile, reusing the enrollment-QR flow planned for [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices").
+- **Per-machine resolver file.** Write `/etc/resolver/idknet` on macOS (a per-TLD resolver pointing at the node), or the systemd-resolved (Linux) or NRPT (Windows) equivalent. It covers every subdomain and is scriptable.
+- **Node as LAN resolver (deferred).** Point the router's DNS, or a DHCP option, at the node's CoreDNS, which answers `.idknet` with the node's **LAN IP**. Today [DNS](../../dns/README.md "dns") answers with the Docker-internal gateway address `10.10.0.10`, which only works on the Docker bridge. Every LAN device then depends on the node for every name.
 
-**Node IP changes.** WireGuard roaming is asymmetric. The node learns a roaming client's new address by itself, but a remote client does **not** learn the node's new address. A home-IP change while you are away breaks the tunnel, like a stale PWA gateway URL. The fix reuses existing machinery: the node's IP-change detection ([Network helpers](../../gateway/server/src/net/README.md "net")) and out-of-band address discovery (contact cards, phones-home) give the device the new endpoint. The device updates its WireGuard `Endpoint` and re-handshakes, with no trip home. Caveat: the information is available, but a seamless update may need a thin companion app (the stock WireGuard apps need a manual edit or a re-imported QR) or a proactive push on the IP-change alert that [Notifications](../../gateway/server/src/notification/README.md "notifications") already sends. Do **not** use a DNS-hostname endpoint: that means DDNS (rejected), and WireGuard only re-resolves at bring-up anyway. idk-net's own decentralized reachability is the coordination layer that plain WireGuard lacks.
+**Node IP changes.** WireGuard roaming is asymmetric. The node learns a roaming client's new address by itself, but a remote client does **not** learn the node's new address. A home-IP change while you are away breaks the tunnel, like a stale PWA gateway URL. The fix reuses existing machinery: the node's IP-change detection ([Network helpers](../../gateway/server/src/net/README.md "net")) and out-of-band address discovery (contact cards, phones-home) give the device the new endpoint. The device updates its WireGuard `Endpoint` and re-handshakes, with no trip home. Caveat: the information is available, but a seamless update may need a thin companion app (the stock WireGuard apps need a manual edit or a re-imported QR) or a proactive push on the IP-change alert that [Notifications](../../gateway/server/src/notification/README.md "notifications") already sends. An owner who chose Duck DNS can use that name as the endpoint: the apps look it up each time the tunnel starts. Without Duck DNS, the endpoint is an IP address. idk-net's own decentralized reachability is the coordination layer that plain WireGuard lacks.
 
 ### One enrollment step
 
-The target: **enroll once → the device reaches every service natively at `.idknet`, home and abroad.** One enrollment provisions the device credential, CA trust, and resolution config (a WireGuard profile for the road plus the home-resolver installer or auto-config). None of the three is on main yet; the device credential and CA trust are planned on [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices") and [TLS certificates](../../gateway/server/src/tls/README.md "tls"). The owner already accepted "enroll a trusted device from home"; this rides that same step.
+The target: **enroll once → the device reaches every service natively at `.idknet`, home and abroad.** One enrollment provisions the device credential, CA trust, and resolution config (a WireGuard profile). None of the three is on main yet; the device credential and CA trust are planned on [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices") and [TLS certificates](../../gateway/server/src/tls/README.md "tls"). The owner already accepted "enroll a trusted device from home"; this rides that same step.
 
 ### Certificates and device trust
 
@@ -63,7 +63,7 @@ The hard step is the device *trusting* that CA, and there is no in-app flow for 
 |---|---|
 | iOS | Install the profile, then turn on *Settings → General → About → Certificate Trust Settings* |
 | macOS, Windows, Linux | Admin-authenticated install (sudo / UAC) |
-| Android | Warned manual import |
+| Android | Warned manual import; Android ignores the CA's name limit |
 
 A tool that silently installed a trusted root would be an anti-pattern. Trusting a CA that can vouch for any `.idknet` name is a good informed-consent moment. So the goal is to make that one step **clear and single**:
 
@@ -97,6 +97,67 @@ For an app with its own login, idk-net only resolves and routes. Authless servic
 </details>
 
 <details>
+<summary>Decisions and findings</summary>
+
+### Decided
+
+- **WireGuard is the way into services on every device**, at home and on the road. One way in is easier to explain and to secure. Each device installs the official WireGuard app and scans a QR code from the admin panel. The tunnel can turn on by itself when an app needs it.
+- **The tunnel carries only traffic to the node.** Websites and other traffic go direct. The tunnel config sets this (`AllowedIPs` lists the node's tunnel address only).
+- **Each device still trusts the personal CA one time,** for the HTTPS certificates.
+- **Your home router sends a home device to the node's public address** (NAT loopback works). So the tunnel uses the same address at home and on the road.
+- **The Mac resolver file stays as a shortcut** for a computer at home. It is not the main path.
+
+### Proven on a Mac
+
+One file, `/etc/resolver/idknet`, sends only `.idknet` lookups to a chosen DNS server. With it, `https://<hash>.idknet:8444/admin/` opens with no warning in Safari, Firefox, and a Chromium browser. All three use the system lookup: their secure-DNS settings do not skip it. The node's leaf already carries `<hash>.idknet` and `*.<hash>.idknet` under the personal CA.
+
+### Name lookups through the tunnel
+
+The official WireGuard apps have no setting for "look up only `.idknet` here". While the tunnel is on, they send **every** name lookup to the tunnel's DNS server, the node. The node answers `.idknet` and passes other names on. A test with a Pixel and an iPad confirmed this on both: the tunnel carried only traffic to the node, but every lookup went to the node.
+
+- **The cost:** when the node is down, or its public address changes, the device can not look up any name. Most apps stop until you turn the tunnel off. The test showed this on both phones.
+- **Privacy does not change.** Your own node sees the names, and then your usual resolver sees them, as before.
+- **The Mac has another way:** a tunnel config with no DNS server, plus the resolver file. Only `.idknet` lookups then go to the node.
+- **The iPhone has another way:** a profile with a DNS setting for `.idknet` only. Apple requires DNS over TLS or DNS over HTTPS for it, so the node must serve one of them. The profile can ride with the CA in one `.mobileconfig`.
+- **Android has no other way.** It has no DNS setting for one domain.
+
+**The node must answer "do you have encrypted DNS?" itself.** A device asks its DNS server for `_dns.resolver.arpa` to find an encrypted version of it. If the node passes that question on, the outside resolver names itself, and the device may move every lookup there and stop asking the node. The node answers "no such name" for `resolver.arpa`.
+
+**A second DNS server in the tunnel config** (the node first, then a public resolver) gave these results:
+
+| | iPad | Android (Pixel) |
+|---|---|---|
+| Node up | `.idknet` and other names work | `.idknet` fails while Private DNS is on (the default): Android sends every lookup to the public resolver, which offers encrypted DNS |
+| Node down | Other names work; `.idknet` fails | Other names work |
+| Node back up | `.idknet` fails until you turn the tunnel off and on, because the device keeps the public resolver's "no such name" | — |
+
+So the second DNS server helps on an iPhone or iPad, and breaks `.idknet` on Android.
+
+Other ways to soften the cost:
+
+- **A Duck DNS name as the tunnel's address,** for owners who chose Duck DNS. The apps look up the name each time the tunnel starts, so a new public address does not break the tunnel.
+- **Turn the tunnel on only for `.idknet`.** An iPhone profile can start the tunnel only when an app connects to an `.idknet` name. Android has no such rule. Not tested.
+- **Our own phone app** with a resolver on the phone, as Tailscale does. It is the only clean fix on Android. Most work; later, if needed.
+
+### Setup notes from the test
+
+- **On iOS, the "Allow" button for a new VPN configuration is on the left,** and "Don't Allow" is on the right. Tapping "Don't Allow" gives the error "Reading or writing the configuration failed". The walkthrough must say "tap Allow".
+- **The Mac WireGuard app imports a file only;** it has no QR scanner. The admin panel offers a `.conf` download next to the QR code.
+- **Each device needs its own tunnel keys.** Two devices with the same keys take the tunnel from each other.
+- **Every browser on an iPad uses the system lookup,** so Vivaldi and Safari behave the same. The iPad test ran in Vivaldi.
+
+### Other findings
+
+- **Android ignores the CA's name limit.** On Android, a trusted personal CA can vouch for any website. The trust walkthrough must say so.
+- **Android apps may refuse the personal CA.** Android browsers trust a CA you install; most Android apps do not. Check each client on a real phone.
+- **The app's name needs port 443.** An app writes its URLs with no port. Publish port 443 on the tunnel and home network to the admin door, which sends your own `<svc>.<hash>.idknet` to the owner routing. Never forward 443 on the router.
+- **The owner routing must stream.** The relay between nodes reads a body into memory and stops at 1 MB. Your own uploads and live updates must not use that code.
+- **Anyone on the tunnel or home network sees the app's logged-out pages,** such as its sign-in page. The runbook says so.
+- **The tunnel needs one forwarded UDP port.** The router must forward it, or the UPnP sidecar asks for it.
+
+</details>
+
+<details>
 <summary>Why it works this way</summary>
 
 **D11 — Resolution-first owner access (2026-07-24, active).** Make `.idknet` resolve on enrolled devices (LAN DNS at home, WireGuard to your own node on the road), folded into device enrollment. *Reason:* the two-origin problem is a resolution problem, not a rewriting problem. Resolution is app-agnostic; rewriting is fragile per app, and a bundled client per service does not scale. The extra cost is small and sits next to work already accepted (device enrollment, CA trust), with no third party. *Rejected:* door-side origin rewriting and media proxy (R-a) as the primary path (brittle for SPAs, WebSockets, OAuth); bundled per-service clients (R-b) as primary; public domain or DuckDNS as standard (violates the no-central-services value; opt-in only). *Cost to reverse:* moderate. It is a strategy plus new node infrastructure, not shipped code; reversing falls back to R-a/R-b. The `.idknet` SANs and apex routing are wanted for federation anyway.
@@ -107,7 +168,7 @@ For an app with its own login, idk-net only resolves and routes. Authless servic
 
 **D9 — The door is owner-only (echoes federation design D6).** The door needs an idk-net session (admin or trusted device), never a peer and never public. Native Mastodon apps cannot pass it; they would need an `access_public` mode guarded only by the app's login, which is a loud per-service opt-in, never a default. *Cost to reverse:* moderate; a public mode would be additive, but every reuse assumes owner-only.
 
-**Why not a DNS-hostname WireGuard endpoint.** It needs DDNS, which the project rejects, and WireGuard only resolves it at bring-up.
+**A Duck DNS name as the WireGuard endpoint is opt-in only.** Duck DNS is an outside service, so the node must work without it. WireGuard looks the name up only when the tunnel starts.
 
 </details>
 
@@ -117,28 +178,41 @@ For an app with its own login, idk-net only resolves and routes. Authless servic
   - [x] Parse the bare apex and `<svc>.<hash>.idknet` in the shared host parser ([idknet-host.ts](../../gateway/server/src/proxy/idknet-host.ts))
   - [x] Decide the owner routing target with `resolveOwnerServiceTarget`, rejecting other hashes, the apex, unknown services, and malformed hosts
   - [ ] Bind the routing to a device-reachable, non-public listener (LAN or WireGuard) in `index.ts` **[H]**
+    - [ ] Publish port 443 on the node to the admin door, behind a setting, and say in the setup guide never to forward it **[H]**
+    - [ ] Send a request for the node's own `<svc>.<hash>.idknet` on the admin door to the owner routing, and every other request to the admin app
   - [ ] Route self-authing services straight through with no idk-net gate; keep the door and session only for authless services **[H]**
+  - [ ] Stream request and response bodies on the owner routing, with WebSockets and no 1 MB limit
   - [ ] Add an integration test that injects requests with the `.idknet` Host header
-- [ ] Resolve `.idknet` on the home LAN (M1.3; see [DNS](../../dns/README.md "dns"))
+- [/] Resolve `.idknet` on a computer at home, as a shortcut (M1.3; see [DNS](../../dns/README.md "dns"))
+  - [x] Check that one resolver file on a Mac makes Safari, Firefox, and a Chromium browser open a `.idknet` name
   - [ ] Make CoreDNS answer `.idknet` with the node's LAN IP for LAN clients, not `10.10.0.10` **[H]**
+  - [ ] Document the one resolver file for a Mac, and open an app's name from that Mac **[H]**
   - [ ] Ship a `/etc/resolver/idknet` installer for macOS, plus systemd-resolved and NRPT notes for Linux and Windows
-  - [ ] Document the node-as-LAN-resolver option with router and DHCP guidance
-- [ ] Make CA trust and `.idknet` resolution one guided step per device (M1.4)
-  - [ ] Show a per-platform "trust this CA" walkthrough in the admin UI
-  - [ ] Generate an iOS `.mobileconfig` with the CA cert and the `.idknet` DNS payload **[P]**
-  - [ ] Ship a desktop installer that adds the CA to the trust store and writes the resolver config
-  - [ ] Deliver the bundle at enrollment (QR → download) and confirm "trusted once, resolves `.idknet`" on each platform **[P]**
-- [ ] Reach services from the road through a WireGuard tunnel to the node (M2)
+  - [>] Document the node-as-LAN-resolver option with router and DHCP guidance
+- [/] Reach services from a phone through a WireGuard tunnel to the node, at home and on the road (M2)
+  - [x] Test the tunnel on an iPad and an Android phone with a throwaway server: traffic split, name lookups, a second DNS server, and the node down **[P]**
+  - [ ] Answer `resolver.arpa` on the node's tunnel DNS with "no such name", so devices do not move to an outside encrypted resolver
+  - [ ] Offer each tunnel as a `.conf` download next to the QR code, with its own keys for each device
   - [ ] Add a WireGuard interface and listener to the node (compose and config) **[H]**
+  - [ ] Forward the tunnel's UDP port: router guidance, and the UPnP sidecar when it is on **[H]**
   - [ ] Add, list, and revoke owner-device WireGuard peers
   - [ ] Push DNS over the tunnel so `.idknet` resolves to the node's tunnel IP
   - [ ] Route tunnel traffic to services on the node
-  - [ ] Add the WireGuard payload to the iOS `.mobileconfig` and the WireGuard config to the desktop installer **[P]**
+  - [ ] Show the tunnel config as a QR code for the official WireGuard apps, and post from a phone on cellular **[P]**
+  - [ ] Check on a real Android phone and a real iPhone which client apps accept the personal CA **[P]**
   - [ ] Grant owner access to traffic that arrives on the tunnel, for authless services
   - [ ] Publish the new WireGuard endpoint through existing discovery (contact card, phones-home) when the node IP changes
   - [ ] Update the device's WireGuard `Endpoint` from abroad (companion app, re-issued QR, or push) and re-handshake **[P]**
-- [ ] Decide how the browser authenticates to the `.idknet` origin: tunnel-as-auth, a session handoff (needed on a LAN), the app's own login, or a mix
-- [ ] Decide the home resolver mechanism: node as LAN resolver, per-device installer, or both with the installer as the floor
-- [ ] Decide the fate of the port door and one-time ticket: keep as the no-resolution fallback (leaning), demote, or replace
-- [ ] Decide whether origin rewriting and the bundled client (R-a/R-b) stay as an optional fallback or are deferred entirely
-- [ ] Decide the WireGuard client footprint: official apps plus a generated config, the iOS and Android profile-install UX, and whether a thin companion app is worth it
+- [ ] Make CA trust and `.idknet` resolution one guided step per device (M1.4)
+  - [ ] Show a per-platform "trust this CA" walkthrough in the admin UI
+  - [ ] Generate an iOS `.mobileconfig` with the CA cert and the WireGuard payload **[P]**
+  - [ ] Ship a desktop installer that adds the CA to the trust store and writes the resolver config
+  - [ ] Deliver the bundle at enrollment (QR → download) and confirm "trusted once, resolves `.idknet`" on each platform **[P]**
+- [>] Answer DNS over TLS or HTTPS on the node, so an iPhone profile sends only `.idknet` lookups to the node
+- [ ] Decide how the browser authenticates to the `.idknet` origin: the app's own login (recommended), tunnel-as-auth, a session handoff (needed on a LAN), or a mix
+- [x] Decide the way in at home: the WireGuard tunnel on every device; the Mac resolver file is a shortcut, and the node as LAN resolver is deferred
+- [x] Decide how a phone resolves `.idknet` at home: the tunnel everywhere
+- [ ] Decide the fate of the port door and one-time ticket: keep deferred as the no-resolution fallback for authless services (recommended), demote, or replace
+- [ ] Decide whether origin rewriting and the bundled client (R-a/R-b) stay as an optional fallback or are dropped for federated apps (recommended)
+- [x] Decide the WireGuard client footprint: the official apps plus a QR code, with no companion app for now
+- [ ] Decide how to soften name lookups through the tunnel: a second DNS server on iPhone and iPad only (recommended, from the test), a Duck DNS endpoint, the tunnel on only for `.idknet`, or our own phone app

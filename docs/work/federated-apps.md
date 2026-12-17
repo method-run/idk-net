@@ -16,7 +16,10 @@ A social app runs on your node under your `.idknet` name. It can follow, boost, 
 
 | Order | Milestone | Owner |
 |---|---|---|
-| 1 | Run one real app, GoToSocial, at its `.idknet` name, with no code changes to the app | [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon") |
-| 2 | Prove that a signed federation message survives the trip between two nodes | [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon") |
-| 3 | Let two friends' apps follow each other, and no one else | [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon") |
-| 4 | One-click install, if it earns its place | [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon") |
+| 1 | Run one real app, GoToSocial, at its `.idknet` name on a computer at home, with no code changes to the app | [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon") |
+| 2 | Back up the app's data and restore it | [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon") |
+| 3 | Prove that a signed federation message survives the trip between two nodes | [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon") |
+| 4 | Lock the app's network, so it reaches friends' apps and nothing else | [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon") |
+| 5 | Let two friends' apps follow each other, and stop when one blocks the other | [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon") |
+| 6 | Post from a phone, at home and on the road | [Owner access](../features/owner-access.md "owner-access") |
+| 7 | One-click install, if it earns its place | [Federated apps (Mastodon-style social)](../features/mastodon.md "mastodon") |
