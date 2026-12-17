@@ -194,6 +194,7 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
     - [ ] Serve a per-friend leaf (`<friendhash>.idknet`, `*.<friendhash>.idknet`) on an internal `:443` egress listener (F1)
     - [ ] Gate signing by source and target service, rate-limit per source, and audit-log signed relays
     - [ ] Put each service on `internal: true` networks and set the SSRF posture (F7) **[H]**
+    - [ ] Check the isolation on every pull request: an optional CI job that starts the node with Docker and runs `npm run test:isolation`, with checks for the new services ([Security](../concerns/security.md "security"))
   - [ ] Route the apex federation identity (M4.4, F2)
     - [ ] Route bare `<hash>.idknet` from peers to the federation upstream
     - [ ] Make the instance trust the personal CA and serve WebFinger and the actor at the apex **[H]**
