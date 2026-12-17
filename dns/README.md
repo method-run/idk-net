@@ -17,10 +17,6 @@ tags: [system/dns, concern/reachability/dns]
 
 # DNS
 
-<!-- idk-plans:progress:start (generated) -->
-● 100% (1/1)
-<!-- idk-plans:progress:end -->
-
 Each node has a name on the network: `<hash>.idknet`, made from its public key. Each service has a name under it, such as `guestbook.<hash>.idknet`. These names work only inside your node's Docker network. They are not public internet names.
 
 The DNS server sends every `.idknet` name to the [Gateway](../gateway/README.md "gateway"). The gateway then decides what to do: it sends a request for your own name to your local service, and it signs and forwards a request for a friend's name to the friend's node. So a service can call a friend's service by name, with no knowledge of where the friend is.

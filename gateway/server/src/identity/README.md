@@ -16,10 +16,6 @@ tags: [system/gateway/identity, concern/security/peer-auth/identity]
 
 # Identity
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 2% (1/48)
-<!-- idk-plans:progress:end -->
-
 Your node creates its identity the first time it starts. The identity is two key pairs: Ed25519 and the post-quantum ML-DSA-87. Each has a public key that everyone can see, and a private key that only your node knows. Your node signs every request to a friend with both private keys. Your friends check both signatures with your public keys.
 
 The identity also has a nickname, which is a label for people, and a public endpoint, which is the address where friends reach your node. The node puts these values in your [contact card](../crypto/README.md "crypto"). The node code, a hash of the two public keys, goes with your address and nickname in the code text that you give to a friend. When your address changes, the node sends the new card to all of your trusted friends.
@@ -38,7 +34,7 @@ Zoom in: [Backup and restore](../../../../docs/features/backup-restore.md "backu
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Backup and restore](../../../../docs/features/backup-restore.md "backup-restore"): You will save an encrypted backup of your node's identity and friends list. You will restore it on a new device and keep your identity and friendships. ○ 0% (0/40)
+- [Backup and restore](../../../../docs/features/backup-restore.md "backup-restore"): You will save an encrypted backup of your node's identity and friends list. You will restore it on a new device and keep your identity and friendships.
 <!-- idk-plans:children:end -->
 
 <details>

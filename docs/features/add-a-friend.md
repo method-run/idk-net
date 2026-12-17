@@ -22,10 +22,6 @@ tags: [system/gateway/trust-store/add-a-friend, feature/connect/add-a-friend]
 
 # Add a friend
 
-<!-- idk-plans:progress:start (generated) -->
-● 100% (23/23) · 5 dropped
-<!-- idk-plans:progress:end -->
-
 To connect with a friend, you scan each other's QR codes. Your QR code holds your node code<sup>[?](../glossary.md#node-code "glossary")</sup>, your node's address, and your nickname. Your friend's node uses them to fetch your contact card<sup>[?](../glossary.md#contact-card "glossary")</sup> and to check that the card is really yours. There is no central directory, so this exchange is how your nodes first learn about each other.
 
 Both of you must scan. When both scans are done, both nodes trust each other, and each of you can use the other's services. A friend who is far away sends you their code as text in any message app, and you send yours back. Your node fetches your friend's card at once. If your friend's node is offline, your node keeps the code and fetches the card later. You can block or remove a friend at any time.

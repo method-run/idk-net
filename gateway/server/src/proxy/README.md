@@ -16,10 +16,6 @@ tags: [system/gateway/proxy, concern/security/peer-auth/proxy]
 
 # Proxy
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 10% (3/29)
-<!-- idk-plans:progress:end -->
-
 Your services do not need to know about keys or signatures. A service on your node asks for a friend's service by name, such as `guestbook.a1b2c3d4.idknet`. The gateway catches that request, signs it, and sends it to your friend's node. Your friend's gateway checks the signature and passes the request to their service, with a note that says who sent it.
 
 The proxy only talks to friends that you trust. A request for any other node fails.

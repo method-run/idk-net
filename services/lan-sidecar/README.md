@@ -17,10 +17,6 @@ tags: [system/services/lan-sidecar, concern/reachability/lan-sidecar, work/work-
 
 # LAN sidecar
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 33% (1/3) · 1 dropped
-<!-- idk-plans:progress:end -->
-
 The gateway runs inside Docker, so it cannot see the address of your computer on your home network. The LAN sidecar runs on the host network and can see it. At startup, the gateway asks the sidecar for this address and puts it in its certificate (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")). Then a phone on your home network trusts the node, and you can install the app and enroll the phone.
 
 The sidecar is optional. You can instead list the address yourself, run the gateway outside Docker, or use Duck DNS with Let's Encrypt (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")).

@@ -13,10 +13,6 @@ tags: [system/security, concern/security]
 
 # Security
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 79% (23/29) · 2 blocked · 1 dropped
-<!-- idk-plans:progress:end -->
-
 Every request to your node must prove who sent it. There are three kinds of caller. You, the owner, log in with a password. A friend's node signs each request with its key. Your own services reach friends through the gateway, which signs for them. Anyone else can see only a few public pages, such as your contact card.
 
 A friend that you trust can use all of your services. A node that you do not trust can use none of them. Your node keeps its private keys encrypted, and it uses a different secret for logins than for those keys. So a stolen login cannot unlock your keys.

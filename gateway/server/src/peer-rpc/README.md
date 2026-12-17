@@ -16,10 +16,6 @@ tags: [system/gateway/peer-rpc, feature/connect/add-a-friend/peer-rpc]
 
 # Peer RPC
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 54% (30/55) · 7 dropped
-<!-- idk-plans:progress:end -->
-
 Nodes talk to each other directly. When a friend scans or pastes your code, their node fetches your contact card from your node and sends your node an invite. When your friend's address changes, their node sends you their new contact card. Peer RPC is the part of your node that receives these messages.
 
 Anyone on the internet can send to these endpoints. So each invite and each card update must be signed by both keys in the card that it carries, and the node accepts a change only when it fits the friend's current status.
@@ -36,7 +32,7 @@ Zoom in: [Address updates and gossip](../../../../docs/features/gossip.md "gossi
 <!-- idk-plans:zoom:end -->
 
 <!-- idk-plans:children:start (generated) -->
-- [Address updates and gossip](../../../../docs/features/gossip.md "gossip"): Your node tells your friends when its address changes, so they can still reach you. Later, friends will also ask each other for your new address. ◐ 46% (22/47) · 7 dropped
+- [Address updates and gossip](../../../../docs/features/gossip.md "gossip"): Your node tells your friends when its address changes, so they can still reach you. Later, friends will also ask each other for your new address.
 <!-- idk-plans:children:end -->
 
 <details>
