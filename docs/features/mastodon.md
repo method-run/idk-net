@@ -17,7 +17,7 @@ tags: [system/services/mastodon, feature/apps/mastodon, work/work-federated-apps
 
 # Federated apps (Mastodon-style social)
 
-This page is the plan for hosting social apps that use ActivityPub on your node. Today the node hosts one service, the guestbook. GoToSocial is the reference app, but the design works for any app (Mastodon, PeerTube, Lemmy, or your own server). Each app keeps its permanent identity at your node's `<hash>.idknet` name.
+This page is the plan for hosting social apps that use ActivityPub on your node. Today the node hosts one service, the guestbook. GoToSocial is the reference app, but the design works for any app (Mastodon, PeerTube, Lemmy, or your own server). Each app keeps a permanent name, `<svc>.<hash>.idknet`, where you pick `<svc>` when you add the app in the admin panel.
 
 The goal is a private fediverse. Your app can follow, boost, and reply with the apps of your idk-net peers, and with no one else. The network enforces this, not only a setting: the app has no route to any server that is not a trusted peer. When you block a peer, federation with that peer stops in both directions.
 
@@ -35,7 +35,7 @@ flowchart LR
   example -.optional.-> orch[One-click orchestrator]
 ```
 
-The two hardest, most privileged parts (the federation relay and the Docker-socket orchestrator) wait until the base works. Order: M0 → M1 home and M2 road (on [Owner access](./owner-access.md "owner-access")) → M3 real app → M4 federation. Spike M4.1, the signature harness, early: it is the go/no-go gate for the whole federation bet. M5 is optional and can come after M3. The `.idknet` SANs and apex routing are shared by owner access and federation, and are built once.
+The two hardest, most privileged parts (the federation relay and the Docker-socket orchestrator) wait until the base works. The order of the work is the slice table in "Decisions and findings": the app at home on a computer first, then federation, then the phone. Spike M4.1, the signature harness, early: it is the go/no-go gate for the whole federation bet. M5 is optional and can come after M3. The `.idknet` SANs and `<svc>.<hash>.idknet` routing are shared by owner access and federation, and are built once.
 
 ### The shared foundation (M0)
 
@@ -57,7 +57,7 @@ Both apps run **unmodified** and unaware of idk-net. Each installable app has it
 
 ### Identity and certificates
 
-- The federation identity is the single-label apex **`<hash>.idknet`**. It comes from the node's Ed25519 key, so it is permanent and independent of IP. Handles look like `acct:owner@<hash>.idknet`; WebFinger, actor, inbox, and outbox all live under it. The instance's domain setting (`GTS_HOST`, Mastodon `LOCAL_DOMAIN`) is `<hash>.idknet`.
+- The federation identity is **`<svc>.<hash>.idknet`**, with `<svc>` picked on the setup page. The hash comes from the node's Ed25519 key, so the name is permanent and independent of IP. Handles look like `acct:owner@social.<hash>.idknet`; WebFinger, actor, inbox, and outbox all live under it. The instance's domain setting (`GTS_HOST`, Mastodon `LOCAL_DOMAIN`) is the same name.
 - Federation TLS uses the node's personal CA (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")). The internal egress listener serves a leaf for each trusted friend, `<friendhash>.idknet` and `*.<friendhash>.idknet`, signed by that CA, and the instance trusts the personal CA (`GET /identity/ca-cert`, installed into the container's trust store). Use per-friend leaves, not one `*.idknet` leaf: a wildcard covers one label, so `*.idknet` does not cover `social.<friendhash>.idknet`. The egress listener signs a friend's leaf only for a trusted friend, and drops it when the friend is blocked or removed. Do not confuse the two node CAs: friends' gateways pin the ML-DSA-87 `node_ca` from the card; containers and your devices trust the P-384 personal CA.
 
 ### Browsing a friend's app through your node (planned, after M4)
@@ -99,8 +99,8 @@ Flow: Alice's instance → HTTPS → Alice's gateway (TLS ends, Ed25519 signs) �
 
 Each is a defect in today's path, checked against the code.
 
-- **F1 — No listener on `.idknet:443`.** Portless AP URLs mean port 443; the outbound hook lives on the peer app on 8443/8080. Fix: an internal egress listener on the service network at `:443`, serving the `*.idknet` leaf, with the outbound hook and source gating.
-- **F2 — Wildcard vs label count.** `parseIdknetHost` accepts 1 or 2 labels; the inbound router requires a service label. A `*.idknet` leaf covers only one label, and our own instance checks SANs fully. Fix: bind federation to the apex `<hash>.idknet` and route the apex to a configured federation upstream. Service subdomains keep working for peers because the peer hop pins the certificate and ignores SANs. The planned owner routing decision on [Owner access](./owner-access.md "owner-access") reserves the apex for this.
+- **F1 — No listener on `.idknet:443`.** Portless AP URLs mean port 443; the outbound hook lives on the peer app on 8443/8080. Fix: an internal egress listener on the service network at `:443`, serving a leaf for each trusted friend (see "Identity and certificates"), with the outbound hook and source gating.
+- **F2 — Wildcard vs label count.** `parseIdknetHost` accepts 1 or 2 labels; the inbound router requires a service label. A `*.idknet` leaf covers only one label, and our own instance checks SANs fully. The old fix bound federation to the apex `<hash>.idknet`. Service subdomains keep working for peers because the peer hop pins the certificate and ignores SANs. The planned owner routing decision on [Owner access](./owner-access.md "owner-access") reserves the apex for this. The per-friend leaves carry `*.<friendhash>.idknet`, so the label count no longer forces the apex: a service name such as `social.<hash>.idknet` works too (see "Decisions and findings").
 - **F3 — The relay drops what signatures need.** Outbound sends only `Host`, the idk-net signed headers, and `Content-Type`; inbound forwards `x-peer-*` and `Content-Type` and lets `fetch()` rewrite `Host`. Request bodies are collected as UTF-8 strings ([proxy/body.ts](../../gateway/server/src/proxy/body.ts)). Fix: a federation-transparent relay that keeps `Host = <hash>.idknet`, passes `Signature`, `Date`, `Digest`, `Accept`, `Content-Type`, `User-Agent` verbatim, forwards the raw body byte-intact, adds `X-Forwarded-Proto: https`, and still strips `idk_session` and hop-by-hop headers. Use a raw `http.request`, not `fetch`, inbound.
 - **F4 — Never through the dual-auth path proxy.** `createDualAuthMiddleware` ([auth/middleware.ts](../../gateway/server/src/auth/middleware.ts)) re-parses and re-serializes JSON bodies, which breaks `Digest`, and `/<name>/` paths break root URLs. Fix: a guard so a federation Host never falls into the `/<svc>/` path.
 - **F5 — Replay collision (fixed).** The replay guard now keys on the ML-DSA-87 signature bytes, which differ for each request, so two identical requests in one second both pass. Nodes sign the same string as before. See [Crypto](../../gateway/server/src/crypto/README.md "crypto"). The history: Ed25519 signatures are deterministic, and the signed payload is still `ts:method:path:bodyHash` (`createSignaturePayload` in [crypto/signing.ts](../../gateway/server/src/crypto/signing.ts)). The replay guard reserves the whole signature string ([crypto/verification.ts](../../gateway/server/src/crypto/verification.ts)). Two identical deliveries in the same second (AP fan-out) collide, and the second is dropped. Fix: a random nonce in the signed payload (or sub-second plus nonce keys in the guard). This changes the node-to-node signing contract; scope it carefully. Video players hit it too, with repeated GETs (see "Browsing a friend's app"). A cheaper fix to check first: since card version 4, every request also carries an ML-DSA-87 signature, and Node signs ML-DSA with fresh randomness, so two identical requests get different ML-DSA signatures. Keying the replay guard on `X-IDK-Signature-PQ` instead of the Ed25519 signature may fix the collision with no change to the signed payload. Check that ML-DSA is strongly unforgeable (an attacker can not make a second valid signature from a seen one) before relying on it.
@@ -151,6 +151,60 @@ The gateway is the brain (DB, registry, `ENCRYPTION_SECRET`); an opt-in sidecar 
 </details>
 
 <details>
+<summary>Decisions and findings</summary>
+
+A review of the plan found these gaps. Each one has a task below. The owner's decisions are marked **Decided**.
+
+### The app's name
+
+- **The apex holds one app only.** The plan puts the app at the bare `<hash>.idknet`. A node will host more than one federated app (social, video, photos), and only one can have the apex. The gateway's own routes also answer at the apex on the public door. The inbound router, the owner routing, and the signing gate ("only to the caller's own service label") all use a service name already. **Decided:** the app's host and its handle domain are both `<svc>.<hash>.idknet`. The handle gets longer; routing gets simpler, and M4.4 goes away.
+- **You pick the service name on the setup page,** and it is part of the permanent name. The page suggests `social`. The signing gate lets an app reach a friend's app only under the same service name, so two friends who pick different names can not federate until that gate changes.
+- **The name needs port 443.** The app writes its URLs with no port. So the owner's browser, the app's own calls, and the friend's app all need the name on port 443.
+- **A second friend can have the same hash.** The hash is 8 hex characters, and the trust store does not refuse a second friend with the same hash. A friend can make a key with a chosen hash in minutes, and then answer for another friend's app name. Refuse the second friend before federation starts.
+- **The name dies with the node key.** A lost node key means a new hash, and the app's name is gone. Lost app data means the same name with new app keys, which friends' apps refuse. [Backup and restore](./backup-restore.md "backup-restore") leaves app data out. Back up both before you keep an account.
+
+### Reaching your own app
+
+- **GoToSocial has no timeline page.** Its web pages show a profile and the settings. To read and post, you need a client. A web client on someone else's site is an outside service. **Decided:** the node serves an existing open-source web client, such as Phanpy, at its own name. idk-net writes no client of its own.
+- **Android apps may refuse the personal CA.** Android browsers trust a CA you install. Most Android apps do not, unless the app's maker allows it. Check each named client on a real phone before the page promises it.
+- **The road needs the tunnel.** The road screen can not open the app, because the app's name is a `.idknet` name. See [Owner access](./owner-access.md "owner-access") for the smallest path: a computer at home first, then the tunnel for phones.
+
+### Federation
+
+- **The app can not look up `.idknet` on a locked network.** The plan gives the app no DNS on its network, but `egress: peers` needs `.idknet` names to resolve to the gateway's address on that network. Recommendation: the DNS container joins the egress network and answers only `.idknet` there, with nothing forwarded.
+- **The app's CA file goes stale.** The app trusts the personal CA from a file. When you replace the CA, the app refuses the egress listener, and federation stops with no message to you. Write the file again at each CA switch, and restart the app.
+- **Every caller looks like the gateway.** The app limits requests for each address. Your browser and all friends arrive from the gateway's address, so they share one limit. Exempt the gateway's address in the app, and limit each friend at the gateway.
+- **A friend's node reaches the whole app.** The inbound router sends every path to the app, so a friend's node can try passwords on the sign-in page and call the client API. D12 treats this as "logged-out pages" only. Recommendation: each service lists the path prefixes that a friend's node must never reach (sign-in, OAuth, client API, settings), and the inbound router refuses them. A short refuse list breaks less than a full allow list.
+- **Media stops at the relay's caps.** The relay holds a whole response in memory and stops at 10 MB. A friend's app fetches your media through it. Set the app's upload limit below the cap, so a large upload fails for you at once and not silently for your friends. Stream later, when video needs it.
+- **A friend's new address needs no new work.** The app knows only `.idknet` names. The outbound proxy reads the friend's address from the trust store on each call, and signed card updates keep it current. The app retries a failed delivery by itself. Prove it with one test; build nothing.
+- **A block stops the network, not the app.** The outbound proxy and the inbound router refuse a blocked friend at once, in both directions. The app does not know: follows stay, and posts that each node already holds stay. To sync the app's allowlist, the gateway must hold an admin token for the app and speak the app's admin API, which ends "the app is unaware of idk-net". Recommendation: prove the network stop first, write the manual clean-up in the runbook, and defer the sync.
+
+### Running on a Pi
+
+- **Decided:** GoToSocial uses SQLite. It is one container and one file to back up. Postgres can be an option later.
+- Set a memory limit on the container, a memory target in the app, and a short cache time for friends' media.
+- The relay holds up to 10 MB for each response in memory. Limit how many relay calls run at once for each friend.
+
+### Slices
+
+Each slice is 1 to 3 days and ends with something you can do.
+
+| Slice | You can now | Needs |
+|---|---|---|
+| 1 | Add GoToSocial from the admin panel, open it on the Mac, sign in, and post | The setup page, port 443, the Mac resolver file or the tunnel |
+| 2 | Lose the app's data and get it back | A tested backup runbook |
+| 3 | See a test prove that an app's signature survives two gateways | M4.1 |
+| 4 | Run the same test green against the real relay | M4.2 |
+| 5 | See, from inside the app's container, that a friend's name answers and the open internet does not | M4.3 |
+| 6 | Follow a friend on another node, and boost and reply both ways | M4.5 |
+| 7 | Block a friend and see federation stop in both directions | M4.5 |
+| 8 | Post from your phone, at home and on the road | The tunnel on [Owner access](./owner-access.md "owner-access") |
+
+Slices 3 to 7 need no phone, and slice 8 needs no federation. You can do slice 8 at any point after slice 1.
+
+</details>
+
+<details>
 <summary>Why it works this way</summary>
 
 Each entry: decision, reason, cost to reverse. Restore point before the build order was chosen: tag `mastodon-approaches-planned` (`5c7b2bc`).
@@ -173,44 +227,69 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
 
 ## Tasks
 
-- [ ] Run GoToSocial as a resolution-ready example (M3)
-  - [ ] Ship `examples/gotosocial/` compose: digest-pinned, own DB and network, `GTS_HOST=<hash>.idknet`, behind-proxy settings **[H]**
-  - [ ] Ship `.env.example` with non-default creds, resource caps, healthcheck, and volumes
+- [x] Decide the app's permanent name: `<svc>.<hash>.idknet` for the host and the handle, with `<svc>` picked on the setup page
+- [x] Decide the app's database: SQLite
+- [x] Decide the first client: an existing open-source web client that the node serves, plus phone apps that accept the personal CA
+- [ ] Decide how the setup page starts the app: it shows one command to run (no Docker socket; recommended for slice 1), or the orchestrator starts it (M5)
+- [ ] Decide which paths a friend's node must never reach on a hosted app: a refuse list for each service (recommended), a full allow list, or no gate (D12 as written)
+- [ ] Decide when a block also cleans the app: prove the network stop and write the manual step now, and sync the app's allowlist later (recommended), or sync from the start
+- [ ] Open GoToSocial on a computer at home (M3, slice 1)
+  - [ ] Add a service from the admin panel: Services → Add a service → pick GoToSocial → its own setup page, where you pick the service name
+  - [ ] Ship `examples/gotosocial/` compose: digest-pinned, on an `internal: true` network from the first run, behind-proxy settings, the host name from the name decision **[H]**
+  - [ ] Ship `.env.example` with non-default creds, a memory limit, a healthcheck, and volumes
+  - [ ] Exempt the gateway's address from the app's request limit, and trust the gateway as the app's proxy
+  - [ ] Set the app's upload limit below the relay's response cap
+  - [ ] Serve an existing web client (such as Phanpy) from the node at its own service name, so you can read and post with no outside site **[H]**
   - [ ] Attach the gateway to the container network by hand **[H]**
   - [ ] Document the upstream URL and the `--force-recreate` detach gotcha
   - [ ] Document the resolution-ready container contract
-  - [ ] Write the end-to-end runbook: stand up, register, reach at home and on the road, log in **[H]** **[P]**
+  - [ ] Write the runbook for home: stand up, register, make the first account from the command line, open the name on a computer, sign in, and post **[H]**
+- [ ] Keep the app's data safe (slice 2)
+  - [ ] Write the backup and restore steps for the app's database and media, and run a restore once **[H]**
+  - [ ] Say in the runbook that the app's name dies with the node key, and that the node key has no backup yet (see [Backup and restore](./backup-restore.md "backup-restore"))
 - [ ] Federate two nodes peer-to-peer (M4)
-  - [ ] Prove HTTP Signatures survive the relay (M4.1; spike early as a go/no-go gate)
+  - [ ] Prove HTTP Signatures survive the relay (M4.1, slice 3; the go/no-go gate)
     - [ ] Add RSA HTTP-Signature fixtures and two-hop byte-diff tests, with a red baseline for each F-break
+    - [ ] Cover a signed GET with a query string, and a POST with a body that is not UTF-8
     - [ ] Prove that two same-second inbox POSTs both verify through the relay (F5; the guard keys on the ML-DSA-87 signature, see [Crypto](../../gateway/server/src/crypto/README.md "crypto"))
-  - [ ] Relay federation traffic with both signatures (M4.2)
+  - [ ] Relay federation traffic with both signatures (M4.2, slice 4)
     - [ ] Pass `Signature`, `Date`, and `Digest` through outbound byte-intact (F3)
     - [ ] Forward inbound without rewriting Host, using raw `http.request` (F3)
     - [ ] Carry both signatures, verify the peer signature at ingress, and strip `x-peer-*` before the instance
-    - [ ] Keep the apex out of the dual-auth path proxy (F4) and cap inbound sizes (F6)
+    - [ ] Keep the federation name out of the dual-auth path proxy (F4) and cap inbound sizes (F6)
+    - [ ] Refuse a friend's node on the paths from the path decision (sign-in, OAuth, client API, settings)
     - [ ] Turn the harness green against the real relay
-  - [ ] Lock egress to peers only (M4.3)
+  - [ ] Lock egress to peers only (M4.3, slice 5)
     - [ ] Serve a per-friend leaf (`<friendhash>.idknet`, `*.<friendhash>.idknet`) on an internal `:443` egress listener (F1)
+    - [ ] Answer `.idknet` names on the egress network with the gateway's address there, and answer no other name
+    - [ ] Give the app the personal CA as a file, and write the file again when you replace the CA
     - [ ] Gate signing by source and target service, rate-limit per source, and audit-log signed relays
+    - [ ] Limit how many relay calls run at once for each friend
     - [ ] Put each service on `internal: true` networks and set the SSRF posture (F7) **[H]**
     - [ ] Check the isolation on every pull request: an optional CI job that starts the node with Docker and runs `npm run test:isolation`, with checks for the new services ([Security](../concerns/security.md "security"))
-  - [ ] Route the apex federation identity (M4.4, F2)
-    - [ ] Route bare `<hash>.idknet` from peers to the federation upstream
-    - [ ] Make the instance trust the personal CA and serve WebFinger and the actor at the apex **[H]**
-  - [ ] Federate two real nodes (M4.5)
-    - [ ] Sync the trust store to the instance allowlist and revoke both on block
-    - [ ] Show `@alice@A.idknet` following `@bob@B.idknet`, with boosts and replies both ways **[H]**
+    - [ ] Show from inside the app's container that a friend's name answers and a public name does not **[H]**
+  - [-] Route the apex federation identity (M4.4, F2; not needed: the app lives at `<svc>.<hash>.idknet`)
+    - [-] Route bare `<hash>.idknet` from peers to the federation upstream
+    - [-] Serve WebFinger and the actor at the apex **[H]**
+  - [ ] Federate two real nodes (M4.5, slices 6 and 7)
+    - [ ] Refuse a second friend whose hash equals a friend's hash (see [Trust store](../../gateway/server/src/trust-store/README.md "trust-store"))
+    - [ ] Show `@alice` on node A following `@bob` on node B, with boosts and replies both ways **[H]**
+    - [ ] Show that a photo below the upload limit reaches the friend's timeline **[H]**
+    - [ ] Show that federation continues after a friend's address changes **[H]**
+    - [ ] Show that a block stops deliveries and fetches in both directions at once, and write the manual clean-up in the app **[H]**
+- [>] Sync the trust store to the app's allowlist, and revoke the entry on block (needs an admin token for the app in the gateway)
 - [>] Install managed apps with one click (M5, optional)
   - [>] Run a constrained, privileged orchestrator sidecar: HMAC vocabulary, exec-array executor, service allowlist, secret hygiene, isolation **[H]**
   - [>] Define the GoToSocial managed service: pinned digest, manifest, first-boot account, proven isolation **[H]**
   - [>] Drive installs from the gateway: HMAC client, async job state machine with rollback, encrypted secrets, resource gate
   - [>] Manage the lifecycle in the admin UI: wizard, live progress, one-time credentials, Open, disable, remove
 - [>] Gate which peers may reach which hosted services (D12; peer↔service mapping preferred over route allowlists)
+- [ ] Let one app reach a friend's app under another service name (the signing gate allows only the same label; needed because each owner picks the name)
 - [>] Reach apps without a tunnel: the port door with a one-time ticket for authless services
 - [>] Reach apps from a plain browser with no tunnel through origin rewriting, a media proxy, or a bundled client (R-a/R-b)
+- [>] Offer Postgres as the database for GoToSocial
 - [>] Offer full Mastodon behind a resource gate
-- [>] Stream federation traffic in both directions (full F6)
+- [>] Stream federation traffic in both directions (full F6); video needs it
 - [>] Browse friends' apps through your node: a read-only relay with per-friend leaves on the owner listener; PeerTube needs it (see "Browsing a friend's app")
 - [>] Sign in to hosted apps with your node (OIDC), removing the double login
 - [>] Let native Mastodon apps in through a loudly warned per-service `access_public` opt-in

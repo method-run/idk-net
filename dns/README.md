@@ -51,3 +51,5 @@ A wildcard to one address keeps the DNS server static: one config file, no updat
 ## Tasks
 
 - [x] Let an environment variable override the compose subnet (10.10.0.x) and the fixed addresses that DNS answers with ([docker-compose.yml](../docker-compose.yml), [Corefile](Corefile)) Resolving `.idknet` from the home LAN is on the [Owner access](../docs/features/owner-access.md "owner-access") page.
+- [ ] Forward other names to the host's resolver or to one the owner sets, not to Google's servers ([Corefile](Corefile)); a phone on the tunnel sends every lookup through the node
+- [ ] Answer `.idknet` on a locked app network with the gateway's address there, and answer no other name (see [Federated apps (Mastodon-style social)](../docs/features/mastodon.md "mastodon"))
