@@ -1,5 +1,5 @@
-import { test, expect, beforeAll, afterAll, vi } from 'vitest';
-import { webcrypto, X509Certificate } from 'node:crypto';
+import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest';
+import { randomBytes, webcrypto, X509Certificate } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildPeerApp } from '../app.js';
 import {
@@ -88,17 +88,24 @@ async function generateDeviceCredential() {
   return { privateKey: keys.privateKey as unknown as CryptoKey, jwk };
 }
 
-/** Sign a device request the way the app does: raw ECDSA P-256, hex-encoded. */
+/** A signed request's signature, and the random id (nonce) inside the signed string. */
+interface SignedRequest {
+  signature: string;
+  nonce: string;
+}
+
+/** Sign a device request the way the app does: raw ECDSA P-256, hex-encoded, with a fresh nonce. */
 async function signDeviceRequest(
   privateKey: CryptoKey,
   method: string,
   path: string,
   ts: number,
   body: string | null,
-): Promise<string> {
-  const signingString = deviceSigningString(method, path, ts, body);
+): Promise<SignedRequest> {
+  const nonce = randomBytes(16).toString('hex');
+  const signingString = deviceSigningString(method, path, ts, nonce, body);
   const sig = await webcrypto.subtle.sign(SIGN_ALG, privateKey, Buffer.from(signingString, 'utf-8'));
-  return Buffer.from(new Uint8Array(sig)).toString('hex');
+  return { signature: Buffer.from(new Uint8Array(sig)).toString('hex'), nonce };
 }
 
 let upstream: FastifyInstance;
@@ -172,11 +179,12 @@ function enrolledDevice(jwk: string): TrustedDevice {
   };
 }
 
-function signedHeaders(signature: string, jwk: string, ts: number): Record<string, string> {
+function signedHeaders(signed: SignedRequest, jwk: string, ts: number): Record<string, string> {
   return {
-    [DEVICE_HEADERS.DEVICE_SIGNATURE_HEADER]: signature,
+    [DEVICE_HEADERS.DEVICE_SIGNATURE_HEADER]: signed.signature,
     [DEVICE_HEADERS.DEVICE_PUBLIC_KEY_HEADER]: jwk,
     [DEVICE_HEADERS.DEVICE_TIMESTAMP_HEADER]: String(ts),
+    [DEVICE_HEADERS.DEVICE_NONCE_HEADER]: signed.nonce,
   };
 }
 
@@ -189,11 +197,11 @@ test('a device away from home signs in over device RPC and reaches the guestbook
 
   // 1. Sign in: sign POST /device-rpc/login (no body) with the device key.
   const ts = Date.now();
-  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/login', ts, null);
+  const signed = await signDeviceRequest(privateKey, 'POST', '/device-rpc/login', ts, null);
   const login = await app.inject({
     method: 'POST',
     url: '/device-rpc/login',
-    headers: signedHeaders(signature, jwk, ts),
+    headers: signedHeaders(signed, jwk, ts),
   });
 
   expect(login.statusCode).toBe(200);
@@ -230,11 +238,11 @@ test('GET /device-rpc/services lists the services with their same-door paths', a
   await app.ready();
 
   const ts = Date.now();
-  const signature = await signDeviceRequest(privateKey, 'GET', '/device-rpc/services', ts, null);
+  const signed = await signDeviceRequest(privateKey, 'GET', '/device-rpc/services', ts, null);
   const res = await app.inject({
     method: 'GET',
     url: '/device-rpc/services',
-    headers: signedHeaders(signature, jwk, ts),
+    headers: signedHeaders(signed, jwk, ts),
   });
 
   await app.close();
@@ -256,8 +264,8 @@ test('GET /device-rpc/ca gives a trusted device the current CA, the new CA, and 
   await app.ready();
 
   const ts = Date.now();
-  const signature = await signDeviceRequest(privateKey, 'GET', '/device-rpc/ca', ts, null);
-  const res = await app.inject({ method: 'GET', url: '/device-rpc/ca', headers: signedHeaders(signature, jwk, ts) });
+  const signed = await signDeviceRequest(privateKey, 'GET', '/device-rpc/ca', ts, null);
+  const res = await app.inject({ method: 'GET', url: '/device-rpc/ca', headers: signedHeaders(signed, jwk, ts) });
   const unsigned = await app.inject({ method: 'GET', url: '/device-rpc/ca' });
 
   await app.close();
@@ -292,11 +300,11 @@ test('POST /device-rpc/ca-check on the admin door records the current CA for the
   const app = await buildCaCheckApp(devices, ca.certPem);
 
   const ts = Date.now();
-  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/ca-check', ts, null);
+  const signed = await signDeviceRequest(privateKey, 'POST', '/device-rpc/ca-check', ts, null);
   const res = await app.inject({
     method: 'POST',
     url: '/device-rpc/ca-check',
-    headers: { ...signedHeaders(signature, jwk, ts), origin: 'https://evil.example' },
+    headers: { ...signedHeaders(signed, jwk, ts), origin: 'https://evil.example' },
   });
 
   await app.close();
@@ -316,11 +324,11 @@ test('the CA test refuses an unsigned request and a removed device', async () =>
   const app = await buildCaCheckApp(devices, (await generateCa('alice personal CA')).certPem);
 
   const ts = Date.now();
-  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/ca-check', ts, null);
+  const signed = await signDeviceRequest(privateKey, 'POST', '/device-rpc/ca-check', ts, null);
   const fromRemoved = await app.inject({
     method: 'POST',
     url: '/device-rpc/ca-check',
-    headers: signedHeaders(signature, jwk, ts),
+    headers: signedHeaders(signed, jwk, ts),
   });
   const unsigned = await app.inject({ method: 'POST', url: '/device-rpc/ca-check' });
 
@@ -338,11 +346,11 @@ test('after you remove a device, its session no longer reaches your services', a
   await app.ready();
 
   const ts = Date.now();
-  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/login', ts, null);
+  const signed = await signDeviceRequest(privateKey, 'POST', '/device-rpc/login', ts, null);
   const login = await app.inject({
     method: 'POST',
     url: '/device-rpc/login',
-    headers: signedHeaders(signature, jwk, ts),
+    headers: signedHeaders(signed, jwk, ts),
   });
   const session = login.cookies.find((c) => c.name === 'idk_session')!.value;
 
@@ -369,6 +377,100 @@ test('an action without a signature is refused', async () => {
   expect(res.statusCode).toBe(401);
 });
 
+// The order of the P-256 group. For a valid signature (r, s), (r, n - s) is valid too.
+const P256_ORDER = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+
+/** Turn a raw r||s signature into the second valid signature for the same request. */
+function flipS(signatureHex: string): string {
+  const s = BigInt(`0x${signatureHex.slice(64)}`);
+  return signatureHex.slice(0, 64) + (P256_ORDER - s).toString(16).padStart(64, '0');
+}
+
+describe('replay guard', () => {
+  async function servicesRequest() {
+    const { privateKey, jwk } = await generateDeviceCredential();
+    const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+    await app.ready();
+    const ts = Date.now();
+    const signed = await signDeviceRequest(privateKey, 'GET', '/device-rpc/services', ts, null);
+    const send = (headers: Record<string, string>) =>
+      app.inject({ method: 'GET', url: '/device-rpc/services', headers });
+    return { app, signed, jwk, ts, send };
+  }
+
+  test('the same signed request works once', async () => {
+    const { app, signed, jwk, ts, send } = await servicesRequest();
+    const first = await send(signedHeaders(signed, jwk, ts));
+    const again = await send(signedHeaders(signed, jwk, ts));
+
+    await app.close();
+
+    expect(first.statusCode).toBe(200);
+    expect(again.statusCode).toBe(401);
+    expect(again.json()).toEqual({ error: 'replayed request' });
+  });
+
+  test('a second valid signature for the same request is refused too', async () => {
+    const { app, signed, jwk, ts, send } = await servicesRequest();
+    await send(signedHeaders(signed, jwk, ts));
+    const flipped = await send(signedHeaders({ ...signed, signature: flipS(signed.signature) }, jwk, ts));
+
+    await app.close();
+
+    // The flipped signature checks out, so only the nonce stops it.
+    expect(flipped.json()).toEqual({ error: 'replayed request' });
+  });
+
+  test('a replayed sign-in gets no session', async () => {
+    const { privateKey, jwk } = await generateDeviceCredential();
+    const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+    await app.ready();
+    const ts = Date.now();
+    const signed = await signDeviceRequest(privateKey, 'POST', '/device-rpc/login', ts, null);
+    const login = () =>
+      app.inject({ method: 'POST', url: '/device-rpc/login', headers: signedHeaders(signed, jwk, ts) });
+    const first = await login();
+    const again = await login();
+
+    await app.close();
+
+    expect(first.statusCode).toBe(200);
+    expect(again.statusCode).toBe(401);
+    expect(again.headers['set-cookie']).toBeUndefined();
+  });
+
+  test('a request without a nonce, or with a malformed one, is refused', async () => {
+    const { app, signed, jwk, ts, send } = await servicesRequest();
+    const headers = signedHeaders(signed, jwk, ts);
+    const { [DEVICE_HEADERS.DEVICE_NONCE_HEADER]: _nonce, ...withoutNonce } = headers;
+    const missing = await send(withoutNonce);
+    const malformed = await send({ ...headers, [DEVICE_HEADERS.DEVICE_NONCE_HEADER]: 'not-a-nonce' });
+    const good = await send(headers);
+
+    await app.close();
+
+    expect(missing.statusCode).toBe(401);
+    expect(malformed.json()).toEqual({ error: 'bad nonce' });
+    // Refused requests do not use up the nonce.
+    expect(good.statusCode).toBe(200);
+  });
+
+  test('the preflight allows the nonce header', async () => {
+    const { jwk } = await generateDeviceCredential();
+    const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
+    await app.ready();
+    const preflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/device-rpc/services',
+      headers: { origin: 'https://pwa.example', 'access-control-request-method': 'GET' },
+    });
+
+    await app.close();
+
+    expect(String(preflight.headers['access-control-allow-headers'])).toContain('x-device-nonce');
+  });
+});
+
 test('POST /device-rpc/logout clears the device session cookie', async () => {
   const { jwk } = await generateDeviceCredential();
   const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
@@ -393,11 +495,11 @@ test('a forged or unenrolled device key cannot sign in', async () => {
   await app.ready();
 
   const ts = Date.now();
-  const signature = await signDeviceRequest(attacker.privateKey, 'POST', '/device-rpc/login', ts, null);
+  const signed = await signDeviceRequest(attacker.privateKey, 'POST', '/device-rpc/login', ts, null);
   const login = await app.inject({
     method: 'POST',
     url: '/device-rpc/login',
-    headers: signedHeaders(signature, attacker.jwk, ts),
+    headers: signedHeaders(signed, attacker.jwk, ts),
   });
 
   await app.close();
@@ -444,11 +546,11 @@ test('device sign-in echoes the Origin, allows credentials, and sets a cross-sit
   await app.ready();
 
   const ts = Date.now();
-  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/login', ts, null);
+  const signed = await signDeviceRequest(privateKey, 'POST', '/device-rpc/login', ts, null);
   const login = await app.inject({
     method: 'POST',
     url: '/device-rpc/login',
-    headers: { origin: 'https://pwa.example', ...signedHeaders(signature, jwk, ts) },
+    headers: { origin: 'https://pwa.example', ...signedHeaders(signed, jwk, ts) },
   });
 
   await app.close();
@@ -469,11 +571,11 @@ test("a device can not change the node's public address, because the node keeps 
 
   const body = JSON.stringify({ nodeUrl: 'https://attacker.example:8443' });
   const ts = Date.now();
-  const signature = await signDeviceRequest(privateKey, 'PUT', '/device-rpc/public-ip', ts, body);
+  const signed = await signDeviceRequest(privateKey, 'PUT', '/device-rpc/public-ip', ts, body);
   const res = await app.inject({
     method: 'PUT',
     url: '/device-rpc/public-ip',
-    headers: { ...signedHeaders(signature, jwk, ts), 'content-type': 'application/json' },
+    headers: { ...signedHeaders(signed, jwk, ts), 'content-type': 'application/json' },
     payload: body,
   });
 
@@ -492,12 +594,12 @@ beforeAll(async () => {
 async function inviteFromTheRoad(app: FastifyInstance, privateKey: CryptoKey, jwk: string) {
   const body = JSON.stringify({ code: friend.codeText() });
   const ts = Date.now();
-  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/peer-invite', ts, body);
+  const signed = await signDeviceRequest(privateKey, 'POST', '/device-rpc/peer-invite', ts, body);
 
   return app.inject({
     method: 'POST',
     url: '/device-rpc/peer-invite',
-    headers: { ...signedHeaders(signature, jwk, ts), 'content-type': 'application/json' },
+    headers: { ...signedHeaders(signed, jwk, ts), 'content-type': 'application/json' },
     payload: body,
   });
 }
@@ -569,11 +671,11 @@ test("the node tells from the certificate it sent whether the device used Let's 
 async function requestOpenLink(app: ReturnType<typeof buildApp>, privateKey: CryptoKey, jwk: string, path: string) {
   const ts = Date.now();
   const body = { path };
-  const signature = await signDeviceRequest(privateKey, 'POST', '/device-rpc/open-link', ts, JSON.stringify(body));
+  const signed = await signDeviceRequest(privateKey, 'POST', '/device-rpc/open-link', ts, JSON.stringify(body));
   return app.inject({
     method: 'POST',
     url: '/device-rpc/open-link',
-    headers: signedHeaders(signature, jwk, ts),
+    headers: signedHeaders(signed, jwk, ts),
     payload: body,
   });
 }
@@ -668,8 +770,8 @@ async function signedRoadRequest(
   url: string,
 ) {
   const ts = Date.now();
-  const signature = await signDeviceRequest(privateKey, method, url, ts, null);
-  return app.inject({ method, url, headers: signedHeaders(signature, jwk, ts) });
+  const signed = await signDeviceRequest(privateKey, method, url, ts, null);
+  return app.inject({ method, url, headers: signedHeaders(signed, jwk, ts) });
 }
 
 const FRIEND_KEY = 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';

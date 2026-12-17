@@ -13,20 +13,29 @@ async function sha256Hex(text: string): Promise<string> {
   return toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 }
 
+// Each request gets a fresh random id, so the node can refuse a second use of it.
+const NONCE_BYTES = 16;
+
+/** A fresh random request id (nonce), as lowercase hex. */
+function newNonce(): string {
+  return toHex(crypto.getRandomValues(new Uint8Array(NONCE_BYTES)).buffer);
+}
+
 /**
  * The canonical string the gateway expects a device-RPC request to be signed over:
- * METHOD, path (with query), timestamp, and the hex SHA-256 of the body ('' if none).
- * Mirrors the server's deviceSigningString exactly.
+ * METHOD, path (with query), timestamp, the request's nonce, and the hex SHA-256 of
+ * the body ('' if none). Mirrors the server's deviceSigningString exactly.
  * @complexity O(n) in body length
  */
 export async function deviceSigningString(
   method: string,
   path: string,
   ts: number,
+  nonce: string,
   body: string | null,
 ): Promise<string> {
   const bodyHash = body ? await sha256Hex(body) : '';
-  return `${method.toUpperCase()}\n${path}\n${ts}\n${bodyHash}`;
+  return `${method.toUpperCase()}\n${path}\n${ts}\n${nonce}\n${bodyHash}`;
 }
 
 /**
@@ -39,8 +48,10 @@ export async function deviceSignedHeaders(
   path: string,
   ts: number,
   body: string | null,
+  /** A fresh random id when not given. Tests pass one to get a fixed string. */
+  nonce: string = newNonce(),
 ): Promise<Record<string, string>> {
-  const signingString = await deviceSigningString(method, path, ts, body);
+  const signingString = await deviceSigningString(method, path, ts, nonce, body);
   const signature = await crypto.subtle.sign(SIGN_ALG, keyPair.privateKey, new TextEncoder().encode(signingString));
   const jwk = JSON.stringify(await crypto.subtle.exportKey('jwk', keyPair.publicKey));
 
@@ -48,6 +59,7 @@ export async function deviceSignedHeaders(
     'x-device-signature': toHex(signature),
     'x-device-public-key': jwk,
     'x-device-timestamp': String(ts),
+    'x-device-nonce': nonce,
   };
 }
 

@@ -5,7 +5,8 @@ import type { DoorUse, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { ServicesDb } from '../db/services-db.js';
-import { verifyDeviceSignature, isFreshTimestamp } from '../device-crypto/verify.js';
+import { verifyDeviceSignature, isFreshTimestamp, NONCE_PATTERN } from '../device-crypto/verify.js';
+import { createNonceStore, type NonceStore } from '../device-crypto/nonce-store.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
 import { inviteFriend, retryFriend } from '../trust-store/invite.js';
 import { cardDigest, sendCardNow } from '../identity/broadcast-card.js';
@@ -15,12 +16,14 @@ import { caFileIdentity, caFileName } from '../identity/ca-file-name.js';
 const DEVICE_SIGNATURE_HEADER = 'x-device-signature';
 const DEVICE_PUBLIC_KEY_HEADER = 'x-device-public-key';
 const DEVICE_TIMESTAMP_HEADER = 'x-device-timestamp';
+const DEVICE_NONCE_HEADER = 'x-device-nonce';
 
 // Headers the app sends on a signed device request; echoed in the CORS preflight.
 const DEVICE_CORS_ALLOW_HEADERS = [
   DEVICE_SIGNATURE_HEADER,
   DEVICE_PUBLIC_KEY_HEADER,
   DEVICE_TIMESTAMP_HEADER,
+  DEVICE_NONCE_HEADER,
   'content-type',
 ].join(', ');
 
@@ -73,6 +76,9 @@ interface DeviceRpcOptions {
 export async function registerDeviceRpcRoutes(app: FastifyInstance, options: DeviceRpcOptions): Promise<void> {
   const { trustedDevicesDb, identityService, trustStoreDb, servicesDb } = options;
 
+  // The nonces of the signed requests in the last window, so each request works once.
+  const nonces = createNonceStore();
+
   // Links to open a service, by their random value. Each one is used once, and runs out.
   const openLinks = new Map<string, { deviceId: string; path: string; expiresAt: number }>();
 
@@ -115,7 +121,7 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
   app.options('/device-rpc/*', async (_request, reply) => reply.status(204).send());
 
   app.post('/device-rpc/login', async (request, reply) => {
-    const verified = await verifyAndLookup(request, trustedDevicesDb);
+    const verified = await verifyAndLookup(request, trustedDevicesDb, nonces);
 
     if (!verified.ok) {
       return reply.status(401).send({ error: verified.reason });
@@ -163,8 +169,8 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
   });
 
   // Every action route below needs a freshly signed request. The signature
-  // proves the call comes from the enrolled device, and that this exact request
-  // is not a replay, because the time and the body hash are in the signed string.
+  // proves the call comes from the enrolled device. The time and the nonce in the
+  // signed string make each request work once, within five minutes.
   app.addHook('preHandler', async (request, reply) => {
     if (
       request.method === 'OPTIONS' ||
@@ -176,7 +182,7 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
       return;
     }
 
-    const verified = await verifyAndLookup(request, trustedDevicesDb);
+    const verified = await verifyAndLookup(request, trustedDevicesDb, nonces);
 
     if (!verified.ok) {
       return reply.status(401).send({ error: verified.reason });
@@ -299,13 +305,19 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
 async function verifyAndLookup(
   request: FastifyRequest,
   trustedDevicesDb: TrustedDevicesDb,
+  nonces: NonceStore,
 ): Promise<{ ok: true; device: { id: string; nickname: string } } | { ok: false; reason: string }> {
   const signatureHex = pickHeader(request, DEVICE_SIGNATURE_HEADER);
   const publicKeyJwk = pickHeader(request, DEVICE_PUBLIC_KEY_HEADER);
   const tsRaw = pickHeader(request, DEVICE_TIMESTAMP_HEADER);
+  const nonce = pickHeader(request, DEVICE_NONCE_HEADER);
 
-  if (!signatureHex || !publicKeyJwk || !tsRaw) {
+  if (!signatureHex || !publicKeyJwk || !tsRaw || !nonce) {
     return { ok: false, reason: 'missing device signature headers' };
+  }
+
+  if (!NONCE_PATTERN.test(nonce)) {
+    return { ok: false, reason: 'bad nonce' };
   }
 
   const ts = parseInt(tsRaw, 10);
@@ -328,12 +340,18 @@ async function verifyAndLookup(
     // exact URL it calls, so matching that is what makes the check round-trip.
     path: request.url,
     ts,
+    nonce,
     body: bodyString,
     signatureHex,
   });
 
   if (!result.ok) {
     return { ok: false, reason: 'bad signature' };
+  }
+
+  // Only after the signature checks out, so that nobody but the device can fill the store.
+  if (!nonces.remember(`${device.id}:${nonce}`)) {
+    return { ok: false, reason: 'replayed request' };
   }
 
   return { ok: true, device: { id: device.id, nickname: device.nickname } };
@@ -398,9 +416,12 @@ export async function registerCaCheckRoute(
   options: { trustedDevicesDb: TrustedDevicesDb; identityService: IdentityService },
 ): Promise<void> {
   const { trustedDevicesDb, identityService } = options;
+  // This door's own store: the signed path names this route, so a request for one door
+  // does not work on the other.
+  const nonces = createNonceStore();
 
   app.post('/device-rpc/ca-check', async (request, reply) => {
-    const verified = await verifyAndLookup(request, trustedDevicesDb);
+    const verified = await verifyAndLookup(request, trustedDevicesDb, nonces);
 
     if (!verified.ok) return reply.status(401).send({ error: verified.reason });
 
@@ -435,4 +456,10 @@ function _doorUse(request: FastifyRequest, caCertPem: string | null): DoorUse {
   return { name: request.hostname, letsEncrypt };
 }
 
-export const _test = { DEVICE_SIGNATURE_HEADER, DEVICE_PUBLIC_KEY_HEADER, DEVICE_TIMESTAMP_HEADER, doorUse: _doorUse };
+export const _test = {
+  DEVICE_SIGNATURE_HEADER,
+  DEVICE_PUBLIC_KEY_HEADER,
+  DEVICE_TIMESTAMP_HEADER,
+  DEVICE_NONCE_HEADER,
+  doorUse: _doorUse,
+};
