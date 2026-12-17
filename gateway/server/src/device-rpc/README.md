@@ -41,13 +41,15 @@ If you lose a device, revoke it in the dashboard. Revoking removes the device. T
 
 The admin lists, revokes, and deletes devices with `GET /identity/devices`, `POST /identity/devices/:id/revoke`, and `DELETE /identity/devices/:id`. A device-scope session cannot use these routes.
 
-**Signed requests** (`device-rpc/routes.ts`, `device-crypto/verify.ts`, client `lib/device-rpc.ts`). The device signs this string:
+**Signed requests** (`device-rpc/routes.ts`, `device-crypto/verify.ts`, `device-crypto/nonce-store.ts`, client `lib/device-rpc.ts`). The device signs this string:
 
 ```
-METHOD\npath-with-query\ntimestamp\nhex(sha256(body)) or ""
+METHOD\npath-with-query\ntimestamp\nnonce\nhex(sha256(body)) or ""
 ```
 
-It sends `x-device-signature` (hex, IEEE-P1363), `x-device-public-key` (JWK), and `x-device-timestamp`. The gateway looks up an active device by its JWK and checks the signature. The timestamp must be less than 5 minutes old and at most 30 seconds in the future.
+It sends `x-device-signature` (hex, IEEE-P1363), `x-device-public-key` (JWK), `x-device-timestamp`, and `x-device-nonce`, a fresh random id (16 bytes, hex) for each request. The gateway looks up an active device by its JWK and checks the signature. The timestamp must be less than 5 minutes old and at most 30 seconds in the future.
+
+Each signed request works once. After the signature checks out, the gateway records the nonce for 5.5 minutes, the time window plus the future skew, and refuses a second request with it (`replayed request`). The guard keys on the nonce, not on the signature, because anyone can turn a P-256 ECDSA signature into a second valid signature for the same request. Each door keeps its own nonces in memory, so a node restart forgets them: a request captured just before a restart could work again within its window. Capturing a request needs a broken TLS connection or the phone itself, so this gap is accepted.
 
 **Device RPC** runs on the peer listener (8443), with CORS for the app's origin:
 
@@ -94,7 +96,7 @@ The warning before you leave the easy mode also uses the CA test. It names each 
 ## Tasks
 
 - [-] Mark `trusted_devices.origin_kind` as audit-only, not used for auth (the column does not land; the key alone identifies a device)
-- [ ] Decide whether device requests need a replay guard. Today they have only the 5-minute time window. Key it on a nonce, not on the signature, because a P-256 ECDSA signature can be changed into a second valid one
+- [x] Make each signed device request work once: a random nonce in the signed string, kept in memory for the time window. Key it on the nonce, not on the signature, because a P-256 ECDSA signature can be changed into a second valid one
 - [x] Check a device's signature, and keep the list of enrolled devices
   - [x] Verify a P-256 signature over the method, path, time, and body, and refuse old timestamps
   - [x] Keep enrolled devices in a table, with a nickname, the public key, and a status
