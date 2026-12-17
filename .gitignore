@@ -43,3 +43,5 @@ playwright-report/
 .obsidian
 # idk-plans site build
 _site/
+# idk-plans progress note (fix and serve write it)
+PROGRESS.md
