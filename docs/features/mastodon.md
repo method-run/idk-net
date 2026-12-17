@@ -107,6 +107,8 @@ Each is a defect in today's path, checked against the code.
 - **F6 — Buffering and size caps.** Outbound caps peer responses at 10 MB and buffers; request bodies are capped at 1 MB; the inbound response from the local service is buffered with **no cap** (`arrayBuffer()` in inbound.ts), a hostile-peer OOM risk on a Pi. Media can exceed 10 MB. Fix: stream both ways for federation; meanwhile add an inbound cap and timeout.
 - **F7 — The app's own SSRF guard.** Mastodon and GoToSocial refuse RFC1918 targets, and `.idknet` resolves to `10.10.0.10`. Fix: turn the guard off (`ALLOW_ACCESS_TO_HIDDEN_SERVICE=true` on Mastodon, the equivalent on GoToSocial) **only** under `internal: true` / `egress: peers`. Keep it on under `egress: internet`, or that grant becomes host-LAN SSRF.
 
+The signature harness ([proxy/federation-relay.test.ts](../../gateway/server/src/proxy/federation-relay.test.ts)) runs app A, both real gateways, and app B on localhost. App A signs requests with an RSA HTTP Signature, and app B checks it. Today the signature does not survive: gateway A drops `Signature`, `Date`, and `Digest`, and gateway B sends `Host` as the upstream address. Red today, marked `test.fails`: F3 (an inbox POST, a signed GET with a query string, and a body that is not UTF-8), F4 (a bare-name `/<service>/…` POST reaches the app with the prefix cut and the JSON re-encoded, or gets a 500), and F6 (gateway B reads the app's response with no cap). F2 and F5 pass: a request to the bare `<hash>.idknet` never reaches an app, and two same inbox POSTs in one second both arrive. F1 and F7 need real containers, so the harness does not check them.
+
 ### Peer-only egress (the keystone)
 
 Today the apps share one `idknet` bridge (`10.10.0.0/24`) with NAT and full internet egress. Each database has its own `internal` network with its one app, so an app can not reach another database. A container dropped on `idknet` still reaches the open internet, so scoping must be built.
@@ -193,7 +195,7 @@ Each slice is 1 to 3 days and ends with something you can do.
 |---|---|---|
 | 1 | Add GoToSocial from the admin panel, open it on the Mac, sign in, and post | The setup page, port 443, the Mac resolver file or the tunnel |
 | 2 | Lose the app's data and get it back | A tested backup runbook |
-| 3 | See a test prove that an app's signature survives two gateways | M4.1 |
+| 3 | See a test show whether an app's signature survives two gateways | M4.1 |
 | 4 | Run the same test green against the real relay | M4.2 |
 | 5 | See, from inside the app's container, that a friend's name answers and the open internet does not | M4.3 |
 | 6 | Follow a friend on another node, and boost and reply both ways | M4.5 |
@@ -247,11 +249,11 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
 - [ ] Keep the app's data safe (slice 2)
   - [ ] Write the backup and restore steps for the app's database and media, and run a restore once **[H]**
   - [ ] Say in the runbook that the app's name dies with the node key, and that the node key has no backup yet (see [Backup and restore](./backup-restore.md "backup-restore"))
-- [ ] Federate two nodes peer-to-peer (M4)
-  - [ ] Prove HTTP Signatures survive the relay (M4.1, slice 3; the go/no-go gate)
-    - [ ] Add RSA HTTP-Signature fixtures and two-hop byte-diff tests, with a red baseline for each F-break
-    - [ ] Cover a signed GET with a query string, and a POST with a body that is not UTF-8
-    - [ ] Prove that two same-second inbox POSTs both verify through the relay (F5; the guard keys on the ML-DSA-87 signature, see [Crypto](../../gateway/server/src/crypto/README.md "crypto"))
+- [/] Federate two nodes peer-to-peer (M4)
+  - [x] Test whether HTTP Signatures survive the relay (M4.1, slice 3; the go/no-go gate: not yet, and each break has a fix in M4.2)
+    - [x] Add RSA HTTP-Signature fixtures and two-hop byte-diff tests, with a red baseline for each F-break
+    - [x] Cover a signed GET with a query string, and a POST with a body that is not UTF-8
+    - [x] Prove that two same-second inbox POSTs both verify through the relay (F5; the guard keys on the ML-DSA-87 signature, see [Crypto](../../gateway/server/src/crypto/README.md "crypto"))
   - [ ] Relay federation traffic with both signatures (M4.2, slice 4)
     - [ ] Pass `Signature`, `Date`, and `Digest` through outbound byte-intact (F3)
     - [ ] Forward inbound without rewriting Host, using raw `http.request` (F3)

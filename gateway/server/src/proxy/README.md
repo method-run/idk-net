@@ -62,7 +62,7 @@ The outbound proxy uses `http.request`, not `fetch`, because Node's `fetch` (und
 
 ### Service prefix proxy
 
-For each service, `/<name>/*` is proxied to the upstream URL with the full path kept (`GET /guestbook/entries` → `http://guestbook:3001/guestbook/entries`). Its pre-handler first deletes every incoming `x-peer-*` header, then runs dual auth (see [Owner authentication](../auth/README.md "owner-auth")), then adds `x-peer-*` headers only for a verified peer. It runs on both the peer and admin listeners.
+For each service, `/<name>/*` is proxied to the upstream URL with the prefix removed (`GET /guestbook/entries` → `http://guestbook:3001/entries`). Its pre-handler first deletes every incoming `x-peer-*` header, then runs dual auth (see [Owner authentication](../auth/README.md "owner-auth")), then adds `x-peer-*` headers only for a verified peer. It runs on both the peer and admin listeners.
 
 ### Owner `.idknet` routing
 
