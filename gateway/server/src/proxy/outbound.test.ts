@@ -296,6 +296,50 @@ test('adds idk-net signing headers when proxying', async () => {
   expect(captured.headers['x-idk-publickey']).toBe('mock-key');
 });
 
+test('a caller can not set or override the node signatures, x-peer-*, cookies, or hop-by-hop headers', async () => {
+  const { server, port, waitForRequest } = await createCaptureServer();
+
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: [`http://localhost:${port}`],
+    status: 'trusted',
+  });
+
+  const app = await buildTestApp('99999999');
+
+  await app.inject({
+    method: 'GET',
+    url: '/test',
+    headers: {
+      host: 'abcd1234.idknet',
+      'x-idk-signature': 'forged-sig',
+      'x-idk-publickey': 'forged-key',
+      'x-idk-signature-pq': 'forged-pq',
+      'x-peer-nickname': 'mallory',
+      'x-forwarded-for': '203.0.113.9',
+      cookie: 'idk_session=secret',
+      connection: 'x-hop',
+      'x-hop': 'one hop only',
+      signature: 'keyId="k",signature="s"',
+    },
+  });
+
+  const captured = await waitForRequest();
+  await app.close();
+  server.close();
+
+  expect(captured.headers['x-idk-signature']).toBe('mock-sig');
+  expect(captured.headers['x-idk-publickey']).toBe('mock-key');
+  expect(captured.headers['x-idk-signature-pq']).toBe('mock-pq');
+  expect(captured.headers['x-peer-nickname']).toBeUndefined();
+  expect(captured.headers['x-forwarded-for']).toBeUndefined();
+  expect(captured.headers.cookie).toBeUndefined();
+  expect(captured.headers['x-hop']).toBeUndefined();
+  expect(captured.headers.signature).toBe('keyId="k",signature="s"');
+});
+
 test('preserves original Host header when proxying', async () => {
   const { server, port, waitForRequest } = await createCaptureServer();
 

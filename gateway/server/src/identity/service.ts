@@ -339,7 +339,7 @@ export interface IdentityService {
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
   /** Sign a node-to-node request with both node keys: Ed25519 and ML-DSA-87. */
-  signRequest(method: string, path: string, body: string | null): Promise<SignedHeaders>;
+  signRequest(method: string, path: string, body: string | Buffer | null): Promise<SignedHeaders>;
   /** The contact card, signed with both node keys, for a friend's node. */
   getSignedCard(): Promise<SignedCard>;
   /** The leaf and key that the doors send to friends' nodes for `node.<hash>.idknet`. */
@@ -1070,7 +1070,7 @@ export function createIdentityService(options: {
       await db.recordLetsEncryptError({ attemptedAt: new Date(), error });
     },
 
-    async signRequest(method: string, path: string, body: string | null) {
+    async signRequest(method: string, path: string, body: string | Buffer | null) {
       const keys = await nodeSigningKeys();
       return signRequest(method, path, body, keys);
     },

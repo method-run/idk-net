@@ -21,6 +21,8 @@ import type { EnrollCodesDb } from './db/enroll-codes-db.js';
 import type { ServicesDb } from './db/services-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
+import { isIdknetName } from './proxy/idknet-host.js';
+import { PEER_HEADER_PREFIX } from './proxy/relay.js';
 import { DOOR_TLS_OPTIONS } from './tls/policy.js';
 import type { DoorSniCallback } from './tls/door-certs.js';
 
@@ -91,7 +93,7 @@ export interface AdminAppOptions {
  */
 function stripPeerHeaders(request: { headers: Record<string, unknown> }): void {
   for (const key of Object.keys(request.headers)) {
-    if (key.startsWith('x-peer-')) {
+    if (key.startsWith(PEER_HEADER_PREFIX)) {
       delete request.headers[key];
     }
   }
@@ -109,7 +111,18 @@ function registerServiceProxies(
   serviceMap: Record<string, string>,
   trustStoreDb: TrustStoreDb,
   trustedDevicesDb: TrustedDevicesDb,
+  options: {
+    /**
+     * Answer 404 to any `.idknet` Host. True on the peer door: a friend's node reaches an app
+     * only at `<service>.<hash>.idknet`, through the inbound router. On the path proxy, dual
+     * auth re-encodes a JSON body and the proxy cuts the prefix, so a federation request
+     * would reach the app changed. The admin door keeps `.idknet` names for the owner.
+     */
+    refuseIdknetHosts?: boolean;
+  } = {},
 ): void {
+  const { refuseIdknetHosts = false } = options;
+
   for (const [name, upstream] of Object.entries(serviceMap)) {
     app.register(async function serviceProxy(app) {
       const middleware = createDualAuthMiddleware(app, trustStoreDb, trustedDevicesDb);
@@ -118,6 +131,11 @@ function registerServiceProxies(
         upstream,
         prefix: `/${name}`,
         preHandler: async (request, reply) => {
+          if (refuseIdknetHosts && isIdknetName(request.headers.host)) {
+            request.log.debug({ host: request.headers.host }, 'service proxy: .idknet host refused on the peer door');
+            return reply.status(404).send({ error: 'Not found' });
+          }
+
           stripPeerHeaders(request);
           await middleware(request, reply);
 
@@ -187,7 +205,9 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
     });
   });
 
-  registerServiceProxies(app, options.serviceMap, options.trustStoreDb, options.trustedDevicesDb);
+  registerServiceProxies(app, options.serviceMap, options.trustStoreDb, options.trustedDevicesDb, {
+    refuseIdknetHosts: true,
+  });
 
   // The start page. A service visit with no session, or a refused one, is sent here.
   app.get('/', async (_request, reply) => reply.type('text/html').send(PUBLIC_DOOR_START_PAGE));

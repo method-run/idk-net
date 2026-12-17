@@ -106,7 +106,7 @@ The [Identity](../identity/README.md "identity") module builds and signs your ca
 <unix seconds>:<METHOD>:<path>:<sha256 hex of body>
 ```
 
-An empty or missing body hashes as the empty string. The node signs the payload with both keys, and adds three headers:
+The body hash covers the body bytes as sent. A text body hashes as its UTF-8 bytes, so text and bytes give the same hash. An empty or missing body hashes as the empty string. The node signs the payload with both keys, and adds three headers:
 
 ```
 X-IDK-Signature: <unix seconds>:<base64 Ed25519 signature>

@@ -1,44 +1,39 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
-import http from 'node:http';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { createPinnedHttpRequest } from '../net/pinned-fetch.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
-import { NODE_LABEL, parseIdknetHost } from './idknet-host.js';
-import { collectBody } from './body.js';
+import { NODE_LABEL, parseIdknetHost, type ParsedIdknetHost } from './idknet-host.js';
+import {
+  RELAY_MAX_REQUEST_BYTES,
+  RELAY_MAX_RESPONSE_BYTES,
+  abortWhenCallerLeaves,
+  friendRequestHeaders,
+  readRelayBody,
+  sendBuffered,
+  sendRelayedResponse,
+  type BufferedResponse,
+} from './relay.js';
 import { isInternalCaller } from '../internal-guard.js';
 
 // The peer proxy carries real service responses (pages, media — not just the tiny
 // handshake JSON pinned-fetch handles), so its ceilings are looser than that
 // module's. But they must exist: without a timeout a silent/slow peer pins the
-// handler open forever, and without a size cap a hostile peer can OOM the gateway.
+// handler open forever. The size cap is RELAY_MAX_RESPONSE_BYTES in relay.ts.
 const PROXY_TIMEOUT_MS = 30_000;
 // A friend's node that is off or unreachable never answers the connect, and the
 // person watching the page should not wait the full 30 s to learn that. A node that
 // is on connects in well under a second, even across the internet.
 const PROXY_CONNECT_TIMEOUT_MS = 5_000;
-const PROXY_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 // Response headers we must NOT relay verbatim from a peer to the browser under our
-// own origin: the standard hop-by-hop set (RFC 7230 §6.1), plus content-length
-// (dropped so Fastify recomputes it from the Buffer we send — a stale length breaks
-// the response) and set-cookie (a peer must not set cookies on the gateway's origin).
-// Deliberate asymmetry with inbound's STRIP_RESPONSE_HEADERS: outbound KEEPS
-// content-encoding because it forwards the peer's raw still-encoded bytes as-is,
-// whereas inbound strips it after fetch() has already auto-decompressed.
-const STRIP_PEER_RESPONSE_HEADERS = new Set([
-  'transfer-encoding',
-  'content-length',
-  'connection',
-  'keep-alive',
-  'upgrade',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'te',
-  'trailer',
-  'set-cookie',
-]);
+// own origin, besides the hop-by-hop set that sendRelayedResponse always drops:
+// content-length (dropped so Fastify recomputes it from the Buffer we send — a stale
+// length breaks the response) and set-cookie (a peer must not set cookies on the
+// gateway's origin). content-encoding is KEPT, because the relay forwards the peer's
+// raw still-encoded bytes as-is.
+const STRIP_PEER_RESPONSE_HEADERS = new Set(['content-length', 'set-cookie']);
 
 interface OutboundProxyOptions {
   trustStoreDb: TrustStoreDb;
@@ -56,106 +51,134 @@ interface ProxyToPeerOptions {
   timeoutMs?: number;
   method: string;
   headers: Record<string, string>;
-  body: string | null;
+  /** Raw bytes, sent as they are. */
+  body: Buffer | null;
   /** The friend's node CA (PEM): the call trusts only it. */
   nodeCaPem?: string;
   /** Peer's hash domain: the call asks for `node.<hash>.idknet` by name. */
   hashDomain?: string;
-}
-
-interface PeerResponse {
-  statusCode: number;
-  headers: http.IncomingHttpHeaders;
-  body: Buffer;
+  /** Stops the call, for example when the caller leaves. */
+  signal?: AbortSignal;
 }
 
 /**
  * Send a request to a peer's endpoint over raw http/https (so the custom Host
  * header survives — undici's fetch drops it) and buffer the response under a
  * timeout and a size cap. Rejects on network error, timeout, or oversize response.
- * Extracted from the proxy hook so the hook reads as resolve → sign → forward.
  *
  * @complexity O(n) where n is response size, plus the network round-trip
  */
-function proxyToPeer(options: ProxyToPeerOptions): Promise<PeerResponse> {
-  return new Promise<PeerResponse>((resolve, reject) => {
-    const req = createPinnedHttpRequest({
-      url: options.targetUrl,
-      method: options.method,
-      headers: options.headers,
-      nodeCaPem: options.nodeCaPem,
-      hashDomain: options.hashDomain,
-    });
+function proxyToPeer(options: ProxyToPeerOptions): Promise<BufferedResponse> {
+  const req = createPinnedHttpRequest({
+    url: options.targetUrl,
+    method: options.method,
+    headers: options.headers,
+    nodeCaPem: options.nodeCaPem,
+    hashDomain: options.hashDomain,
+  });
 
-    const connectTimeoutMs = options.connectTimeoutMs ?? PROXY_CONNECT_TIMEOUT_MS;
-    const timeoutMs = options.timeoutMs ?? PROXY_TIMEOUT_MS;
-
-    // An unreachable peer fails fast; a slow peer that did connect gets the full time.
-    const connectTimeout = setTimeout(() => {
-      req.destroy(new Error(`peer did not connect within ${connectTimeoutMs}ms`));
-    }, connectTimeoutMs);
-
-    // A silent peer must not pin this handler open forever.
-    const timeout = setTimeout(() => {
-      req.destroy(new Error(`peer request timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-
-    const clearTimers = () => {
-      clearTimeout(connectTimeout);
-      clearTimeout(timeout);
-    };
-
-    req.on('socket', (socket) => {
-      if (!socket.connecting) {
-        clearTimeout(connectTimeout);
-        return;
-      }
-
-      socket.once('connect', () => clearTimeout(connectTimeout));
-    });
-
-    req.on('response', (res) => {
-      const chunks: Buffer[] = [];
-      let total = 0;
-
-      res.on('data', (chunk: Buffer) => {
-        total += chunk.length;
-
-        if (total > PROXY_MAX_RESPONSE_BYTES) {
-          res.destroy(new Error(`peer response exceeded ${PROXY_MAX_RESPONSE_BYTES} bytes`));
-          return;
-        }
-
-        chunks.push(chunk);
-      });
-
-      res.on('end', () => {
-        clearTimers();
-        resolve({ statusCode: res.statusCode ?? 502, headers: res.headers, body: Buffer.concat(chunks) });
-      });
-
-      res.on('error', (err) => {
-        clearTimers();
-        reject(err);
-      });
-    });
-
-    req.on('error', (err) => {
-      clearTimers();
-      reject(err);
-    });
-
-    if (options.body) {
-      req.write(options.body);
-    }
-
-    req.end();
+  return sendBuffered(req, options.body, {
+    connectTimeoutMs: options.connectTimeoutMs ?? PROXY_CONNECT_TIMEOUT_MS,
+    timeoutMs: options.timeoutMs ?? PROXY_TIMEOUT_MS,
+    maxResponseBytes: RELAY_MAX_RESPONSE_BYTES,
+    label: 'peer',
+    signal: options.signal,
   });
 }
 
+/** What relayToFriend needs from the gateway. */
+export interface RelayToFriendDeps {
+  trustStoreDb: TrustStoreDb;
+  identityService: IdentityService;
+}
+
 /**
- * Fastify plugin that intercepts requests with Host: *.idknet headers,
- * resolves the peer, signs the request, and proxies to the peer's real endpoint.
+ * Relay one request from a service on this node to a trusted friend's node: find the
+ * friend, pick its endpoint, read the body, sign as this node, copy the app's headers
+ * byte for byte, send pinned to the friend's node CA, and relay the answer.
+ * It does NOT check who the caller is: the caller of this function must. The outbound
+ * hook lets in only this node's containers; a planned egress listener uses its own gate.
+ *
+ * @complexity O(n) where n is body plus response size, plus the network round-trip
+ */
+export async function relayToFriend(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  /** The friend's name, parsed from the Host header. */
+  target: ParsedIdknetHost,
+  deps: RelayToFriendDeps,
+): Promise<FastifyReply> {
+  // `node.<hash>.idknet` is the name for calls between nodes, never a service.
+  if (target.service === NODE_LABEL) {
+    return reply.status(404).send({ error: 'Not a service' });
+  }
+
+  // Only a path (origin form) names a target on the friend's node. An absolute URL would
+  // make the gateway build the friend's URL from the caller's text.
+  if (!request.url.startsWith('/')) {
+    return reply.status(400).send({ error: 'The request target must be a path' });
+  }
+
+  const peer = await deps.trustStoreDb.getPeerByHashDomain(target.hashDomain);
+
+  if (!peer || peer.status !== 'trusted') {
+    return reply.status(502).send({ error: 'Peer not found or not trusted' });
+  }
+
+  const endpoint = primaryEndpoint(peer);
+
+  if (!endpoint) {
+    return reply.status(502).send({ error: 'Peer has no endpoints' });
+  }
+
+  // Use http/https.request instead of fetch so we can set the Host header.
+  // Node.js fetch (undici) silently ignores custom Host headers.
+  const targetUrl = new URL(`${endpoint}${request.url}`);
+
+  if (targetUrl.protocol === 'https:' && !peer.nodeCaCertPem) {
+    return reply.status(502).send({ error: 'Friend has no node CA on file' });
+  }
+
+  const body = await readRelayBody(request, reply, RELAY_MAX_REQUEST_BYTES);
+
+  if (body === 'replied') return reply;
+
+  const signedHeaders = await deps.identityService.signRequest(request.method, request.url, body);
+
+  // The app's own headers go through byte for byte (an HTTP Signature can cover any of
+  // them), then the relay's own: Host, the body length, and the node signatures last,
+  // so a caller can never set or override them (friendRequestHeaders drops x-idk-*).
+  const headers: Record<string, string> = {
+    ...friendRequestHeaders(request.headers),
+    host: request.headers.host as string,
+    ...(body ? { 'content-length': String(body.length) } : {}),
+    ...signedHeaders,
+  };
+
+  try {
+    const response = await proxyToPeer({
+      targetUrl,
+      method: request.method,
+      headers,
+      body,
+      nodeCaPem: peer.nodeCaCertPem ?? undefined,
+      hashDomain: target.hashDomain,
+      signal: abortWhenCallerLeaves(reply.raw),
+    });
+
+    return sendRelayedResponse(reply, response, STRIP_PEER_RESPONSE_HEADERS);
+  } catch (err) {
+    request.log.warn(
+      { peer: peer.hashDomain, service: target.service, err, reason: (err as Error).message },
+      'outbound proxy: failed to reach peer',
+    );
+    return reply.status(502).send({ error: 'Failed to reach peer' });
+  }
+}
+
+/**
+ * Fastify plugin that intercepts requests with Host: *.idknet headers from this node's
+ * own containers, and relays them to the trusted friend (see relayToFriend).
  * Requests to own hash domain pass through for normal inbound routing.
  * Used by the gateway to enable transparent peer-to-peer communication.
  *
@@ -182,81 +205,7 @@ async function outboundProxyPlugin(app: FastifyInstance, options: OutboundProxyO
       return reply.status(403).send({ error: 'Forbidden — only services on this node may call friends' });
     }
 
-    // `node.<hash>.idknet` is the name for calls between nodes, never a service.
-    if (parsed.service === NODE_LABEL) {
-      return reply.status(404).send({ error: 'Not a service' });
-    }
-
-    const peer = await trustStoreDb.getPeerByHashDomain(parsed.hashDomain);
-
-    if (!peer || peer.status !== 'trusted') {
-      return reply.status(502).send({ error: 'Peer not found or not trusted' });
-    }
-
-    const endpoint = primaryEndpoint(peer);
-
-    if (!endpoint) {
-      return reply.status(502).send({ error: 'Peer has no endpoints' });
-    }
-
-    // Collect request body for non-GET/HEAD methods
-    let body: string | null = null;
-
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      try {
-        body = await collectBody(request.raw);
-      } catch {
-        return reply.status(413).send({ error: 'Request body too large' });
-      }
-    }
-
-    const signedHeaders = await identityService.signRequest(request.method, request.url, body);
-
-    const outboundHeaders: Record<string, string> = {
-      Host: host,
-      ...signedHeaders,
-    };
-
-    if (request.headers['content-type']) {
-      outboundHeaders['Content-Type'] = request.headers['content-type'] as string;
-    }
-
-    // Use http/https.request instead of fetch so we can set the Host header.
-    // Node.js fetch (undici) silently ignores custom Host headers.
-    const targetUrl = new URL(`${endpoint}${request.url}`);
-    const useHttps = targetUrl.protocol === 'https:';
-
-    if (useHttps && !peer.nodeCaCertPem) {
-      return reply.status(502).send({ error: 'Friend has no node CA on file' });
-    }
-
-    try {
-      const peerResponse = await proxyToPeer({
-        targetUrl,
-        method: request.method,
-        headers: outboundHeaders,
-        body,
-        nodeCaPem: peer.nodeCaCertPem ?? undefined,
-        hashDomain: parsed.hashDomain,
-      });
-
-      reply.status(peerResponse.statusCode);
-
-      // Send the raw Buffer — NOT a utf-8 string. Decoding to utf-8 destroyed any
-      // non-text byte (images, media, gzip). Copy the peer's headers except the
-      // hop-by-hop / rewritten set (see STRIP_PEER_RESPONSE_HEADERS); content-encoding
-      // is intentionally kept so the still-encoded bytes forward as-is.
-      for (const [key, value] of Object.entries(peerResponse.headers)) {
-        if (!STRIP_PEER_RESPONSE_HEADERS.has(key.toLowerCase()) && value) {
-          reply.header(key, value);
-        }
-      }
-
-      return reply.send(peerResponse.body);
-    } catch (err) {
-      app.log.warn({ peer: peer.hashDomain, err }, 'outbound proxy: failed to reach peer');
-      return reply.status(502).send({ error: 'Failed to reach peer' });
-    }
+    return relayToFriend(request, reply, parsed, { trustStoreDb, identityService });
   });
 }
 

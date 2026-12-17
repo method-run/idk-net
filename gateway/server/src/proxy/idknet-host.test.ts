@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { parseIdknetHost, resolveOwnerServiceTarget } from './idknet-host.js';
+import { isIdknetName, parseIdknetHost, resolveOwnerServiceTarget } from './idknet-host.js';
 
 const OWNER_MAP = { guestbook: 'http://guestbook:3001', social: 'http://gotosocial:8080' };
 
@@ -49,4 +49,26 @@ test('returns null for non-.idknet hosts', () => {
 
 test('returns null for more than two labels before .idknet', () => {
   expect(parseIdknetHost('a.b.abcd1234.idknet')).toBeNull();
+});
+
+test('isIdknetName matches any .idknet name, in any case, with a port or a trailing dot', () => {
+  for (const host of [
+    'abcd1234.idknet',
+    'social.abcd1234.idknet:8443',
+    'A.B.ABCD1234.IDKNET',
+    'abcd1234.idknet.',
+    'idknet',
+  ]) {
+    expect(isIdknetName(host), host).toBe(true);
+  }
+
+  for (const host of [undefined, '', 'example.com', '192.168.1.10:8443', 'idknet.example.com', 'notidknet']) {
+    expect(isIdknetName(host), String(host)).toBe(false);
+  }
+});
+
+test('parseIdknetHost reads any case and a trailing dot the same as lower case', () => {
+  expect(parseIdknetHost('Social.ABCD1234.IDKNET:8443')).toEqual({ hashDomain: 'abcd1234', service: 'social' });
+  expect(parseIdknetHost('abcd1234.idknet.')).toEqual({ hashDomain: 'abcd1234' });
+  expect(parseIdknetHost('A.B.ABCD1234.IDKNET')).toBeNull();
 });

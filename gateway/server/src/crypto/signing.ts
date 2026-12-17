@@ -46,7 +46,7 @@ export function createSignaturePayload(timestamp: number, method: string, path: 
 export async function signRequest(
   method: string,
   path: string,
-  body: string | null,
+  body: string | Buffer | null,
   keys: NodeSigningKeys,
   timestamp?: number,
 ): Promise<SignedHeaders> {
