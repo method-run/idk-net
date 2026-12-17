@@ -16,10 +16,6 @@ tags: [system/gateway/notifications, concern/reachability/notifications]
 
 # Notifications
 
-<!-- idk-plans:progress:start (generated) -->
-● 100% (1/1)
-<!-- idk-plans:progress:end -->
-
 Your node can send you an email when something important changes. It sends one in these cases:
 
 - **Your public address changes.** You use the email to learn the new address, so you can still reach your dashboard from outside your home. It also tells you if a change was not one that you expected.

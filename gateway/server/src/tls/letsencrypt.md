@@ -17,10 +17,6 @@ tags: [system/gateway/tls/letsencrypt, concern/security/transport/letsencrypt, w
 
 # Let's Encrypt
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 84% (21/25) · 1 dropped
-<!-- idk-plans:progress:end -->
-
 If your node has a Duck DNS name, it can get a certificate from Let's Encrypt. Your browser trusts Let's Encrypt already, so a door you open by the Duck DNS name shows no warning and needs no install step. Both doors send it only to a caller that asks for the Duck DNS name. See [No-install path](../../../../docs/work/public-certificate.md "work-public-certificate"). The node proves that it owns the name by writing a DNS record through Duck DNS, because most home routers do not let the usual proof over port 80 in.
 
 **The trust mode.** Settings has a choice, "How devices trust your node". Private is the default: each device installs your personal CA, and the doors never send Let's Encrypt. Easy needs a Duck DNS name: the node gets a Let's Encrypt certificate, with no email address, and the doors send it. When you also set a admin name, one certificate covers both names, and the node writes a proof record on each name. Disconnecting Duck DNS puts the node back in private. A change applies at once, with no restart. Leaving easy shows a warning first, with the CA download. When you use the page by its Duck DNS name, the warning links to the LAN address, and says if this browser does not trust your personal CA yet.

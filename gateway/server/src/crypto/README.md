@@ -16,10 +16,6 @@ tags: [system/gateway/crypto, concern/security/peer-auth/crypto]
 
 # Crypto
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 92% (12/13) · 2 deferred · 1 dropped
-<!-- idk-plans:progress:end -->
-
 This module holds the small, tested functions that the rest of the gateway trusts. They make keys, sign requests, check signatures, and encrypt secrets. Other modules call these functions. They do not do their own cryptography.
 
 Three ideas start here. The **hash domain** is your node's name on the network: a short code that comes from your Ed25519 public key, such as `a1b2c3d4.idknet`. The **node code** is a hash of your node's two public keys, which you give to a friend in a QR code or a message. The **contact card** is the signed file that a friend's node fetches with your node code, so that it can find and trust your node.

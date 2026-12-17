@@ -15,10 +15,6 @@ tags: [system/gateway/admin-door, concern/security/owner-auth/admin-door, work/w
 ---
 # Admin door
 
-<!-- idk-plans:progress:start (generated) -->
-● 100% (3/3)
-<!-- idk-plans:progress:end -->
-
 The gateway has one door for friends' nodes and one door for you. Friends use port 8443, and that is the port you forward on your router. You use port 8444 from your home network, and you never forward it. The login page, the dashboard, and every owner setting live only behind 8444. Someone on the internet cannot reach the login page, so your password is not the only lock.
 
 The node cannot check where a request comes from, because Docker rewrites the address of every connection. So the lock is the port itself: a port that is not forwarded is not reachable. Keep it that way.

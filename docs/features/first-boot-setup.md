@@ -17,10 +17,6 @@ tags: [system/gateway/owner-auth/first-boot-setup, feature/setup/first-boot-setu
 
 # First-boot setup
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 42% (16/38) · 10 deferred · 6 dropped
-<!-- idk-plans:progress:end -->
-
 When a node starts for the first time, it makes everything it needs by itself. It makes its secrets, its identity keys, its contact card, and a personal certificate authority. You do not configure these.
 
 Then you open the node in a browser. The node sends you to a setup page. You choose a node name and an owner password. After that, the node logs you in and opens Settings, where you set your public address.

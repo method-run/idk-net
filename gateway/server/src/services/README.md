@@ -14,10 +14,6 @@ tags: [system/gateway/service-registry, work/work-hosting-apps/service-registry]
 
 # Service registry
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 75% (6/8) · 1 deferred
-<!-- idk-plans:progress:end -->
-
 The service registry is the list of [Services](../../../../services/README.md "services") that your node offers, such as the [Guestbook](../../../../services/guestbook/README.md "guestbook"). Each entry has a name, the address of the service inside your network, and rules for who may reach it. The guestbook is the first entry, added on the first boot. You add, turn off, and remove services on the dashboard Services page.
 
 The gateway reads the list when it starts. A change takes effect after the next restart of the gateway. The dashboard tells you this.

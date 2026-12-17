@@ -15,10 +15,6 @@ tags: [system/gateway/admin-dashboard/mobile-pwa, feature/setup/mobile-pwa, work
 
 # Mobile app (PWA)
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 69% (43/62) · 8 dropped
-<!-- idk-plans:progress:end -->
-
 This page is the plan for a phone app. Today the dashboard is a normal web page that you open in a phone browser. It shows your code as a QR code and lets you scan or paste a friend's code, but you can not install it as an app.
 
 The plan: you install the admin dashboard on your phone from your home network. It then opens like a normal app, full-screen, from your home screen.

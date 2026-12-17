@@ -17,10 +17,6 @@ tags: [system/services/mastodon, feature/apps/mastodon, work/work-federated-apps
 
 # Federated apps (Mastodon-style social)
 
-<!-- idk-plans:progress:start (generated) -->
-○ 0% (0/20) · 12 deferred · 1 dropped
-<!-- idk-plans:progress:end -->
-
 This page is the plan for hosting social apps that use ActivityPub on your node. Today the node hosts one service, the guestbook. GoToSocial is the reference app, but the design works for any app (Mastodon, PeerTube, Lemmy, or your own server). Each app keeps its permanent identity at your node's `<hash>.idknet` name.
 
 The goal is a private fediverse. Your app can follow, boost, and reply with the apps of your idk-net peers, and with no one else. The network enforces this, not only a setting: the app has no route to any server that is not a trusted peer. When you block a peer, federation with that peer stops in both directions.

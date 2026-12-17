@@ -20,10 +20,6 @@ tags: [system/gateway/net/network-connectivity, feature/connect/network-connecti
 
 # Network connectivity
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 59% (29/49) · 2 deferred · 10 dropped
-<!-- idk-plans:progress:end -->
-
 Friends' nodes reach your node at an address on the internet. Most home internet connections change that address from time to time. Your node checks its public address every five minutes. When the address changes, your node updates its contact card and sends the new card to every trusted friend.
 
 You can also use a free Duck DNS name. Then your address is a name that does not change, and your node keeps the name pointed at your current IP address. Your node can send you an email or call a webhook when its address changes.

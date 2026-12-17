@@ -15,10 +15,6 @@ tags: [system/gateway/identity/backup-restore, feature/safety/backup-restore, co
 
 # Backup and restore
 
-<!-- idk-plans:progress:start (generated) -->
-○ 0% (0/40)
-<!-- idk-plans:progress:end -->
-
 Your node's identity is its key pair. Your friends know your node by that key. If you lose the key, your friends must add you again as a new node.
 
 This feature is not built yet. Today, if you delete the node's data (for example with `docker compose down -v`), you lose the identity, and you can not get it back.

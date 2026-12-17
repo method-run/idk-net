@@ -18,10 +18,6 @@ tags: [system/gateway/proxy/owner-access, feature/connect/owner-access, concern/
 
 # Owner access
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 8% (2/25)
-<!-- idk-plans:progress:end -->
-
 You host apps on your node, such as a social server. You want to open them from your laptop and your phone at their real name, `<hash>.idknet`, at home and when you travel. This page is the plan for that.
 
 idk-net does not rewrite each app and does not ship a client for each app. Your trusted devices learn to find `.idknet` names instead. At home, your LAN DNS answers them. On the road, a personal WireGuard tunnel to your own node answers them. No third party is in the path. When the name resolves, every app works as it was built: web pages, API, media, sign-in, and live updates.

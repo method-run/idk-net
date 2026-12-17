@@ -18,10 +18,6 @@ tags: [system/gateway/peer-rpc/gossip, feature/connect/gossip, concern/reachabil
 
 # Address updates and gossip
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 46% (22/47) · 7 dropped
-<!-- idk-plans:progress:end -->
-
 Home internet addresses change. When your node's address changes, your friends must learn the new address, or they can not reach your services.
 
 Today your node sends its new contact card to every trusted friend when its address changes. Each friend checks that the update comes from you and saves the new address. A friend who is offline gets the card later: your node tries again until each friend confirms it. The Friends page shows which friends have your latest card.

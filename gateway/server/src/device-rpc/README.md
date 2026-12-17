@@ -22,10 +22,6 @@ tags:
 
 # Trusted devices
 
-<!-- idk-plans:progress:start (generated) -->
-◐ 86% (19/22) · 2 dropped
-<!-- idk-plans:progress:end -->
-
 A trusted device is a phone or laptop that you enrolled with your node. The device keeps a secret key that never leaves it. With this key, the device signs in to your node from anywhere, with no password.
 
 You enroll a device at home. In the dashboard, you make a one-time enrollment code. The new device uses the code within ten minutes. To enroll the device you are holding, sign in with your password and tap "Trust this device" next to the code. On another device, scan the code's QR code with "Scan the code" on the enroll page, or type the code. When you are away, the device can open your services and invite a friend.
