@@ -64,17 +64,26 @@ test('shows the app name and the commands, built from what the node sent', async
   node({ app: false, web: false });
   render(<GoToSocialSetup />);
 
-  expect(await screen.findByText('social.abcd1234.idknet')).toBeInTheDocument();
+  expect((await screen.findAllByText('social.abcd1234.idknet'))[0]).toBeInTheDocument();
   expect(screen.getByText(/sudo tee -a \/etc\/hosts/)).toBeInTheDocument();
   expect(screen.getByText(/up -d --build/)).toBeInTheDocument();
   expect(screen.getByText(/down -v/)).toBeInTheDocument();
   expect(screen.getByText('Type your user name to see the command.')).toBeInTheDocument();
 });
 
+test('shows how to back up and restore the app, and that a backup works only for this name', async () => {
+  node({ app: false, web: false });
+  render(<GoToSocialSetup />);
+
+  expect(await screen.findByLabelText('backup command')).toHaveTextContent('B=social-$(date +%F-%H%M%S).tar.gz');
+  expect(screen.getByLabelText('restore command')).toHaveTextContent('No backup of social in this folder.');
+  expect(screen.getByText(/A backup works only for this app/)).toHaveTextContent('social.abcd1234.idknet');
+});
+
 test('shows the account command only for a valid user name', async () => {
   node({ app: false, web: false });
   render(<GoToSocialSetup />);
-  await screen.findByText('social.abcd1234.idknet');
+  await screen.findAllByText('social.abcd1234.idknet');
 
   await userEvent.type(screen.getByLabelText('Your user name'), 'Alice');
   expect(screen.getByText(/--username alice/)).toBeInTheDocument();
@@ -162,7 +171,7 @@ test('the Copy button copies the whole command', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
   render(<GoToSocialSetup />);
-  await screen.findByText('social.abcd1234.idknet');
+  await screen.findAllByText('social.abcd1234.idknet');
 
   await userEvent.click(screen.getByRole('button', { name: 'Copy start command' }));
 

@@ -2,9 +2,11 @@ import { test, expect } from 'vitest';
 import {
   accountCommand,
   appsUrl,
+  backupCommand,
   hostsCommand,
   logsCommand,
   removeCommand,
+  restoreCommand,
   SERVICE_NAME_PATTERN,
   startCommand,
   webSignInUrl,
@@ -81,7 +83,14 @@ test('a value that could change a command is refused', () => {
 });
 
 test('every command line is 55 characters or fewer for typical names', () => {
-  const lines = [hostsCommand(APP), startCommand(APP), removeCommand(APP), accountCommand(APP, 'alice') ?? ''];
+  const lines = [
+    hostsCommand(APP),
+    startCommand(APP),
+    removeCommand(APP),
+    accountCommand(APP, 'alice') ?? '',
+    backupCommand(APP),
+    restoreCommand(APP),
+  ];
 
   for (const line of lines.join('\n').split('\n')) {
     expect(line.length, line).toBeLessThanOrEqual(55);
@@ -100,4 +109,21 @@ test('a link carries the port only when it is not 443', () => {
   expect(appsUrl('social.abcd1234.idknet', 443)).toBe('https://social.abcd1234.idknet/');
   expect(appsUrl('social.abcd1234.idknet', 9445)).toBe('https://social.abcd1234.idknet:9445/');
   expect(appsUrl('social.abcd1234.idknet', null)).toBe('https://social.abcd1234.idknet/');
+});
+
+// What the backup and restore commands do is tested in a real shell, in
+// gotosocial-setup.shell.test.ts. These check the parts a person reads.
+test('the backup command names the file with the app, the date, and the time', () => {
+  expect(backupCommand(APP)).toContain('B=social-$(date +%F-%H%M%S).tar.gz');
+  expect(backupCommand(APP)).toContain('C=idk-apps-social-gotosocial-1');
+});
+
+test("the restore command looks only for this app's backups", () => {
+  expect(restoreCommand(APP)).toContain("grep -E '^social-[0-9-]{17}\\.tar\\.gz$'");
+  expect(restoreCommand(APP)).toContain('echo "No backup of social in this folder."');
+});
+
+test('the backup and restore commands refuse an unsafe value', () => {
+  expect(() => backupCommand({ ...APP, container: 'x;rm -rf /' })).toThrow();
+  expect(() => restoreCommand({ ...APP, service: 'a b' })).toThrow();
 });
