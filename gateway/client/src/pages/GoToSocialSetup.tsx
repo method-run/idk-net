@@ -5,9 +5,11 @@ import { HEALTH_POLL_MS, useServiceHealth, type ServiceHealth } from '../hooks/u
 import {
   accountCommand,
   appsUrl,
+  backupCommand,
   hostsCommand,
   logsCommand,
   removeCommand,
+  restoreCommand,
   SERVICE_NAME_PATTERN,
   startCommand,
   webSignInUrl,
@@ -173,6 +175,27 @@ function SetupSteps({ app, running, slow }: { app: GoToSocialDescription; runnin
 
       <h3>4. Sign in</h3>
       <p>Open Phanpy with the link above, and sign in with your user name and password.</p>
+
+      <h3>Back up the app</h3>
+      <p>
+        Run this in Terminal on your node&apos;s computer, in a folder in your home folder, so Docker can use it. It
+        saves the app&apos;s posts, accounts, and media to one file, named{' '}
+        <code>{app.service}-YYYY-MM-DD-HHMMSS.tar.gz</code> with the date and time. The app stops for a few seconds
+        while it copies. Keep the file somewhere other than the node&apos;s computer.
+      </p>
+      <CommandBlock label="backup command" command={backupCommand(app)} />
+
+      <h3>Restore the app</h3>
+      <p>
+        Run this in the folder that holds your backups. It puts back the newest backup of this app, by the date in its
+        name. It first deletes everything the app has now, including posts made after the backup. If the app is gone,
+        run the start command first.
+      </p>
+      <p>
+        A backup works only for this app&apos;s name, <strong>{app.appHost}</strong>. The name comes from your node key,
+        and the node key has no backup yet, so keep the node&apos;s data safe too.
+      </p>
+      <CommandBlock label="restore command" command={restoreCommand(app)} />
 
       <h3>Remove the app</h3>
       <p>
