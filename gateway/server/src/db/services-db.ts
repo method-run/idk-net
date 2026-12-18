@@ -23,6 +23,8 @@ export interface Service {
   egress: ServiceEgress;
   /** The app that a setup page added, such as 'gotosocial'. Null for other services. */
   app: string | null;
+  /** The service this one belongs to, such as the GoToSocial app for its web client. The admin panel shows them as one. */
+  partOf: string | null;
   enabled: boolean;
   createdAt: Date;
 }
@@ -34,6 +36,7 @@ export interface NewService {
   exposure?: ServiceExposure;
   egress?: ServiceEgress;
   app?: string | null;
+  partOf?: string | null;
 }
 
 /** A service with this name already exists. The routes answer 409. */
@@ -72,6 +75,7 @@ function _toRow(d: NewService): typeof services.$inferInsert {
     exposure: d.exposure ?? 'path',
     egress: d.egress ?? 'none',
     app: d.app ?? null,
+    partOf: d.partOf ?? null,
   };
 }
 
@@ -84,6 +88,7 @@ function toService(r: typeof services.$inferSelect): Service {
     exposure: r.exposure as ServiceExposure,
     egress: r.egress as ServiceEgress,
     app: r.app,
+    partOf: r.partOf,
     enabled: r.enabled,
     createdAt: r.createdAt,
   };

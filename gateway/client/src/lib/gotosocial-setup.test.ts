@@ -109,6 +109,8 @@ test("the hosts clean-up command removes only this app's two lines", () => {
     ].join('\n'),
   );
   expect(() => unhostsCommand({ ...APP, appHost: "x'; rm -rf ~; '" })).toThrow();
+  // '/' ends the sed pattern, so the rest would run as a sed command.
+  expect(() => unhostsCommand({ ...APP, appHost: 'x/e/tmp/evil' })).toThrow();
 });
 
 test('a service name in a URL must be a DNS label', () => {

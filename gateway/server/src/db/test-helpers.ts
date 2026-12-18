@@ -221,6 +221,7 @@ export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _serv
         exposure: data.exposure ?? 'path',
         egress: data.egress ?? 'none',
         app: data.app ?? null,
+        partOf: data.partOf ?? null,
         enabled: true,
         createdAt: new Date(),
       };

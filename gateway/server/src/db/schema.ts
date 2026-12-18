@@ -159,6 +159,8 @@ export const services = pgTable('services', {
   egress: varchar('egress', { length: 16 }).notNull().default('none'),
   // The app that a setup page added, such as 'gotosocial' or its web client 'phanpy'. Null for other services.
   app: varchar('app', { length: 32 }),
+  // The service this one belongs to, such as the GoToSocial app for its web client. Null for most services.
+  partOf: varchar('part_of', { length: 64 }),
   enabled: boolean('enabled').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });

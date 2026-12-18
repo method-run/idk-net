@@ -96,7 +96,14 @@ const social = {
   exposure: 'host',
   app: 'gotosocial',
 };
-const socialWeb = { ...social, id: 'svc-4', name: 'social-web', upstreamUrl: 'http://social-web:8080', app: 'phanpy' };
+const socialWeb = {
+  ...social,
+  id: 'svc-4',
+  name: 'social-web',
+  upstreamUrl: 'http://social-web:8080',
+  app: 'phanpy',
+  partOf: 'social',
+};
 const setupInfo = {
   hashDomain: 'abcd1234',
   lanIp: '192.168.4.35',
@@ -164,4 +171,55 @@ test('turning off GoToSocial turns off its web client too', async () => {
   const puts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT');
   expect(puts.map(([url]) => url)).toEqual(['/services/social', '/services/social-web']);
   expect(puts.map(([, init]) => JSON.parse(init.body))).toEqual([{ enabled: false }, { enabled: false }]);
+});
+
+test('if the web client does not turn off, the page says so', async () => {
+  fetchMock.mockResolvedValueOnce(res([social, socialWeb]));
+  fetchMock.mockResolvedValueOnce(res(setupInfo));
+  fetchMock.mockResolvedValueOnce(res({ ok: true }));
+  fetchMock.mockResolvedValueOnce(res({}, false, 500));
+  fetchMock.mockResolvedValue(res([{ ...social, enabled: false }, socialWeb]));
+  render(<Services />);
+  await screen.findByText('social');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not turn the web client of social off');
+});
+
+test('the web client shows as off when the app is on and the client is off', async () => {
+  fetchMock.mockResolvedValueOnce(res([social, { ...socialWeb, enabled: false }]));
+  fetchMock.mockResolvedValueOnce(res(setupInfo));
+  render(<Services />);
+  await screen.findByText('social');
+
+  expect(screen.getAllByRole('link', { name: 'Open' })).toHaveLength(1);
+  expect(screen.getByText(/Web client:/)).toHaveTextContent('Web client: (off)');
+});
+
+test('a web client that belongs to no app shows as its own row, even with a matching name', async () => {
+  fetchMock.mockResolvedValueOnce(res([social, { ...socialWeb, partOf: null }]));
+  fetchMock.mockResolvedValueOnce(res(setupInfo));
+  render(<Services />);
+
+  expect(await screen.findByText('social-web')).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2);
+});
+
+test('turning GoToSocial on turns its web client on too', async () => {
+  fetchMock.mockResolvedValueOnce(
+    res([
+      { ...social, enabled: false },
+      { ...socialWeb, enabled: false },
+    ]),
+  );
+  fetchMock.mockResolvedValueOnce(res(setupInfo));
+  fetchMock.mockResolvedValue(res({ ok: true }));
+  render(<Services />);
+  await screen.findByText('social');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+
+  const puts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT');
+  expect(puts.map(([, init]) => JSON.parse(init.body))).toEqual([{ enabled: true }, { enabled: true }]);
 });

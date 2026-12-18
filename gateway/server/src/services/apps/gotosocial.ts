@@ -132,7 +132,13 @@ function _rows(description: GoToSocialDescription): NewService[] {
 
   return [
     { ...common, name: description.service, upstreamUrl: description.appUpstream, app: GOTOSOCIAL_APP },
-    { ...common, name: description.webService, upstreamUrl: description.webUpstream, app: PHANPY_APP },
+    {
+      ...common,
+      name: description.webService,
+      upstreamUrl: description.webUpstream,
+      app: PHANPY_APP,
+      partOf: description.service,
+    },
   ];
 }
 

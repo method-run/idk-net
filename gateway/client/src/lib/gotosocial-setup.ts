@@ -38,6 +38,9 @@ export const USERNAME_PATTERN = /^[a-z0-9_]+$/;
 // spaces, or shell characters.
 const SAFE_VALUE_PATTERN = /^[A-Za-z0-9._/:-]+$/;
 
+// A host name for the sed command: no '/', because sed reads '/' as the end of the pattern.
+const HOST_NAME_PATTERN = /^[a-z0-9.-]+$/;
+
 // The app's command-line tool inside the GoToSocial container.
 const GTS_CLI = '/gotosocial/gotosocial';
 
@@ -129,13 +132,15 @@ export function hostsCommand(d: GoToSocialDescription): string {
 }
 
 /**
- * The command that takes both names out of the hosts file, after you remove the app.
- * `-i.bak` works with the sed on a Mac and on Linux, and keeps the old file as hosts.bak.
+ * The command that takes both names out of the hosts file. Run it before you remove the app.
+ * `-i.bak` works with the sed on a Mac and on Linux, and copies the file to hosts.bak first.
  *
  * @complexity O(1)
  */
 export function unhostsCommand(d: GoToSocialDescription): string {
-  _assertSafe(d.appHost, d.webHost);
+  for (const host of [d.appHost, d.webHost]) {
+    if (!HOST_NAME_PATTERN.test(host)) throw new Error(`Unsafe host name in a command: ${JSON.stringify(host)}`);
+  }
 
   const line = (host: string) => `  -e '/ ${host.split('.').join('\\.')}$/d' \\`;
 
@@ -152,8 +157,8 @@ export function startCommand(d: GoToSocialDescription): string {
 }
 
 /**
- * The command that stops the app and deletes its containers and its data, after you
- * remove it on the Services page.
+ * The command that stops the app and deletes its containers and its data. Run it before
+ * you remove the app on the Services page, because its setup page goes away with the app.
  *
  * @complexity O(1)
  */

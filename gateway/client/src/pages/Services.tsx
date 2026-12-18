@@ -16,6 +16,8 @@ interface Service {
   egress: ServiceEgress;
   /** The app that a setup page added, such as 'gotosocial', or null. */
   app?: string | null;
+  /** The service this one belongs to, such as the GoToSocial app for its web client, or null. */
+  partOf?: string | null;
   enabled: boolean;
   createdAt: string;
 }
@@ -27,24 +29,50 @@ const TIER_LABELS: Record<ServiceTier, string> = {
 };
 
 /**
- * The web client that the node added with a GoToSocial app (`<svc>-web`), or null.
- * The Services page shows the two as one app, and turns them on and off together.
+ * Each app's web client, keyed by the app's id. The node records which app a web client
+ * belongs to (`partOf`). The Services page shows the two as one app, and turns them on
+ * and off together.
  *
  * @complexity O(n) in the number of services
  */
-function webClientOf(service: Service, services: Service[]): Service | null {
-  if (service.app !== 'gotosocial') return null;
+function webClientsByApp(services: Service[]): Map<string, Service> {
+  const byName = new Map(services.map((s) => [s.name, s]));
+  const pairs = new Map<string, Service>();
 
-  return services.find((s) => s.app === 'phanpy' && s.name === `${service.name}-web`) ?? null;
+  for (const s of services) {
+    const app = s.partOf ? byName.get(s.partOf) : undefined;
+
+    if (app) pairs.set(app.id, s);
+  }
+
+  return pairs;
 }
 
 /**
- * Whether a service is a web client shown inside its GoToSocial app's row.
+ * The "Web client" line in a GoToSocial app's row. Shows "(off)" if the client is off and the app is on.
  *
- * @complexity O(n) in the number of services
+ * @complexity O(1)
  */
-function isPairedWebClient(service: Service, services: Service[]): boolean {
-  return services.some((s) => webClientOf(s, services)?.id === service.id);
+function WebClientLink({ client, appOn, setupInfo }: { client: Service; appOn: boolean; setupInfo: SetupInfo | null }) {
+  if (!appOn || !setupInfo?.hashDomain) return null;
+
+  return (
+    <>
+      <br />
+      Web client:{' '}
+      {client.enabled ? (
+        <a
+          href={appsUrl(serviceHost(client.name, setupInfo.hashDomain), setupInfo.appsPort)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open
+        </a>
+      ) : (
+        <small>(off)</small>
+      )}
+    </>
+  );
 }
 
 export function Services() {
@@ -67,7 +95,6 @@ export function Services() {
       if (res.ok) {
         const list: Service[] = await res.json();
         setServices(list);
-        setError('');
 
         if (list.some((s) => s.exposure === 'host')) {
           const info = await fetch('/services/setup-info');
@@ -113,11 +140,12 @@ export function Services() {
     setError('');
 
     // GoToSocial and its web client go on and off together.
-    const client = webClientOf(service, services);
+    const client = webClientsByApp(services).get(service.id);
     const enabled = !service.enabled;
+    const verb = enabled ? 'on' : 'off';
 
-    for (const name of client ? [service.name, client.name] : [service.name]) {
-      const res = await fetch(`/services/${name}`, {
+    for (const target of client ? [service, client] : [service]) {
+      const res = await fetch(`/services/${target.name}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled }),
@@ -125,7 +153,8 @@ export function Services() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error || `Could not change ${name}`);
+        const what = target === client ? `the web client of ${service.name}` : target.name;
+        setError(data.error || `Could not turn ${what} ${verb}`);
         break;
       }
     }
@@ -137,7 +166,7 @@ export function Services() {
     // The node removes GoToSocial and its web client together.
     const isGoToSocial = service.app === 'gotosocial';
     const message = isGoToSocial
-      ? `Remove ${service.name} and its web client? The node stops sending their names at once. The containers and the app's data stay: the remove command on its setup page deletes them.`
+      ? `Remove ${service.name} and its web client? The node stops sending their names at once. The containers and the app's data stay. Run the remove and hosts clean-up commands on its setup page first, because the setup page goes away with the app.`
       : service.exposure === 'host'
         ? `Remove ${service.name}? The node stops sending its name at once.`
         : `Remove ${service.name}? Its route stops at the next restart of the node.`;
@@ -156,6 +185,9 @@ export function Services() {
 
     await fetchServices();
   }
+
+  const webClients = webClientsByApp(services);
+  const pairedIds = new Set([...webClients.values()].map((c) => c.id));
 
   if (loading) {
     return (
@@ -182,7 +214,7 @@ export function Services() {
       ) : (
         <ul>
           {services
-            .filter((s) => !isPairedWebClient(s, services))
+            .filter((s) => !pairedIds.has(s.id))
             .map((s) => (
               <li key={s.id}>
                 <strong>{s.name}</strong> <small>{TIER_LABELS[s.tier]}</small> {!s.enabled && <small>(off)</small>}
@@ -207,21 +239,8 @@ export function Services() {
                     Setup
                   </Link>
                 )}
-                {s.enabled && setupInfo?.hashDomain && webClientOf(s, services) && (
-                  <>
-                    <br />
-                    Web client:{' '}
-                    <a
-                      href={appsUrl(
-                        serviceHost(webClientOf(s, services)!.name, setupInfo.hashDomain),
-                        setupInfo.appsPort,
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Open
-                    </a>
-                  </>
+                {webClients.get(s.id) && (
+                  <WebClientLink client={webClients.get(s.id)!} appOn={s.enabled} setupInfo={setupInfo} />
                 )}
                 <br />
                 <button onClick={() => toggleEnabled(s)}>{s.enabled ? 'Turn off' : 'Turn on'}</button>{' '}
