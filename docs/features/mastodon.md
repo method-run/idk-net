@@ -159,6 +159,21 @@ How it works on the node:
 - **Friends.** In slice 1, friends' nodes can not reach a `host` service, and the `/<name>/` path proxy does not serve one. Federation opens the app to friends in M4.5.
 - **The certificate.** The admin door already serves `*.<hash>.idknet` under your personal CA, so the browser trusts both names with no change.
 
+### Slice 2: keep the app's data safe
+
+The app's setup page shows two more commands. You run them on the node's computer.
+
+- **Back up.** The command stops the app for a few seconds and packs its storage into one file in the current folder, named `<svc>-YYYY-MM-DD-HHMMSS.tar.gz`. The storage holds the SQLite database (accounts, posts, keys) and the media. The command writes a `.part` file and keeps it only when the copy works, so a failed backup says "Backup failed." and leaves no file. It starts the app again in every case. With Docker Desktop, run it in a folder under your home folder, so Docker can use it. Keep the file somewhere other than the node's computer.
+- **Restore.** In the folder that holds your backups, the command puts back this app's newest backup, by the date in its name. Other apps' backups never match. With no backup, it says so and changes nothing. It checks that the file can be read, then deletes everything the app has now, unpacks the file, and starts the app again. After a loss, run the start command first, so the container exists.
+
+How it works: each command runs a short-lived copy of the app's own image as root, with the app's storage mounted (`--volumes-from`). The image already has `tar`, so nothing else is pulled, and root keeps each file's owner in the backup.
+
+Limits:
+
+- **A backup works only for the same name.** The app's keys and every post carry `<svc>.<hash>.idknet`. The hash comes from the node key, and [Backup and restore](./backup-restore.md "backup-restore") for the node key is not built yet. If you lose the node key, a backup of the app can not bring the app back under the old name.
+- **Restore replaces everything** the app has now, including posts made after the backup.
+- **No schedule.** You run the backup by hand. The one-click installer (M5) can run it on a schedule.
+
 ### The orchestrator (M5, deferred)
 
 The gateway is the brain (DB, registry, `ENCRYPTION_SECRET`); an opt-in sidecar is the hands and holds the Docker socket the gateway must never touch.
@@ -269,9 +284,10 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
   - [x] Add a service from the admin panel: Services → Add a service → GoToSocial → pick the service name → its own setup page
   - [x] Show the hosts line, the start command, and the account command on the setup page, and check the app every 3 seconds while the page is open
   - [ ] Open the app's name on the Mac, sign in through Phanpy, and post **[H]**
-- [ ] Keep the app's data safe (slice 2)
-  - [ ] Write the backup and restore steps for the app's database and media, and run a restore once **[H]**
-  - [ ] Say in the runbook that the app's name dies with the node key, and that the node key has no backup yet (see [Backup and restore](./backup-restore.md "backup-restore"))
+- [x] Keep the app's data safe (slice 2)
+  - [x] Write the backup and restore steps for the app's database and media, and run a restore once **[H]**
+  - [x] Show the backup and restore commands on the app's setup page
+  - [x] Say in the runbook that the app's name dies with the node key, and that the node key has no backup yet (see [Backup and restore](./backup-restore.md "backup-restore"))
 - [/] Federate two nodes peer-to-peer (M4)
   - [x] Test whether HTTP Signatures survive the relay (M4.1, slice 3; the go/no-go gate: not yet, and each break has a fix in M4.2)
     - [x] Add RSA HTTP-Signature fixtures and two-hop byte-diff tests, with a red baseline for each F-break
