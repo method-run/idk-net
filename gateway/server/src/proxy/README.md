@@ -92,7 +92,16 @@ For each service, `/<name>/*` is proxied to the upstream URL with the prefix rem
 
 ### Owner `.idknet` routing
 
-Today a request for `<service>.<own hash>.idknet` without a peer signature gets 401. Routing the owner's own devices by `.idknet` host is planned; see [Owner access](../../../../docs/features/owner-access.md "owner-access").
+On the admin door, a request for one of your own `host` services, `<service>.<own hash>.idknet`, goes to that service before the admin app sees it ([owner-host.ts](owner-host.ts)). The door reads the services table on each request, so a new service works with no restart. Every other name goes to the admin app, on port 8444 and on port 443 alike.
+
+- The request keeps its Host, its path, and the app's cookies. The gateway removes only its own session cookie, the caller's forwarding and client-address headers (such as `X-Forwarded-Port`, `True-Client-IP`, and `CF-Connecting-IP`), and `x-idk-*` and `x-peer-*`. It then sets `X-Forwarded-For`, `X-Forwarded-Proto: https`, and `X-Forwarded-Host`.
+- Only a path is a target. An absolute URL gets 400, because it would let the caller choose the Host that the app sees.
+- Bodies stream in both directions with no size limit. A connection with no bytes for 5 minutes closes.
+- Websockets pass through. When one side closes, the gateway closes both. A socket that resets during the service lookup closes with no effect on the gateway.
+- If the app does not answer, you get 502 and a short message.
+- idk-net asks for no sign-in here: the app has its own. The admin door is for your home network only.
+
+On the peer door, a request for `<service>.<own hash>.idknet` without a peer signature gets 401. Friends' nodes never reach a `host` service, because the inbound router reads only the path services. See [Owner access](../../../../docs/features/owner-access.md "owner-access").
 
 </details>
 
@@ -115,4 +124,4 @@ Today a request for `<service>.<own hash>.idknet` without a peer signature gets 
 - [x] Refuse outbound proxy calls from outside the node, so a stranger can not make your node sign a request to a friend ([outbound.ts](outbound.ts), [internal-guard.ts](../internal-guard.ts))
 - [ ] Refuse to send to an HTTP endpoint when the friend has a node CA on file ([outbound.ts](outbound.ts) sends plain HTTP to an `http:` endpoint)
 - [ ] Protect `x-peer-*` headers with a secret shared between the gateway and each service
-- [ ] Route the owner's `<service>.<own hash>.idknet` requests to local services (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))
+- [x] Route the owner's `<service>.<own hash>.idknet` requests to local services on the admin door (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))

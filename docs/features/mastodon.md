@@ -139,9 +139,9 @@ Today the apps share one `idknet` bridge (`10.10.0.0/24`) with NAT and full inte
 What you do:
 
 1. On the Services page, you click **Add a service**, and pick GoToSocial.
-2. The setup page for the new app opens. You type the service name (the page suggests `social`) and your user name. The page shows the app's name, such as `social.5cfb2ca8.idknet`, and says that the name is permanent.
-3. You click **Save**. The node adds two services to the table: the app, and its web client. The page then shows three things to copy:
-   - One line for the Mac's hosts file, so the Mac finds both names at the node's home address. The WireGuard tunnel replaces this line later.
+2. You type the service name (the page suggests `social`). The page shows the app's name, such as `social.5cfb2ca8.idknet`, and says that the name is permanent.
+3. You click **Save**. The node adds two services to the table: the app, and its web client. The app's setup page opens. You type your user name there, and the page shows three things to copy:
+   - One command for the Mac's hosts file, so the Mac finds both names at the node's home address. The WireGuard tunnel replaces this line later.
    - One command that starts the app and its web client. You run it from the idk-net folder.
    - One command that makes your account. It asks for your password and does not keep it.
 4. The page checks the app every 3 seconds while it is open, and shows "Waiting for the app to start". When the app answers, the page shows "Running" and two links: the app, and the web client.
@@ -152,8 +152,9 @@ How it works on the node:
 - **The services table.** The app and the client are rows with a new exposure, `host`: you reach the service at `<svc>.<hash>.idknet`, not at a path. The client's row is `<svc>-web`. The node reads `host` rows from the table on each request, so a new service works with no restart. The status is not stored: the page asks the gateway, and the gateway asks the app.
 - **The app.** `services/gotosocial/docker-compose.yml` ships with idk-net. It pins the images by digest, and uses SQLite in a named volume, a memory limit, a health check, and an upload limit of 8 MiB, below the relay's 10 MB cap. The app trusts only the gateway's address as its proxy. The command sets every value inline: the service name, the app's name, and the apps network.
 - **The web client.** Phanpy ships no container image, so the same compose file builds a small one: a pinned static web server with the pinned Phanpy release, checked against its hash. The setup page's link to the client fills in the app's name at sign-in. Phanpy's translate button calls Phanpy's own translation server, so the button is an outside service: do not use it if that matters to you.
-- **The apps network.** The core compose file adds a network for apps, with `internal: true`, so an app has no way out to the internet. The gateway joins it at a fixed address. The app's compose file joins the same network by name, with the service name as its network alias. So the gateway reaches the app at `http://<svc>:8080` with no manual step.
-- **Port 443.** The core compose file publishes port 443 to the admin door. Like port 8444, it is for your home network only: never forward it on your router.
+- **The apps network.** The core compose file adds a network for apps, with `internal: true`, so an app has no way out to the internet. The gateway joins it at a fixed address. The app's compose file joins the same network by name, with the aliases `app-<svc>` and `app-<svc>-web`. So the gateway reaches the app at `http://app-<svc>:8080` with no manual step. The `app-` prefix keeps an app's name apart from the node's own containers.
+- **Port 443.** The core compose file publishes port 443 to the admin door. Like port 8444, it is for your home network only: never forward it on your router. `IDK_APPS_HTTPS_PORT` sets the port: if another program on the computer uses 443, set another port, and the node still starts. Apps write their links with no port, so an app that you keep needs 443. The admin app also answers on this port for every other name.
+- **The compose project.** The setup page's commands use the project `<apps network>-<svc>`, such as `idk-apps-social`. The app's volumes carry this name. If you change `IDK_APPS_NETWORK` later, the start command uses a new project, and the app's data is not found. Remove on the Services page keeps the containers and the data; the remove command on the setup page deletes them.
 - **Routing on the admin door.** A request for one of your own `host` services goes to that service, and every other request goes to the admin app as before. The request keeps its Host, its cookies (the gateway removes only its own session cookie), and its body as a stream, with no size limit, and websockets pass through. The gateway adds `X-Forwarded-For` and `X-Forwarded-Proto: https`. idk-net asks for no sign-in here: the app has its own.
 - **Friends.** In slice 1, friends' nodes can not reach a `host` service, and the `/<name>/` path proxy does not serve one. Federation opens the app to friends in M4.5.
 - **The certificate.** The admin door already serves `*.<hash>.idknet` under your personal CA, so the browser trusts both names with no change.
@@ -162,11 +163,11 @@ How it works on the node:
 
 The gateway is the brain (DB, registry, `ENCRYPTION_SECRET`); an opt-in sidecar is the hands and holds the Docker socket the gateway must never touch.
 
-- A `--profile orchestrator` compose service mounts the socket and the repo `services/` directory read-only. It only runs `docker compose -p idk-<name> up` on repo-shipped compose files at the digests pinned in `manifest.json`. No shell: an exec-array executor and a service-name allowlist. Auth uses the HMAC pattern planned for the [LAN sidecar](../../services/lan-sidecar/README.md "lan-sidecar") on a dedicated internal network; the port is never published.
+- A `--profile orchestrator` compose service mounts the socket and the repo `services/` directory read-only. It only runs `docker compose -p <apps network>-<name> up` on repo-shipped compose files (the same project name that the setup page's commands use, so an app's volumes carry over) at the digests pinned in `manifest.json`. No shell: an exec-array executor and a service-name allowlist. Auth uses the HMAC pattern planned for the [LAN sidecar](../../services/lan-sidecar/README.md "lan-sidecar") on a dedicated internal network; the port is never published.
 - Async jobs: `POST /services/:name/install` returns a job id; `GET /services/:name/status` walks `installing-network → provisioning-db → migrating → creating-account → waiting-health → ready | error:<step>`. Also `up`, `down`, `remove {keepData}`, `logs`, `host-info` (RAM and disk for the resource gate). On failure: compose down, network rm, drop the half-made DB; retry is idempotent.
 - Secrets are made once (the manifest's own secret step, for example Mastodon's `rails secret` and VAPID task via `docker run --rm <pinned>`), encrypted with `ENCRYPTION_SECRET`, and reused on recreate, upgrade, and restore.
 - First-boot account: the password returns once over HMAC and the UI shows it once, never logged.
-- Registry row: `tier: managed`, `exposure: dedicated-port`, `egress: peers`, `app_host = <hash>.idknet`. The orchestrator connects the gateway to the service network at install; a boot reconcile pass restores wiring; containers use `restart: unless-stopped`.
+- Registry row: `tier: managed`, `exposure: host`, `egress: peers`, the app at `<svc>.<hash>.idknet`. The orchestrator connects the gateway to the service network at install; a boot reconcile pass restores wiring; containers use `restart: unless-stopped`.
 - Upgrades are digest bumps in the repo, reviewed like code, never `pull latest`; back up the DB first.
 - UI on Services: "Add a managed service" → GoToSocial (default) or Mastodon (with the resource warning) → wizard (owner, identity confirmation, egress) → live progress → one-time credentials → Open; per-row Disable (keep data) and Remove (loud confirm).
 
@@ -186,6 +187,8 @@ A review of the plan found these gaps. Each one has a task below. The owner's de
 - **The name dies with the node key.** A lost node key means a new hash, and the app's name is gone. Lost app data means the same name with new app keys, which friends' apps refuse. [Backup and restore](./backup-restore.md "backup-restore") leaves app data out. Back up both before you keep an account.
 
 ### Reaching your own app
+
+- **All apps share one apps network, for now.** The gateway can not join a network of its own for each app without the Docker socket, so every app joins one network with `internal: true`. One app can reach another app there, and can use another app's address. So M4.3 must not trust a caller's address alone to know which app is calling. To reverse: give each app its own network when the orchestrator (M5) can connect the gateway to it.
 
 - **GoToSocial has no timeline page.** Its web pages show a profile and the settings. To read and post, you need a client. A web client on someone else's site is an outside service. **Decided:** the node serves an existing open-source web client, such as Phanpy, at its own name. idk-net writes no client of its own.
 - **Android apps may refuse the personal CA.** Android browsers trust a CA you install. Most Android apps do not, unless the app's maker allows it. Check each named client on a real phone before the page promises it.
@@ -255,16 +258,16 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
 - [x] Decide how the setup page starts the app: it shows one command to run, with no Docker socket (slice 1); one-click install with the orchestrator (M5) comes after slice 1
 - [ ] Decide which paths a friend's node must never reach on a hosted app: a refuse list for each service (recommended), a full allow list, or no gate (D12 as written)
 - [ ] Decide when a block also cleans the app: prove the network stop and write the manual step now, and sync the app's allowlist later (recommended), or sync from the start
-- [ ] Open GoToSocial on a computer at home (M3, slice 1)
-  - [ ] Add the `host` exposure to the services table: reach a service at `<svc>.<hash>.idknet`, read live from the table, and keep it out of the path proxy and friends' routing
-  - [ ] Route your own `host` services on the admin door: keep the Host and cookies, stream bodies, pass websockets, and remove only the node's session cookie
-  - [ ] Add an apps network with `internal: true` to the core compose file, with the gateway at a fixed address on it
-  - [ ] Ship `services/gotosocial/docker-compose.yml`: pinned digests, SQLite in a volume, a memory limit, a health check, the gateway as the only trusted proxy, and an 8 MiB upload limit **[H]**
-  - [ ] Serve Phanpy from a pinned release in the same compose file, at `<svc>-web.<hash>.idknet` **[H]**
+- [/] Open GoToSocial on a computer at home (M3, slice 1)
+  - [x] Add the `host` exposure to the services table: reach a service at `<svc>.<hash>.idknet`, read live from the table, and keep it out of the path proxy and friends' routing
+  - [x] Route your own `host` services on the admin door: keep the Host and cookies, stream bodies, pass websockets, and remove only the node's session cookie
+  - [x] Add an apps network with `internal: true` to the core compose file, with the gateway at a fixed address on it
+  - [x] Ship `services/gotosocial/docker-compose.yml`: pinned digests, SQLite in a volume, a memory limit, a health check, the gateway as the only trusted proxy, and an 8 MiB upload limit **[H]**
+  - [x] Serve Phanpy from a pinned release in the same compose file, at `<svc>-web.<hash>.idknet` **[H]**
   - [>] Build Phanpy with no outside translation server
-  - [ ] Answer "is the app up" for a service, so the setup page can show its status
-  - [ ] Add a service from the admin panel: Services → Add a service → GoToSocial → its own setup page, where you pick the service name and your user name
-  - [ ] Show the hosts line, the start command, and the account command on the setup page, and check the app every 3 seconds while the page is open
+  - [x] Answer "is the app up" for a service, so the setup page can show its status
+  - [x] Add a service from the admin panel: Services → Add a service → GoToSocial → pick the service name → its own setup page
+  - [x] Show the hosts line, the start command, and the account command on the setup page, and check the app every 3 seconds while the page is open
   - [ ] Open the app's name on the Mac, sign in through Phanpy, and post **[H]**
 - [ ] Keep the app's data safe (slice 2)
   - [ ] Write the backup and restore steps for the app's database and media, and run a restore once **[H]**
