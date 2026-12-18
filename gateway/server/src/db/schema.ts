@@ -147,15 +147,17 @@ export const enrollCodes = pgTable('enroll_codes', {
  */
 export const services = pgTable('services', {
   id: uuid('id').primaryKey().defaultRandom(),
-  // Becomes the path prefix /<name>/ on both doors.
+  // The path prefix /<name>/ for a path service, or the label in <name>.<hash>.idknet for a host service.
   name: varchar('name', { length: 64 }).notNull().unique(),
-  // first-party: code in this repository. byo: an app you run yourself. managed: installed by the node (not built).
+  // first-party: code in this repository. byo: an app you run yourself. managed: an app that a setup page added, which the node configures (you run the start command).
   tier: varchar('tier', { length: 16 }).notNull().default('first-party'),
   upstreamUrl: text('upstream_url').notNull(),
-  // path: reachable at /<name>/. dedicated-port: a whole port of its own.
+  // path: reachable at /<name>/. dedicated-port: a whole port of its own. host: <name>.<hash>.idknet.
   exposure: varchar('exposure', { length: 16 }).notNull().default('path'),
   // none, peers, or internet. Recorded only; nothing enforces it yet.
   egress: varchar('egress', { length: 16 }).notNull().default('none'),
+  // The app that a setup page added, such as 'gotosocial' or its web client 'phanpy'. Null for other services.
+  app: varchar('app', { length: 32 }),
   enabled: boolean('enabled').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });

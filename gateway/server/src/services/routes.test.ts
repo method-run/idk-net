@@ -2,7 +2,9 @@ import { test, expect } from 'vitest';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
-import { registerServicesAdminRoutes, _test } from './routes.js';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { registerServicesAdminRoutes, _test, type ServicesSetupContext } from './routes.js';
 import { createMockServicesDb } from '../db/test-helpers.js';
 import { SESSION_COOKIE } from '../constants.js';
 import type { Service } from '../db/services-db.js';
@@ -17,18 +19,19 @@ function guestbook(): Service {
     upstreamUrl: 'http://localhost:3001',
     exposure: 'path',
     egress: 'none',
+    app: null,
     enabled: true,
     createdAt: new Date(),
   };
 }
 
-async function buildTestApp(seed: Service[] = []) {
+async function buildTestApp(seed: Service[] = [], setup?: ServicesSetupContext) {
   const app = Fastify();
   await app.register(cookie);
   await app.register(jwt, { secret: JWT_SECRET });
   const servicesDb = createMockServicesDb(seed);
   await app.register(async (app) => {
-    await registerServicesAdminRoutes(app, servicesDb);
+    await registerServicesAdminRoutes(app, servicesDb, setup);
   });
   await app.ready();
   return { app, servicesDb };
@@ -202,4 +205,60 @@ test('the name check accepts safe names and refuses reserved and malformed ones'
   expect(_test.RESERVED_NAMES.has('device-rpc')).toBe(true);
   // node.<hash>.idknet is the name for calls between nodes.
   expect(_test.RESERVED_NAMES.has('node')).toBe(true);
+});
+
+const SETUP: ServicesSetupContext = {
+  ownHashDomain: 'abcd1234',
+  lanIp: '192.168.4.35',
+  apps: { network: 'idk-apps', gatewayIp: '10.10.100.10', httpsPort: 443 },
+};
+
+test('GET /services/setup-info gives the hash, the home address, and the apps network', async () => {
+  const { app } = await buildTestApp([], SETUP);
+  const res = await app.inject({ method: 'GET', url: '/services/setup-info', cookies: authCookie(app) });
+  await app.close();
+  expect(res.json()).toEqual({
+    hashDomain: 'abcd1234',
+    lanIp: '192.168.4.35',
+    appsNetwork: 'idk-apps',
+    gatewayIp: '10.10.100.10',
+    appsPort: 443,
+  });
+});
+
+test('POST /services refuses a host service whose name ends with a hyphen', () => {
+  const result = _test.validateNew({ name: 'app-', tier: 'byo', upstreamUrl: 'http://x:1', exposure: 'host' });
+  expect(result.ok).toBe(false);
+});
+
+test('GET /services/:name/health says whether the service answers, and a service that is off is not up', async () => {
+  const upstream = http.createServer((_req, res) => res.end('ok'));
+  await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r));
+  const port = (upstream.address() as AddressInfo).port;
+  const up = { ...guestbook(), name: 'up', upstreamUrl: `http://127.0.0.1:${port}` };
+  const down = { ...guestbook(), name: 'down', upstreamUrl: 'http://127.0.0.1:1' };
+  const off = { ...up, name: 'off', enabled: false };
+  const { app } = await buildTestApp([up, down, off], SETUP);
+  const offRes = await app.inject({ method: 'GET', url: '/services/off/health', cookies: authCookie(app) });
+  const upRes = await app.inject({ method: 'GET', url: '/services/up/health', cookies: authCookie(app) });
+  const downRes = await app.inject({ method: 'GET', url: '/services/down/health', cookies: authCookie(app) });
+  const missing = await app.inject({ method: 'GET', url: '/services/ghost/health', cookies: authCookie(app) });
+  await app.close();
+  upstream.close();
+  expect(upRes.json()).toEqual({ up: true });
+  expect(downRes.json()).toEqual({ up: false });
+  expect(offRes.json()).toEqual({ up: false });
+  expect(missing.statusCode).toBe(404);
+});
+
+test('PUT /services/:name refuses to reach a name that ends with a hyphen by name', async () => {
+  const { app } = await buildTestApp([{ ...guestbook(), name: 'app-' }]);
+  const res = await app.inject({
+    method: 'PUT',
+    url: '/services/app-',
+    cookies: authCookie(app),
+    payload: { exposure: 'host' },
+  });
+  await app.close();
+  expect(res.statusCode).toBe(400);
 });

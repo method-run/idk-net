@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
+import { Link } from '@tanstack/react-router';
 import { useTitle } from '../hooks/useTitle.ts';
+import { appsUrl, serviceHost, type SetupInfo } from '../lib/gotosocial-setup.ts';
 
 type ServiceTier = 'first-party' | 'byo' | 'managed';
-type ServiceExposure = 'path' | 'dedicated-port';
+type ServiceExposure = 'path' | 'dedicated-port' | 'host';
 type ServiceEgress = 'none' | 'peers' | 'internet';
 
 interface Service {
@@ -12,6 +14,8 @@ interface Service {
   upstreamUrl: string;
   exposure: ServiceExposure;
   egress: ServiceEgress;
+  /** The app that a setup page added, such as 'gotosocial', or null. */
+  app?: string | null;
   enabled: boolean;
   createdAt: string;
 }
@@ -19,7 +23,7 @@ interface Service {
 const TIER_LABELS: Record<ServiceTier, string> = {
   'first-party': 'Built in',
   byo: 'Your own app',
-  managed: 'Installed by the node',
+  managed: 'Set up by the node',
 };
 
 export function Services() {
@@ -30,6 +34,8 @@ export function Services() {
   const [tier, setTier] = useState<ServiceTier>('byo');
   const [upstreamUrl, setUpstreamUrl] = useState('');
   const [exposure, setExposure] = useState<ServiceExposure>('path');
+  // Needed only for the links to services reached by name.
+  const [setupInfo, setSetupInfo] = useState<SetupInfo | null>(null);
 
   useTitle('Services');
 
@@ -38,8 +44,15 @@ export function Services() {
       const res = await fetch('/services');
 
       if (res.ok) {
-        setServices(await res.json());
+        const list: Service[] = await res.json();
+        setServices(list);
         setError('');
+
+        if (list.some((s) => s.exposure === 'host')) {
+          const info = await fetch('/services/setup-info');
+
+          if (info.ok) setSetupInfo(await info.json());
+        }
       } else {
         setError('Could not load services');
       }
@@ -93,15 +106,24 @@ export function Services() {
   }
 
   async function remove(service: Service) {
-    if (!window.confirm(`Remove ${service.name}? Its route stops at the next restart of the node.`)) return;
+    // The node removes GoToSocial and its web client together.
+    const isGoToSocial = service.app === 'gotosocial';
+    const message = isGoToSocial
+      ? `Remove ${service.name} and its web client? The node stops sending their names at once. The containers and the app's data stay: the remove command on its setup page deletes them.`
+      : service.exposure === 'host'
+        ? `Remove ${service.name}? The node stops sending its name at once.`
+        : `Remove ${service.name}? Its route stops at the next restart of the node.`;
+
+    if (!window.confirm(message)) return;
 
     setError('');
-    const res = await fetch(`/services/${service.name}`, { method: 'DELETE' });
+
+    const url = isGoToSocial ? `/services/apps/gotosocial/${service.name}` : `/services/${service.name}`;
+    const res = await fetch(url, { method: 'DELETE' });
 
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       setError(data.error || 'Could not remove the service');
-      return;
     }
 
     await fetchServices();
@@ -120,7 +142,10 @@ export function Services() {
     <>
       <h2>Services</h2>
 
-      <p>The services your node offers. A change here takes effect the next time the node restarts.</p>
+      <p>
+        The services your node offers. A change to a service at a path takes effect the next time the node restarts. An
+        app reached by name, such as GoToSocial, works at once.
+      </p>
 
       {error && <p role="alert">{error}</p>}
 
@@ -138,6 +163,20 @@ export function Services() {
                   Open
                 </a>
               )}
+              {s.enabled && s.exposure === 'host' && setupInfo?.hashDomain && (
+                <a
+                  href={appsUrl(serviceHost(s.name, setupInfo.hashDomain), setupInfo.appsPort)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open
+                </a>
+              )}{' '}
+              {s.app === 'gotosocial' && (
+                <Link to="/services/$name/setup" params={{ name: s.name }}>
+                  Setup
+                </Link>
+              )}
               <br />
               <button onClick={() => toggleEnabled(s)}>{s.enabled ? 'Turn off' : 'Turn on'}</button>{' '}
               <button onClick={() => remove(s)}>Remove</button>
@@ -147,6 +186,14 @@ export function Services() {
       )}
 
       <h3>Add a service</h3>
+      <ul>
+        <li>
+          <Link to="/services/add/gotosocial">GoToSocial</Link>: a small social app, with a web client to read and post.
+        </li>
+      </ul>
+
+      <h4>Your own app</h4>
+      <p>An app that you already run on your node&apos;s network.</p>
       <form onSubmit={handleAdd}>
         <div>
           <label htmlFor="svc-name">Name</label>
@@ -162,7 +209,7 @@ export function Services() {
           <label htmlFor="svc-tier">Kind</label>
           <select id="svc-tier" value={tier} onChange={(e) => setTier(e.target.value as ServiceTier)}>
             <option value="byo">Your own app</option>
-            <option value="managed">Installed by the node</option>
+            <option value="managed">Set up by the node</option>
             <option value="first-party">Built in</option>
           </select>
         </div>

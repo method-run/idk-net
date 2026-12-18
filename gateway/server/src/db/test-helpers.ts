@@ -1,7 +1,7 @@
 import { withScheduleReset, type TrustStoreDb, type TrustStorePeer } from './trust-store-db.js';
 import type { TrustedDevice, TrustedDevicesDb } from './trusted-devices-db.js';
 import type { EnrollCodesDb } from './enroll-codes-db.js';
-import type { Service, ServicesDb } from './services-db.js';
+import { ServiceNameTakenError, type Service, type ServicesDb } from './services-db.js';
 
 /**
  * Create an in-memory TrustStoreDb for testing.
@@ -213,6 +213,7 @@ export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _serv
         upstreamUrl: data.upstreamUrl,
         exposure: data.exposure ?? 'path',
         egress: data.egress ?? 'none',
+        app: data.app ?? null,
         enabled: true,
         createdAt: new Date(),
       };
@@ -239,6 +240,29 @@ export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _serv
 
       rows.splice(idx, 1);
       return true;
+    },
+    // Like the real table: a taken name refuses the whole set.
+    async createMany(data) {
+      const names = data.map((d) => d.name);
+
+      if (new Set(names).size !== names.length || rows.some((s) => names.includes(s.name))) {
+        throw new ServiceNameTakenError();
+      }
+
+      const created: Service[] = [];
+
+      for (const d of data) created.push(await this.create(d));
+
+      return created;
+    },
+    async removeMany(names) {
+      let removed = 0;
+
+      for (const name of names) {
+        if (await this.remove(name)) removed++;
+      }
+
+      return removed;
     },
     async ensureSeed(data) {
       if (!rows.some((s) => s.name === data.name)) await this.create(data);

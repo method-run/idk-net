@@ -9,6 +9,7 @@ import { createNotificationDb } from './db/notification-db.js';
 import { createTrustStoreDb } from './db/trust-store-db.js';
 import { createTrustedDevicesDb } from './db/trusted-devices-db.js';
 import { createEnrollCodesDb } from './db/enroll-codes-db.js';
+import type { AppsNetwork } from './services/routes.js';
 import { createServicesDb } from './db/services-db.js';
 import { createIdentityService } from './identity/service.js';
 import { fetchSidecarLanIp, firstPrivateIpv4 } from './net/sidecar-lan-ip.js';
@@ -59,6 +60,24 @@ const NODE_URL = process.env.NODE_URL || `https://localhost:${HTTPS_PORT}`;
 // Docker Compose network CIDR for internal endpoint access.
 const INTERNAL_CIDRS = (process.env.INTERNAL_CIDRS || '10.10.0.0/24').split(',');
 const HOST = '0.0.0.0';
+
+// Apps write their links with no port, so apps by name need the standard https port.
+const DEFAULT_APPS_HTTPS_PORT = 443;
+
+/**
+ * The network that app containers share with the gateway, from the compose file. Without
+ * it, the Services page can not add an app such as GoToSocial.
+ *
+ * @complexity O(1)
+ */
+function readAppsNetwork(env: NodeJS.ProcessEnv): AppsNetwork | undefined {
+  const network = env.IDK_APPS_NETWORK;
+  const gatewayIp = env.IDK_APPS_GATEWAY_IP;
+  const parsedPort = parseInt(env.IDK_APPS_HTTPS_PORT ?? '', 10);
+  const httpsPort = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_APPS_HTTPS_PORT;
+
+  return network && gatewayIp ? { network, gatewayIp, httpsPort } : undefined;
+}
 
 async function main() {
   console.log('Running database migrations...');
@@ -224,7 +243,11 @@ async function main() {
     exposure: 'path',
     egress: 'none',
   });
-  const serviceMap = Object.fromEntries((await servicesDb.listEnabled()).map((s) => [s.name, s.upstreamUrl]));
+  // A `host` service is reached by name on the admin door only, and the door reads the
+  // table on each request, so it is not in the path map.
+  const serviceMap = Object.fromEntries(
+    (await servicesDb.listEnabled()).filter((s) => s.exposure !== 'host').map((s) => [s.name, s.upstreamUrl]),
+  );
   const peerOptions = {
     identityService,
     trustStoreDb,
@@ -256,6 +279,8 @@ async function main() {
     enrollCodesDb,
     servicesDb,
     serviceMap,
+    ownHashDomain: ownHashDomain || undefined,
+    apps: readAppsNetwork(process.env),
     connectivityLoop,
     notificationService,
     letsEncrypt: renewalLoop ?? undefined,

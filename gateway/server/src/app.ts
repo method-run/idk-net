@@ -14,13 +14,14 @@ import { registerTrustStoreInternalRoutes, registerTrustStoreAdminRoutes } from 
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
 import { registerDeviceRpcRoutes, registerCaCheckRoute } from './device-rpc/routes.js';
 import { registerDevicesRoutes } from './identity/devices-routes.js';
-import { registerServicesAdminRoutes } from './services/routes.js';
+import { registerServicesAdminRoutes, type AppsNetwork } from './services/routes.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
 import type { TrustedDevicesDb } from './db/trusted-devices-db.js';
 import type { EnrollCodesDb } from './db/enroll-codes-db.js';
 import type { ServicesDb } from './db/services-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
+import { registerOwnerHostRouting } from './proxy/owner-host.js';
 import { isIdknetName } from './proxy/idknet-host.js';
 import { PEER_HEADER_PREFIX } from './proxy/relay.js';
 import { DOOR_TLS_OPTIONS } from './tls/policy.js';
@@ -73,6 +74,10 @@ export interface AdminAppOptions {
   /** The services table, which the Services page edits. */
   servicesDb: ServicesDb;
   serviceMap: Record<string, string>;
+  /** The node's own hash. When set, the door sends `<service>.<hash>.idknet` to your `host` services. */
+  ownHashDomain?: string;
+  /** The network that app containers share with the gateway, for the setup page's commands. */
+  apps?: AppsNetwork;
   https?: TlsOptions;
   connectivityLoop?: ConnectivityLoop;
   notificationService?: NotificationService;
@@ -303,6 +308,12 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
     ? Fastify({ https: { ...DOOR_TLS_OPTIONS, ...options.https } })
     : Fastify();
 
+  // Your own apps by name come first: a request for `<service>.<hash>.idknet` never
+  // reaches the admin app.
+  if (options.ownHashDomain) {
+    registerOwnerHostRouting(app, { ownHashDomain: options.ownHashDomain, servicesDb: options.servicesDb });
+  }
+
   app.register(cookie);
   app.register(jwt, { secret: options.jwtSecret });
 
@@ -374,10 +385,14 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
   });
 
   // The services table: list, add, change, and remove, with a password session.
-  // The routes below are built from the table at boot, so a change here takes
-  // effect at the next restart.
+  // The path routes below are built from the table at boot, so a change to a path
+  // service takes effect at the next restart. A `host` service works at once.
   app.register(async function servicesAdminPlugin(app) {
-    await registerServicesAdminRoutes(app, options.servicesDb);
+    await registerServicesAdminRoutes(app, options.servicesDb, {
+      ownHashDomain: options.ownHashDomain,
+      lanIp: options.lanIp ?? null,
+      apps: options.apps,
+    });
   });
 
   // Service proxies are dual-served: the peer app handles peer-signed requests,

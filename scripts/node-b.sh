@@ -20,6 +20,9 @@ IDK_SUBNET_BASE=10.10.1
 IDK_PORT=9080
 IDK_HTTPS_PORT=9443
 IDK_ADMIN_HTTPS_PORT=9444
+IDK_APPS_HTTPS_PORT=9445
+IDK_APPS_NETWORK=idk-b-apps
+IDK_APPS_SUBNET_BASE=10.10.101
 # Friends can't use a localhost address. Set the Public Endpoint in node B's Settings.
 IDK_NODE_URL=https://localhost:9443
 IDK_JWT_SECRET=$(openssl rand -hex 32)

@@ -1,0 +1,185 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from '@tanstack/react-router';
+import { useTitle } from '../hooks/useTitle.ts';
+import { HEALTH_POLL_MS, useServiceHealth, type ServiceHealth } from '../hooks/useServiceHealth.ts';
+import {
+  accountCommand,
+  appsUrl,
+  hostsCommand,
+  logsCommand,
+  removeCommand,
+  SERVICE_NAME_PATTERN,
+  startCommand,
+  webSignInUrl,
+  type GoToSocialDescription,
+} from '../lib/gotosocial-setup.ts';
+import { CommandBlock } from './CommandBlock.tsx';
+
+const HTTPS_PORT = 443;
+const POLL_SECONDS = HEALTH_POLL_MS / 1000;
+
+const STATUS_TEXT: Record<ServiceHealth, string> = {
+  checking: 'Checking…',
+  waiting: `Waiting for the app to start. This page checks every ${POLL_SECONDS} seconds.`,
+  running: 'Running',
+};
+
+type Load =
+  { kind: 'loading' } | { kind: 'ready'; app: GoToSocialDescription } | { kind: 'missing' } | { kind: 'error' };
+
+/**
+ * Load one GoToSocial app's description from the node. A name that is not a service name
+ * is never sent, and the node answers 404 for any name that is not a GoToSocial app.
+ */
+function useGoToSocialApp(name: string): Load {
+  const valid = SERVICE_NAME_PATTERN.test(name);
+  const [load, setLoad] = useState<Load>(valid ? { kind: 'loading' } : { kind: 'missing' });
+
+  useEffect(() => {
+    if (!valid) return;
+
+    let cancelled = false;
+
+    fetch(`/services/apps/gotosocial/${encodeURIComponent(name)}`)
+      .then(async (res) => {
+        if (cancelled) return;
+
+        if (res.status === 404) setLoad({ kind: 'missing' });
+        else if (!res.ok) setLoad({ kind: 'error' });
+        else setLoad({ kind: 'ready', app: await res.json() });
+      })
+      .catch(() => {
+        if (!cancelled) setLoad({ kind: 'error' });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [name, valid]);
+
+  return load;
+}
+
+/**
+ * The setup page for one GoToSocial app: the commands to copy, and the app's status. The
+ * page asks the node every few seconds while it is open, and stops when the app and its
+ * web client both answer.
+ */
+export function GoToSocialSetup() {
+  const { name } = useParams({ from: '/services/$name/setup' });
+  const load = useGoToSocialApp(name);
+  const app = load.kind === 'ready' ? load.app : null;
+  const { status, slow } = useServiceHealth(app ? [app.service, app.webService] : null);
+
+  useTitle(`Set up ${name}`);
+
+  return (
+    <>
+      <h2>Set up {name}</h2>
+
+      <p role="status">{app ? STATUS_TEXT[status] : load.kind === 'loading' ? 'Loading…' : ''}</p>
+
+      {load.kind === 'missing' && (
+        <p role="alert">
+          No GoToSocial app named {name}. <Link to="/services">Back to Services</Link>
+        </p>
+      )}
+
+      {load.kind === 'error' && <p role="alert">Could not reach your node.</p>}
+
+      {app && <SetupSteps app={app} running={status === 'running'} slow={slow} />}
+
+      <p>
+        <Link to="/services">Back to Services</Link>
+      </p>
+    </>
+  );
+}
+
+/** The steps and commands for one app that the node described. */
+function SetupSteps({ app, running, slow }: { app: GoToSocialDescription; running: boolean; slow: boolean }) {
+  const [username, setUsername] = useState('');
+  const account = accountCommand(app, username);
+
+  return (
+    <>
+      <p>
+        Your app&apos;s name is <strong>{app.appHost}</strong>.
+      </p>
+
+      {app.appsPort !== HTTPS_PORT && (
+        <p role="note">
+          This node uses port {app.appsPort} for apps, not 443. GoToSocial writes its own links with no port, so some of
+          its links do not work here. Use port 443 for an app that you keep.
+        </p>
+      )}
+
+      {running && (
+        <p>
+          <a href={webSignInUrl(app)} target="_blank" rel="noopener noreferrer">
+            Open Phanpy and sign in
+          </a>{' '}
+          ·{' '}
+          <a href={appsUrl(app.appHost, app.appsPort)} target="_blank" rel="noopener noreferrer">
+            Open GoToSocial
+          </a>
+        </p>
+      )}
+
+      {slow && !running && (
+        <>
+          <p>The app has not answered for 2 minutes. To see why, run this on your node&apos;s computer:</p>
+          <CommandBlock label="logs command" command={logsCommand(app)} />
+        </>
+      )}
+
+      <h3>1. Let this computer find the app</h3>
+      <p>
+        Run this once in Terminal on the computer you use. It adds both names to the hosts file. If you run it again,
+        remove the old lines from <code>/etc/hosts</code> first.
+        {!app.lanIp && ' The node does not know its home address, so this works only on the node’s own computer.'}
+      </p>
+      <CommandBlock label="hosts command" command={hostsCommand(app)} />
+
+      <h3>2. Start the app</h3>
+      <p>Run this in the idk-net folder on your node&apos;s computer. The first start takes a minute.</p>
+      <CommandBlock label="start command" command={startCommand(app)} />
+
+      <h3>3. Make your account</h3>
+      <div>
+        <label htmlFor="gts-user">Your user name</label>
+        <input
+          id="gts-user"
+          value={username}
+          onChange={(e) => setUsername(e.target.value.toLowerCase())}
+          aria-describedby="gts-user-rule"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        <p id="gts-user-rule">Use lower-case letters, digits, and underscores.</p>
+      </div>
+      {account ? (
+        <>
+          <p>
+            When the app is running, run this on your node&apos;s computer. It asks for your password and does not keep
+            it. GoToSocial wants a long password.
+          </p>
+          <CommandBlock label="account command" command={account} />
+        </>
+      ) : (
+        <p>Type your user name to see the command.</p>
+      )}
+
+      <h3>4. Sign in</h3>
+      <p>Open Phanpy with the link above, and sign in with your user name and password.</p>
+
+      <h3>Remove the app</h3>
+      <p>
+        Remove on the Services page stops the node from sending the name to the app. The containers and the app&apos;s
+        data stay. To delete them too, run this. The data is gone for good.
+      </p>
+      <CommandBlock label="remove command" command={removeCommand(app)} />
+    </>
+  );
+}

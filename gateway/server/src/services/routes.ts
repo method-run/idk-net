@@ -1,29 +1,21 @@
 import type { FastifyInstance } from 'fastify';
-import type { ServicesDb, ServiceTier, ServiceExposure, ServiceEgress } from '../db/services-db.js';
+import {
+  ServiceNameTakenError,
+  type ServicesDb,
+  type ServiceTier,
+  type ServiceExposure,
+  type ServiceEgress,
+} from '../db/services-db.js';
 import { requireSessionJson } from '../auth/middleware.js';
+import { registerGoToSocialRoutes, type ServicesSetupContext } from './apps/gotosocial.js';
+import { isServiceUp } from './health.js';
+import { HOST_LABEL_PATTERN, NAME_PATTERN, RESERVED_NAMES } from './names.js';
+
+export type { AppsNetwork, ServicesSetupContext } from './apps/gotosocial.js';
 
 const TIERS: readonly ServiceTier[] = ['first-party', 'byo', 'managed'];
-const EXPOSURES: readonly ServiceExposure[] = ['path', 'dedicated-port'];
+const EXPOSURES: readonly ServiceExposure[] = ['path', 'dedicated-port', 'host'];
 const EGRESSES: readonly ServiceEgress[] = ['none', 'peers', 'internet'];
-
-// A service name becomes a top-level path prefix (/<name>/) on both doors, so it must
-// be one safe path segment and must not shadow a gateway route. Keep this list in step
-// with the top-level prefixes that buildPeerApp and buildAdminApp register.
-const NAME_PATTERN = /^[a-z][a-z0-9-]{0,30}$/;
-const RESERVED_NAMES = new Set([
-  // Calls between nodes use `node.<hash>.idknet` (NODE_LABEL in proxy/idknet-host.ts).
-  'node',
-  'admin',
-  'auth',
-  'identity',
-  'peers',
-  'internal',
-  'peer-rpc',
-  'device-rpc',
-  'services',
-  'enroll',
-  'info',
-]);
 
 interface Validated {
   name: string;
@@ -79,23 +71,59 @@ function validateNew(body: unknown): { ok: true; value: Validated } | { ok: fals
     return { ok: false, error: `egress must be one of: ${EGRESSES.join(', ')}` };
   }
 
+  if (exposure === 'host' && !HOST_LABEL_PATTERN.test(name)) {
+    return { ok: false, error: 'a service reached by name can not end with a hyphen' };
+  }
+
   return { ok: true, value: { name, tier: b.tier as ServiceTier, upstreamUrl: b.upstreamUrl, exposure, egress } };
 }
 
 /**
  * Register the /services routes on the admin door: list, add, change, and remove the
  * services your node offers. A password session is required.
- * The gateway builds its routes from the table at boot, so a change here takes
- * effect at the next restart. The Services page says so.
+ * The gateway builds the `/<name>/` path routes from the table at boot, so a change to a
+ * path service takes effect at the next restart. A `host` service works at once, because
+ * the admin door reads the table on each request. The Services page says so.
  *
  * @complexity O(1) per route registration
  */
-export async function registerServicesAdminRoutes(app: FastifyInstance, servicesDb: ServicesDb): Promise<void> {
+export async function registerServicesAdminRoutes(
+  app: FastifyInstance,
+  servicesDb: ServicesDb,
+  setup: ServicesSetupContext = { lanIp: null },
+): Promise<void> {
   await app.register(async function protectedServiceRoutes(app) {
     app.addHook('onRequest', requireSessionJson(app));
 
     app.get('/services', async () => {
       return servicesDb.list();
+    });
+
+    // What the setup pages need to build your commands: the node's hash, its home
+    // address, and the apps network.
+    app.get('/services/setup-info', async () => {
+      return {
+        hashDomain: setup.ownHashDomain ?? null,
+        lanIp: setup.lanIp,
+        appsNetwork: setup.apps?.network ?? null,
+        gatewayIp: setup.apps?.gatewayIp ?? null,
+        appsPort: setup.apps?.httpsPort ?? null,
+      };
+    });
+
+    registerGoToSocialRoutes(app, servicesDb, setup);
+
+    // Is the service up? The setup page asks this every few seconds while it is open.
+    // A service that is off is not up, because the door does not send to it.
+    app.get('/services/:name/health', async (request, reply) => {
+      const { name } = request.params as { name: string };
+      const service = await servicesDb.getByName(name);
+
+      if (!service) {
+        return reply.status(404).send({ error: 'Service not found' });
+      }
+
+      return { up: service.enabled && (await isServiceUp(service.upstreamUrl)) };
     });
 
     app.post('/services', async (request, reply) => {
@@ -111,8 +139,16 @@ export async function registerServicesAdminRoutes(app: FastifyInstance, services
         return reply.status(409).send({ error: `A service named '${validated.value.name}' already exists` });
       }
 
-      const service = await servicesDb.create(validated.value);
-      return reply.status(201).send(service);
+      try {
+        const service = await servicesDb.create(validated.value);
+        return reply.status(201).send(service);
+      } catch (err) {
+        if (err instanceof ServiceNameTakenError) {
+          return reply.status(409).send({ error: `A service named '${validated.value.name}' already exists` });
+        }
+
+        throw err;
+      }
     });
 
     app.put('/services/:name', async (request, reply) => {
@@ -132,6 +168,10 @@ export async function registerServicesAdminRoutes(app: FastifyInstance, services
       if (b.exposure !== undefined) {
         if (!EXPOSURES.includes(b.exposure as ServiceExposure)) {
           return reply.status(400).send({ error: `exposure must be one of: ${EXPOSURES.join(', ')}` });
+        }
+
+        if (b.exposure === 'host' && !HOST_LABEL_PATTERN.test(name)) {
+          return reply.status(400).send({ error: 'a service reached by name can not end with a hyphen' });
         }
 
         updates.exposure = b.exposure as ServiceExposure;
