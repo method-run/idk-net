@@ -67,7 +67,8 @@ test('shows the app name and the commands, built from what the node sent', async
   expect((await screen.findAllByText('social.abcd1234.idknet'))[0]).toBeInTheDocument();
   expect(screen.getByText(/sudo tee -a \/etc\/hosts/)).toBeInTheDocument();
   expect(screen.getByText(/up -d --build/)).toBeInTheDocument();
-  expect(screen.getByText(/down -v/)).toBeInTheDocument();
+  expect(screen.getByText(/down -v --rmi local/)).toBeInTheDocument();
+  expect(screen.getByText(/sudo sed -i\.bak/)).toBeInTheDocument();
   expect(screen.getByText('Type your user name to see the command.')).toBeInTheDocument();
 });
 

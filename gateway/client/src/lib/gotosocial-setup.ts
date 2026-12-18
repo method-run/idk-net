@@ -129,6 +129,20 @@ export function hostsCommand(d: GoToSocialDescription): string {
 }
 
 /**
+ * The command that takes both names out of the hosts file, after you remove the app.
+ * `-i.bak` works with the sed on a Mac and on Linux, and keeps the old file as hosts.bak.
+ *
+ * @complexity O(1)
+ */
+export function unhostsCommand(d: GoToSocialDescription): string {
+  _assertSafe(d.appHost, d.webHost);
+
+  const line = (host: string) => `  -e '/ ${host.split('.').join('\\.')}$/d' \\`;
+
+  return [`sudo sed -i.bak \\`, line(d.appHost), line(d.webHost), `  /etc/hosts`].join('\n');
+}
+
+/**
  * The command that starts the app and its web client.
  *
  * @complexity O(1)
@@ -144,7 +158,9 @@ export function startCommand(d: GoToSocialDescription): string {
  * @complexity O(1)
  */
 export function removeCommand(d: GoToSocialDescription): string {
-  return [..._composeEnvLines(d), `  down -v`].join('\n');
+  // `--rmi local` deletes the web client's image, which the start command built. The
+  // GoToSocial image stays: another app may use it, and Docker keeps one copy for all.
+  return [..._composeEnvLines(d), `  down -v --rmi local`].join('\n');
 }
 
 /**

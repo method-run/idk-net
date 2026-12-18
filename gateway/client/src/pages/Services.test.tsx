@@ -126,11 +126,42 @@ test('removing GoToSocial asks the node to remove it with its web client', async
   fetchMock.mockResolvedValueOnce(res({ ok: true }));
   fetchMock.mockResolvedValueOnce(res([]));
   render(<Services />);
-  await screen.findByText('social-web');
+  await screen.findByText('social');
 
-  await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+  await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
 
   await screen.findByText('No services yet.');
   const deletes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => url);
   expect(deletes).toEqual(['/services/apps/gotosocial/social']);
+});
+
+test('GoToSocial and its web client show as one app, with a link to each', async () => {
+  fetchMock.mockResolvedValueOnce(res([social, socialWeb]));
+  fetchMock.mockResolvedValueOnce(res(setupInfo));
+  render(<Services />);
+  await screen.findByText('social');
+
+  expect(screen.queryByText('social-web')).toBeNull();
+  expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1);
+  expect(screen.getAllByRole('link', { name: 'Open' }).map((a) => a.getAttribute('href'))).toEqual([
+    'https://social.abcd1234.idknet/',
+    'https://social-web.abcd1234.idknet/',
+  ]);
+});
+
+test('turning off GoToSocial turns off its web client too', async () => {
+  fetchMock.mockResolvedValueOnce(res([social, socialWeb]));
+  fetchMock.mockResolvedValueOnce(res(setupInfo));
+  fetchMock.mockResolvedValueOnce(res({ ok: true }));
+  fetchMock.mockResolvedValueOnce(res({ ok: true }));
+  fetchMock.mockResolvedValue(res([]));
+  render(<Services />);
+  await screen.findByText('social');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+
+  await screen.findByText('No services yet.');
+  const puts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT');
+  expect(puts.map(([url]) => url)).toEqual(['/services/social', '/services/social-web']);
+  expect(puts.map(([, init]) => JSON.parse(init.body))).toEqual([{ enabled: false }, { enabled: false }]);
 });
