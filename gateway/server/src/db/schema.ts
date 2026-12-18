@@ -1,4 +1,5 @@
-import { pgTable, uuid, varchar, text, timestamp, jsonb, integer, boolean } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { pgTable, uuid, varchar, text, timestamp, jsonb, integer, boolean, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /**
  * Stores hashed credentials for the node owner.
@@ -194,32 +195,41 @@ export const nodeCas = pgTable('node_cas', {
  *
  * @complexity O(1) per query (indexed on public_key)
  */
-export const trustedPeers = pgTable('trusted_peers', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  nickname: varchar('nickname', { length: 64 }).notNull(),
-  // Null while the friend is card_pending: you have their node code, but not their card.
-  publicKey: text('public_key').unique(),
-  hashDomain: varchar('hash_domain', { length: 8 }),
-  endpoints: jsonb('endpoints').notNull().$type<string[]>().default([]),
-  status: varchar('status', { length: 20 }).notNull().default('trusted'),
-  // The status before a block: trusted or invited. Unblock gives it back.
-  statusBeforeBlock: varchar('status_before_block', { length: 20 }),
-  notes: text('notes'),
-  addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
-  lastSeen: timestamp('last_seen', { withTimezone: true }),
-  // Card delivery (identity/broadcast-card.ts): the digest of our card that this peer last
-  // confirmed, and the retry schedule for a peer that is behind.
-  cardConfirmedDigest: text('card_confirmed_digest'),
-  cardNextAttemptAt: timestamp('card_next_attempt_at', { withTimezone: true }),
-  cardFailedAttempts: integer('card_failed_attempts').notNull().default(0),
-  cardLastError: text('card_last_error'),
-  // From the friend's card v4: the hash of their two keys that you scanned, their
-  // ML-DSA-87 key, the node CA to pin, and when they signed the card you hold.
-  nodeCode: text('node_code').unique(),
-  mldsaPublicKey: text('mldsa_public_key'),
-  nodeCaCertPem: text('node_ca_cert_pem'),
-  cardIssuedAt: timestamp('card_issued_at', { withTimezone: true }),
-});
+export const trustedPeers = pgTable(
+  'trusted_peers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    nickname: varchar('nickname', { length: 64 }).notNull(),
+    // Null while the friend is card_pending: you have their node code, but not their card.
+    publicKey: text('public_key').unique(),
+    hashDomain: varchar('hash_domain', { length: 8 }),
+    endpoints: jsonb('endpoints').notNull().$type<string[]>().default([]),
+    status: varchar('status', { length: 20 }).notNull().default('trusted'),
+    // The status before a block: trusted or invited. Unblock gives it back.
+    statusBeforeBlock: varchar('status_before_block', { length: 20 }),
+    notes: text('notes'),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+    lastSeen: timestamp('last_seen', { withTimezone: true }),
+    // Card delivery (identity/broadcast-card.ts): the digest of our card that this peer last
+    // confirmed, and the retry schedule for a peer that is behind.
+    cardConfirmedDigest: text('card_confirmed_digest'),
+    cardNextAttemptAt: timestamp('card_next_attempt_at', { withTimezone: true }),
+    cardFailedAttempts: integer('card_failed_attempts').notNull().default(0),
+    cardLastError: text('card_last_error'),
+    // From the friend's card v4: the hash of their two keys that you scanned, their
+    // ML-DSA-87 key, the node CA to pin, and when they signed the card you hold.
+    nodeCode: text('node_code').unique(),
+    mldsaPublicKey: text('mldsa_public_key'),
+    nodeCaCertPem: text('node_ca_cert_pem'),
+    cardIssuedAt: timestamp('card_issued_at', { withTimezone: true }),
+  },
+  // Two friends with one node name (<hash>.idknet) can not be told apart (migration 0031).
+  (t) => [
+    uniqueIndex('trusted_peers_hash_domain_unique')
+      .on(t.hashDomain)
+      .where(sql`${t.hashDomain} IS NOT NULL`),
+  ],
+);
 
 /**
  * Stores the admin's notification provider (SMTP) configuration.

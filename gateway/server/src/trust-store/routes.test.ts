@@ -1,3 +1,4 @@
+import { pino } from 'pino';
 import { test, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
@@ -8,7 +9,13 @@ import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import type { ContactCard } from '../crypto/contact-card.js';
 import { createTestNode, type TestNode } from '../crypto/test-helpers.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
-import { NOT_A_CODE_ERROR, OWN_CARD_ERROR } from './invite.js';
+import {
+  NAME_TAKEN_ERROR,
+  NOT_A_CODE_ERROR,
+  OWN_CARD_ERROR,
+  completePendingFriend,
+  hashDomainClash,
+} from './invite.js';
 import { cardDigest } from '../identity/broadcast-card.js';
 
 vi.mock('../net/pinned-fetch.js', () => ({
@@ -364,6 +371,87 @@ test('POST /peers refuses a friend you already added', async () => {
   await app.close();
   expect(response.statusCode).toBe(409);
   expect(mockDb._peers).toHaveLength(1);
+});
+
+test("POST /peers refuses a friend whose node name is another friend's, and saves nothing", async () => {
+  friendDoor(NOT_YET);
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: stranger.publicKey,
+    hashDomain: friend.hashDomain,
+    endpoints: [],
+    status: 'trusted',
+  });
+  const app = await buildTestApp();
+  const response = await postCode(app, friend.codeText());
+
+  await app.close();
+  expect(response.statusCode).toBe(409);
+  expect(response.json().error).toContain(`${friend.hashDomain}.idknet`);
+  expect(response.json().error).toContain("bob's node");
+  expect(mockDb._peers).toHaveLength(1);
+});
+
+test('POST /peers answers 409, not 500, when another save takes the name at the same moment', async () => {
+  friendDoor(NOT_YET);
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: stranger.publicKey,
+    hashDomain: friend.hashDomain,
+    endpoints: [],
+    status: 'trusted',
+  });
+  // The check runs before bob is saved; the index refuses the save.
+  vi.spyOn(mockDb, 'getPeerByHashDomain').mockResolvedValueOnce(null);
+  const app = await buildTestApp();
+  const response = await postCode(app, friend.codeText());
+
+  await app.close();
+  expect(response.statusCode).toBe(409);
+  expect(response.json().error).toBe(NAME_TAKEN_ERROR);
+  expect(mockDb._peers).toHaveLength(1);
+});
+
+test('completePendingFriend refuses a card whose node name is taken, and keeps the friend card_pending', async () => {
+  friendDoor(NOT_YET);
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: stranger.publicKey,
+    hashDomain: friend.hashDomain,
+    endpoints: [],
+    status: 'trusted',
+  });
+  const pending = await mockDb.addPeer({
+    nickname: 'scanned',
+    publicKey: null,
+    hashDomain: null,
+    endpoints: ['https://198.51.100.1:8443'],
+    nodeCode: friend.nodeCode,
+    status: 'card_pending',
+  });
+  const deps = { trustStoreDb: mockDb, identityService: createMockIdentityService(), log: pino({ level: 'silent' }) };
+  const result = await completePendingFriend(deps, pending, friend.card, new Date());
+
+  expect(result).toMatchObject({ ok: false });
+  expect(!result.ok && result.error).toContain("bob's node");
+  expect(mockDb._peers.find((p) => p.id === pending.id)).toMatchObject({ status: 'card_pending', hashDomain: null });
+  expect(pinnedRequest).not.toHaveBeenCalled();
+});
+
+test('hashDomainClash names the holder, refuses your own name, and lets a friend keep its own', async () => {
+  const peer = await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: stranger.publicKey,
+    hashDomain: 'feedf00d',
+    endpoints: [],
+    status: 'trusted',
+  });
+  const deps = { trustStoreDb: mockDb, identityService: createMockIdentityService() };
+
+  expect(await hashDomainClash(deps, 'feedf00d')).toContain("bob's node");
+  expect(await hashDomainClash(deps, 'feedf00d', peer.id)).toBeNull();
+  expect(await hashDomainClash(deps, MOCK_CONTACT_CARD.hash_domain)).toContain('your own node');
+  expect(await hashDomainClash(deps, '0badcafe')).toBeNull();
 });
 
 test("POST /peers refuses your own node's code, and sends nothing", async () => {

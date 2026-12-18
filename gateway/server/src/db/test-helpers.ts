@@ -1,4 +1,4 @@
-import { withScheduleReset, type TrustStoreDb, type TrustStorePeer } from './trust-store-db.js';
+import { FriendNameTakenError, withScheduleReset, type TrustStoreDb, type TrustStorePeer } from './trust-store-db.js';
 import type { TrustedDevice, TrustedDevicesDb } from './trusted-devices-db.js';
 import type { EnrollCodesDb } from './enroll-codes-db.js';
 import { ServiceNameTakenError, type Service, type ServicesDb } from './services-db.js';
@@ -18,6 +18,9 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
       return [...peers].sort((a, b) => b.addedAt.getTime() - a.addedAt.getTime());
     },
     async addPeer(data) {
+      // Like the unique index on hash_domain (migration 0031).
+      if (data.hashDomain && peers.some((p) => p.hashDomain === data.hashDomain)) throw new FriendNameTakenError();
+
       const peer: TrustStorePeer = {
         id: crypto.randomUUID(),
         nickname: data.nickname,
@@ -46,6 +49,10 @@ export function createMockTrustStoreDb(): TrustStoreDb & { _peers: TrustStorePee
       const peer = peers.find((p) => p.id === id);
 
       if (!peer) return null;
+
+      if (data.hashDomain && peers.some((p) => p.id !== id && p.hashDomain === data.hashDomain)) {
+        throw new FriendNameTakenError();
+      }
 
       if (data.status !== undefined) peer.status = data.status;
       if (data.statusBeforeBlock !== undefined) peer.statusBeforeBlock = data.statusBeforeBlock;

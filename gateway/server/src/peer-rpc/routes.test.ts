@@ -5,7 +5,7 @@ import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import { createTestNode, type TestNode } from '../crypto/test-helpers.js';
 import { openSignedCard } from '../crypto/contact-card.js';
 import type { IdentityService } from '../identity/service.js';
-import { OWN_CARD_ERROR } from '../trust-store/invite.js';
+import { NAME_TAKEN_ERROR, OWN_CARD_ERROR } from '../trust-store/invite.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
 
 // A new friend gets our card at once, through pinnedRequest. The mock stands in for their door.
@@ -154,6 +154,35 @@ test('POST /peer-rpc/invite completes a friend you scanned while their node was 
     mldsaPublicKey: friend.mldsaPublicKey,
     nodeCaCertPem: friend.card.node_ca,
     endpoints: friend.card.endpoints,
+  });
+});
+
+test("POST /peer-rpc/invite refuses to finish a card_pending friend whose node name is another friend's", async () => {
+  const app = await buildTestApp();
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: stranger.publicKey,
+    hashDomain: friend.hashDomain,
+    endpoints: [],
+    status: 'trusted',
+  });
+  await mockDb.addPeer({
+    nickname: 'scanned',
+    publicKey: null,
+    hashDomain: null,
+    endpoints: ['https://198.51.100.1:8443'],
+    nodeCode: friend.nodeCode,
+    status: 'card_pending',
+  });
+  const response = await post(app, '/peer-rpc/invite', friend, await inviteBody(friend));
+
+  await app.close();
+  expect(response.statusCode).toBe(409);
+  // The friend's node reads no nickname: "bob" stays on this node.
+  expect(response.json().error).toBe(NAME_TAKEN_ERROR);
+  expect(mockDb._peers.find((p) => p.nickname === 'scanned')).toMatchObject({
+    status: 'card_pending',
+    hashDomain: null,
   });
 });
 

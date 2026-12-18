@@ -278,7 +278,8 @@ async function addFriend(nickname = 'alice') {
   return mockTrust.addPeer({
     nickname,
     publicKey: `ed25519:${nickname.padEnd(43, 'x')}=`,
-    hashDomain: '12345678',
+    // Alice keeps the name the tests check; each other friend gets its own.
+    hashDomain: nickname === 'alice' ? '12345678' : nickname.padEnd(8, '0').slice(0, 8),
     endpoints: [`https://${nickname}.example.com:8443`],
     status: 'trusted',
   });

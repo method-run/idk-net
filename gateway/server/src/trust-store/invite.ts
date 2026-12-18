@@ -2,7 +2,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { endpointError, openSignedCard, primaryEndpoint, type ContactCard } from '../crypto/contact-card.js';
 import { parseCodeText } from '../crypto/node-code.js';
 import { pinnedRequest } from '../net/pinned-fetch.js';
-import type { PeerStatus, TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
+import { FriendNameTakenError, type PeerStatus, type TrustStoreDb, type TrustStorePeer } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { deliverCardOnce, sendCardSoon } from '../identity/broadcast-card.js';
 
@@ -206,6 +206,57 @@ export type InviteFriendResult =
 const ALREADY_ADDED = 'You already added this friend';
 
 /**
+ * The message to show when a new friend's node name (`<hash>.idknet`) is already your
+ * node's or another friend's, or null when it is free. The hash is only 8 hex characters,
+ * so a node can make a key with a chosen hash, and then answer for another friend's
+ * apps. Two friends with one name can not be told apart, so the second one is refused.
+ * Used wherever a friend's card is saved for the first time.
+ *
+ * @complexity O(1) plus two lookups
+ */
+export async function hashDomainClash(
+  deps: { trustStoreDb: TrustStoreDb; identityService?: IdentityService },
+  hashDomain: string,
+  /** The friend's own row, which may already hold this name. */
+  peerId?: string,
+): Promise<string | null> {
+  const own = await deps.identityService?.getIdentity();
+
+  if (own && own.contactCard.hash_domain === hashDomain) return _nameTaken(hashDomain, 'your own node');
+
+  const holder = await deps.trustStoreDb.getPeerByHashDomain(hashDomain);
+
+  if (holder && holder.id !== peerId) return _nameTaken(hashDomain, `${holder.nickname}'s node`);
+
+  return null;
+}
+
+// What the owner reads when a friend's node name is taken. Only the owner sees it: it
+// names a friend, so the friend's node gets NAME_TAKEN_ERROR instead.
+function _nameTaken(hashDomain: string, holder: string): string {
+  return `Your friend's node name, ${hashDomain}.idknet, is already the name of ${holder}. idk-net can not tell two nodes with one name apart, so it does not add this friend.`;
+}
+
+/** What a friend's node reads when its name is taken here. It names no one. */
+export const NAME_TAKEN_ERROR = 'This node name is already taken here, so this node can not be added.';
+
+/**
+ * Run one save of a friend's card, and give `{ saved }`, or null when the node name was taken at the
+ * same moment (the unique index refused it). The callers check the name first; this
+ * covers two saves that pass the check together.
+ *
+ * @complexity O(1) plus the save
+ */
+export async function saveUnlessNameTaken<T>(save: () => Promise<T>): Promise<{ saved: T } | null> {
+  try {
+    return { saved: await save() };
+  } catch (err) {
+    if (err instanceof FriendNameTakenError) return null;
+    throw err;
+  }
+}
+
+/**
  * Add a friend from their code text: fetch their card, check it against the node code,
  * save them, and send them an invite. The friend ends as trusted (they already scanned
  * you), invited (they have not yet), invite_failed (their door did not answer the invite),
@@ -266,11 +317,21 @@ export async function inviteFriend(
 
   if (holder && holder.id !== known?.id) return { statusCode: 409, body: { error: ALREADY_ADDED } };
 
+  const clash = await hashDomainClash(deps, card.hash_domain, known?.id);
+
+  if (clash) return { statusCode: 409, body: { error: clash } };
+
   // Save first: the friend's invite may arrive while ours is on the way, and it must find us.
   const fields = savedCardFields(card, issuedAt);
-  const peer = known
-    ? (await deps.trustStoreDb.updatePeer(known.id, { ...fields, status: 'invited' }))!
-    : await deps.trustStoreDb.addPeer({ ...fields, nodeCode: code.nodeCode, status: 'invited', notes: note ?? null });
+  const result = await saveUnlessNameTaken(async () =>
+    known
+      ? (await deps.trustStoreDb.updatePeer(known.id, { ...fields, status: 'invited' }))!
+      : await deps.trustStoreDb.addPeer({ ...fields, nodeCode: code.nodeCode, status: 'invited', notes: note ?? null }),
+  );
+
+  if (!result) return { statusCode: 409, body: { error: NAME_TAKEN_ERROR } };
+
+  const peer = result.saved;
 
   const { status, peer: current } = await inviteSavedFriend(deps, peer);
 
@@ -299,8 +360,17 @@ export async function completePendingFriend(
 
   if (holder && holder.id !== peer.id) return { ok: false, error: `${holder.nickname} already has this key` };
 
-  const saved = await deps.trustStoreDb.updatePeer(peer.id, { ...savedCardFields(card, issuedAt), status: 'invited' });
-  const { status } = await inviteSavedFriend(deps, saved ?? peer, timeoutMs);
+  const clash = await hashDomainClash(deps, card.hash_domain, peer.id);
+
+  if (clash) return { ok: false, error: clash };
+
+  const result = await saveUnlessNameTaken(() =>
+    deps.trustStoreDb.updatePeer(peer.id, { ...savedCardFields(card, issuedAt), status: 'invited' }),
+  );
+
+  if (!result) return { ok: false, error: NAME_TAKEN_ERROR };
+
+  const { status } = await inviteSavedFriend(deps, result.saved ?? peer, timeoutMs);
 
   return { ok: true, status };
 }

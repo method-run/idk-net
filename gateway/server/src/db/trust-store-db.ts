@@ -1,6 +1,7 @@
 import { eq, desc } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { trustedPeers } from './schema.js';
+import { isUniqueViolation } from './errors.js';
 import type * as schema from './schema.js';
 
 /**
@@ -68,6 +69,32 @@ export function withScheduleReset<T extends { status?: PeerStatus } & CardDelive
   return { cardNextAttemptAt: null, cardFailedAttempts: 0, cardLastError: null, ...data };
 }
 
+// The index that keeps each friend's node name unique (migration 0031).
+const HASH_DOMAIN_INDEX = 'trusted_peers_hash_domain_unique';
+
+/** Another friend already has this node name (`<hash>.idknet`). Callers answer 409. */
+export class FriendNameTakenError extends Error {
+  constructor() {
+    super("Another friend's node already has this name");
+    this.name = 'FriendNameTakenError';
+  }
+}
+
+/**
+ * Run one write, and turn a clash on the node-name index into FriendNameTakenError.
+ * The callers check the name first; this covers two saves at the same moment.
+ *
+ * @complexity O(1) plus the write
+ */
+async function _guardName<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (err) {
+    if (isUniqueViolation(err, HASH_DOMAIN_INDEX)) throw new FriendNameTakenError();
+    throw err;
+  }
+}
+
 export interface TrustStoreDb {
   listPeers(): Promise<TrustStorePeer[]>;
   addPeer(
@@ -115,16 +142,14 @@ export function createTrustStoreDb(db: PostgresJsDatabase<typeof schema>): Trust
     },
 
     async addPeer(data) {
-      const [peer] = await db.insert(trustedPeers).values(data).returning();
+      const [peer] = await _guardName(() => db.insert(trustedPeers).values(data).returning());
       return peer as TrustStorePeer;
     },
 
     async updatePeer(id, data) {
-      const [peer] = await db
-        .update(trustedPeers)
-        .set(withScheduleReset(data))
-        .where(eq(trustedPeers.id, id))
-        .returning();
+      const [peer] = await _guardName(() =>
+        db.update(trustedPeers).set(withScheduleReset(data)).where(eq(trustedPeers.id, id)).returning(),
+      );
       return (peer as TrustStorePeer) ?? null;
     },
 
