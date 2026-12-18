@@ -34,7 +34,7 @@ This is the planned design. Nothing below is built.
 | Trust store | Yes | Peer relationships |
 | Owner credentials | Yes | Access control |
 | Guestbook entries | Not at first | Can add later |
-| Service data | No | Each service owns its data |
+| Service data | No | Each service owns its data. A GoToSocial app has its own backup and restore commands on its setup page (see [Federated apps (Mastodon-style social)](./mastodon.md "mastodon")) |
 | Logs | No | Short-lived |
 | Network config | No | Belongs to one device |
 
