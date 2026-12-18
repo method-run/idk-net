@@ -7,11 +7,23 @@ import { Settings } from './pages/Settings.tsx';
 import { Login } from './pages/Login.tsx';
 import { Setup } from './pages/Setup.tsx';
 import { EnrollDevice } from './pages/EnrollDevice.tsx';
+import { AddGoToSocial } from './pages/AddGoToSocial.tsx';
+import { GoToSocialSetup } from './pages/GoToSocialSetup.tsx';
 
 const rootRoute = createRootRoute({ component: App });
 
 const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: Home });
 const servicesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/services', component: Services });
+const addGoToSocialRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/services/add/gotosocial',
+  component: AddGoToSocial,
+});
+const goToSocialSetupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/services/$name/setup',
+  component: GoToSocialSetup,
+});
 const peersRoute = createRoute({ getParentRoute: () => rootRoute, path: '/peers', component: Peers });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: Settings });
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login', component: Login });
@@ -21,6 +33,8 @@ const enrollRoute = createRoute({ getParentRoute: () => rootRoute, path: '/enrol
 const routeTree = rootRoute.addChildren([
   homeRoute,
   servicesRoute,
+  addGoToSocialRoute,
+  goToSocialSetupRoute,
   peersRoute,
   settingsRoute,
   loginRoute,

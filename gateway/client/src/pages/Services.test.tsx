@@ -2,6 +2,14 @@
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ to, params, children }: { to: string; params?: { name: string }; children: ReactNode }) => (
+    <a href={params ? to.replace('$name', params.name) : to}>{children}</a>
+  ),
+}));
+
 import { Services } from './Services.tsx';
 
 const fetchMock = vi.fn();
@@ -77,4 +85,52 @@ test("a refused add shows the node's message", async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Add' }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('reserved');
+});
+
+const social = {
+  ...guestbook,
+  id: 'svc-3',
+  name: 'social',
+  tier: 'managed',
+  upstreamUrl: 'http://social:8080',
+  exposure: 'host',
+  app: 'gotosocial',
+};
+const socialWeb = { ...social, id: 'svc-4', name: 'social-web', upstreamUrl: 'http://social-web:8080', app: 'phanpy' };
+const setupInfo = {
+  hashDomain: 'abcd1234',
+  lanIp: '192.168.4.35',
+  appsNetwork: 'idk-apps',
+  gatewayIp: '10.10.100.10',
+  appsPort: 443,
+};
+
+test('a service reached by name opens at its .idknet name, and GoToSocial links to its setup page', async () => {
+  fetchMock.mockResolvedValueOnce(res([social]));
+  fetchMock.mockResolvedValueOnce(res(setupInfo));
+  render(<Services />);
+  expect(await screen.findByRole('link', { name: 'Open' })).toHaveAttribute('href', 'https://social.abcd1234.idknet/');
+  expect(screen.getByRole('link', { name: 'Setup' })).toHaveAttribute('href', '/services/social/setup');
+});
+
+test('the add section offers GoToSocial', async () => {
+  fetchMock.mockResolvedValueOnce(res([]));
+  render(<Services />);
+  expect(await screen.findByRole('link', { name: 'GoToSocial' })).toHaveAttribute('href', '/services/add/gotosocial');
+});
+
+test('removing GoToSocial asks the node to remove it with its web client', async () => {
+  vi.stubGlobal('confirm', () => true);
+  fetchMock.mockResolvedValueOnce(res([social, socialWeb]));
+  fetchMock.mockResolvedValueOnce(res(setupInfo));
+  fetchMock.mockResolvedValueOnce(res({ ok: true }));
+  fetchMock.mockResolvedValueOnce(res([]));
+  render(<Services />);
+  await screen.findByText('social-web');
+
+  await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+
+  await screen.findByText('No services yet.');
+  const deletes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => url);
+  expect(deletes).toEqual(['/services/apps/gotosocial/social']);
 });

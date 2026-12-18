@@ -1,0 +1,73 @@
+# GoToSocial and its web client, Phanpy, for one app that you add on the Services page.
+# The setup page shows the command that starts it, with every value filled in. Run it from
+# the idk-net folder:
+#
+#   IDK_SVC=social IDK_HOST=social.<hash>.idknet \
+#   IDK_APPS_NETWORK=idk-apps IDK_GATEWAY_IP=10.10.100.10 \
+#   docker compose -p idk-apps-social \
+#     -f services/gotosocial/docker-compose.yml up -d --build
+#
+# Both containers join only the apps network, which has no way out to the internet. The
+# gateway reaches the app at http://app-<svc>:8080 and the client at
+# http://app-<svc>-web:8080. The "app-" prefix keeps these names apart from the node's own
+# containers on the gateway's other networks. Keep the aliases in step with
+# gateway/server/src/services/apps/gotosocial.ts.
+#
+# The project name (-p) is the apps network's name and the service name. The app's
+# volumes carry it, so start the app with the same project name each time, or its data
+# is not found.
+
+services:
+  gotosocial:
+    image: docker.io/superseriousbusiness/gotosocial:0.22.6@sha256:6bf55df3624400b791f33a18eceb4aa6405cefc1f2fdadd1b0092653fdc55aea
+    environment:
+      # The app's permanent name. It is in every post and handle, so it never changes.
+      - GTS_HOST=${IDK_HOST:?set IDK_HOST to the name on the setup page}
+      - GTS_PROTOCOL=https
+      - GTS_BIND_ADDRESS=0.0.0.0
+      - GTS_PORT=8080
+      - GTS_DB_TYPE=sqlite
+      - GTS_DB_ADDRESS=/gotosocial/storage/sqlite.db
+      - GTS_LETSENCRYPT_ENABLED=false
+      # Only the gateway may say who the caller is.
+      - GTS_TRUSTED_PROXIES=${IDK_GATEWAY_IP:?set IDK_GATEWAY_IP to the gateway's address on the apps network}/32
+      # Below the relay's 10 MB cap, so a friend's node can fetch every upload.
+      - GTS_MEDIA_LOCAL_MAX_SIZE=8MiB
+      # You make your account with the command on the setup page. No one signs up.
+      - GTS_ACCOUNTS_REGISTRATION_OPEN=false
+      - GTS_CACHE_MEMORY_TARGET=100MiB
+      - GTS_WAZERO_COMPILATION_CACHE=/gotosocial/.cache
+    volumes:
+      - storage:/gotosocial/storage
+      - cache:/gotosocial/.cache
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      apps:
+        aliases:
+          - app-${IDK_SVC:?set IDK_SVC to the service name on the setup page}
+
+  web:
+    build:
+      context: ./phanpy
+    mem_limit: 64m
+    restart: unless-stopped
+    networks:
+      apps:
+        aliases:
+          - app-${IDK_SVC:?set IDK_SVC to the service name on the setup page}-web
+
+volumes:
+  storage:
+  cache:
+
+networks:
+  apps:
+    external: true
+    name: ${IDK_APPS_NETWORK:?set IDK_APPS_NETWORK to the apps network on the setup page}

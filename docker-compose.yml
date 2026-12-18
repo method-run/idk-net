@@ -23,6 +23,10 @@ services:
       # LAN-only by virtue of the deploy config, not by IP-based gating
       # (which Docker NAT defeats anyway).
       - "${IDK_ADMIN_HTTPS_PORT:-8444}:8444"
+      # Your own apps by name, such as https://social.<hash>.idknet, on the admin door.
+      # Apps write their links with no port, so they need 443. Home network only, like
+      # the admin port: never forward it on your router.
+      - "${IDK_APPS_HTTPS_PORT:-443}:8444"
     environment:
       - GUESTBOOK_URL=http://guestbook:3001
       - GATEWAY_PORT=8080
@@ -39,6 +43,11 @@ services:
       - ENCRYPTION_SECRET=${IDK_ENCRYPTION_SECRET:-}
       # Containers on this network may call /internal/* routes with no sign-in.
       - INTERNAL_CIDRS=${IDK_SUBNET_BASE:-10.10.0}.0/24
+      # The network that apps you add on the Services page join, and the gateway's address
+      # on it. The setup page puts both in the command that starts an app.
+      - IDK_APPS_NETWORK=${IDK_APPS_NETWORK:-idk-apps}
+      - IDK_APPS_GATEWAY_IP=${IDK_APPS_SUBNET_BASE:-10.10.100}.10
+      - IDK_APPS_HTTPS_PORT=${IDK_APPS_HTTPS_PORT:-443}
     depends_on:
       gateway-db:
         condition: service_healthy
@@ -58,6 +67,8 @@ services:
     networks:
       idknet:
         ipv4_address: ${IDK_SUBNET_BASE:-10.10.0}.10
+      apps:
+        ipv4_address: ${IDK_APPS_SUBNET_BASE:-10.10.100}.10
       gateway-db:
 
   gateway-db:
@@ -174,6 +185,17 @@ networks:
   guestbook-db:
     driver: bridge
     internal: true
+  # The apps you add on the Services page, such as GoToSocial. "internal" gives them no
+  # way out to the internet, and the gateway is the only other member. The name is fixed,
+  # so an app's own compose file can join it. Set IDK_APPS_NETWORK and
+  # IDK_APPS_SUBNET_BASE in .env for a second node on the same machine.
+  apps:
+    name: ${IDK_APPS_NETWORK:-idk-apps}
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: ${IDK_APPS_SUBNET_BASE:-10.10.100}.0/24
 
 volumes:
   gateway_postgres_data:

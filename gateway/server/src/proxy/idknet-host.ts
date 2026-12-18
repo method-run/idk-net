@@ -88,15 +88,16 @@ export function isIdknetName(host: string | undefined): boolean {
  * your own devices can reach (home network or tunnel), never the public door.
  * It returns null for another node's hash (never answer as a friend), the bare
  * apex (that name is the node's own identity), an unknown service, and any host
- * that is not a well-formed `.idknet` name.
+ * that is not a well-formed `.idknet` name. Used by the admin door's owner routing.
  *
- * @complexity O(1)
+ * @complexity O(1) plus one lookup
  */
-export function resolveOwnerServiceTarget(
+export async function resolveOwnerServiceTarget(
   host: string | undefined,
   ownHashDomain: string,
-  serviceMap: Record<string, string>,
-): { service: string; upstream: string } | null {
+  /** The upstream URL of one of your services that the owner may reach by name, or null. */
+  lookupUpstream: (service: string) => Promise<string | null>,
+): Promise<{ service: string; upstream: string } | null> {
   if (!host) return null;
 
   const parsed = parseIdknetHost(host);
@@ -105,7 +106,7 @@ export function resolveOwnerServiceTarget(
 
   if (parsed.hashDomain !== ownHashDomain) return null;
 
-  const upstream = serviceMap[parsed.service];
+  const upstream = await lookupUpstream(parsed.service);
 
   if (!upstream) return null;
 
