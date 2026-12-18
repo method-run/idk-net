@@ -151,6 +151,7 @@ Other ways to soften the cost:
 - **Android ignores the CA's name limit.** On Android, a trusted personal CA can vouch for any website. The trust walkthrough must say so.
 - **Android apps may refuse the personal CA.** Android browsers trust a CA you install; most Android apps do not. Check each client on a real phone.
 - **The app's name needs port 443.** An app writes its URLs with no port. Publish port 443 on the tunnel and home network to the admin door, which sends your own `<svc>.<hash>.idknet` to the owner routing. Never forward 443 on the router.
+- **Docker Desktop on a Mac keeps port 443 on the Mac.** Its default opens a port below 1024 only for the Mac itself, so a phone on the home network gets "can't connect". Settings → Advanced → "Allow privileged port forwarding to external machines" opens it to the home network.
 - **The owner routing must stream.** The relay between nodes reads a body into memory and stops at 1 MB. Your own uploads and live updates must not use that code.
 - **Anyone on the tunnel or home network sees the app's logged-out pages,** such as its sign-in page. The runbook says so.
 - **The tunnel needs one forwarded UDP port.** The router must forward it, or the UPnP sidecar asks for it.
