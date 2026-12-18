@@ -198,7 +198,7 @@ A review of the plan found these gaps. Each one has a task below. The owner's de
 - **The apex holds one app only.** The plan puts the app at the bare `<hash>.idknet`. A node will host more than one federated app (social, video, photos), and only one can have the apex. The gateway's own routes also answer at the apex on the public door. The inbound router, the owner routing, and the signing gate ("only to the caller's own service label") all use a service name already. **Decided:** the app's host and its handle domain are both `<svc>.<hash>.idknet`. The handle gets longer; routing gets simpler, and M4.4 goes away.
 - **You pick the service name on the setup page,** and it is part of the permanent name. The page suggests `social`. The signing gate lets an app reach a friend's app only under the same service name, so two friends who pick different names can not federate until that gate changes.
 - **The name needs port 443.** The app writes its URLs with no port. So the owner's browser, the app's own calls, and the friend's app all need the name on port 443.
-- **A second friend can have the same hash.** The hash is 8 hex characters, and the trust store does not refuse a second friend with the same hash. A friend can make a key with a chosen hash in minutes, and then answer for another friend's app name. Refuse the second friend before federation starts.
+- **A second friend can have the same hash.** The hash is 8 hex characters. A friend can make a key with a chosen hash in minutes, and then answer for another friend's app name. The trust store now refuses a friend whose name is your node's or another friend's, and says whose (see [Trust store](../../gateway/server/src/trust-store/README.md "trust-store")).
 - **The name dies with the node key.** A lost node key means a new hash, and the app's name is gone. Lost app data means the same name with new app keys, which friends' apps refuse. [Backup and restore](./backup-restore.md "backup-restore") leaves app data out. Back up both before you keep an account.
 
 ### Reaching your own app
@@ -312,8 +312,8 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
   - [-] Route the apex federation identity (M4.4, F2; not needed: the app lives at `<svc>.<hash>.idknet`)
     - [-] Route bare `<hash>.idknet` from peers to the federation upstream
     - [-] Serve WebFinger and the actor at the apex **[H]**
-  - [ ] Federate two real nodes (M4.5, slices 6 and 7)
-    - [ ] Refuse a second friend whose hash equals a friend's hash (see [Trust store](../../gateway/server/src/trust-store/README.md "trust-store"))
+  - [/] Federate two real nodes (M4.5, slices 6 and 7)
+    - [x] Refuse a second friend whose hash equals a friend's hash (see [Trust store](../../gateway/server/src/trust-store/README.md "trust-store"))
     - [ ] Show `@alice` on node A following `@bob` on node B, with boosts and replies both ways **[H]**
     - [ ] Show that a photo below the upload limit reaches the friend's timeline **[H]**
     - [ ] Show that federation continues after a friend's address changes **[H]**
