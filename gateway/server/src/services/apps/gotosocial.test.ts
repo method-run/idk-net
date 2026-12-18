@@ -23,6 +23,7 @@ function row(name: string, overrides: Partial<Service> = {}): Service {
     exposure: 'host',
     egress: 'none',
     app: 'gotosocial',
+    partOf: null,
     enabled: true,
     createdAt: new Date(),
     ...overrides,
@@ -61,7 +62,7 @@ test('describes the names, aliases, and compose values of one app', () => {
   });
 });
 
-test('POST adds the app and its web client, both reached by name, and returns the description', async () => {
+test('POST adds the app and its web client, both reached by name, links the client to the app, and returns the description', async () => {
   const { app, servicesDb, cookies } = await buildTestApp();
   const res = await app.inject({
     method: 'POST',
@@ -72,9 +73,9 @@ test('POST adds the app and its web client, both reached by name, and returns th
   await app.close();
   expect(res.statusCode).toBe(201);
   expect(res.json().appHost).toBe('social.abcd1234.idknet');
-  expect(servicesDb._services.map((s) => [s.name, s.upstreamUrl, s.exposure, s.app])).toEqual([
-    ['social', 'http://app-social:8080', 'host', 'gotosocial'],
-    ['social-web', 'http://app-social-web:8080', 'host', 'phanpy'],
+  expect(servicesDb._services.map((s) => [s.name, s.upstreamUrl, s.exposure, s.app, s.partOf])).toEqual([
+    ['social', 'http://app-social:8080', 'host', 'gotosocial', null],
+    ['social-web', 'http://app-social-web:8080', 'host', 'phanpy', 'social'],
   ]);
 });
 

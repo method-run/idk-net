@@ -8,6 +8,7 @@ const COMPOSE_PATH = new URL('../../../docker-compose.yml', import.meta.url);
 
 interface ComposeService {
   networks?: string[] | Record<string, unknown>;
+  restart?: string;
 }
 
 const compose = parse(readFileSync(COMPOSE_PATH, 'utf8')) as {
@@ -36,4 +37,10 @@ test.each([
 
 test.each(['gateway-db', 'guestbook-db'])('%s is on no other network, so no app on idknet reaches it', (database) => {
   expect(networksOf(database)).toEqual([database]);
+});
+
+test('every service starts again after Docker or the computer restarts', () => {
+  for (const [name, service] of Object.entries(compose.services)) {
+    expect(service.restart, name).toBe('unless-stopped');
+  }
 });

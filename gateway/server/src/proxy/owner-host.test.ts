@@ -33,6 +33,7 @@ function service(name: string, upstreamUrl: string, overrides: Partial<Service> 
     exposure: 'host',
     egress: 'none',
     app: 'gotosocial',
+    partOf: null,
     enabled: true,
     createdAt: new Date(),
     ...overrides,

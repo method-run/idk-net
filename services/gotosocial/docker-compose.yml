@@ -31,10 +31,11 @@ services:
       - GTS_LETSENCRYPT_ENABLED=false
       # Only the gateway may say who the caller is.
       - GTS_TRUSTED_PROXIES=${IDK_GATEWAY_IP:?set IDK_GATEWAY_IP to the gateway's address on the apps network}/32
-      # Today only you reach the app, through the admin door, which takes only private
-      # addresses. Docker Desktop shows every caller as one address (such as 10.10.0.1), so
-      # a per-address limit would count all your devices as one, and GoToSocial warns on
-      # every page. The gateway limits friends' nodes on its own (see docs/features/mastodon.md).
+      # Today only you reach the app, through the admin door on your home network. Docker
+      # Desktop shows every caller as one address (such as 10.10.0.1), so a per-address
+      # limit would count all your devices as one, and GoToSocial warns on every page.
+      # Friends' requests arrive from the gateway's private address, so change this before
+      # friends reach the app: see "Rate limits" and the M4.5 tasks in docs/features/mastodon.md.
       - GTS_ADVANCED_RATE_LIMIT_EXCEPTIONS=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
       # Below the relay's 10 MB cap, so a friend's node can fetch every upload.
       - GTS_MEDIA_LOCAL_MAX_SIZE=8MiB

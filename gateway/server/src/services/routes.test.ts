@@ -20,6 +20,7 @@ function guestbook(): Service {
     exposure: 'path',
     egress: 'none',
     app: null,
+    partOf: null,
     enabled: true,
     createdAt: new Date(),
   };

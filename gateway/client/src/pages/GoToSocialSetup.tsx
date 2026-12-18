@@ -200,13 +200,14 @@ function SetupSteps({ app, running, slow }: { app: GoToSocialDescription; runnin
 
       <h3>Remove the app</h3>
       <p>
-        Remove on the Services page stops the node from sending the name to the app. The containers and the app&apos;s
-        data stay. To delete them too, run this. It also deletes the web client&apos;s image. The data is gone for good.
+        Run these commands first, then choose Remove on the Services page. This page goes away with the app. Remove on
+        the Services page stops the node from sending the name to the app, but the containers and the app&apos;s data
+        stay. This command deletes them, and the web client&apos;s image. The data is gone for good.
       </p>
       <CommandBlock label="remove command" command={removeCommand(app)} />
       <p>
-        Then, on each computer where you ran the hosts command, run this to take the two names out of the hosts file.
-        The old file stays as <code>/etc/hosts.bak</code>.
+        Then, on each computer where you ran the hosts command, run this to take the two names out of the hosts file. It
+        copies the file to <code>/etc/hosts.bak</code> first, in place of the last copy.
       </p>
       <CommandBlock label="hosts clean-up command" command={unhostsCommand(app)} />
     </>

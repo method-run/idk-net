@@ -225,6 +225,13 @@
       "when": 1808000000000,
       "tag": "0031_unique_friend_hash",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1809000000000,
+      "tag": "0032_service_part_of",
+      "breakpoints": true
     }
   ]
 }
