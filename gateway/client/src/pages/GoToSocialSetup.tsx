@@ -12,6 +12,7 @@ import {
   restoreCommand,
   SERVICE_NAME_PATTERN,
   startCommand,
+  unhostsCommand,
   webSignInUrl,
   type GoToSocialDescription,
 } from '../lib/gotosocial-setup.ts';
@@ -188,8 +189,8 @@ function SetupSteps({ app, running, slow }: { app: GoToSocialDescription; runnin
       <h3>Restore the app</h3>
       <p>
         Run this in the folder that holds your backups. It puts back the newest backup of this app, by the date in its
-        name. It first deletes everything the app has now, including posts made after the backup. If the app is gone,
-        run the start command first.
+        name. It first deletes everything the app has now, including posts made after the backup. Sign-ins made after
+        the backup end too, so sign in to the web client again. If the app is gone, run the start command first.
       </p>
       <p>
         A backup works only for this app&apos;s name, <strong>{app.appHost}</strong>. The name comes from your node key,
@@ -200,9 +201,14 @@ function SetupSteps({ app, running, slow }: { app: GoToSocialDescription; runnin
       <h3>Remove the app</h3>
       <p>
         Remove on the Services page stops the node from sending the name to the app. The containers and the app&apos;s
-        data stay. To delete them too, run this. The data is gone for good.
+        data stay. To delete them too, run this. It also deletes the web client&apos;s image. The data is gone for good.
       </p>
       <CommandBlock label="remove command" command={removeCommand(app)} />
+      <p>
+        Then, on each computer where you ran the hosts command, run this to take the two names out of the hosts file.
+        The old file stays as <code>/etc/hosts.bak</code>.
+      </p>
+      <CommandBlock label="hosts clean-up command" command={unhostsCommand(app)} />
     </>
   );
 }

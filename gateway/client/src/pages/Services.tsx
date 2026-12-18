@@ -26,6 +26,27 @@ const TIER_LABELS: Record<ServiceTier, string> = {
   managed: 'Set up by the node',
 };
 
+/**
+ * The web client that the node added with a GoToSocial app (`<svc>-web`), or null.
+ * The Services page shows the two as one app, and turns them on and off together.
+ *
+ * @complexity O(n) in the number of services
+ */
+function webClientOf(service: Service, services: Service[]): Service | null {
+  if (service.app !== 'gotosocial') return null;
+
+  return services.find((s) => s.app === 'phanpy' && s.name === `${service.name}-web`) ?? null;
+}
+
+/**
+ * Whether a service is a web client shown inside its GoToSocial app's row.
+ *
+ * @complexity O(n) in the number of services
+ */
+function isPairedWebClient(service: Service, services: Service[]): boolean {
+  return services.some((s) => webClientOf(s, services)?.id === service.id);
+}
+
 export function Services() {
   const [services, setServices] = useState<Service[]>([]);
   const [error, setError] = useState('');
@@ -90,16 +111,23 @@ export function Services() {
 
   async function toggleEnabled(service: Service) {
     setError('');
-    const res = await fetch(`/services/${service.name}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: !service.enabled }),
-    });
 
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || 'Could not change the service');
-      return;
+    // GoToSocial and its web client go on and off together.
+    const client = webClientOf(service, services);
+    const enabled = !service.enabled;
+
+    for (const name of client ? [service.name, client.name] : [service.name]) {
+      const res = await fetch(`/services/${name}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || `Could not change ${name}`);
+        break;
+      }
     }
 
     await fetchServices();
@@ -153,35 +181,53 @@ export function Services() {
         <p>No services yet.</p>
       ) : (
         <ul>
-          {services.map((s) => (
-            <li key={s.id}>
-              <strong>{s.name}</strong> <small>{TIER_LABELS[s.tier]}</small> {!s.enabled && <small>(off)</small>}
-              <br />
-              <code>{s.upstreamUrl}</code>{' '}
-              {s.enabled && s.exposure === 'path' && (
-                <a href={`/${s.name}/`} target="_blank" rel="noopener noreferrer">
-                  Open
-                </a>
-              )}
-              {s.enabled && s.exposure === 'host' && setupInfo?.hashDomain && (
-                <a
-                  href={appsUrl(serviceHost(s.name, setupInfo.hashDomain), setupInfo.appsPort)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open
-                </a>
-              )}{' '}
-              {s.app === 'gotosocial' && (
-                <Link to="/services/$name/setup" params={{ name: s.name }}>
-                  Setup
-                </Link>
-              )}
-              <br />
-              <button onClick={() => toggleEnabled(s)}>{s.enabled ? 'Turn off' : 'Turn on'}</button>{' '}
-              <button onClick={() => remove(s)}>Remove</button>
-            </li>
-          ))}
+          {services
+            .filter((s) => !isPairedWebClient(s, services))
+            .map((s) => (
+              <li key={s.id}>
+                <strong>{s.name}</strong> <small>{TIER_LABELS[s.tier]}</small> {!s.enabled && <small>(off)</small>}
+                <br />
+                <code>{s.upstreamUrl}</code>{' '}
+                {s.enabled && s.exposure === 'path' && (
+                  <a href={`/${s.name}/`} target="_blank" rel="noopener noreferrer">
+                    Open
+                  </a>
+                )}
+                {s.enabled && s.exposure === 'host' && setupInfo?.hashDomain && (
+                  <a
+                    href={appsUrl(serviceHost(s.name, setupInfo.hashDomain), setupInfo.appsPort)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open
+                  </a>
+                )}{' '}
+                {s.app === 'gotosocial' && (
+                  <Link to="/services/$name/setup" params={{ name: s.name }}>
+                    Setup
+                  </Link>
+                )}
+                {s.enabled && setupInfo?.hashDomain && webClientOf(s, services) && (
+                  <>
+                    <br />
+                    Web client:{' '}
+                    <a
+                      href={appsUrl(
+                        serviceHost(webClientOf(s, services)!.name, setupInfo.hashDomain),
+                        setupInfo.appsPort,
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Open
+                    </a>
+                  </>
+                )}
+                <br />
+                <button onClick={() => toggleEnabled(s)}>{s.enabled ? 'Turn off' : 'Turn on'}</button>{' '}
+                <button onClick={() => remove(s)}>Remove</button>
+              </li>
+            ))}
         </ul>
       )}
 

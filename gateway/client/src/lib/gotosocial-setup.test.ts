@@ -6,6 +6,7 @@ import {
   hostsCommand,
   logsCommand,
   removeCommand,
+  unhostsCommand,
   restoreCommand,
   SERVICE_NAME_PATTERN,
   startCommand,
@@ -52,7 +53,7 @@ test('the start and remove commands set every value inline, in the app’s own c
   }
 
   expect(startCommand(APP).endsWith('up -d --build')).toBe(true);
-  expect(removeCommand(APP).endsWith('down -v')).toBe(true);
+  expect(removeCommand(APP).endsWith('down -v --rmi local')).toBe(true);
   expect(logsCommand(APP)).toBe('docker logs --tail 50 idk-apps-social-gotosocial-1');
 });
 
@@ -90,11 +91,24 @@ test('every command line is 55 characters or fewer for typical names', () => {
     accountCommand(APP, 'alice') ?? '',
     backupCommand(APP),
     restoreCommand(APP),
+    unhostsCommand(APP),
   ];
 
   for (const line of lines.join('\n').split('\n')) {
     expect(line.length, line).toBeLessThanOrEqual(55);
   }
+});
+
+test("the hosts clean-up command removes only this app's two lines", () => {
+  expect(unhostsCommand(APP)).toBe(
+    [
+      'sudo sed -i.bak \\',
+      "  -e '/ social\\.5cfb2ca8\\.idknet$/d' \\",
+      "  -e '/ social-web\\.5cfb2ca8\\.idknet$/d' \\",
+      '  /etc/hosts',
+    ].join('\n'),
+  );
+  expect(() => unhostsCommand({ ...APP, appHost: "x'; rm -rf ~; '" })).toThrow();
 });
 
 test('a service name in a URL must be a DNS label', () => {
