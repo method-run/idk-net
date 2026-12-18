@@ -89,7 +89,7 @@ For an app with its own login, idk-net only resolves and routes. Authless servic
 ### Routing on the node
 
 - Host parsing (on main): `parseIdknetHost` in [proxy/idknet-host.ts](../../gateway/server/src/proxy/idknet-host.ts) accepts a bare `<hash>.idknet` and `<svc>.<hash>.idknet` (port stripped; more labels rejected).
-- The owner routing decision: `resolveOwnerServiceTarget` in the same file maps `<svc>.<ownhash>.idknet` to the registered upstream. It rejects another node's hash: the node never answers a friend's name with its own content. (The planned browser relay on [Federated apps](./mastodon.md "mastodon") may pass a friend's name on to that friend, signed and pinned, read only.) It also rejects the bare apex (reserved for the federation identity), unknown services, and malformed or non-`.idknet` hosts. No listener acts on it yet.
+- The owner routing decision: `resolveOwnerServiceTarget` in the same file maps `<svc>.<ownhash>.idknet` to a `host` service's upstream. It rejects another node's hash: the node never answers a friend's name with its own content. (The planned browser relay on [Federated apps](./mastodon.md "mastodon") may pass a friend's name on to that friend, signed and pinned, read only.) It also rejects the bare apex (reserved for the federation identity), unknown services, and malformed or non-`.idknet` hosts. The admin door acts on it, on ports 8444 and 443 (see [Proxy](../../gateway/server/src/proxy/README.md "proxy")).
 - The listener that uses it carries no idk-net auth, so its whole safety rests on binding it to a device-reachable but **non-public** interface (LAN or WireGuard). That binding can only be checked on a real host, so it waits for the home-resolution work.
 - Today's inbound host-routing in [Proxy](../../gateway/server/src/proxy/README.md "proxy") is peer-signature-gated and looks services up in the map built from the [service registry](../../gateway/server/src/services/README.md "service-registry") at boot. The owner path needs a different gate (the app's login, the tunnel, or a session for authless services).
 - Tags on tasks: **[H]** needs a Docker host; **[P]** needs a phone. Estimates in the source plan were human-days without AI.
@@ -174,15 +174,15 @@ Other ways to soften the cost:
 
 ## Tasks
 
-- [/] Route an owner's `<svc>.<hash>.idknet` request to the local service (M1.2)
+- [x] Route an owner's `<svc>.<hash>.idknet` request to the local service (M1.2)
   - [x] Parse the bare apex and `<svc>.<hash>.idknet` in the shared host parser ([idknet-host.ts](../../gateway/server/src/proxy/idknet-host.ts))
   - [x] Decide the owner routing target with `resolveOwnerServiceTarget`, rejecting other hashes, the apex, unknown services, and malformed hosts
-  - [ ] Bind the routing to a device-reachable, non-public listener (LAN or WireGuard) in `index.ts` **[H]**
-    - [ ] Publish port 443 on the node to the admin door, behind a setting, and say in the setup guide never to forward it **[H]**
-    - [ ] Send a request for the node's own `<svc>.<hash>.idknet` on the admin door to the owner routing, and every other request to the admin app
-  - [ ] Route self-authing services straight through with no idk-net gate; keep the door and session only for authless services **[H]**
-  - [ ] Stream request and response bodies on the owner routing, with WebSockets and no 1 MB limit
-  - [ ] Add an integration test that injects requests with the `.idknet` Host header
+  - [x] Bind the routing to a device-reachable, non-public listener (LAN or WireGuard) in `index.ts` **[H]**
+    - [x] Publish port 443 on the node to the admin door, with the port in a setting (`IDK_APPS_HTTPS_PORT`), and say in the setup guide never to forward it **[H]**
+    - [x] Send a request for the node's own `<svc>.<hash>.idknet` on the admin door to the owner routing, and every other request to the admin app
+  - [x] Route self-authing services straight through with no idk-net gate; keep the door and session only for authless services **[H]**
+  - [x] Stream request and response bodies on the owner routing, with WebSockets and no 1 MB limit
+  - [x] Add an integration test that sends requests with the `.idknet` Host header
 - [/] Resolve `.idknet` on a computer at home, as a shortcut (M1.3; see [DNS](../../dns/README.md "dns"))
   - [x] Check that one resolver file on a Mac makes Safari, Firefox, and a Chromium browser open a `.idknet` name
   - [ ] Make CoreDNS answer `.idknet` with the node's LAN IP for LAN clients, not `10.10.0.10` **[H]**

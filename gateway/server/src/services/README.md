@@ -16,27 +16,37 @@ tags: [system/gateway/service-registry, work/work-hosting-apps/service-registry]
 
 The service registry is the list of [Services](../../../../services/README.md "services") that your node offers, such as the [Guestbook](../../../../services/guestbook/README.md "guestbook"). Each entry has a name, the address of the service inside your network, and rules for who may reach it. The guestbook is the first entry, added on the first boot. You add, turn off, and remove services on the dashboard Services page.
 
-The gateway reads the list when it starts. A change takes effect after the next restart of the gateway. The dashboard tells you this.
+The gateway builds the path routes from the list when it starts, so a change to a service at a path takes effect after the next restart of the gateway. A service reached by name, such as GoToSocial, works at once. The dashboard tells you this.
 
 A service that you add yourself does not get the trust that the guestbook gets. The gateway checks who you are at the door, and the service never sees your node's session.
 
 <details>
 <summary>How it works</summary>
 
-**The table** (`db/services-db.ts`, `services` in `db/schema.ts`, migration 0016):
+**The table** (`db/services-db.ts`, `services` in `db/schema.ts`, migrations 0016 and 0030):
 
 | Column         | Values                                                                                                                                                                                                                |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`         | Unique, `^[a-z][a-z0-9-]{0,30}$`. It becomes the path prefix `/<name>/`. Gateway route names (`admin`, `auth`, `identity`, `peers`, `internal`, `peer-rpc`, `device-rpc`, `services`, `enroll`, `info`) are reserved, and so is `node`, because `node.<hash>.idknet` is the name for calls between nodes. |
 | `tier`         | `first-party`, `byo`, `managed`                                                                                                                                                                                       |
 | `upstream_url` | `http` or `https` URL of the service, for example `http://guestbook:3001`                                                                                                                                             |
-| `exposure`     | `path` (default) or `dedicated-port`                                                                                                                                                                                  |
+| `exposure`     | `path` (default), `dedicated-port`, or `host`                                                                                                                                                                         |
 | `egress`       | `none` (default), `peers`, `internet`. Recorded only; nothing enforces it yet.                                                                                                                                        |
+| `app`          | The app that a setup page added: `gotosocial`, or `phanpy` for its web client. Null for other services.                                                                                                              |
 | `enabled`      | Boolean                                                                                                                                                                                                               |
 
-At boot, [index.ts](../index.ts) adds the guestbook row if it is missing (`GUESTBOOK_URL`, `first-party`, `path`). It then builds the service map (name → upstream URL) from the enabled rows. The [Proxy](../proxy/README.md "proxy") uses the map for the `/<name>/` prefix routes on both listeners and for inbound peer routing (`<name>.<own-hash>.idknet`). `GET /device-rpc/services` reads the same rows for the [Trusted devices](../device-rpc/README.md "trusted-devices") app.
+At boot, [index.ts](../index.ts) adds the guestbook row if it is missing (`GUESTBOOK_URL`, `first-party`, `path`). It then builds the service map (name → upstream URL) from the enabled rows that are not `host` services. The [Proxy](../proxy/README.md "proxy") uses the map for the `/<name>/` prefix routes on both listeners and for inbound peer routing (`<name>.<own-hash>.idknet`). `GET /device-rpc/services` reads the same rows for the [Trusted devices](../device-rpc/README.md "trusted-devices") app.
 
-**Admin routes** ([routes.ts](routes.ts), password session): `GET /services`, `POST /services`, `PUT /services/:name` (upstream, exposure, egress, enabled), and `DELETE /services/:name`. The dashboard Services page ([Services.tsx](../../../client/src/pages/Services.tsx)) uses them to list, add, turn on or off, and remove a service.
+**Admin routes** ([routes.ts](routes.ts), password session): `GET /services`, `POST /services`, `PUT /services/:name` (upstream, exposure, egress, enabled), and `DELETE /services/:name`. The dashboard Services page ([Services.tsx](../../../client/src/pages/Services.tsx)) uses them to list, add, turn on or off, and remove a service. The setup pages use more:
+
+- `GET /services/setup-info`: the node's hash, its home address, the apps network, the gateway's address on it, and the apps port.
+- `GET /services/:name/health` ([health.ts](health.ts)): `{ up }`, true when the service is on and answers `GET /` below 500 within 2 seconds.
+- GoToSocial ([apps/gotosocial.ts](apps/gotosocial.ts)), the one place that knows how its compose file names things:
+  - `POST /services/apps/gotosocial` adds `<name>` (GoToSocial, at `http://app-<name>:8080`) and `<name>-web` (Phanpy, at `http://app-<name>-web:8080`) in one transaction, both `managed` and `host`. The name must be a DNS label of 27 characters or fewer, so `<name>-web` still fits. A taken name gets 409.
+  - `GET /services/apps/gotosocial/:name` describes one app for its setup page: the names, the compose project (`<apps network>-<name>`), the container, and the apps network. It answers 404 for any name that is not a GoToSocial app, so the setup page never builds commands from a name in a link.
+  - `DELETE /services/apps/gotosocial/:name` removes the app and its web client in one transaction. The containers and the app's data stay in Docker.
+
+The name rules live in [names.ts](names.ts), so the generic routes and the app routes share them.
 
 **Dedicated-port door.** `buildServiceDoorApp` in [app.ts](../app.ts) maps a whole listener to one service at the root path, with websockets. It accepts only your session, from the admin door or from a trusted device, never a friend's node. It removes the `idk_session` cookie before it forwards. The entry point does not start this listener yet. The `/<name>/` prefix proxy does not remove `idk_session`, so only the door is safe for a third-party app.
 
@@ -44,7 +54,7 @@ At boot, [index.ts](../index.ts) adds the guestbook row if it is missing (`GUEST
 
 - `first-party`: code in this repository, such as the guestbook. It may share the session secret, trust the `x-peer-*` headers, and use the outbound proxy.
 - `byo` (bring your own): the admin already runs the app. The node only gates the door. It does not supervise, sandbox, or configure the app.
-- `managed`: the node installs and supervises the app through an orchestrator sidecar. Not built.
+- `managed`: an app that a setup page added, such as GoToSocial. The node knows its names and builds the commands; you run the start command. Later, an orchestrator sidecar runs it for you (not built).
 
 **Exposure modes.**
 
@@ -52,8 +62,9 @@ At boot, [index.ts](../index.ts) adds the guestbook row if it is missing (`GUEST
 | ---------------- | ------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `path`           | Yes                 | Yes (same origin)                                  | Apps built for a path prefix, such as the guestbook                                                                                          |
 | `dedicated-port` | Yes                 | Yes. Cookies are scoped to the host, not the port. | Third-party apps that need the root path, such as [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon") |
+| `host`           | No: needs the name  | Not used: the app has its own sign-in              | Apps that need the root path and their own name, such as GoToSocial at `<name>.<hash>.idknet`, on the admin door at port 443                |
 
-A third mode, host subdomains under Duck DNS, is a design idea only. The host-only cookie does not reach a subdomain.
+A `host` service is reached on the admin door only, and only by your own devices. Friends' nodes and the `/<name>/` path proxy do not reach it. The [Proxy](../proxy/README.md "proxy") page says how the door routes it. Host subdomains under Duck DNS are a design idea only. The host-only cookie does not reach a subdomain.
 
 </details>
 
@@ -66,7 +77,7 @@ A third mode, host subdomains under Duck DNS, is a design idea only. The host-on
 
 **Known risk: the cookie jar handoff.** On a real phone, the installed app and the browser tab that opens a service can have separate cookie jars (iOS standalone apps do). Then the device session cookie does not reach the tab. The planned fallback is a one-time ticket link: a device-signed request returns a single-use token, and the door exchanges it for a session in that browser.
 
-**A port of its own, not a path prefix.** Apps such as Mastodon put their pages, API, and sign-in at `/` and cannot live under `/<name>/`. A subdomain would give the app its own origin too, but your devices cannot look up `.idknet` names yet, and `.idknet` host routing is for friends' nodes. A port on the node's own address needs no new DNS name and no wildcard certificate, and it works with a raw IP.
+**A name of its own, not a path prefix.** Apps such as Mastodon and GoToSocial put their pages, API, and sign-in at `/` and cannot live under `/<name>/`. A `host` service gets its own origin at `<name>.<hash>.idknet`, which the door's wildcard certificate already covers. Your computer finds the name through its hosts file for now, and through the WireGuard tunnel later. The dedicated-port door stays as an option for an app that must work with a raw IP.
 
 **The door is yours only.** It needs a session from the admin door or a trusted device, never a friend's node and never the public. A native app that cannot carry that session would need a per-service public mode guarded only by the app's own login. That is a loud opt-in for one service, never a default.
 
