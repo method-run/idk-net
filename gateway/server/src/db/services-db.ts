@@ -1,6 +1,7 @@
 import { eq, inArray } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { services } from './schema.js';
+import { isUniqueViolation } from './errors.js';
 import type * as schema from './schema.js';
 
 /** first-party: code in this repository. byo: an app you run yourself. managed: an app that a setup page added, which the node configures (you run the start command). */
@@ -35,26 +36,12 @@ export interface NewService {
   app?: string | null;
 }
 
-// Postgres's code for a unique-constraint violation.
-const UNIQUE_VIOLATION = '23505';
-
 /** A service with this name already exists. The routes answer 409. */
 export class ServiceNameTakenError extends Error {
   constructor() {
     super('A service with this name already exists');
     this.name = 'ServiceNameTakenError';
   }
-}
-
-/**
- * Tell if a database error is a unique-constraint violation, also when Drizzle wraps it.
- *
- * @complexity O(1)
- */
-function _isUniqueViolation(err: unknown): boolean {
-  const e = err as { code?: string; cause?: { code?: string } } | null;
-
-  return e?.code === UNIQUE_VIOLATION || e?.cause?.code === UNIQUE_VIOLATION;
 }
 
 export interface ServicesDb {
@@ -146,7 +133,7 @@ export function createServicesDb(db: PostgresJsDatabase<typeof schema>): Service
           return rows.map(toService);
         });
       } catch (err) {
-        if (_isUniqueViolation(err)) throw new ServiceNameTakenError();
+        if (isUniqueViolation(err)) throw new ServiceNameTakenError();
         throw err;
       }
     },
@@ -167,6 +154,3 @@ export function createServicesDb(db: PostgresJsDatabase<typeof schema>): Service
     },
   };
 }
-
-// Implementation details exposed for unit testing
-export const _test = { isUniqueViolation: _isUniqueViolation };

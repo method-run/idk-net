@@ -4,7 +4,13 @@ import { isNodeCode } from '../crypto/node-code.js';
 import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
-import { CARD_PATH, OWN_CARD_ERROR } from '../trust-store/invite.js';
+import {
+  CARD_PATH,
+  NAME_TAKEN_ERROR,
+  OWN_CARD_ERROR,
+  hashDomainClash,
+  saveUnlessNameTaken,
+} from '../trust-store/invite.js';
 import { nudgeCardDelivery, sendCardSoon } from '../identity/broadcast-card.js';
 
 /**
@@ -85,6 +91,18 @@ export async function registerPeerRpcRoutes(
       return reply.status(202).send({ ok: true, mutual: false });
     }
 
+    // A friend you scanned while their node was offline has no card yet: their node name
+    // must not be another friend's or yours (see hashDomainClash). The reply names no one:
+    // the owner's nickname for a friend stays on this node.
+    if (existing.status === 'card_pending') {
+      const clash = await hashDomainClash({ trustStoreDb, identityService }, card.hash_domain, existing.id);
+
+      if (clash) {
+        request.log.warn({ peerId: existing.id }, clash);
+        return reply.status(409).send({ error: NAME_TAKEN_ERROR });
+      }
+    }
+
     // A friend you scanned while their node was offline has no card yet. The node code
     // matched the keys in this card, so the card is theirs: store its keys too.
     const keys =
@@ -92,11 +110,15 @@ export async function registerPeerRpcRoutes(
         ? { publicKey: card.public_key, hashDomain: card.hash_domain, mldsaPublicKey: card.mldsa_public_key }
         : {};
 
-    await trustStoreDb.updatePeer(existing.id, {
-      status: 'trusted',
-      ...keys,
-      ...cardFields(card, issuedAt, existing.cardIssuedAt),
-    });
+    const saved = await saveUnlessNameTaken(() =>
+      trustStoreDb.updatePeer(existing.id, {
+        status: 'trusted',
+        ...keys,
+        ...cardFields(card, issuedAt, existing.cardIssuedAt),
+      }),
+    );
+
+    if (!saved) return reply.status(409).send({ error: NAME_TAKEN_ERROR });
 
     // The friendship is mutual now: send our card at once, not at the next minute pass.
     if (identityService) sendCardSoon({ identityService, trustStoreDb, log: request.log }, existing.id);
