@@ -142,7 +142,9 @@ docker compose up -d
 
 Open https://localhost:8444/admin/ from a device on your home network and create your owner password. Your browser warns about the certificate, because the node made it itself. Click through. Port 8444 is the admin door. Never forward it on your router; see [Admin door](./docs/features/admin-door.md "admin-door").
 
-**On a Mac with Docker Desktop,** turn on Settings → Advanced → "Allow privileged port forwarding to external machines", then choose Apply & restart. Without it, Docker opens port 443 only for the Mac itself, so your phone and other devices can not open your apps by name. The setting covers every container: publish a low port as `127.0.0.1:80:80` if it must stay on the Mac. A Linux node does not need this step.
+**On a Mac with Docker Desktop,** turn on Settings → Advanced → "Allow privileged port forwarding to external machines", then choose Apply & restart. Without it, Docker opens port 443 only for the Mac itself, so your phone and other devices can not open your apps by name. The setting covers every container, so publish another container's low port as `127.0.0.1:80:80` if it must stay on the Mac. A Linux node does not need this step.
+
+The node starts again by itself when Docker starts, unless you stopped it with `docker compose stop` or `down`. On a Mac, also turn on Settings → General → "Start Docker Desktop when you sign in to your computer", so the node comes back after the Mac restarts.
 
 Then read **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)** — first boot, your contact card, adding a friend, using the guestbook, and what to do when something looks wrong.
 
