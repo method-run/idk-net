@@ -64,6 +64,8 @@ services:
       - IDK_APPS_NETWORK=${IDK_APPS_NETWORK:-idk-apps}
       - IDK_APPS_GATEWAY_IP=${IDK_APPS_SUBNET_BASE:-10.10.100}.10
       - IDK_APPS_DNS_IP=${IDK_APPS_SUBNET_BASE:-10.10.100}.2
+      # The gateway writes the node's CA here, for apps to trust (tls/apps-ca-file.ts).
+      - IDK_APPS_CA_DIR=/apps-ca
       - IDK_APPS_HTTPS_PORT=${IDK_APPS_HTTPS_PORT:-443}
     depends_on:
       gateway-db:
@@ -81,6 +83,8 @@ services:
       # non-compose run), the secret survives container recreation instead of being
       # regenerated and orphaning the encrypted data.
       - gateway_data:/data
+      # Holds only the CA certificate. Apps mount it read-only.
+      - apps_ca:/apps-ca
     networks:
       idknet:
         ipv4_address: ${IDK_SUBNET_BASE:-10.10.0}.10
@@ -208,7 +212,9 @@ networks:
   # The apps you add on the Services page, such as GoToSocial. "internal" gives them no
   # way out to the internet, and the gateway is the only other member. The name is fixed,
   # so an app's own compose file can join it. Set IDK_APPS_NETWORK and
-  # IDK_APPS_SUBNET_BASE in .env for a second node on the same machine.
+  # IDK_APPS_SUBNET_BASE in .env for a second node on the same machine. The CA volume
+  # takes its name from IDK_APPS_NETWORK too, so two nodes never share it: a shared one
+  # would let one node's apps trust the other node's CA.
   apps:
     name: ${IDK_APPS_NETWORK:-idk-apps}
     driver: bridge
@@ -224,3 +230,6 @@ volumes:
   gateway_postgres_data:
   guestbook_postgres_data:
   gateway_data:
+  # The node's CA certificate for apps. The fixed name lets an app's compose file mount it.
+  apps_ca:
+    name: ${IDK_APPS_NETWORK:-idk-apps}-ca
