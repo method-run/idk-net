@@ -70,6 +70,8 @@ export interface IdentityRouteOptions {
   servingCert?: { refresh(): Promise<void> };
   /** Sends the old CA's copy of the new CA on the public door during the overlap, or stops. */
   caOverlap?: { sync(): Promise<void> };
+  /** Writes the node's CA, and the next CA, for the apps you add on the Services page. */
+  appsCa?: { write(): Promise<void> };
   /** Trusted devices, for the list of who has the new CA during the overlap. */
   trustedDevicesDb?: TrustedDevicesDb;
   /** Finds the node's public IPv4. Tests replace it; the default asks public services. */
@@ -178,6 +180,7 @@ export async function registerIdentityRoutes(
 
   app.delete('/identity/ca/next', async () => {
     await identityService.cancelNextCa();
+    await options.appsCa?.write();
     return { ok: true };
   });
 
@@ -190,6 +193,7 @@ export async function registerIdentityRoutes(
       // does not carry the personal CA, so friends do not notice.
       await refreshServingCert(reply);
       await options.caOverlap?.sync();
+      await options.appsCa?.write();
       return overlapForOwner(overlap);
     } catch (err) {
       if (err instanceof CaStepError) return reply.status(409).send({ error: err.message });
@@ -232,7 +236,9 @@ export async function registerIdentityRoutes(
 
   app.post('/identity/ca/next', async (_request, reply) => {
     try {
-      return await identityService.prepareNextCa();
+      const next = await identityService.prepareNextCa();
+      await options.appsCa?.write();
+      return next;
     } catch (err) {
       if (err instanceof CaStepError) return reply.status(409).send({ error: err.message });
 

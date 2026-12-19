@@ -21,6 +21,7 @@ import { startConnectivityLoop } from './identity/connectivity-loop.js';
 import { startCardDeliveryLoop, broadcastContactCard } from './identity/broadcast-card.js';
 import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
 import { createDoorCertificates } from './tls/door-certs.js';
+import { createAppsCaFile } from './tls/apps-ca-file.js';
 import { createCaOverlapSync } from './tls/ca-overlap.js';
 import { remindAboutCaOverlap } from './identity/ca-reminder.js';
 import { getCaReplacementStatus } from './identity/ca-status.js';
@@ -224,12 +225,18 @@ async function main() {
       })
     : null;
   await caOverlap?.sync();
+  // The node's CA for the apps you add on the Services page, on a volume they mount.
+  const appsCa = process.env.IDK_APPS_CA_DIR
+    ? createAppsCaFile({ dir: process.env.IDK_APPS_CA_DIR, identityService, log: bootLogger as any })
+    : null;
+  await appsCa?.write();
   const connectivityLoop = startConnectivityLoop(identityService, trustStoreDb, bootLogger as any, {
     notificationService,
     getLanIp,
     afterCheck: async () => {
       await servingCert?.refresh();
       await caOverlap?.sync();
+      await appsCa?.write();
       await remindAboutCaOverlap({
         identityService,
         notificationService,
@@ -294,6 +301,7 @@ async function main() {
     letsEncrypt: renewalLoop ?? undefined,
     servingCert: servingCert ?? undefined,
     caOverlap: caOverlap ?? undefined,
+    appsCa: appsCa ?? undefined,
     lanIp: sidecarLanIp ?? configuredLanIp,
   };
 

@@ -44,9 +44,16 @@ services:
       - GTS_ACCOUNTS_REGISTRATION_OPEN=false
       - GTS_CACHE_MEMORY_TARGET=100MiB
       - GTS_WAZERO_COMPILATION_CACHE=/gotosocial/.cache
+      # Trust only the node's CA: a friend's app is reached through the gateway, which
+      # shows a certificate signed by it. The gateway keeps the file up to date. Both
+      # settings are needed: with only SSL_CERT_FILE, Go also reads the public roots in
+      # /etc/ssl/certs.
+      - SSL_CERT_FILE=/idk-ca/ca.pem
+      - SSL_CERT_DIR=/idk-ca
     volumes:
       - storage:/gotosocial/storage
       - cache:/gotosocial/.cache
+      - node_ca:/idk-ca:ro
     mem_limit: 512m
     # No raw sockets: the app can not hand-craft packets past the apps network's rules.
     cap_drop:
@@ -82,6 +89,10 @@ services:
 volumes:
   storage:
   cache:
+  # The node's CA certificate, which the gateway writes (named <apps network>-ca).
+  node_ca:
+    external: true
+    name: ${IDK_APPS_NETWORK:?set IDK_APPS_NETWORK to the apps network on the setup page}-ca
 
 networks:
   apps:

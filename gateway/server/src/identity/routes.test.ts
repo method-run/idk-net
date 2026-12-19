@@ -280,6 +280,7 @@ async function buildTestApp(opts?: {
   lanIp?: string;
   servingCert?: { refresh(): Promise<void> };
   caOverlap?: { sync(): Promise<void> };
+  appsCa?: { write(): Promise<void> };
   trustedDevicesDb?: ReturnType<typeof createMockTrustedDevicesDb>;
   detectPublicIp?: () => Promise<{ ip: string }>;
 }) {
@@ -299,6 +300,7 @@ async function buildTestApp(opts?: {
       lanIp: opts?.lanIp,
       servingCert: opts?.servingCert,
       caOverlap: opts?.caOverlap,
+      appsCa: opts?.appsCa,
       trustedDevicesDb: opts?.trustedDevicesDb,
       detectPublicIp: opts?.detectPublicIp,
     });
@@ -1289,4 +1291,28 @@ test('POST /identity/public-ip/detect needs a password session', async () => {
 
   await app.close();
   expect(response.statusCode).toBe(401);
+});
+
+test("the apps' copy of the CA follows each step, after the step: prepare, cancel, prepare, and switch", async () => {
+  await identityService.ensureCustomCa();
+  // What the database holds when each write runs: is there a next CA?
+  const seen: boolean[] = [];
+  const write = vi.fn(async () => {
+    seen.push((await identityService.getNextCaCert()) !== null);
+  });
+  const app = await buildTestApp({ appsCa: { write } });
+  const token = app.jwt.sign({ username: 'owner' });
+  const owner = (method: 'POST' | 'DELETE', url: string) =>
+    app.inject({ method, url, cookies: { idk_session: token } });
+
+  expect((await owner('POST', '/identity/ca/switch')).statusCode).toBe(409);
+  expect(write).not.toHaveBeenCalled();
+
+  await owner('POST', '/identity/ca/next');
+  await owner('DELETE', '/identity/ca/next');
+  await owner('POST', '/identity/ca/next');
+  expect((await owner('POST', '/identity/ca/switch')).statusCode).toBe(200);
+
+  expect(seen).toEqual([true, false, true, false]);
+  await app.close();
 });
