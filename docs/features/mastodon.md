@@ -183,7 +183,8 @@ Today the app can reach nothing outside the apps network. The network is `intern
 
 How it works:
 
-- **Name lookup.** The node's DNS container joins the apps network at `<base>.2`. On that address it answers every `.idknet` name with the gateway's apps address (`<base>.10`), and refuses every other name. The app's compose file sets `dns: <base>.2`. Docker still answers container names first.
+- **Name lookup.** A second DNS container, `apps-dns`, sits on the apps network only, at `<base>.2`. It answers every `.idknet` name with the gateway's apps address (`<base>.10`), and refuses every other name. It has no forward, so an app can not use it to send a lookup out. The app's compose file sets `dns: <base>.2`, and the start command carries the address (`IDK_DNS_IP`). Docker still answers container names first. Docker gives apps addresses from `<base>.128` up, so `.2` and `.10` stay free for the node. The app's containers also drop the right to make raw packets (`NET_RAW`).
+- **Updating a node to this layout.** The apps network must be made again once, with the new address range. Stop each app (`docker stop`), take the gateway off the network (`docker network disconnect <apps network> <project>-gateway-1`), remove the network (`docker network rm <apps network>`), start the node (`docker compose up -d --build`), and run each app's start command again.
 - **The egress door.** The gateway listens on `<base>.10:443`, on the apps network only. The port is not published on the computer. For each name, it shows a certificate for that friend (`<friendhash>.idknet` and `*.<friendhash>.idknet`), signed by the node's CA. The gateway makes it at first use and keeps it in memory. A name with no friend gets no certificate, so the connection fails.
 - **The app trusts the node's CA.** The gateway writes the CA certificate, and nothing else, to a volume of its own (`idk-apps-ca`). The app mounts it read-only and points `SSL_CERT_FILE` at it. When you replace the CA, the gateway writes the file again; restart the app to load it.
 - **Who may send.** The gateway takes a call only from a registered app with `egress: peers` that is on. It knows the caller by its address: the app's container name (`app-<name>`) must give the caller's address. The target must be a trusted friend. A call to your own hash is refused; your own app is reached by its container name. The friend's node decides which of its apps the call reaches.
@@ -330,8 +331,8 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
     - [x] Keep the federation name out of the dual-auth path proxy (F4) and cap inbound sizes (F6)
     - [x] Refuse a friend's node on the paths from the path decision (sign-in, OAuth, client API, settings)
     - [x] Turn the harness green against the real relay
-  - [ ] Lock egress to peers only (M4.3, slice 5)
-    - [ ] Answer `.idknet` names on the apps network with the gateway's address there, and refuse every other name; set `dns:` in the app's compose file
+  - [/] Lock egress to peers only (M4.3, slice 5)
+    - [x] Answer `.idknet` names on the apps network with the gateway's address there, and refuse every other name; set `dns:` in the app's compose file
     - [ ] Give the app the node's CA as a file on its own volume, and write the file again when you replace the CA
     - [ ] Serve a per-friend certificate (`<friendhash>.idknet`, `*.<friendhash>.idknet`) on an egress door at the gateway's apps address, port 443 (F1)
     - [ ] Take a call only from a registered app with `egress: peers`, known by its container name, to a trusted friend; set `egress: peers` on GoToSocial
