@@ -251,6 +251,14 @@ export interface WebhookState {
   lastKind: string | null;
 }
 
+/** A certificate for a friend's names, signed by the personal CA it names. */
+export interface FriendLeaf {
+  certPem: string;
+  keyPem: string;
+  /** The CA that signed it, so the caller can tell when the CA changed. */
+  caCertPem: string;
+}
+
 export interface IdentityService {
   ensureIdentity(): Promise<void>;
   getIdentity(): Promise<PublicIdentity | null>;
@@ -302,6 +310,12 @@ export interface IdentityService {
     /** The host's LAN address now. Null or left out: no LAN address in the leaf. */
     lanIp?: string | null;
   }): Promise<boolean>;
+  /**
+   * Sign a certificate for a friend's names (`<hash>.idknet`, `*.<hash>.idknet`) with the
+   * current personal CA. The egress door shows it to this node's apps, which trust only
+   * that CA. Null when the node has no CA. Not stored: the caller keeps it in memory.
+   */
+  signFriendLeaf(friendHashDomain: string): Promise<FriendLeaf | null>;
   getDuckdnsConfig(): Promise<DuckdnsConfig | null>;
   getDuckdnsStatus(): Promise<DuckdnsStatus | null>;
   setDuckdnsConfig(config: DuckdnsConfig): Promise<void>;
@@ -841,6 +855,22 @@ export function createIdentityService(options: {
       });
 
       return true;
+    },
+
+    async signFriendLeaf(friendHashDomain) {
+      const ca = await db.getCurrentCa();
+
+      if (!ca) return null;
+
+      const caKeyBytes = decryptPrivateKey({ encrypted: ca.keyEncrypted, iv: ca.keyIv }, encryptionSecret);
+      const leaf = await signLeaf({
+        caCertPem: ca.certPem,
+        caKeyPem: Buffer.from(caKeyBytes).toString('utf-8'),
+        commonName: friendHashDomain,
+        sans: [`${friendHashDomain}.idknet`, `*.${friendHashDomain}.idknet`],
+      });
+
+      return { ...leaf, caCertPem: ca.certPem };
     },
 
     async updateNickname(nickname: string) {

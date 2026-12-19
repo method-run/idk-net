@@ -232,6 +232,13 @@
       "when": 1809000000000,
       "tag": "0032_service_part_of",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1810000000000,
+      "tag": "0033_gotosocial_egress_peers",
+      "breakpoints": true
     }
   ]
 }

@@ -5,7 +5,7 @@ import { computeHashDomain } from '../crypto/hash-domain.js';
 import { generateCa, signLeaf } from '../tls/custom-ca.js';
 import { generateNodeCa } from '../tls/node-ca.js';
 import { generateSelfSignedCert } from '../crypto/tls-cert.js';
-import { X509Certificate } from 'node:crypto';
+import { X509Certificate, createPrivateKey } from 'node:crypto';
 import { openSignedCard } from '../crypto/contact-card.js';
 import { verifyNodeRequest } from '../crypto/verification.js';
 
@@ -1020,4 +1020,21 @@ test("the Let's Encrypt status lists the names the stored certificate covers", a
   mockDb._stored!.letsencryptCertPem = leaf.certPem;
 
   expect((await service.getLetsEncryptStatus()).names).toEqual(['mynode.duckdns.org', 'mynode-admin.duckdns.org']);
+});
+
+test("signFriendLeaf signs a certificate for exactly the friend's names, with the current CA", async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+
+  expect(await service.signFriendLeaf('bbbb2222')).toBeNull(); // no CA yet
+
+  await service.ensureCustomCa();
+  const leaf = (await service.signFriendLeaf('bbbb2222'))!;
+  const cert = new X509Certificate(leaf.certPem);
+  const caPem = (await service.getCustomCaCert())!;
+
+  expect(cert.subjectAltName).toBe('DNS:bbbb2222.idknet, DNS:*.bbbb2222.idknet');
+  expect(cert.verify(new X509Certificate(caPem).publicKey)).toBe(true);
+  expect(leaf.caCertPem).toBe(caPem);
+  expect(cert.checkPrivateKey(createPrivateKey(leaf.keyPem))).toBe(true);
 });

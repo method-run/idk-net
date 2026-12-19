@@ -52,6 +52,9 @@ function createMockIdentityService(): IdentityService {
       return null;
     },
     async ensureCustomCa() {},
+    async signFriendLeaf() {
+      return null;
+    },
     async ensureServingCert() {
       return false;
     },
