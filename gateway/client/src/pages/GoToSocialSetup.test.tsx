@@ -26,6 +26,7 @@ const APP = {
   composeService: 'gotosocial',
   appsNetwork: 'idk-apps',
   gatewayIp: '10.10.100.10',
+  dnsIp: '10.10.100.2',
   appsPort: 443,
   lanIp: '192.168.4.35',
 };

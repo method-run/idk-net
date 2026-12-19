@@ -26,6 +26,7 @@ const APP: GoToSocialDescription = {
   composeService: 'gotosocial',
   appsNetwork: 'idk-apps',
   gatewayIp: '10.10.100.10',
+  dnsIp: '10.10.100.2',
   appsPort: 443,
   lanIp: '192.168.4.35',
 };
@@ -48,6 +49,7 @@ test('the start and remove commands set every value inline, in the app’s own c
     expect(command).toContain('IDK_HOST=social.5cfb2ca8.idknet \\');
     expect(command).toContain('IDK_APPS_NETWORK=idk-apps \\');
     expect(command).toContain('IDK_GATEWAY_IP=10.10.100.10 \\');
+    expect(command).toContain('IDK_DNS_IP=10.10.100.2 \\');
     expect(command).toContain('docker compose -p idk-apps-social \\');
     expect(command).toContain('-f services/gotosocial/docker-compose.yml \\');
   }

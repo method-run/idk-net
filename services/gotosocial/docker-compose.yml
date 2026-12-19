@@ -4,6 +4,7 @@
 #
 #   IDK_SVC=social IDK_HOST=social.<hash>.idknet \
 #   IDK_APPS_NETWORK=idk-apps IDK_GATEWAY_IP=10.10.100.10 \
+#   IDK_DNS_IP=10.10.100.2 \
 #   docker compose -p idk-apps-social \
 #     -f services/gotosocial/docker-compose.yml up -d --build
 #
@@ -47,6 +48,9 @@ services:
       - storage:/gotosocial/storage
       - cache:/gotosocial/.cache
     mem_limit: 512m
+    # No raw sockets: the app can not hand-craft packets past the apps network's rules.
+    cap_drop:
+      - NET_RAW
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
       interval: 10s
@@ -54,6 +58,10 @@ services:
       retries: 5
       start_period: 30s
     restart: unless-stopped
+    # The node's DNS on the apps network answers .idknet names with the gateway, and
+    # refuses every other name. Docker still answers container names first.
+    dns:
+      - ${IDK_DNS_IP:?set IDK_DNS_IP to the address on the setup page}
     networks:
       apps:
         aliases:
@@ -63,6 +71,8 @@ services:
     build:
       context: ./phanpy
     mem_limit: 64m
+    cap_drop:
+      - NET_RAW
     restart: unless-stopped
     networks:
       apps:

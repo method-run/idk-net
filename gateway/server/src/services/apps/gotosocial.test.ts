@@ -11,7 +11,7 @@ import type { Service } from '../../db/services-db.js';
 const { validateName, GOTOSOCIAL_NAME_MAX } = _test;
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
-const APPS = { network: 'idk-apps', gatewayIp: '10.10.100.10', httpsPort: 443 };
+const APPS = { network: 'idk-apps', gatewayIp: '10.10.100.10', dnsIp: '10.10.100.2', httpsPort: 443 };
 const SETUP: ServicesSetupContext = { ownHashDomain: 'abcd1234', lanIp: '192.168.4.35', apps: APPS };
 
 function row(name: string, overrides: Partial<Service> = {}): Service {
@@ -57,6 +57,7 @@ test('describes the names, aliases, and compose values of one app', () => {
     composeService: 'gotosocial',
     appsNetwork: 'idk-apps',
     gatewayIp: '10.10.100.10',
+    dnsIp: '10.10.100.2',
     appsPort: 443,
     lanIp: null,
   });

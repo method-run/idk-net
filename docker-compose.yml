@@ -12,6 +12,20 @@ services:
       idknet:
         ipv4_address: ${IDK_SUBNET_BASE:-10.10.0}.2
 
+  # Name lookup for apps: .idknet names only. It is on the apps network only and has no
+  # forward, so an app can not use it to send a lookup out (see dns/Corefile.apps).
+  apps-dns:
+    restart: unless-stopped
+    image: coredns/coredns:1.12.0
+    volumes:
+      - ./dns/Corefile.apps:/etc/coredns/Corefile:ro
+    command: ["-conf", "/etc/coredns/Corefile"]
+    environment:
+      - IDK_APPS_GATEWAY_IP=${IDK_APPS_SUBNET_BASE:-10.10.100}.10
+    networks:
+      apps:
+        ipv4_address: ${IDK_APPS_SUBNET_BASE:-10.10.100}.2
+
   gateway:
     restart: unless-stopped
     build:
@@ -49,6 +63,7 @@ services:
       # on it. The setup page puts both in the command that starts an app.
       - IDK_APPS_NETWORK=${IDK_APPS_NETWORK:-idk-apps}
       - IDK_APPS_GATEWAY_IP=${IDK_APPS_SUBNET_BASE:-10.10.100}.10
+      - IDK_APPS_DNS_IP=${IDK_APPS_SUBNET_BASE:-10.10.100}.2
       - IDK_APPS_HTTPS_PORT=${IDK_APPS_HTTPS_PORT:-443}
     depends_on:
       gateway-db:
@@ -201,6 +216,9 @@ networks:
     ipam:
       config:
         - subnet: ${IDK_APPS_SUBNET_BASE:-10.10.100}.0/24
+          # Apps get addresses from .128 up. The node's own addresses stay free below:
+          # the DNS container at .2 and the gateway at .10.
+          ip_range: ${IDK_APPS_SUBNET_BASE:-10.10.100}.128/25
 
 volumes:
   gateway_postgres_data:

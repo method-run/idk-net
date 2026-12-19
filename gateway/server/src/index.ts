@@ -73,10 +73,18 @@ const DEFAULT_APPS_HTTPS_PORT = 443;
 function readAppsNetwork(env: NodeJS.ProcessEnv): AppsNetwork | undefined {
   const network = env.IDK_APPS_NETWORK;
   const gatewayIp = env.IDK_APPS_GATEWAY_IP;
+  const dnsIp = env.IDK_APPS_DNS_IP;
   const parsedPort = parseInt(env.IDK_APPS_HTTPS_PORT ?? '', 10);
   const httpsPort = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_APPS_HTTPS_PORT;
 
-  return network && gatewayIp ? { network, gatewayIp, httpsPort } : undefined;
+  const missing = Object.entries({ IDK_APPS_NETWORK: network, IDK_APPS_GATEWAY_IP: gatewayIp, IDK_APPS_DNS_IP: dnsIp })
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+
+  if (missing.length === 0) return { network: network!, gatewayIp: gatewayIp!, dnsIp: dnsIp!, httpsPort };
+
+  console.warn(`The Services page can not add apps: set ${missing.join(', ')} (see docker-compose.yml).`);
+  return undefined;
 }
 
 async function main() {
