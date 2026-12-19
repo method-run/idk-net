@@ -50,6 +50,9 @@ services:
       # /etc/ssl/certs.
       - SSL_CERT_FILE=/idk-ca/ca.pem
       - SSL_CERT_DIR=/idk-ca
+      # GoToSocial refuses private addresses, and a friend's name leads to the gateway's
+      # private address on the apps network. Allow that one address, and no other (F7).
+      - GTS_HTTP_CLIENT_ALLOW_IPS=${IDK_GATEWAY_IP:?set IDK_GATEWAY_IP to the gateway's address on the apps network}/32
     volumes:
       - storage:/gotosocial/storage
       - cache:/gotosocial/.cache

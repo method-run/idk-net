@@ -74,9 +74,9 @@ test('POST adds the app and its web client, both reached by name, links the clie
   await app.close();
   expect(res.statusCode).toBe(201);
   expect(res.json().appHost).toBe('social.abcd1234.idknet');
-  expect(servicesDb._services.map((s) => [s.name, s.upstreamUrl, s.exposure, s.app, s.partOf])).toEqual([
-    ['social', 'http://app-social:8080', 'host', 'gotosocial', null],
-    ['social-web', 'http://app-social-web:8080', 'host', 'phanpy', 'social'],
+  expect(servicesDb._services.map((s) => [s.name, s.upstreamUrl, s.exposure, s.egress, s.app, s.partOf])).toEqual([
+    ['social', 'http://app-social:8080', 'host', 'peers', 'gotosocial', null],
+    ['social-web', 'http://app-social-web:8080', 'host', 'none', 'phanpy', 'social'],
   ]);
 });
 

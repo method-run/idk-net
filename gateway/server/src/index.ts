@@ -21,6 +21,7 @@ import { startConnectivityLoop } from './identity/connectivity-loop.js';
 import { startCardDeliveryLoop, broadcastContactCard } from './identity/broadcast-card.js';
 import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
 import { createDoorCertificates } from './tls/door-certs.js';
+import { buildEgressDoor } from './proxy/egress-door.js';
 import { createAppsCaFile } from './tls/apps-ca-file.js';
 import { createCaOverlapSync } from './tls/ca-overlap.js';
 import { remindAboutCaOverlap } from './identity/ca-reminder.js';
@@ -61,6 +62,19 @@ const NODE_URL = process.env.NODE_URL || `https://localhost:${HTTPS_PORT}`;
 // Docker Compose network CIDR for internal endpoint access.
 const INTERNAL_CIDRS = (process.env.INTERNAL_CIDRS || '10.10.0.0/24').split(',');
 const HOST = '0.0.0.0';
+
+// Apps call friends' apps at https://<svc>.<friendhash>.idknet/, with no port.
+const EGRESS_DOOR_PORT = 443;
+
+/**
+ * The addresses Docker gives apps: the top half of the gateway's /24 on the apps network.
+ * docker-compose.yml sets this range (ip_range), and compose.test.ts pins it.
+ *
+ * @complexity O(1)
+ */
+function appRangeOf(gatewayIp: string): { address: string; prefix: number } {
+  return { address: `${gatewayIp.split('.').slice(0, 3).join('.')}.128`, prefix: 25 };
+}
 
 // Apps write their links with no port, so apps by name need the standard https port.
 const DEFAULT_APPS_HTTPS_PORT = 443;
@@ -251,6 +265,7 @@ async function main() {
   // seeded once, on the first boot. The routes are built from the enabled rows here, so a
   // change in the table takes effect at the next restart.
   const servicesDb = createServicesDb(db);
+  const appsNetwork = readAppsNetwork(process.env);
   await servicesDb.ensureSeed({
     name: 'guestbook',
     tier: 'first-party',
@@ -295,7 +310,7 @@ async function main() {
     servicesDb,
     serviceMap,
     ownHashDomain: ownHashDomain || undefined,
-    apps: readAppsNetwork(process.env),
+    apps: appsNetwork,
     connectivityLoop,
     notificationService,
     letsEncrypt: renewalLoop ?? undefined,
@@ -340,6 +355,28 @@ async function main() {
     });
   }
 
+  // The one way out for apps: on the gateway's apps address only, never on the computer.
+  const egressDoor = appsNetwork
+    ? buildEgressDoor({
+        ownHashDomain,
+        identityService,
+        trustStoreDb,
+        servicesDb,
+        appRange: appRangeOf(appsNetwork.gatewayIp),
+      })
+    : null;
+
+  if (egressDoor && appsNetwork) {
+    egressDoor.listen(EGRESS_DOOR_PORT, appsNetwork.gatewayIp).then(
+      (address) => console.log(`Egress door for apps listening at ${address}`),
+      // The node still works without it; only apps can not reach friends.
+      (err: Error) =>
+        console.error(
+          `Egress door for apps did not start at ${appsNetwork.gatewayIp}:${EGRESS_DOOR_PORT}: ${err.message}`,
+        ),
+    );
+  }
+
   if (httpsAdminApp) {
     httpsAdminApp.listen({ port: ADMIN_HTTPS_PORT, host: HOST }, (err, address) => {
       if (err) {
@@ -360,6 +397,8 @@ async function main() {
     if (httpsPeerApp) await httpsPeerApp.close();
 
     if (httpsAdminApp) await httpsAdminApp.close();
+
+    if (egressDoor) await egressDoor.close();
 
     process.exit(0);
   });
