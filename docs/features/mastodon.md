@@ -177,6 +177,28 @@ Limits:
 - **Restore replaces everything** the app has now, including posts made after the backup.
 - **No schedule.** You run the backup by hand. The one-click installer (M5) can run it on a schedule.
 
+### Slice 5: the app reaches friends, and nothing else
+
+Today the app can reach nothing outside the apps network. The network is `internal: true`, so it has no route out, and Docker's own name lookup knows only container names. Slice 5 opens one way out: to your friends' apps, through the gateway. After slice 5, a check in the app's container shows that `https://social.<friendhash>.idknet/` answers and `https://example.com/` does not.
+
+How it works:
+
+- **Name lookup.** The node's DNS container joins the apps network at `<base>.2`. On that address it answers every `.idknet` name with the gateway's apps address (`<base>.10`), and refuses every other name. The app's compose file sets `dns: <base>.2`. Docker still answers container names first.
+- **The egress door.** The gateway listens on `<base>.10:443`, on the apps network only. The port is not published on the computer. For each name, it shows a certificate for that friend (`<friendhash>.idknet` and `*.<friendhash>.idknet`), signed by the node's CA. The gateway makes it at first use and keeps it in memory. A name with no friend gets no certificate, so the connection fails.
+- **The app trusts the node's CA.** The gateway writes the CA certificate, and nothing else, to a volume of its own (`idk-apps-ca`). The app mounts it read-only and points `SSL_CERT_FILE` at it. When you replace the CA, the gateway writes the file again; restart the app to load it.
+- **Who may send.** The gateway takes a call only from a registered app with `egress: peers` that is on. It knows the caller by its address: the app's container name (`app-<name>`) must give the caller's address. The target must be a trusted friend. A call to your own hash is refused; your own app is reached by its container name. The friend's node decides which of its apps the call reaches.
+- **The relay.** An accepted call goes to the friend through the outbound relay that already exists: signed by the node, pinned to the friend's node CA, byte for byte (F3).
+- **The app's own guard (F7).** GoToSocial refuses private addresses. `GTS_HTTP_CLIENT_ALLOW_IPS` allows the gateway's apps address, and only that.
+- **Limits.** Each app has a rate limit on calls out. Each friend has a limit on calls at once. The gateway logs every signed call: the app, the friend, the method, the path, and the status.
+
+Build order, one pull request each:
+
+1. Name lookup on the apps network, and `dns:` in the app's compose file.
+2. The CA volume and `SSL_CERT_FILE`.
+3. The egress door, the caller check, `egress: peers` on the GoToSocial row, and F7.
+4. The limits and the log.
+5. The check from inside the app's container, on node A against node B.
+
 ### The orchestrator (M5, deferred)
 
 The gateway is the brain (DB, registry, `ENCRYPTION_SECRET`); an opt-in sidecar is the hands and holds the Docker socket the gateway must never touch.
@@ -309,12 +331,12 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
     - [x] Refuse a friend's node on the paths from the path decision (sign-in, OAuth, client API, settings)
     - [x] Turn the harness green against the real relay
   - [ ] Lock egress to peers only (M4.3, slice 5)
-    - [ ] Serve a per-friend leaf (`<friendhash>.idknet`, `*.<friendhash>.idknet`) on an internal `:443` egress listener (F1)
-    - [ ] Answer `.idknet` names on the egress network with the gateway's address there, and answer no other name
-    - [ ] Give the app the personal CA as a file, and write the file again when you replace the CA
-    - [ ] Gate signing by source and target service, rate-limit per source, and audit-log signed relays
-    - [ ] Limit how many relay calls run at once for each friend
-    - [ ] Put each service on `internal: true` networks and set the SSRF posture (F7) **[H]**
+    - [ ] Answer `.idknet` names on the apps network with the gateway's address there, and refuse every other name; set `dns:` in the app's compose file
+    - [ ] Give the app the node's CA as a file on its own volume, and write the file again when you replace the CA
+    - [ ] Serve a per-friend certificate (`<friendhash>.idknet`, `*.<friendhash>.idknet`) on an egress door at the gateway's apps address, port 443 (F1)
+    - [ ] Take a call only from a registered app with `egress: peers`, known by its container name, to a trusted friend; set `egress: peers` on GoToSocial
+    - [ ] Allow the gateway's apps address in GoToSocial's own guard (F7)
+    - [ ] Rate-limit each app's calls out, limit each friend's calls at once, and log every signed call
     - [ ] Check the isolation on every pull request: an optional CI job that starts the node with Docker and runs `npm run test:isolation`, with checks for the new services ([Security](../concerns/security.md "security"))
     - [ ] Show from inside the app's container that a friend's name answers and a public name does not **[H]**
   - [-] Route the apex federation identity (M4.4, F2; not needed: the app lives at `<svc>.<hash>.idknet`)
