@@ -97,7 +97,7 @@ export interface RelayToFriendDeps {
  * friend, pick its endpoint, read the body, sign as this node, copy the app's headers
  * byte for byte, send pinned to the friend's node CA, and relay the answer.
  * It does NOT check who the caller is: the caller of this function must. The outbound
- * hook lets in only this node's containers; a planned egress listener uses its own gate.
+ * hook lets in only this node's containers; the egress door (egress-door.ts) uses its own gate.
  *
  * @complexity O(n) where n is body plus response size, plus the network round-trip
  */

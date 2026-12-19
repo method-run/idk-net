@@ -136,7 +136,14 @@ function _rows(description: GoToSocialDescription): NewService[] {
   const common = { tier: 'managed', exposure: 'host', egress: 'none' } as const;
 
   return [
-    { ...common, name: description.service, upstreamUrl: description.appUpstream, app: GOTOSOCIAL_APP },
+    // The app calls friends' apps through the egress door. Its web client calls no one.
+    {
+      ...common,
+      name: description.service,
+      upstreamUrl: description.appUpstream,
+      app: GOTOSOCIAL_APP,
+      egress: 'peers',
+    },
     {
       ...common,
       name: description.webService,
