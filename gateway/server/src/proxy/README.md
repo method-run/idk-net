@@ -46,7 +46,13 @@ flowchart LR
 
 ### Outbound
 
-The hook checks only the caller: it must be a container on this node, else 403. `relayToFriend` in [outbound.ts](outbound.ts) does the rest, so the planned egress listener can call it behind its own check.
+The hook checks only the caller: it must be a container on this node, else 403. `relayToFriend` in [outbound.ts](outbound.ts) does the rest, so the egress door calls it behind its own check.
+
+**The egress door** ([egress-door.ts](egress-door.ts)) is the one way out for the apps you add on the Services page. It listens on the gateway's apps address, port 443, and not on the computer. The apps DNS sends every `.idknet` name there. The door works in three steps:
+
+1. **The caller.** When a connection opens, before TLS, the door finds the app that calls from that address: an app that is on, has egress `peers`, and whose `app-<name>` gives exactly one address, inside the apps' range. Anyone else is dropped, so a container that is not an app can not learn which friends have a certificate. A lookup that fails drops the connection too. The door keeps the list of app addresses for 5 seconds, and checks again on each request (403, or 503 when it can not tell).
+2. **The certificate and the name.** The app asks for a name, such as `social.<friendhash>.idknet`. The door shows a certificate for `<friendhash>.idknet` and `*.<friendhash>.idknet`, signed by the personal CA. A name with no trusted friend, your own hash, a bare hash, a public name, or no name gets no certificate, so the connection fails. The door keeps each certificate in memory, signs it again when the CA changes or 30 days before it runs out, and drops it when the friend is no longer trusted. During the overlap after a CA switch, it also sends the old CA's copy of the new CA. The `Host` must be the name the connection asked for (else 421), and the request target must be a path (else 400).
+3. **The relay.** `relayToFriend` signs the call and sends it to the friend, as for any outbound call.
 
 1. The request target must be a path, else 400. `node.<hash>.idknet` gets 404.
 2. Look up the hash domain in the [Trust store](../trust-store/README.md "trust-store"). Not found or not `trusted`: 502.
@@ -122,6 +128,7 @@ On the peer door, a request for `<service>.<own hash>.idknet` without a peer sig
 ## Tasks
 
 - [x] Refuse outbound proxy calls from outside the node, so a stranger can not make your node sign a request to a friend ([outbound.ts](outbound.ts), [internal-guard.ts](../internal-guard.ts))
+- [x] Give apps an egress door: a certificate for each trusted friend, a check of the calling app, then the outbound relay ([egress-door.ts](egress-door.ts); see [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon"))
 - [ ] Refuse to send to an HTTP endpoint when the friend has a node CA on file ([outbound.ts](outbound.ts) sends plain HTTP to an `http:` endpoint)
 - [ ] Protect `x-peer-*` headers with a secret shared between the gateway and each service
 - [x] Route the owner's `<service>.<own hash>.idknet` requests to local services on the admin door (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))
