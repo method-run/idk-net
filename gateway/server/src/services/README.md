@@ -31,7 +31,7 @@ A service that you add yourself does not get the trust that the guestbook gets. 
 | `tier`         | `first-party`, `byo`, `managed`                                                                                                                                                                                       |
 | `upstream_url` | `http` or `https` URL of the service, for example `http://guestbook:3001`                                                                                                                                             |
 | `exposure`     | `path` (default), `dedicated-port`, or `host`                                                                                                                                                                         |
-| `egress`       | `none` (default), `peers`, `internet`. Recorded only; nothing enforces it yet.                                                                                                                                        |
+| `egress`       | `none` (default), `peers`, `internet`. `peers` lets the app call friends' apps through the egress door ([egress-door.ts](../proxy/egress-door.ts)); the door refuses every other value. `internet` is recorded only.                                                                                                                                        |
 | `app`          | The app that a setup page added: `gotosocial`, or `phanpy` for its web client. Null for other services.                                                                                                              |
 | `enabled`      | Boolean                                                                                                                                                                                                               |
 
@@ -81,7 +81,7 @@ A `host` service is reached on the admin door only, and only by your own devices
 
 **The door is yours only.** It needs a session from the admin door or a trusted device, never a friend's node and never the public. A native app that cannot carry that session would need a per-service public mode guarded only by the app's own login. That is a loud opt-in for one service, never a default.
 
-**The node is not a general proxy.** For a service that someone else hosts, the node does nothing. The app never proxies general web traffic. The personal CA signs names under the node's own hash, and, for the planned egress listener and browser relay, a trusted friend's `<friendhash>.idknet` names. It never signs a name outside `.idknet` that the node does not own, and a friend's leaf is served only inside the node or on the owner listener.
+**The node is not a general proxy.** For a service that someone else hosts, the node does nothing. The app never proxies general web traffic. The personal CA signs names under the node's own hash, and, for the egress door and the planned browser relay, a trusted friend's `<friendhash>.idknet` names. It never signs a name outside `.idknet` that the node does not own, and a friend's leaf is served only inside the node or on the owner listener.
 
 **Decentralization audit.**
 
