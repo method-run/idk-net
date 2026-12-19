@@ -1,0 +1,23 @@
+# Name lookup for the apps you add on the Services page. This server is on the apps
+# network only, and it has no forward: it can not send a lookup anywhere.
+# docker-compose.yml sets IDK_APPS_GATEWAY_IP from IDK_APPS_SUBNET_BASE.
+
+# Every .idknet name points at the gateway's address on the apps network.
+idknet {
+    template IN A {
+        answer "{{ .Name }} 60 IN A {$IDK_APPS_GATEWAY_IP}"
+    }
+    # No IPv6 address and no other record types: answer "no record".
+    template ANY ANY {
+        rcode NOERROR
+    }
+    log
+}
+
+# Every other name is refused.
+. {
+    template ANY ANY {
+        rcode REFUSED
+    }
+    log
+}

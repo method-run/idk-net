@@ -24,6 +24,8 @@ export interface GoToSocialDescription {
   composeService: string;
   appsNetwork: string;
   gatewayIp: string;
+  /** The app looks up names here: `.idknet` only. */
+  dnsIp: string;
   appsPort: number;
   lanIp: string | null;
 }
@@ -100,13 +102,14 @@ function _assertSafe(...values: string[]): void {
  * @complexity O(1)
  */
 function _composeEnvLines(d: GoToSocialDescription): string[] {
-  _assertSafe(d.service, d.appHost, d.appsNetwork, d.gatewayIp, d.project, d.composeFile);
+  _assertSafe(d.service, d.appHost, d.appsNetwork, d.gatewayIp, d.dnsIp, d.project, d.composeFile);
 
   return [
     `IDK_SVC=${d.service} \\`,
     `IDK_HOST=${d.appHost} \\`,
     `IDK_APPS_NETWORK=${d.appsNetwork} \\`,
     `IDK_GATEWAY_IP=${d.gatewayIp} \\`,
+    `IDK_DNS_IP=${d.dnsIp} \\`,
     `docker compose -p ${d.project} \\`,
     `  -f ${d.composeFile} \\`,
   ];

@@ -32,6 +32,8 @@ export interface AppsNetwork {
   network: string;
   /** The gateway's address on that network. Apps trust it as their only proxy. */
   gatewayIp: string;
+  /** The DNS container's address on that network. It answers `.idknet` names only. */
+  dnsIp: string;
   /** The port on the node's computer for apps by name. Apps need 443. */
   httpsPort: number;
 }
@@ -65,6 +67,8 @@ export interface GoToSocialDescription {
   composeService: string;
   appsNetwork: string;
   gatewayIp: string;
+  /** The app looks up names here: `.idknet` only. */
+  dnsIp: string;
   appsPort: number;
   lanIp: string | null;
 }
@@ -117,6 +121,7 @@ export function describeGoToSocial(
     composeService: COMPOSE_SERVICE,
     appsNetwork: context.apps.network,
     gatewayIp: context.apps.gatewayIp,
+    dnsIp: context.apps.dnsIp,
     appsPort: context.apps.httpsPort,
     lanIp: context.lanIp,
   };

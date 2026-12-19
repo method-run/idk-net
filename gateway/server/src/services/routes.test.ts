@@ -211,7 +211,7 @@ test('the name check accepts safe names and refuses reserved and malformed ones'
 const SETUP: ServicesSetupContext = {
   ownHashDomain: 'abcd1234',
   lanIp: '192.168.4.35',
-  apps: { network: 'idk-apps', gatewayIp: '10.10.100.10', httpsPort: 443 },
+  apps: { network: 'idk-apps', gatewayIp: '10.10.100.10', dnsIp: '10.10.100.2', httpsPort: 443 },
 };
 
 test('GET /services/setup-info gives the hash, the home address, and the apps network', async () => {
