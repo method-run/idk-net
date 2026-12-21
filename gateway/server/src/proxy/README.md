@@ -35,7 +35,7 @@ The `Host` header decides the direction. [idknet-host.ts](idknet-host.ts) `parse
 | `<service>.<own hash>.idknet`   | Inbound: verify and route to a local service.   | [inbound.ts](inbound.ts)                        |
 | Other host, path `/<service>/…` | Service prefix proxy, dual auth.                | `registerServiceProxies` in [app.ts](../app.ts) |
 
-On the peer door, the service prefix proxy answers 404 to any `.idknet` Host, such as the bare `<own hash>.idknet`. A friend's node reaches a service only at `<service>.<hash>.idknet`.
+On the peer door, the service prefix proxy answers 404 to any `.idknet` Host, such as the bare `<own hash>.idknet`. A friend's node reaches a service at `<service>.<hash>.idknet`, through the inbound router. The service prefix proxy is a second way in: see "Service prefix proxy" below.
 
 ```mermaid
 flowchart LR
@@ -80,15 +80,20 @@ The outbound proxy uses `http.request`, not `fetch`, because Node's `fetch` (und
 
 ### Inbound
 
-1. Host must be `<service>.<own hash>.idknet`, and `service` must be in the service map (else 502). The map is built at boot from the enabled rows of the [Service registry](../services/README.md "service-registry") in [index.ts](../index.ts). Host is read in any case, with or without a trailing dot.
+1. Host must be `<service>.<own hash>.idknet`. Host is read in any case, with or without a trailing dot.
 2. The request target must be a path (origin form), else 400. An absolute URL or a bare authority never reaches the app.
 3. Read the body as raw bytes (1 MB limit).
 4. Require `X-IDK-Signature` and `X-IDK-PublicKey` (else 401).
 5. Look up the key in the [Trust store](../trust-store/README.md "trust-store"), and verify both signatures, `X-IDK-Signature` and `X-IDK-Signature-PQ`, with the friend's two keys ([Crypto](../crypto/README.md "crypto")). An unknown key has no ML-DSA-87 key on file, so it gets 401, the same as a bad signature. A known friend that is not `trusted` gets 403.
-6. Refuse the paths that belong to you, not to federation, with 403 ([friend-paths.ts](friend-paths.ts)). The first path segment must not be `auth` (sign-in), `oauth`, `api` (the client API), `settings`, `admin`, or `metrics` (GoToSocial's Prometheus page). The check decodes the path the way an app does, so `/%61pi/` and `//api` are refused too. Each refusal logs an info line with the friend, the service, and the path.
-7. Copy the friend's headers as they are, with the friend policy in "Which headers cross" below. Then set `Host` (the name the friend asked for, not the upstream address), `Content-Length`, `X-Forwarded-Proto: https`, `x-peer-publickey`, and `x-peer-nickname`. The caller's own `x-peer-*` never pass.
-8. Forward the body bytes to `<service upstream><path>` with `http.request`. Node's `fetch` would change `Host` to the upstream address and decode the response.
-9. Give up after 30 seconds, when the response is over 10 MB, or when the friend hangs up. On failure, log the friend, the service, and the reason, and answer 502. Relay the response as raw bytes, still encoded, without hop-by-hop headers, `content-length`, and `set-cookie` (a friend's node never holds a session in your app).
+6. Find the service. The router reads the [Service registry](../services/README.md "service-registry") on each request, so an app you add or turn off counts at once. The rule is in [friend-access.ts](../services/friend-access.ts): friends reach a service that is on, and that is on a path (`path`, such as the guestbook) or has its own name and talks to friends (`host` with egress `peers`, such as GoToSocial). Every other service is closed to friends: a web client, such as Phanpy, a `dedicated-port` service, and any kind added later.
+   - An app that is off, but open to friends when it is on, gets 503 with `Retry-After: 30`. A federated app tries a 5xx again later, but drops a post after a 4xx, so a short stop of your app does not lose friends' posts.
+   - A services table that can not be read gets 503 with `Retry-After: 30` too. The router logs the error, and the friend never sees it.
+   - Any other name gets 404.
+   - This step comes after the signatures, so a caller who is not your friend can not learn which apps you run. A 503 tells only a friend that the app exists.
+7. Refuse the paths that belong to you, not to federation, with 403 ([friend-paths.ts](friend-paths.ts)). The first path segment must not be `auth` (sign-in), `oauth`, `api` (the client API), `settings`, `admin`, or `metrics` (GoToSocial's Prometheus page). The check decodes the path the way an app does, so `/%61pi/` and `//api` are refused too. Each refusal logs an info line with the friend, the service, and the path.
+8. Copy the friend's headers as they are, with the friend policy in "Which headers cross" below. Then set `Host` (the name the friend asked for, not the upstream address), `Content-Length`, `X-Forwarded-Proto: https`, `x-peer-publickey`, and `x-peer-nickname`. The caller's own `x-peer-*` never pass.
+9. Forward the body bytes to `<service upstream><path>` with `http.request`. Node's `fetch` would change `Host` to the upstream address and decode the response.
+10. Give up after 30 seconds, when the response is over 10 MB, or when the friend hangs up. On failure, log the friend, the service, and the reason, and answer 502. Relay the response as raw bytes, still encoded, without hop-by-hop headers, `content-length`, and `set-cookie` (a friend's node never holds a session in your app).
 
 ### Which headers cross
 
@@ -109,6 +114,8 @@ The friend policy is a deny list, not an allow list: an app's signature can cove
 
 For each service, `/<name>/*` is proxied to the upstream URL with the prefix removed (`GET /guestbook/entries` → `http://guestbook:3001/entries`). On the peer door, its pre-handler first answers 404 to any `.idknet` Host, and logs a debug line. Then it deletes every incoming `x-peer-*` header, then runs dual auth (see [Owner authentication](../auth/README.md "owner-auth")), then adds `x-peer-*` headers only for a verified peer. It runs on both the peer and admin listeners.
 
+On the peer door, the service prefix proxy is a second way in for a friend's node. It uses the path map from boot, not the services table, and dual auth accepts a friend's signatures. So a friend's call to `/<name>/` skips the inbound router's checks: the services table on each request, and the refused paths. It reaches only `path` services, such as the guestbook. Your phones on the road may use this route, so it stays for now (task on [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon")).
+
 ### Owner `.idknet` routing
 
 On the admin door, a request for one of your own `host` services, `<service>.<own hash>.idknet`, goes to that service before the admin app sees it ([owner-host.ts](owner-host.ts)). The door reads the services table on each request, so a new service works with no restart. Every other name goes to the admin app, on port 8444 and on port 443 alike.
@@ -120,7 +127,7 @@ On the admin door, a request for one of your own `host` services, `<service>.<ow
 - If the app does not answer, you get 502 and a short message.
 - idk-net asks for no sign-in here: the app has its own. The admin door is for your home network only.
 
-On the peer door, a request for `<service>.<own hash>.idknet` without a peer signature gets 401. Friends' nodes never reach a `host` service, because the inbound router reads only the path services. See [Owner access](../../../../docs/features/owner-access.md "owner-access").
+On the peer door, a request for `<service>.<own hash>.idknet` without a peer signature gets 401. A friend's node reaches a `host` service there only when it has egress `peers`, through the inbound router. See [Owner access](../../../../docs/features/owner-access.md "owner-access").
 
 </details>
 

@@ -159,7 +159,7 @@ How it works on the node:
 - **Rate limits.** GoToSocial limits each caller's address, but with Docker Desktop every request reaches it from one address, such as 10.10.0.1. It would count all your devices as one caller, and warn about its proxy setting on every page. In slice 1, only you reach the app, through the admin door, which is for your home network and tunnel. So the app skips its limit for private addresses (`GTS_ADVANCED_RATE_LIMIT_EXCEPTIONS`). The cost: a device on your home network can try the app's password with no limit, because the gateway's sign-in limit covers only the node's own sign-in. If you forward port 443 or 8444 on the router, the internet gets no limit too, so never forward them. A friend's request reaches the app from the gateway's private address, so this setting must change before friends reach the app (task under M4.5).
 - **The Services page.** The app and its web client show as one row, with an Open link for each. Turn off and Remove act on both.
 - **Remove.** Remove on the Services page keeps the containers and the data. The remove command on the setup page deletes them, with the web client's image. A second command takes the two names out of the hosts file, and keeps the old file as `/etc/hosts.bak`.
-- **Friends.** In slice 1, friends' nodes can not reach a `host` service, and the `/<name>/` path proxy does not serve one. Federation opens the app to friends in M4.5.
+- **Friends.** Friends' nodes reach a service that is on, and that is on a path (`path`) or has its own name and talks to friends (`host` with egress `peers`, such as GoToSocial). Every other service is closed to friends: a web client, such as Phanpy, a `dedicated-port` service, and any kind added later. When you turn the app off, a friend's call gets 503 with `Retry-After: 30`, not 404: GoToSocial tries a 5xx again later, but drops a post after a 4xx. The `/<name>/` path proxy does not serve a `host` app.
 - **The certificate.** The admin door already serves `*.<hash>.idknet` under your personal CA, so the browser trusts both names with no change.
 
 ### Slice 2: keep the app's data safe
@@ -349,6 +349,9 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
     - [-] Route bare `<hash>.idknet` from peers to the federation upstream
     - [-] Serve WebFinger and the actor at the apex **[H]**
   - [/] Federate two real nodes (M4.5, slices 6 and 7)
+    - [x] Route a friend's call for `<svc>.<your hash>.idknet` to an app with egress `peers`; read the services table on each request, and only after the friend's signatures pass
+    - [x] Answer 503 with `Retry-After` when the app is off or the services table can not be read, so GoToSocial tries again and keeps the post
+    - [ ] Give the `/<name>/` path proxy on the friends' door the same lookup, refused paths, and limits as the inbound router, or refuse friends' signatures there: today it is a second way in for a friend's node
     - [x] Refuse a second friend whose hash equals a friend's hash (see [Trust store](../../gateway/server/src/trust-store/README.md "trust-store"))
     - [ ] Limit each friend's requests to the app: before friends reach it, remove or narrow `GTS_ADVANCED_RATE_LIMIT_EXCEPTIONS`, or send each friend's own address in `X-Forwarded-For`
     - [ ] Show `@alice` on node A following `@bob` on node B, with boosts and replies both ways **[H]**
