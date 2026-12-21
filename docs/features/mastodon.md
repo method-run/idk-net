@@ -190,7 +190,8 @@ How it works:
 - **Who may send.** The gateway takes a call only from a registered app with `egress: peers` that is on. It knows the caller by its address: the app's container name (`app-<name>`) must give exactly one address, inside the apps' range (`<base>.128` up), and it must be the caller's. The door checks this when the connection opens, before TLS, so a container that is not an app can not learn which friends have a certificate. It checks again on each request. The target must be a trusted friend. A call to your own hash is refused; your own app is reached by its container name. The friend's node decides which of its apps the call reaches.
 - **The relay.** An accepted call goes to the friend through the outbound relay that already exists: signed by the node, pinned to the friend's node CA, byte for byte (F3).
 - **The app's own guard (F7).** GoToSocial refuses private addresses. `GTS_HTTP_CLIENT_ALLOW_IPS` allows the gateway's apps address, and only that.
-- **Limits.** Each app has a rate limit on calls out. Each friend has a limit on calls at once. The gateway logs every signed call: the app, the friend, the method, the path, and the status.
+- **Limits.** Only 4 calls to one friend may run at once, and 16 through the whole door (else 503). GoToSocial's own limit for each name is 4 too, so it never gets the 503. Each app may send 600 calls a minute (else 429). The gateway logs every call through the door when it ends: the app, the friend, the method, the path with no query, the status or "aborted", why the door refused it, and the time.
+- **No lookup leaks out.** The door looks up a stopped app's name (`app-<name>`) too. Docker sends a name it does not know to the node's DNS, and that DNS forwards to public DNS. So the node's DNS answers every one-label name itself: "no such name".
 
 Build order, one pull request each:
 
@@ -337,7 +338,11 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
     - [x] Serve a per-friend certificate (`<friendhash>.idknet`, `*.<friendhash>.idknet`) on an egress door at the gateway's apps address, port 443 (F1); sign it again when the CA changes, and send the old CA's copy of the new CA during the overlap, so an app that trusts only the old CA keeps working
     - [x] Take a call only from a registered app with `egress: peers`, known by its container name, to a trusted friend; set `egress: peers` on GoToSocial
     - [x] Allow the gateway's apps address in GoToSocial's own guard (F7)
-    - [ ] Rate-limit each app's calls out, limit each friend's calls at once, and log every signed call
+    - [x] Rate-limit each app's calls out, limit each friend's calls at once, and log every signed call
+    - [ ] Give each app its own share of a friend's calls at once, when a second app gets egress: today one app can use all 4 places
+    - [ ] Limit each friend's calls at once on the inbound router too: the egress limits hold back only an honest node
+    - [ ] Set a size limit on the gateway container's log in `docker-compose.yml`: the door can write 600 lines a minute for each app
+    - [x] Answer a one-label name in the node's DNS, so a lookup of a stopped app's name (`app-<name>`) never goes out to public DNS
     - [ ] Check the isolation on every pull request: an optional CI job that starts the node with Docker and runs `npm run test:isolation`, with checks for the new services ([Security](../concerns/security.md "security"))
     - [ ] Show from inside the app's container that a friend's name answers and a public name does not **[H]**
   - [-] Route the apex federation identity (M4.4, F2; not needed: the app lives at `<svc>.<hash>.idknet`)
