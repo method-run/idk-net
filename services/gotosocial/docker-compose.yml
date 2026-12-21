@@ -53,6 +53,11 @@ services:
       # GoToSocial refuses private addresses, and a friend's name leads to the gateway's
       # private address on the apps network. Allow that one address, and no other (F7).
       - GTS_HTTP_CLIENT_ALLOW_IPS=${IDK_GATEWAY_IP:?set IDK_GATEWAY_IP to the gateway's address on the apps network}/32
+      # The egress door lets 4 calls to one friend run at once (FRIEND_CALLS_AT_ONCE in
+      # gateway/server/src/proxy/egress-limits.ts), and answers 503 to more. GoToSocial
+      # opens 6 by default, and marks a friend as bad for an hour after 5 failed tries.
+      # At 4, GoToSocial waits in its own queue, and never gets the 503.
+      - GTS_HTTP_CLIENT_MAX_CONNS_PER_HOST=4
     volumes:
       - storage:/gotosocial/storage
       - cache:/gotosocial/.cache
