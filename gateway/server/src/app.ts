@@ -21,6 +21,7 @@ import type { EnrollCodesDb } from './db/enroll-codes-db.js';
 import type { ServicesDb } from './db/services-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
+import { friendServiceLookup } from './services/friend-access.js';
 import { registerOwnerHostRouting } from './proxy/owner-host.js';
 import { isIdknetName } from './proxy/idknet-host.js';
 import { PEER_HEADER_PREFIX } from './proxy/relay.js';
@@ -47,7 +48,7 @@ export interface PeerAppOptions {
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
   trustedDevicesDb: TrustedDevicesDb;
-  /** The services table, for the road screen's service list. */
+  /** The services table. The road screen lists it, and the inbound router reads it on each friend's call. */
   servicesDb: ServicesDb;
   ownHashDomain: string;
   /** Service name to upstream URL, built from the enabled services at boot. */
@@ -182,7 +183,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
 
   app.register(registerInboundRouter, {
     ownHashDomain: options.ownHashDomain,
-    serviceMap: options.serviceMap,
+    lookupService: friendServiceLookup(options.servicesDb),
     trustStoreDb: options.trustStoreDb,
   });
 

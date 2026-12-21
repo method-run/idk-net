@@ -311,7 +311,21 @@ export async function startFederationRelay(options: { serviceName?: string } = {
     identityService: identityServiceFor(nodeB, []),
     trustStoreDb: trustStoreB,
     trustedDevicesDb: createMockTrustedDevicesDb(),
-    servicesDb: createMockServicesDb(),
+    // App B is a federated app: its own name, and egress to friends, so friends reach it.
+    servicesDb: createMockServicesDb([
+      {
+        id: serviceName,
+        name: serviceName,
+        tier: 'managed',
+        upstreamUrl: appB.url,
+        exposure: 'host',
+        egress: 'peers',
+        app: 'gotosocial',
+        partOf: null,
+        enabled: true,
+        createdAt: new Date(),
+      },
+    ]),
     ownHashDomain: nodeB.hashDomain,
     serviceMap: { [serviceName]: appB.url },
     jwtSecret: JWT_SECRET,

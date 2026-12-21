@@ -5,6 +5,7 @@ import fp from 'fastify-plugin';
 import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.js';
 import type { TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
 import { nudgeCardDelivery } from '../identity/broadcast-card.js';
+import type { FriendServiceLookup } from '../services/friend-access.js';
 import { parseIdknetHost } from './idknet-host.js';
 import { DEFAULT_FRIEND_REFUSED_SEGMENTS, isRefusedForFriends } from './friend-paths.js';
 import {
@@ -25,6 +26,11 @@ const SERVICE_TIMEOUT_MS = 30_000;
 // sets content-length from the bytes it sends. set-cookie is dropped here, and not only
 // at the friend's gateway: a friend's node never holds a session in your app.
 const STRIP_SERVICE_RESPONSE_HEADERS = new Set(['content-length', 'set-cookie']);
+
+// The seconds a friend waits after a 503 for an app that is off, or a services table that
+// could not be read. A federated app retries a 5xx later, but treats a 4xx as final, so a
+// short stop of your app must answer 503 to keep friends' posts.
+const SERVICE_UNAVAILABLE_RETRY_AFTER_S = 30;
 
 // The ingress ends TLS, and a friend's node always calls over HTTPS, so the app must
 // build https:// URLs (its actor IDs and the signed request-target depend on it).
@@ -141,9 +147,47 @@ function serviceHeaders(
   };
 }
 
+/**
+ * Find the address of the service a friend asks for, or answer the friend and return null. An app that is off, or a services
+ * table that could not be read, gets 503 with Retry-After, so a federated app tries again
+ * later and keeps the post. Any other name gets 404. The friend is already verified, so a
+ * 503 tells only a friend that the app exists.
+ *
+ * @complexity O(1) plus one table read
+ */
+async function lookupFriendService(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  lookupService: FriendServiceLookup,
+  service: string,
+): Promise<string | null> {
+  let found;
+
+  try {
+    found = await lookupService(service);
+  } catch (err) {
+    request.log.warn({ err, service }, 'inbound router: could not read the services table');
+    reply.header('retry-after', String(SERVICE_UNAVAILABLE_RETRY_AFTER_S));
+    reply.status(503).send({ error: 'The node could not find the service. Try again later.' });
+    return null;
+  }
+
+  if (found.kind === 'open') return found.upstreamUrl;
+
+  if (found.kind === 'off') {
+    reply.header('retry-after', String(SERVICE_UNAVAILABLE_RETRY_AFTER_S));
+    reply.status(503).send({ error: `The service ${service} is off. Try again later.` });
+    return null;
+  }
+
+  reply.status(404).send({ error: `No service named ${service} is open to friends` });
+  return null;
+}
+
 interface InboundRouterOptions {
   ownHashDomain: string;
-  serviceMap: Record<string, string>;
+  /** Finds a service that friends may reach, by its name. Read on each request. */
+  lookupService: FriendServiceLookup;
   trustStoreDb: TrustStoreDb;
 }
 
@@ -157,7 +201,7 @@ interface InboundRouterOptions {
  * @complexity O(n) per request where n is body length, plus network round-trip
  */
 async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterOptions): Promise<void> {
-  const { ownHashDomain, serviceMap, trustStoreDb } = options;
+  const { ownHashDomain, lookupService, trustStoreDb } = options;
 
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     const host = request.headers.host;
@@ -173,11 +217,6 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
     if (parsed.hashDomain !== ownHashDomain) return;
 
     const service = parsed.service;
-    const serviceUrl = serviceMap[service];
-
-    if (!serviceUrl) {
-      return reply.status(502).send({ error: `Unknown service: ${service}` });
-    }
 
     // Only a path (origin form) names a target in the app. An absolute URL or a bare
     // authority would make the gateway build a URL from the caller's text.
@@ -194,6 +233,10 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
     if (!friend) return reply;
 
     const peer = friend.peer;
+    // Only after the signatures: a caller who is not your friend can not learn which apps you run.
+    const serviceUrl = await lookupFriendService(request, reply, lookupService, service);
+
+    if (!serviceUrl) return reply;
 
     if (isRefusedForFriends(request.url, DEFAULT_FRIEND_REFUSED_SEGMENTS)) {
       request.log.info(
