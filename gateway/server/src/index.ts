@@ -273,8 +273,9 @@ async function main() {
     exposure: 'path',
     egress: 'none',
   });
-  // A `host` service is reached by name on the admin door only, and the door reads the
-  // table on each request, so it is not in the path map.
+  // A `host` service is reached by name: by your devices on the admin door, and by friends'
+  // nodes on the friends' door when it has egress `peers`. Both doors read the table on
+  // each request, so a `host` service is not in the path map.
   const serviceMap = Object.fromEntries(
     (await servicesDb.listEnabled()).filter((s) => s.exposure !== 'host').map((s) => [s.name, s.upstreamUrl]),
   );

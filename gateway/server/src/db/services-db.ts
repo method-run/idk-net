@@ -8,7 +8,8 @@ import type * as schema from './schema.js';
 export type ServiceTier = 'first-party' | 'byo' | 'managed';
 /**
  * path: reachable at /<name>/ on the node's doors. dedicated-port: a whole port of its own.
- * host: reachable at <name>.<hash>.idknet on the admin door, for apps that need the root path.
+ * host: reachable at <name>.<hash>.idknet, for apps that need the root path: by your devices on the admin door,
+ * and by friends' nodes when egress is peers (services/friend-access.ts).
  */
 export type ServiceExposure = 'path' | 'dedicated-port' | 'host';
 /** none: no route out. peers: only friends' nodes through the outbound proxy. internet: a loud opt-in. */
