@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from '@tanstack/react-router';
 import { CaNotice } from './CaPanel.tsx';
 import { MyCode } from './MyCode.tsx';
+import { PageLoading } from './PageLoading.tsx';
 import { useTitle } from '../hooks/useTitle.ts';
 import { useAppContext } from '../context.tsx';
 
@@ -49,20 +50,20 @@ export function Home() {
     setChecking(false);
   }
 
-  if (!identity) return <p>Loading…</p>;
+  if (!identity) return <PageLoading title="Home" />;
 
   const publicUrl = identity.contactCard.endpoints[0] ?? null;
   const loggedIn = !!auth?.loggedIn;
 
   return (
     <>
-      <h2>Home</h2>
+      <h1>Home</h1>
 
       <section>
-        <h3>Connection</h3>
+        <h2>Connection</h2>
         <dl>
           <dt>Public address</dt>
-          <dd>{publicUrl ? <code>{publicUrl}</code> : <em>Not configured</em>}</dd>
+          <dd>{publicUrl ? <code>{publicUrl}</code> : <em>Not set</em>}</dd>
 
           {loggedIn && (
             <>
@@ -89,9 +90,12 @@ export function Home() {
           )}
         </dl>
         {loggedIn && (
-          <button onClick={handleCheckNow} disabled={checking}>
-            {checking ? 'Checking…' : 'Check now'}
-          </button>
+          <p>
+            <button type="button" onClick={handleCheckNow} disabled={checking}>
+              {checking ? 'Checking…' : 'Check now'}
+            </button>{' '}
+            <Link to="/settings">Change the public address in Settings</Link>
+          </p>
         )}
       </section>
 
@@ -101,7 +105,7 @@ export function Home() {
         <>
           <MyCode codeText={identity.codeText} />
           <p>
-            <Link to="/peers">Add a friend</Link>
+            <Link to="/friends">Add a friend</Link>
           </p>
         </>
       )}

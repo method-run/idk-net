@@ -9,7 +9,7 @@ export function Login() {
   const { checkAuth } = useAppContext();
   const navigate = useNavigate();
 
-  useTitle('Log In');
+  useTitle('Sign in');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -35,7 +35,8 @@ export function Login() {
 
   return (
     <>
-      <p>Log in to your personal internet.</p>
+      <h1>Sign in</h1>
+      <p>Sign in to your personal internet.</p>
       <form onSubmit={handleSubmit}>
         <div>
           <label htmlFor="password">Password</label>
@@ -44,11 +45,14 @@ export function Login() {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
             required
           />
         </div>
         {error && <p role="alert">{error}</p>}
-        <button type="submit">Log In</button>
+        <p>
+          <button type="submit">Sign in</button>
+        </p>
       </form>
       <p>
         New phone or tablet? <Link to="/enroll">Enroll this device</Link> with a code from your node.

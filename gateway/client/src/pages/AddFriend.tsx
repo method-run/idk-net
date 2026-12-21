@@ -15,7 +15,7 @@ const OWN_CODE = 'That is your own code. Scan or paste your friend’s code inst
 /**
  * Add a friend: scan their QR code or paste their code text, check who it is, and send
  * it to your node. Then tell you what comes next: show or send them your code, or that
- * you are friends. Used on the Peers page (session) and on the road screen (device key).
+ * you are friends. Used on the Friends page (session) and on the road screen (device key).
  */
 export function AddFriend({
   submit,
@@ -78,8 +78,9 @@ export function AddFriend({
   }
 
   return (
-    <section>
+    <section id="add-friend">
       <h2>Add a friend</h2>
+      <p>You and your friend add each other. The order does not matter. Scan or paste their code here.</p>
       {scanning && (
         <QrScanner
           onResult={(text) => {
@@ -91,16 +92,18 @@ export function AddFriend({
       )}
       {!scanning && !pending && (
         <>
-          <button
-            type="button"
-            onClick={() => {
-              setError('');
-              setDone(null);
-              setScanning(true);
-            }}
-          >
-            Scan their code
-          </button>
+          <p>
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setDone(null);
+                setScanning(true);
+              }}
+            >
+              Scan their code
+            </button>
+          </p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -109,9 +112,11 @@ export function AddFriend({
           >
             <label htmlFor="friend-code">Or paste the message with their code</label>
             <textarea id="friend-code" value={pasted} onChange={(e) => setPasted(e.target.value)} required />
-            <button type="submit" disabled={!pasted.trim()}>
-              Next
-            </button>
+            <p>
+              <button type="submit" disabled={!pasted.trim()}>
+                Next
+              </button>
+            </p>
           </form>
         </>
       )}
@@ -163,7 +168,7 @@ function AddResult({
         {status === 'invited' && `${next} You are friends when ${name} adds you too.`}
         {status === 'held' && `Saved. Your phone sends ${name}'s code to your node when it can reach it. ${next}`}
       </p>
-      {ownCodeText && <MyCode codeText={ownCodeText} heading="Your code" />}
+      {ownCodeText && <MyCode codeText={ownCodeText} heading="Your code" nested />}
     </div>
   );
 }

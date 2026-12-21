@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from '@tanstack/react-router';
 import { canOpen } from './TrustMode.tsx';
 import { CaInstallSteps } from './CaInstallSteps.tsx';
+import { ANCHOR } from '../lib/anchors.ts';
 
 type CaWarning = 'old-key-type' | 'ends-soon' | 'no-name-limit';
 
@@ -29,7 +30,7 @@ export function CaPanel() {
   const [info, , reload] = useLoad<CaInfo>('/identity/ca');
 
   return (
-    <section>
+    <section id={ANCHOR.personalCa}>
       <h3>Personal CA</h3>
       <p>
         Your devices trust your node through this CA. It works for .idknet, localhost, .local, and .home.arpa names, and
@@ -55,7 +56,7 @@ export function CaPanel() {
             <a href="/identity/ca-cert">Download the CA</a>
           </p>
           <CaInstallSteps />
-          <ReplaceCa onSwitched={reload} />
+          <ReplaceCa onSwitched={reload} suggested={info.warnings.length > 0} />
         </>
       )}
     </section>
@@ -102,7 +103,7 @@ const WAITING_STATES: DeviceCaState[] = ['not-yet', 'not-tested'];
 function DeviceRows({ devices }: { devices: DeviceCaRow[] }) {
   return (
     <>
-      <h5>Your devices</h5>
+      <h4>Your devices</h4>
       {devices.length === 0 ? (
         <p>None.</p>
       ) : (
@@ -160,11 +161,17 @@ function useLoad<T>(url: string): [T | null | undefined, (value: T | null) => vo
 }
 
 /**
- * Replace the CA: prepare a new CA and install it on each device, then switch. After the
- * switch, the public door also lets in callers that trust only the old CA, until the overlap
- * ends. The owner can extend the overlap, or end it at once.
+ * Replace the CA: prepare a new CA, install it on each device, then switch. The public door also
+ * lets in callers that trust only the old CA until the overlap ends, which the owner can extend or end.
+ * The part stays closed until you open it, because you replace a CA only once in some years.
+ *
+ * @complexity O(1)
  */
-function ReplaceCa(props: { onSwitched: () => void }) {
+function ReplaceCa(props: {
+  onSwitched: () => void;
+  /** The CA has a warning that says to replace it, so the part starts open. */
+  suggested: boolean;
+}) {
   const [next, setNext] = useLoad<CaInfo>('/identity/ca/next');
   const [overlap, setOverlap] = useLoad<Overlap>('/identity/ca/overlap');
   const [busy, setBusy] = useState(false);
@@ -236,15 +243,19 @@ function ReplaceCa(props: { onSwitched: () => void }) {
   if (next === undefined || overlap === undefined) return null;
 
   return (
-    <div role="group" aria-label="Replace the CA">
-      <h4>Replace the CA</h4>
+    // Open while a replacement is under way. These values change only at a step of the
+    // replacement, so the part does not close while the owner reads it.
+    <details open={props.suggested || Boolean(next) || Boolean(overlap) || needsNewCa}>
+      <summary>Replace the CA</summary>
       {needsNewCa && (
         <div role="alert">
           <p>
             This browser does not trust the new CA yet. Reload the page and accept the warning, download the CA, and
             install it. Then reload again.
           </p>
-          <button onClick={() => window.location.reload()}>Reload</button>
+          <button type="button" onClick={() => window.location.reload()}>
+            Reload
+          </button>
         </div>
       )}
       {overlap ? (
@@ -255,12 +266,13 @@ function ReplaceCa(props: { onSwitched: () => void }) {
           </p>
           <OverlapStatus />
           <button
+            type="button"
             onClick={() => void extend()}
             disabled={busy || Date.parse(overlap.endsAt) >= Date.parse(overlap.latestEnd)}
           >
             Extend by 30 days
           </button>{' '}
-          <button onClick={() => void end()} disabled={busy}>
+          <button type="button" onClick={() => void end()} disabled={busy}>
             End the overlap now
           </button>
         </>
@@ -270,7 +282,7 @@ function ReplaceCa(props: { onSwitched: () => void }) {
             Prepare a new P-384 CA, and install it on each computer and phone. Nothing uses it yet, so your devices keep
             working. Friends are not affected: their nodes check your node CA, not this one.
           </p>
-          <button onClick={() => void prepare()} disabled={busy}>
+          <button type="button" onClick={() => void prepare()} disabled={busy}>
             {busy ? 'Preparing…' : 'Prepare a new CA'}
           </button>
         </>
@@ -283,16 +295,16 @@ function ReplaceCa(props: { onSwitched: () => void }) {
           <p>
             <a href="/identity/ca-cert/next">Download the new CA</a>
           </p>
-          <button onClick={() => void switchCa()} disabled={busy}>
+          <button type="button" onClick={() => void switchCa()} disabled={busy}>
             Switch to the new CA
           </button>{' '}
-          <button onClick={() => void cancel()} disabled={busy}>
+          <button type="button" onClick={() => void cancel()} disabled={busy}>
             Cancel the new CA
           </button>
         </>
       )}
       {error && <p role="alert">{error}</p>}
-    </div>
+    </details>
   );
 }
 
@@ -310,7 +322,7 @@ export function CaNotice() {
 
   return (
     <section>
-      <h3>Personal CA</h3>
+      <h2>Personal CA</h2>
       {info?.warnings.map((w) => (
         <p key={w}>{WARNING_TEXT[w]}</p>
       ))}

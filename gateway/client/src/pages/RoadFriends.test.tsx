@@ -26,7 +26,14 @@ const PEERS = [
 function Page({ connected = true }: { connected?: boolean }) {
   const { friends, reload } = useRoadFriends(GATEWAY, dummyKey, connected);
   return (
-    <RoadFriends gatewayUrl={GATEWAY} keyPair={dummyKey} connected={connected} friends={friends} reload={reload} />
+    <RoadFriends
+      gatewayUrl={GATEWAY}
+      keyPair={dummyKey}
+      connected={connected}
+      friends={friends}
+      reload={reload}
+      onOpenHome={() => {}}
+    />
   );
 }
 
@@ -38,10 +45,10 @@ test('lists your friends, and the invites that wait, each with its status', asyn
   vi.mocked(deviceFetch).mockResolvedValue(reply({ peers: PEERS }));
   render(<Page />);
 
-  const list = await screen.findByRole('list', { name: 'Friends' });
+  const list = await screen.findByRole('list', { name: 'Your friends' });
   expect(list).toHaveTextContent(/bob Has your latest card\./);
   expect(list).toHaveTextContent(/erin Not your latest card yet\. Next try at /);
-  expect(screen.queryByRole('button', { name: 'Send card to bob' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Send card bob' })).not.toBeInTheDocument();
   const waiting = screen.getByRole('list', { name: 'Waiting' });
   expect(waiting).toHaveTextContent(/carol.*They become friends when they add you too/);
   expect(waiting).toHaveTextContent(/dave.*Waiting for dave's node\. Next try at /);
@@ -61,7 +68,7 @@ test('Retry sends a waiting invite again, and shows the new status', async () =>
   expect(await screen.findByText('You and dave are friends.')).toBeInTheDocument();
 });
 
-test("a Retry that still can't reach the friend says your node keeps trying", async () => {
+test('a Retry that still can not reach the friend says your node keeps trying', async () => {
   vi.mocked(deviceFetch).mockImplementation(async (_url, _key, method) =>
     method === 'POST' ? reply({ error: 'Invite delivery failed' }, 502) : reply({ peers: PEERS }),
   );
@@ -69,13 +76,13 @@ test("a Retry that still can't reach the friend says your node keeps trying", as
 
   await userEvent.click(await screen.findByRole('button', { name: 'Retry dave' }));
 
-  expect(await screen.findByText("Still can't reach dave's node. Your node keeps trying.")).toBeInTheDocument();
+  expect(await screen.findByText("Still can not reach dave's node. Your node keeps trying.")).toBeInTheDocument();
 });
 
-test("with no connection, the page says it can't load the list", async () => {
+test('with no connection, the page says it can not load the list', async () => {
   render(<Page connected={false} />);
 
-  expect(screen.getByText(/Can.t reach your node, so this list can.t load/)).toBeInTheDocument();
+  expect(screen.getByText(/Can not reach your node, so this list can not load/)).toBeInTheDocument();
   await waitFor(() => expect(deviceFetch).not.toHaveBeenCalled());
 });
 
@@ -86,7 +93,7 @@ test('Send card sends your card to a friend who does not have your latest one', 
   });
   render(<Page />);
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Send card to erin' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Send card erin' }));
 
   expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peers/p4/send-card', null);
   expect(await screen.findByText('erin has your latest card.')).toBeInTheDocument();
@@ -95,7 +102,14 @@ test('Send card sends your card to a friend who does not have your latest one', 
 test('the page shows what it holds below the invites that wait', async () => {
   vi.mocked(deviceFetch).mockResolvedValue(reply({ peers: PEERS }));
   render(
-    <RoadFriends gatewayUrl={GATEWAY} keyPair={dummyKey} connected friends={PEERS as never} reload={async () => {}}>
+    <RoadFriends
+      gatewayUrl={GATEWAY}
+      keyPair={dummyKey}
+      connected
+      friends={PEERS as never}
+      reload={async () => {}}
+      onOpenHome={() => {}}
+    >
       <p>Saved codes here</p>
     </RoadFriends>,
   );

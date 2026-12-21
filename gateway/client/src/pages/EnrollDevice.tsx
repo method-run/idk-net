@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTitle } from '../hooks/useTitle.ts';
 import { enrollThisDevice } from '../lib/enroll.ts';
 import { QrScanner } from './QrScanner.tsx';
 
@@ -39,6 +40,8 @@ export function EnrollDevice() {
   const [error, setError] = useState('');
   const [scanning, setScanning] = useState(false);
 
+  useTitle('Enroll this device');
+
   function handleScan(text: string) {
     setScanning(false);
     const scanned = _codeFromScan(text);
@@ -70,9 +73,16 @@ export function EnrollDevice() {
   }
 
   return (
-    <main>
+    <>
       <h1>Enroll this device</h1>
-      <p>Enter the enrollment code shown in your node&apos;s dashboard at home, or scan its QR code.</p>
+      <p>
+        Enroll this phone or tablet, so it reaches your node away from home with no password. Do this at home, on your
+        home network.
+      </p>
+      <p>
+        You need an enrollment code. To get one, open your node&apos;s dashboard on a device that is signed in. Go to
+        Settings, then Trusted devices. Then scan the code&apos;s QR code here, or type the code.
+      </p>
       {scanning ? (
         <QrScanner onResult={handleScan} onCancel={() => setScanning(false)} fallback="type the code" />
       ) : (
@@ -83,25 +93,29 @@ export function EnrollDevice() {
         </p>
       )}
       <form onSubmit={enroll}>
-        <label htmlFor="enroll-code">Enrollment code</label>
-        <input id="enroll-code" value={code} onChange={(e) => setCode(e.target.value)} required />
-
-        <label htmlFor="enroll-nickname">Name for this device</label>
-        <input
-          id="enroll-nickname"
-          value={nickname}
-          onChange={(e) => setNickname(e.target.value)}
-          placeholder="my phone"
-          required
-        />
-
-        <button type="submit" disabled={busy || !code.trim() || !nickname.trim()}>
-          {busy ? 'Enrolling…' : 'Enroll'}
-        </button>
+        <div>
+          <label htmlFor="enroll-code">Enrollment code</label>
+          <input id="enroll-code" value={code} onChange={(e) => setCode(e.target.value)} required />
+        </div>
+        <div>
+          <label htmlFor="enroll-nickname">Name for this device</label>
+          <input
+            id="enroll-nickname"
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+            placeholder="my phone"
+            required
+          />
+        </div>
+        <p>
+          <button type="submit" disabled={busy || !code.trim() || !nickname.trim()}>
+            {busy ? 'Enrolling…' : 'Enroll'}
+          </button>
+        </p>
       </form>
 
       {error && <p role="alert">{error}</p>}
-    </main>
+    </>
   );
 }
 

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { useTitle } from '../hooks/useTitle.ts';
 import { serviceHost, type SetupInfo } from '../lib/gotosocial-setup.ts';
+import { ServicesBreadcrumb } from './ServicesBreadcrumb.tsx';
 
 const SUGGESTED_NAME = 'social';
 
@@ -39,13 +40,13 @@ export function AddGoToSocial() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error || 'Could not add GoToSocial');
+        setError(data.error || 'Could not add GoToSocial.');
         return;
       }
 
       await navigate({ to: '/services/$name/setup', params: { name: name.trim() } });
     } catch {
-      setError('Could not reach your node');
+      setError('Could not reach your node.');
     } finally {
       setSaving(false);
     }
@@ -55,11 +56,14 @@ export function AddGoToSocial() {
 
   return (
     <>
-      <h2>Add GoToSocial</h2>
+      <ServicesBreadcrumb current="Add GoToSocial" />
+
+      <h1>Add GoToSocial</h1>
 
       <p>
         GoToSocial is a small social app. You read and post with Phanpy, a web client that your node serves next to it.
       </p>
+      <p>First you choose a name, here. Then the next page gives you the commands to start the app.</p>
 
       {error && <p role="alert">{error}</p>}
 
@@ -93,14 +97,12 @@ export function AddGoToSocial() {
           <p role="alert">This node has no apps network. Update the node, then try again.</p>
         )}
 
-        <button type="submit" disabled={saving || !info?.appsNetwork}>
-          {saving ? 'Saving…' : 'Save'}
-        </button>
+        <p>
+          <button type="submit" disabled={saving || !info?.appsNetwork}>
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </p>
       </form>
-
-      <p>
-        <Link to="/services">Back to Services</Link>
-      </p>
     </>
   );
 }

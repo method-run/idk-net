@@ -40,14 +40,14 @@ export function QrScanner({
 
     (async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setError(`This browser can’t use the camera here. ${fallback[0].toUpperCase()}${fallback.slice(1)} instead.`);
+        setError(`This browser can not use the camera here. ${fallback[0].toUpperCase()}${fallback.slice(1)} instead.`);
         return;
       }
 
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
       } catch {
-        setError(`Couldn’t open the camera. Allow camera use for this app, or ${fallback} instead.`);
+        setError(`Could not open the camera. Allow camera use for this app, or ${fallback} instead.`);
         return;
       }
 

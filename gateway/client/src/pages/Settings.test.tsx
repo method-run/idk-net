@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Settings } from './Settings.tsx';
 import { idbDelete, idbGet } from '../lib/idb.ts';
@@ -74,7 +74,8 @@ test('in the easy way, Disconnect Duck DNS warns first, and disconnects only on 
   expect(screen.getByText(/Each device must install your personal CA/)).toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalledWith('/identity/duckdns', { method: 'DELETE' });
 
-  await userEvent.click(screen.getByRole('button', { name: 'Disconnect Duck DNS' }));
+  const warning = within(screen.getByRole('dialog'));
+  await userEvent.click(warning.getByRole('button', { name: 'Disconnect Duck DNS' }));
 
   expect(fetchMock).toHaveBeenCalledWith('/identity/duckdns', { method: 'DELETE' });
 });
@@ -123,13 +124,13 @@ test('shows the admin name and the LAN address it points at, or its last error',
   expect(await screen.findByRole('alert')).toHaveTextContent('mynode-admin.duckdns.org: Duck DNS replied: KO');
 });
 
-test('Save host sends the admin name with the Duck DNS name and token', async () => {
+test('Save address sends the admin name with the Duck DNS name and token', async () => {
   answerPageLoads(PRIVATE, DUCKDNS);
   render(<Settings />);
 
   await userEvent.type(await screen.findByLabelText('Admin name (optional)'), 'mynode-admin');
   await userEvent.type(screen.getByLabelText('Duck DNS token'), 'abcdef01-2345');
-  await userEvent.click(screen.getByRole('button', { name: 'Save host' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save address' }));
 
   const put = fetchMock.mock.calls.find(([url, init]) => url === '/identity/duckdns' && init?.method === 'PUT');
   expect(JSON.parse(put![1].body)).toEqual({
@@ -139,18 +140,18 @@ test('Save host sends the admin name with the Duck DNS name and token', async ()
   });
 });
 
-test('with Duck DNS set up, Save host can leave the token empty, and the node keeps the stored one', async () => {
+test('with Duck DNS set up, Save address can leave the token empty, and the node keeps the stored one', async () => {
   answerPageLoads(PRIVATE, DUCKDNS);
   render(<Settings />);
 
   await userEvent.type(await screen.findByLabelText('Admin name (optional)'), 'mynode-admin');
-  await userEvent.click(screen.getByRole('button', { name: 'Save host' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save address' }));
 
   const put = fetchMock.mock.calls.find(([url, init]) => url === '/identity/duckdns' && init?.method === 'PUT');
   expect(JSON.parse(put![1].body)).toEqual({ hostname: 'mynode', adminHostname: 'mynode-admin' });
 });
 
-test('Save host shows why the node refused the change, next to the button', async () => {
+test('Save address shows why the node refused the change, next to the button', async () => {
   answerPageLoads(PRIVATE, DUCKDNS);
   const answer = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
@@ -161,7 +162,7 @@ test('Save host shows why the node refused the change, next to the button', asyn
   render(<Settings />);
 
   await userEvent.type(await screen.findByLabelText('Admin name (optional)'), 'mynode');
-  await userEvent.click(screen.getByRole('button', { name: 'Save host' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save address' }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('The admin name must differ from the Duck DNS hostname');
 });
@@ -176,7 +177,7 @@ test('when a save gives the node a certificate this browser no longer accepts, S
   });
   render(<Settings />);
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Save host' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Save address' }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Your node has a new certificate. Reload this page');
   expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
@@ -186,20 +187,20 @@ test('when this browser still accepts the certificate after a save, Settings sho
   answerPageLoads(PRIVATE, DUCKDNS);
   render(<Settings />);
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Save host' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Save address' }));
 
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${window.location.origin}/identity`, expect.anything()));
   expect(screen.queryByText(/Your node has a new certificate/)).toBeNull();
 });
 
-test('has one address field, Host, and no separate home address', async () => {
+test('has one address part, Public address, and no separate home address', async () => {
   answerPageLoads(PRIVATE);
   render(<Settings />);
-  expect(await screen.findByRole('heading', { name: 'Host' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Public address' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Home address' })).toBeNull();
 });
 
-test("saving the host also updates this device's home address", async () => {
+test("saving the address also updates this device's home address", async () => {
   const MOVED = 'https://203.0.113.7:8443';
   let saved = false;
 
@@ -224,10 +225,10 @@ test("saving the host also updates this device's home address", async () => {
   });
 
   render(<Settings />);
-  const ip = await screen.findByLabelText('Public IP');
+  const ip = await screen.findByRole('textbox', { name: 'Public IP or name' });
   await userEvent.clear(ip);
   await userEvent.type(ip, '203.0.113.7');
-  await userEvent.click(screen.getByRole('button', { name: 'Save host' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save address' }));
 
   await vi.waitFor(async () => {
     expect(await idbGet('config', 'gateway-url')).toBe(MOVED);
@@ -245,7 +246,7 @@ test('Detect asks your node for its public IP, and fills the field', async () =>
   await userEvent.click(await screen.findByRole('button', { name: 'Detect' }));
 
   expect(fetchMock).toHaveBeenCalledWith('/identity/public-ip/detect', { method: 'POST' });
-  await waitFor(() => expect(screen.getByLabelText('Public IP')).toHaveValue('203.0.113.7'));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Public IP or name' })).toHaveValue('203.0.113.7'));
 });
 
 test('when your node can not find its public IP, Detect says so', async () => {
@@ -261,4 +262,59 @@ test('when your node can not find its public IP, Detect says so', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Detect' }));
 
   expect(await screen.findByText('Your node could not find its public address')).toBeInTheDocument();
+});
+
+test('with a public IP, you type the port; with a Duck DNS name, the node sets it', async () => {
+  answerPageLoads(PRIVATE);
+  const { unmount } = render(<Settings />);
+
+  expect(await screen.findByRole('spinbutton', { name: 'Port' })).toHaveValue(8443);
+  unmount();
+
+  answerPageLoads(PRIVATE, DUCKDNS);
+  render(<Settings />);
+
+  expect(await screen.findByText(/With a Duck DNS name, your node sets the port/)).toBeInTheDocument();
+  expect(screen.queryByRole('spinbutton', { name: 'Port' })).toBeNull();
+});
+
+test('while the public address is a placeholder, the router steps are open', async () => {
+  const placeholder = { ...identity, contactCard: { endpoints: ['https://localhost:8443'] } };
+  answerPageLoads(PRIVATE);
+  const pageLoads = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === '/identity' ? res(placeholder) : pageLoads(input, init),
+  );
+  render(<Settings />);
+
+  expect(await screen.findByText(/This is a placeholder/)).toBeInTheDocument();
+  expect(screen.getByText('Set up your router').closest('details')).toHaveAttribute('open');
+});
+
+test('a part shows its error next to its own button', async () => {
+  answerPageLoads(PRIVATE);
+  const pageLoads = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === '/identity/nickname' ? res({}, false, 500) : pageLoads(input, init),
+  );
+  render(<Settings />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Save name' }));
+
+  const nodeName = screen.getByRole('heading', { name: 'Node name' }).closest('section')!;
+  expect(await within(nodeName).findByRole('alert')).toHaveTextContent('Could not save the name.');
+});
+
+test('the list at the top links to each part, and to the parts it needs', async () => {
+  answerPageLoads(PRIVATE);
+  render(<Settings />);
+
+  const contents = within(await screen.findByRole('navigation', { name: 'On this page' }));
+  expect(contents.getAllByRole('link', { name: 'Public address' }).map((a) => a.getAttribute('href'))).toEqual([
+    '#public-address',
+    '#public-address',
+    '#public-address',
+  ]);
+  expect(contents.getAllByRole('link', { name: 'How your devices trust your node' })).toHaveLength(2);
+  expect(document.getElementById('device-trust')).toHaveTextContent('How your devices trust your node');
 });

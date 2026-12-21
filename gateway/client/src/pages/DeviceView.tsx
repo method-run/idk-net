@@ -56,6 +56,9 @@ export function DeviceView({
   const [signInRound, setSignInRound] = useState(0);
   // The road screen's two pages: Home, with your services and the add box, and Friends.
   const [page, setPage] = useState<'home' | 'friends'>('home');
+  // True from a "Home address" button until the field on Home has the focus.
+  const [focusHomeAddress, setFocusHomeAddress] = useState(false);
+  const homeAddressFocused = useCallback(() => setFocusHomeAddress(false), []);
   // False while the answers for the codes sent at sign-in wait for you on the Friends page.
   const [sentSeen, setSentSeen] = useState(true);
   const { friends, reload: reloadFriends } = useRoadFriends(gatewayUrl, keyPair, connection === 'online');
@@ -170,7 +173,7 @@ export function DeviceView({
       try {
         setHeld(await holdCode(code, nickname));
       } catch {
-        return { ok: false, error: 'Couldn’t reach your node, and couldn’t save the code on this phone.' };
+        return { ok: false, error: 'Could not reach your node, and could not save the code on this phone.' };
       }
 
       return { ok: true, status: 'held', nickname };
@@ -189,6 +192,12 @@ export function DeviceView({
     void reloadFriends();
   }
 
+  // Open Home with the focus on the Home address field, to paste a new address from an alert.
+  function openHomeAddress() {
+    setPage('home');
+    setFocusHomeAddress(true);
+  }
+
   async function removeHeld(codeText: string) {
     setHeld(await dropHeldCode(codeText));
   }
@@ -196,15 +205,27 @@ export function DeviceView({
   return (
     <>
       <header>
-        <h1>{signedInNickname ?? nodeNickname}</h1>
+        {/* The node's name says whose road screen this is. Each page has its own h1. */}
+        <p>
+          <strong>{signedInNickname ?? nodeNickname}</strong>
+        </p>
         <p role="status">
           {connection === 'connecting' && 'Connecting to your node…'}
           {connection === 'online' && 'Trusted device — connected.'}
-          {connection === 'offline' && 'Can’t reach your node. If your home address changed, paste the new one below.'}
+          {connection === 'offline' && (
+            <>
+              Can not reach your node. If your home address changed, paste the new one in{' '}
+              <button type="button" onClick={openHomeAddress}>
+                Home address
+              </button>
+              .
+            </>
+          )}
           {connection === 'refused' && 'Your node no longer trusts this phone. At home, enroll it again.'}
         </p>
         {connection === 'refused' && (
           <button
+            type="button"
             onClick={() => {
               void enrollAgain();
             }}
@@ -212,23 +233,32 @@ export function DeviceView({
             Enroll this phone again
           </button>
         )}
-        <nav>
-          <button type="button" aria-pressed={page === 'home'} onClick={() => setPage('home')}>
-            Home
-          </button>{' '}
-          <button type="button" aria-pressed={page === 'friends'} onClick={openFriends}>
-            {waitingCount > 0 ? `Friends (${waitingCount})` : 'Friends'}
-          </button>
+        {/* The road screen has no addresses of its own, so its two pages are buttons, not links. */}
+        <nav aria-label="Main">
+          <ul>
+            <li>
+              <button type="button" aria-current={page === 'home' ? 'page' : undefined} onClick={() => setPage('home')}>
+                Home
+              </button>
+            </li>
+            <li>
+              <button type="button" aria-current={page === 'friends' ? 'page' : undefined} onClick={openFriends}>
+                {waitingCount > 0 ? `Friends (${waitingCount})` : 'Friends'}
+              </button>
+            </li>
+          </ul>
         </nav>
       </header>
       {page === 'friends' ? (
         <main>
+          <h1>Friends</h1>
           <RoadFriends
             gatewayUrl={gatewayUrl}
             keyPair={keyPair}
             connected={connection === 'online'}
             friends={friends}
             reload={reloadFriends}
+            onOpenHome={() => setPage('home')}
           >
             <HeldCodes
               held={held}
@@ -241,12 +271,19 @@ export function DeviceView({
         </main>
       ) : (
         <main>
+          <h1>Home</h1>
           <NewCa gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
           <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
           <AddFriend submit={addFriend} ownCodeText={myCodeText} />
           {myCode && <MyCode codeText={myCode.codeText} savedAt={myCode.savedAt} />}
           {/* The key makes the field show the address the screen switched to. */}
-          <ThisDevice key={gatewayUrl} defaultUrl={defaultGatewayUrl} onSaved={() => setSignInRound((n) => n + 1)} />
+          <ThisDevice
+            key={gatewayUrl}
+            defaultUrl={defaultGatewayUrl}
+            onSaved={() => setSignInRound((n) => n + 1)}
+            focus={focusHomeAddress}
+            onFocused={homeAddressFocused}
+          />
         </main>
       )}
     </>
@@ -396,7 +433,9 @@ function NewCa({ gatewayUrl, keyPair, connected }: { gatewayUrl: string; keyPair
           {new Date(cas!.overlapEndsAt!).toLocaleDateString()}. After that, this phone needs it to reach your node.
         </p>
       )}
-      <button onClick={() => saveCaFile(pem, fileName)}>Download the new CA</button>
+      <button type="button" onClick={() => saveCaFile(pem, fileName)}>
+        Download the new CA
+      </button>
       <CaInstallSteps fileName={fileName} />
       <p>After you install it, close this app fully and open it again.</p>
     </section>
@@ -461,7 +500,9 @@ function OpenServices({
   return (
     <section>
       <h2>Your services</h2>
-      {services === null && <p>Loading your services…</p>}
+      {services === null && (
+        <p>{connected ? 'Loading your services…' : 'Your services show here when this phone reaches your node.'}</p>
+      )}
       {services !== null && services.length === 0 && <p>No services to open.</p>}
       {services !== null && services.length > 0 && (
         <ul>

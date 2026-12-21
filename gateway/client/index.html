@@ -25,6 +25,47 @@
       dl dd small {
         color: #666;
       }
+      /* The main navigation and the breadcrumb sit on one line, and wrap on a narrow screen. */
+      header nav ul,
+      nav[aria-label='Breadcrumb'] ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25em 1.25em;
+        list-style: none;
+        padding: 0;
+      }
+      nav[aria-label='Breadcrumb'] ol {
+        column-gap: 0.5em;
+      }
+      nav[aria-label='Breadcrumb'] li + li::before {
+        content: '› ';
+      }
+      /* The page you are on, or the part that holds it. */
+      nav [aria-current='page'],
+      nav [aria-current='true'] {
+        font-weight: bold;
+      }
+      /* One field per line, with its label above it. */
+      label {
+        display: block;
+        margin-top: 0.75em;
+      }
+      /* Fields, pictures, and commands stay inside a narrow screen. */
+      input,
+      select,
+      textarea,
+      img {
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      pre {
+        overflow-x: auto;
+      }
+      /* A dialog keeps a line length that is easy to read, and a gap at the edge of a narrow screen. */
+      dialog {
+        box-sizing: border-box;
+        max-width: min(40em, calc(100% - 2em));
+      }
     </style>
   </head>
   <body>
