@@ -22,7 +22,7 @@ Your node can send you an email when something important changes. It sends one i
 - **Your node can not renew its Let's Encrypt certificate.** In the easy mode, the node renews the certificate 30 days before it runs out, and tries again each day. When a renewal starts to fail, the node emails you once, with the error and the date the current certificate stops working. It also calls your webhook, if you set one up. If renewal works again and later fails, you get another email.
 - **The old CA stops working in 3 days.** After you [replace the personal CA](../tls/README.md "tls"), the node emails you once if a friend or device does not have the new CA yet. The email lists them. You can then extend the overlap, and the node emails you again 3 days before the new end.
 
-You set up email in the dashboard Settings, under Recovery, with your own mail server details. Email is optional. A webhook is the other option (see [Network helpers](../net/README.md "net")).
+You set up email in the dashboard Settings, under Alerts, with your own mail server details. Email is optional. A webhook is the other option (see [Network helpers](../net/README.md "net")).
 
 <details>
 <summary>How it works</summary>

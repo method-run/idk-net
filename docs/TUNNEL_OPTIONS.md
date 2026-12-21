@@ -55,7 +55,7 @@ If you're going to use a tunnel, **prefer TCP-passthrough**.
 bore local 8443 --to bore.pub
 ```
 
-That prints a line like `connected to bore.pub, listening at bore.pub:34521`. Put `https://bore.pub:34521` in your Settings → Public Endpoint, and your node sends its new card to your friends.
+That prints a line like `connected to bore.pub, listening at bore.pub:34521`. In Settings, under Public address, choose Public IP or name. Put `bore.pub` in the Public IP or name field and `34521` in the Port field, and click Save address. Your node sends its new card to your friends.
 
 **Real caveat:** the assigned port changes every time you reconnect. If your laptop sleeps or bore restarts, you get a new port and your contact card is stale until you update it. Workable for testing or temporary use; painful for "set and forget." For a stable port, self-host `bore server` on a $5/month VPS (one-line install, official Docker image available).
 
@@ -76,7 +76,7 @@ HiddenServiceDir /var/lib/tor/idk-net/
 HiddenServicePort 443 127.0.0.1:8443
 ```
 
-After Tor reads the config, your `.onion` address appears in `/var/lib/tor/idk-net/hostname`. Put `https://yourlonghash.onion` in your Settings → Public Endpoint.
+After Tor reads the config, your `.onion` address appears in `/var/lib/tor/idk-net/hostname`. In Settings, under Public address, choose Public IP or name. Put `yourlonghash.onion` in the Public IP or name field and `443` in the Port field, and click Save address.
 
 **Real caveat:** latency. Tor circuits go through 3 hops by design; expect 2-5 seconds extra per request. Fine for guestbook-style social features and federation; less fine for anything you'd want to feel instant. Some networks block `.onion` resolution entirely (corporate WiFi, some ISPs), so peers in those environments can't reach you.
 
@@ -151,7 +151,7 @@ so they carry only your own browser, never your friends' nodes.
 
 1. The tunnel gives you a URL (or onion address). Copy it.
 2. Go to your node's admin Settings page (`https://localhost:8444/admin/settings`, or whatever you're using).
-3. Paste the tunnel URL into **Update Public Endpoint** and click Save.
+3. Under **Public address**, choose **Public IP or name**. Put the tunnel's name in the **Public IP or name** field and its port in the **Port** field, and click **Save address**.
 4. Your node sends its new contact card to your friends' nodes, so they use the tunnel URL instead of your home IP. A new friend gets the tunnel URL in your code.
 
 If you're using a TCP-passthrough tunnel (bore, Tor, frp in TCP mode), your peers' node CA pinning will still work and you're done. If you're using an HTTP-terminating tunnel (Cloudflare, Tailscale, localtunnel), the tunnel shows its own certificate, which your node CA did not sign. Your friends' nodes trust only your node CA, so their calls to you fail.

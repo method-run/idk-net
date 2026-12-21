@@ -41,7 +41,7 @@ Edit `.env` if you want to change the port (default is 8080):
 IDK_PORT=8080
 ```
 
-If port 8080 is already in use on your machine, pick a different port here. Remember to use your chosen port in all later steps (port forwarding, public endpoint).
+If port 8080 is already in use on your machine, pick a different port here. Remember to use your chosen port in all later steps (port forwarding, public address).
 
 ### 2. Build and start
 
@@ -74,27 +74,25 @@ All services should show "Up" and "(healthy)" for the databases.
 
 Open https://localhost:8444/admin/ in your browser. Click through the certificate warning. The node made the certificate itself.
 
-You'll see the **IDK-Net Setup** page. Create a password (minimum 8 characters). This password protects your node's admin panel — it's stored locally and never shared with peers.
+You'll see the **Welcome** page. Enter a name for your node (e.g., "alice-node" or "bob-home") and a password (minimum 8 characters). The name appears in your code and your contact card, and is how peers will see you. The password protects your node's admin panel — it's stored locally and never shared with peers.
 
-After setup, you'll be redirected to the admin dashboard.
+After setup, the **Settings** page opens.
 
-### 4. Set your nickname
+### 4. Change your node name, if you want
 
-Go to **Settings** (link in the navigation bar).
+You chose the node name in step 3. To change it, go to **Settings** (link in the navigation bar), find **Node name**, and click **Save name**.
 
-Enter a nickname for your node (e.g., "alice-node" or "bob-home") and click **Save Nickname**. This name appears in your code and your contact card, and is how peers will see you.
-
-## Part 2: Configure Your Public Endpoint
+## Part 2: Set Your Public Address
 
 Your node needs to be reachable from the internet so your friend's node can connect to it.
 
 ### 5. Find your public IP
 
-On the **Settings** page, click **Detect**. Your node asks public "what is my IP" services for its own address, and fills in the **Public IP** field. The answer is the same on every device, because your node asks, not your browser.
+On the **Settings** page, under **Public address**, choose **Public IP or name**, and click **Detect**. Your node asks public "what is my IP" services for its own address, and fills in the **Public IP or name** field. The answer is the same on every device, because your node asks, not your browser.
 
-If detection doesn't work, your node can't reach those services. Find your public IP by hand: on a computer at home, with any VPN off, search "what is my IP". Enter it in the **Public IP** field.
+If detection doesn't work, your node can't reach those services. Find your public IP by hand: on a computer at home, with any VPN off, search "what is my IP". Enter it in the **Public IP or name** field.
 
-Click **Save Endpoint**.
+Check that the **Port** field says 8443, and click **Save address**.
 
 ### 6. Set up port forwarding
 
@@ -123,7 +121,7 @@ cargo install bore-cli
 bore local 8443 --to bore.pub
 ```
 
-bore terminates TLS on its public endpoint and forwards plaintext to your local 8443, so the URL it gives you will already be an `https://...` address. Paste that URL into the **Public Endpoint** field in step 5. bore is open source (MIT) and self-hostable if you prefer not to use the public relay.
+bore terminates TLS on its public endpoint and forwards plaintext to your local 8443, so the URL it gives you will already be an `https://...` address. In step 5, put its name in the **Public IP or name** field and its port in the **Port** field. bore is open source (MIT) and self-hostable if you prefer not to use the public relay.
 
 ### 7. Verify reachability
 
@@ -145,9 +143,9 @@ On the **Home** page, find **My code**. It shows your code as a QR code, and as 
 IDK4:<node code>;https://203.0.113.45:8443;alice-node
 ```
 
-The node code is a hash of your node's two public keys. The address is your public endpoint.
+The node code is a hash of your node's two public keys. The address is your node's public address.
 
-**Check before sending:** Make sure the address is your public IP or name (not `localhost` or a private IP like `192.168.x.x`). If it's wrong, go back to step 5 and set your public endpoint.
+**Check before sending:** Make sure the address is your public IP or name (not `localhost` or a private IP like `192.168.x.x`). If it's wrong, go back to step 5 and set your public address.
 
 Click **Share my code**. On a phone, the share sheet opens with `Add me on idk-net: IDK4:...`. On a computer, the same text goes to your clipboard. Send it to your friend via any channel — text message, email, chat, etc. Your friend does the same and sends you their code.
 
@@ -155,7 +153,7 @@ A code that comes by message is only as trustworthy as the channel that carried 
 
 ### 9. Add your friend
 
-On the **Peers** page, find **Add a friend**.
+On the **Friends** page, find **Add a friend**.
 
 1. Paste your friend's whole message into the box, and click **Next**. The box finds the `IDK4:` part.
 2. Check the name and address in "Add \<name\> at \<address\>?".
@@ -163,17 +161,17 @@ On the **Peers** page, find **Add a friend**.
 
 Your node fetches your friend's contact card from the address, checks that it matches the node code, and sends a signed invite to your friend's node. If your friend's node can not be reached, or the card does not match, you see the error, and nothing is stored. Fix the problem, and add the code again.
 
-The peer then appears in your peer list with one of these statuses:
+Your friend then appears on the Friends page, in one of these lists:
 
-| Status | Meaning |
+| List | Meaning |
 |--------|---------|
-| **Invited** | Invite sent, waiting for them to add your code |
-| **Invite Failed** | Their node did not answer the invite (see below) |
-| **Trusted** | Mutual trust established — you can access each other's services |
+| **Waiting** | Invite sent, waiting for them to add your code |
+| **Waiting**, with "Waiting for \<name\>'s node" | Their node did not answer the invite (see below) |
+| **Friends** | Mutual trust established — you can access each other's services |
 
-**If the add or the invite fails:** verify that your friend's code has a public IP or name (not `localhost` or `192.168.x.x`), that their port forwarding is active, and that their software firewall allows incoming connections on the port. Try the reachability test from step 7 against their address. For **Invite Failed**, your node sends the invite again on its own, first after 1 minute, then with longer waits up to once a day. Click **Retry** to send it now, after they fix their setup.
+**If the add or the invite fails:** verify that your friend's code has a public IP or name (not `localhost` or `192.168.x.x`), that their port forwarding is active, and that their software firewall allows incoming connections on the port. Try the reachability test from step 7 against their address. When the row says "Waiting for \<name\>'s node", your node sends the invite again on its own, first after 1 minute, then with longer waits up to once a day. Click **Retry** to send it now, after they fix their setup.
 
-Once both people have added each other's code, the status shows **Trusted** on both sides.
+Once both people have added each other's code, each of you shows in the other's **Friends** list.
 
 ## Part 4: Test with Guestbook
 

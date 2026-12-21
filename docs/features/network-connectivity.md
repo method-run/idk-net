@@ -38,7 +38,7 @@ Your router must let friends' connections in. You can set up port forwarding on 
 
 `POST /identity/connectivity/check` and the Duck DNS save/check routes run a tick on demand ([routes.ts](../../gateway/server/src/identity/routes.ts)). Saving a new endpoint by hand in Settings also broadcasts the card.
 
-**Detect button.** The Settings "Detect" button calls `POST /identity/public-ip/detect`, which runs the same detection as step 1 and changes nothing ([routes.ts](../../gateway/server/src/identity/routes.ts)). It fills in the Public IP field, and the owner saves it. The node asks, not the browser, because the browser's address can differ: a phone may go out through iCloud Private Relay or a VPN.
+**Detect button.** The Settings "Detect" button calls `POST /identity/public-ip/detect`, which runs the same detection as step 1 and changes nothing ([routes.ts](../../gateway/server/src/identity/routes.ts)). It fills in the Public IP or name field, and the owner saves it. The node asks, not the browser, because the browser's address can differ: a phone may go out through iCloud Private Relay or a VPN.
 
 **UPnP.** The [UPnP sidecar](../../services/upnp/README.md "upnp-sidecar") runs [upnp-keepalive.mjs](../../scripts/upnp-keepalive.mjs) with `nat-upnp` (UPnP IGD only). It asks the router to forward `IDK_HTTPS_PORT` (default 8443) with a 1-hour lease, refreshes every 25 minutes, and removes the mapping on SIGINT/SIGTERM. It needs real LAN multicast, so it runs either as the Linux sidecar with `network_mode: host` (`docker compose --profile upnp up -d`) or as `npm run upnp` on the host. Docker Desktop on Mac and Windows runs containers in a VM, so host networking there does not see the real router. The script reports results only in its own log; the gateway does not know the UPnP state.
 
@@ -125,6 +125,9 @@ Your router must let friends' connections in. You can set up port forwarding on 
   - [x] Show the last check time and a "Check now" button ([Home.tsx](../../gateway/client/src/pages/Home.tsx))
   - [x] Show whether Duck DNS works, with a link to Settings ([Home.tsx](../../gateway/client/src/pages/Home.tsx))
   - [>] Give router-specific port-forwarding instructions in the app
+- [ ] Let the owner set the port that friends use
+  - [ ] Let the owner choose the port with a Duck DNS name. The node puts the port that it listens on in that address, so Settings shows no Port field for it.
+  - [ ] Tell the dashboard which port the node listens on, and which ports are for the home network only. Then Settings can show the real numbers, not the defaults of the Docker setup.
 - [ ] Test reachability from the internet
   - [ ] Add a "Test connectivity" button
   - [ ] Check reachability with an outside service (a public port checker or an idk-net echo service)

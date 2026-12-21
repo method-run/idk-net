@@ -77,11 +77,11 @@ The admin door<sup>[?](./glossary.md#admin-door "glossary")</sup> is safe becaus
 
 Open **`https://<your-node's-LAN-IP>:8444/admin/`** from a device on the same network. (On the node itself, `https://localhost:8444/admin/`.)
 
-Your browser warns you about the certificate. That's expected: the node made its own certificate at first boot, and your browser has never heard of it. Click through the warning. Teaching your devices to trust the node properly is planned; see [TLS certificates](../gateway/server/src/tls/README.md "tls").
+Your browser warns you about the certificate. That's expected: the node made its own certificate at first boot, and your browser has never heard of it. Click through the warning. Later, in Settings, under **How your devices trust your node**, you make your devices trust the node, so the warning stops. See [TLS certificates](../gateway/server/src/tls/README.md "tls").
 
-You'll land on the setup screen. **Pick an owner password.** This is the only password in the system; there are no accounts, no email, no recovery flow. If you lose it, you re-provision the node. Use a password manager.
+You land on the **Welcome** page. **Pick a node name and an owner password.** The password is the only password in the system; there are no accounts, no email, no recovery flow. If you lose it, you re-provision the node. Use a password manager.
 
-Then set a **nickname** in Settings. It's what your friends see next to your posts. It is cosmetic and not a security boundary — anyone can call themselves anything. Your real identity is the key pair, below.
+The node name is what your friends see next to your posts. You can change it later in Settings, under **Node name**. It is cosmetic and not a security boundary — anyone can call themselves anything. Your real identity is the key pair, below.
 
 ---
 
@@ -107,24 +107,23 @@ Your code is public information — there's no secret in it — but it's also th
 
 Both people add each other's code. In person, scan each other's QR codes. Far away, tap **Share my code** and send the message in any chat app.
 
-**You:** Peers → **Add a friend** → **Scan their code**, or paste their message. Check the name and address, then tap **Add friend**.
+**You:** **Friends** → **Add a friend** → **Scan their code**, or paste their message. Check the name and address, then tap **Add friend**.
 
 Your node fetches their card from their node, checks it against the code, and sends them an invite. Their node must be online and reachable. If it is not, you see the error, and nothing is stored. Try again later.
 
 **Them:** the same steps with your code.
 
-When the second person adds the first, both nodes show each other as **trusted**. Nobody accepts anything: each person shows trust by adding the other's code.
+When the second person adds the first, both nodes show each other under **Friends**. Nobody accepts anything: each person shows trust by adding the other's code.
 
-### What the peer statuses mean
+### What the lists on the Friends page mean
 
-| Status | Meaning | What to do |
+| List | Meaning | What to do |
 | --- | --- | --- |
-| `invited` | You added their code; they haven't added yours yet. | Show or send them your code. |
-| `trusted` | Mutual. You can reach each other's services. | Nothing. |
-| `blocked` | You cut them off. Their requests are refused. | Unblock to restore. |
-| `invite_failed` | Their node did not answer the invite. | Their endpoint is wrong or unreachable — see section 8. Your node tries again on its own; click **Retry** to try now. |
+| **Friends** | You added each other. You can reach each other's services. | Nothing. |
+| **Waiting** | You added their code. They did not add yours yet, or their node did not answer the invite. | Show or send them your code. If the row has a **Retry** button, their node did not answer: their address is wrong or unreachable — see section 8. Your node tries again on its own. Click **Retry** to try now. |
+| **Blocked** | You cut them off. Their requests are refused. | Click **Unblock** to undo it. |
 
-An add that fails, or `invite_failed`, is almost always a reachability problem, not a crypto problem. Nine times in ten it's a router that isn't forwarding 8443.
+An add that fails, or an invite that their node does not answer, is almost always a reachability problem, not a crypto problem. Nine times in ten it's a router that isn't forwarding 8443.
 
 ### Blocking
 
@@ -172,7 +171,7 @@ Revoke a portable device's trusted status at any time under Trusted devices. See
 
 Sections 2–6 need nothing from your router. Peering with someone on a *different* network does.
 
-**The baseline:** reserve your node's local IP on your router (DHCP reservation), forward TCP **8443** to that IP, then set Settings → **Public Endpoint** to `https://<your-public-IP>:8443`. Changing it re-broadcasts your updated contact card to every trusted peer automatically, so they don't go stale.
+**The baseline:** reserve your node's local IP on your router (DHCP reservation), forward TCP **8443** to that IP, then set Settings → **Public address** to your public IP and port 8443. Changing it re-broadcasts your updated contact card to every trusted peer automatically, so they don't go stale.
 
 Everything past that point is **optional and opt-in** — the node works fully without any of it:
 
@@ -230,9 +229,9 @@ You'll come back to a fresh node with a new hash domain, and you'll need to re-p
 
 **"I'm on 8444 and getting nothing."** `docker compose ps` — is the gateway up? Are you using the node's LAN IP rather than `localhost` from a different machine?
 
-**"My invite failed."** Their node isn't reachable at the endpoint in their card. Have them confirm port 8443 is forwarded and their Public Endpoint is right. From your node, `curl -k https://<their-endpoint>/info` should answer. The doors accept only a post-quantum hybrid key exchange, so use a `curl` with OpenSSL 3.5 or newer. On a Mac, that is Homebrew's `curl`, not the built-in one.
+**"My invite failed."** Their node isn't reachable at the endpoint in their card. Have them confirm port 8443 is forwarded and their public address in Settings is right. From your node, `curl -k https://<their-endpoint>/info` should answer. The doors accept only a post-quantum hybrid key exchange, so use a `curl` with OpenSSL 3.5 or newer. On a Mac, that is Homebrew's `curl`, not the built-in one.
 
-**"A peer says my endpoint is stale."** Update Public Endpoint in Settings — that alone re-broadcasts your card to every trusted peer.
+**"A peer says my endpoint is stale."** Save your public address in Settings again — that alone re-broadcasts your card to every trusted peer.
 
 **"My server's local IP changed."** This happens when the router gives the server a new local IP, usually because it has no DHCP reservation. Reserve the new IP on the router, then:
 

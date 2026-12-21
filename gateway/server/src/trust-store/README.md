@@ -102,6 +102,6 @@ The card fetch has no certificate check, because the node code checks the card. 
 ## Tasks
 
 - [x] Require an owner session for all trust-store changes over HTTP ([routes.ts](routes.ts), `requireSessionJson` on `/peers/*`)
-- [x] Send the invite to the friend's node from the road screen too, with the same code as the Peers page ([invite.ts](invite.ts))
+- [x] Send the invite to the friend's node from the road screen too, with the same code as the Friends page ([invite.ts](invite.ts))
 - [x] Unblock gives back the status from before the block, so an invited friend does not become trusted ([routes.ts](routes.ts))
 - [ ] Refuse a new friend whose hash equals the hash of a friend already in the store. The hash is 8 hex characters, and an app's permanent name is built from it (see [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon"))
