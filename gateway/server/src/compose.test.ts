@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from 'vitest';
 import { parse } from 'yaml';
+import { FRIEND_CALLS_AT_ONCE } from './proxy/egress-limits.js';
 
 // The node's Docker layout, read from the compose file that runs it. A live check that the
 // apps really can not connect is scripts/check-db-isolation.sh (npm run test:isolation).
@@ -69,4 +70,28 @@ test('the apps DNS answers .idknet names and refuses every other name, and forwa
   expect(code).not.toMatch(/\bforward\b/);
   expect(code).toMatch(/^idknet \{[\s\S]*?answer "\{\{ \.Name \}\} 60 IN A \{\$IDK_APPS_GATEWAY_IP\}"/m);
   expect(code).toMatch(/^\. \{\s*template ANY ANY \{\s*rcode REFUSED\s*\}/m);
+});
+
+// The rule in dns/Corefile that answers a one-label name, such as app-social.
+const ONE_LABEL_RULE = /template ANY ANY \{\s*match "\^\[\^\.\]\+\\\.\$"\s*rcode NXDOMAIN\s*fallthrough\s*\}/;
+
+test('the node DNS answers a one-label name itself, with no forward', () => {
+  const corefile = readFileSync(new URL('../../../dns/Corefile', import.meta.url), 'utf8');
+  const root = corefile.replace(/#.*$/gm, '').match(/^\. \{([\s\S]*?)^\}/m)?.[1] ?? '';
+
+  // CoreDNS runs template before forward whatever the order in the file, and fallthrough
+  // sends every other name on to forward.
+  expect(root).toMatch(ONE_LABEL_RULE);
+  expect(root).toMatch(/\bforward\b/);
+});
+
+test('GoToSocial opens no more calls to one friend than the egress door lets run at once', () => {
+  const gts = parse(
+    readFileSync(new URL('../../../services/gotosocial/docker-compose.yml', import.meta.url), 'utf8'),
+  ) as {
+    services: { gotosocial: { environment: string[] } };
+  };
+  const setting = gts.services.gotosocial.environment.find((e) => e.startsWith('GTS_HTTP_CLIENT_MAX_CONNS_PER_HOST='));
+
+  expect(Number(setting?.split('=')[1])).toBeLessThanOrEqual(FRIEND_CALLS_AT_ONCE);
 });

@@ -45,3 +45,6 @@ playwright-report/
 _site/
 # idk-plans progress note (fix and serve write it)
 PROGRESS.md
+
+# Worktrees that Claude Code makes for agents.
+.claude/worktrees/

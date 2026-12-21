@@ -12,6 +12,14 @@ idknet {
 }
 
 . {
+    # A name with one label, such as app-social, is a container name. Docker answers it
+    # before it asks this server, so it gets here only when no such container runs. Say
+    # "no such name", and never send it out to public DNS.
+    template ANY ANY {
+        match "^[^.]+\.$"
+        rcode NXDOMAIN
+        fallthrough
+    }
     forward . 127.0.0.11 8.8.8.8 8.8.4.4
     log
 }

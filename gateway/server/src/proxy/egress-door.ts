@@ -3,7 +3,8 @@
 // such as social.<friendhash>.idknet, and the apps DNS answers with this door. The door
 // first checks who connects: only a registered app with egress "peers" gets past. Then it
 // shows a certificate for the friend, signed by the personal CA, which the app trusts from
-// its CA file. Then the outbound relay signs the call and sends it to the friend.
+// its CA file. Then the door checks the limits (egress-limits.ts), the outbound relay
+// signs the call and sends it to the friend, and the door logs one line for the call.
 // See "Slice 5" on docs/features/mastodon.md.
 
 import { X509Certificate } from 'node:crypto';
@@ -16,6 +17,7 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { FriendLeaf, IdentityService } from '../identity/service.js';
 import { DOOR_TLS_OPTIONS } from '../tls/policy.js';
 import { parseIdknetHost } from './idknet-host.js';
+import { createEgressLimits, type EgressLimits } from './egress-limits.js';
 import { relayToFriend } from './outbound.js';
 
 // The apps' compose files give each app this alias on the apps network (app-<name>), so
@@ -29,6 +31,14 @@ const LEAF_RENEW_BEFORE_MS = 30 * 24 * 60 * 60 * 1000;
 // stops calling out within seconds, but long enough that a burst of deliveries costs one
 // database read and one lookup per app.
 const CALLER_CACHE_MS = 5_000;
+
+// An app must send a whole request in this time once it has a place. Without it, an app
+// that sends its body slowly holds a place for the friend for as long as it likes: Fastify
+// turns off Node's own timeout. The relay's own 30 s timeout starts after the body arrives.
+const REQUEST_TIMEOUT_MS = 60_000;
+
+// The seconds an app waits after a 503 for a busy friend. A call to a friend takes a second or two.
+const FRIEND_BUSY_RETRY_AFTER_S = 1;
 
 // Docker's answer when no running container has the name: the app is not running.
 const NOT_FOUND_CODES = new Set(['ENOTFOUND', 'ENODATA']);
@@ -47,6 +57,33 @@ export interface EgressDoorOptions {
   lookupApp?: (name: string) => Promise<string[]>;
   /** Sends an accepted call to the friend. Default: relayToFriend. Tests replace it. */
   relay?: typeof relayToFriend;
+  /** The calls each app and each friend may make. Default: createEgressLimits(). */
+  limits?: EgressLimits;
+  /** Writes one line for each call. Default: the door's log, at info. Tests replace it. */
+  logCall?: (call: EgressCall) => void;
+  /** How long an app may take to send a whole request. Default: REQUEST_TIMEOUT_MS. */
+  requestTimeoutMs?: number;
+}
+
+/** Why the door did not relay a call. */
+export type EgressRefusal = 'name' | 'path' | 'caller' | 'caller-check' | 'busy' | 'rate';
+
+/** One call through the door, as the log shows it. */
+export interface EgressCall {
+  /** The app that called, or null when the door refused it before it knew. */
+  app: string | null;
+  /** The friend's hash, from the TLS name the app asked for. */
+  friend: string | null;
+  method: string;
+  /** The path, with no query: a query can hold data that the log must not keep. */
+  path: string;
+  /** The status the door sent, or null when the app hung up first. */
+  status: number | null;
+  /** Why the door did not relay the call. Absent for a relayed call. */
+  refused?: EgressRefusal;
+  /** True when the app hung up before the answer was sent. */
+  aborted?: boolean;
+  ms: number;
 }
 
 export interface EgressDoor {
@@ -96,9 +133,9 @@ function _plainIpv4(address: string | undefined): string {
 
 /**
  * Build the egress door. It checks the caller when a connection opens, picks a
- * certificate for each friend by the name the app asks for, checks the caller and the
- * name again on each request, and relays the call. The entry point listens on the
- * gateway's apps address, port 443.
+ * certificate for each friend by the name the app asks for, checks the caller, the name,
+ * and the limits on each request, relays the call, and logs it. The entry point listens
+ * on the gateway's apps address, port 443.
  *
  * @complexity O(1) per request with a warm cache; O(s) lookups every few seconds, where s is the number of apps that may call out
  */
@@ -106,6 +143,9 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
   const { ownHashDomain, identityService, trustStoreDb, servicesDb } = options;
   const lookupApp = options.lookupApp ?? _lookupAppAlias;
   const relay = options.relay ?? relayToFriend;
+  const limits = options.limits ?? createEgressLimits();
+  const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+  const logCall = options.logCall ?? ((entry: EgressCall) => app.log.info({ egress: entry }, 'egress door: call'));
   const appRange = new BlockList();
   appRange.addSubnet(options.appRange.address, options.appRange.prefix, 'ipv4');
 
@@ -197,8 +237,10 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
   }
 
   const app: FastifyInstance = Fastify({
-    // Warnings only: a call that fails to reach a friend shows in the gateway's log.
-    logger: { level: 'warn' },
+    // One line for each call (logCall), plus warnings. Fastify's own request lines are off,
+    // because they would log the query; the error handler below logs errors instead.
+    logger: { level: 'info' },
+    disableRequestLogging: true,
     https: {
       ...DOOR_TLS_OPTIONS,
       // A name with no trusted friend gets no certificate, so the connection fails.
@@ -211,35 +253,112 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
     },
   });
 
+  // With request logging off, Fastify no longer logs a failed relay. Log the error with no
+  // request, so the query stays out of the log.
+  app.setErrorHandler((err, _request, reply) => {
+    app.log.error({ err }, 'egress door: the relay failed');
+    return reply.status(500).send({ error: 'The relay failed' });
+  });
+
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     const host = request.headers.host ?? '';
     const target = parseIdknetHost(host);
     const servername = (request.raw.socket as { servername?: string }).servername;
     const named = servername ? parseIdknetHost(servername) : null;
+    const call: { app: string | null; refused?: EgressRefusal } = { app: null };
+
+    // One line when the call ends, also when the app hangs up first.
+    reply.raw.once('close', () => {
+      const finished = reply.raw.writableFinished;
+      logCall({
+        app: call.app,
+        friend: named?.hashDomain ?? null,
+        method: request.method,
+        path: request.url.split('?')[0],
+        status: finished ? reply.statusCode : null,
+        ...(call.refused ? { refused: call.refused } : {}),
+        ...(finished ? {} : { aborted: true }),
+        ms: Math.round(reply.elapsedTime),
+      });
+    });
 
     // The certificate was picked for the TLS name. A call for another name on the same
     // connection would reach a friend the certificate does not name.
     if (!target?.service || target.hashDomain !== named?.hashDomain || target.service !== named.service) {
+      call.refused = 'name';
       return reply.status(421).send({ error: 'The name does not match the connection' });
     }
 
     // Only a path: never a full URL or `*`, which could name another place.
     if (!request.url.startsWith('/')) {
+      call.refused = 'path';
       return reply.status(400).send({ error: 'The request target must be a path' });
     }
 
     // Again on each request: an app you turn off stops within seconds, even on an open connection.
     try {
-      if (!(await callerApp(request.ip))) {
-        return reply.status(403).send({ error: 'Only an app with egress to friends may call out' });
-      }
+      call.app = await callerApp(request.ip);
     } catch (err) {
+      call.refused = 'caller-check';
       request.log.warn({ err }, 'egress door: could not check the caller');
       return reply.status(503).send({ error: 'The door could not check the caller. Try again.' });
     }
 
+    if (!call.app) {
+      call.refused = 'caller';
+      return reply.status(403).send({ error: 'Only an app with egress to friends may call out' });
+    }
+
+    const refusal = startCallWithinLimits(call.app, target.hashDomain, request, reply);
+
+    if (refusal) {
+      call.refused = refusal;
+      return reply;
+    }
+
     return relay(request, reply, target, { trustStoreDb, identityService });
   });
+
+  /**
+   * Take a place for a call, or answer 503 or 429. The place is free again when the
+   * answer is sent or the app hangs up, not when the relay returns: until then the door
+   * holds the answer in memory. A refused call does not count against the app's minute.
+   * A request that is not whole in time loses its connection, and so its place.
+   *
+   * @complexity O(1)
+   */
+  function startCallWithinLimits(
+    caller: string,
+    friend: string,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): EgressRefusal | null {
+    const release = limits.tryStartCall(friend);
+
+    if (!release) {
+      reply.header('retry-after', String(FRIEND_BUSY_RETRY_AFTER_S));
+      reply.status(503).send({ error: 'Too many calls to this friend run at once. Try again.' });
+      return 'busy';
+    }
+
+    const waitMs = limits.waitBeforeCall(caller);
+
+    if (waitMs > 0) {
+      release();
+      reply.header('retry-after', String(Math.ceil(waitMs / 1000)));
+      reply.status(429).send({ error: 'This app sent too many calls to friends. Try again later.' });
+      return 'rate';
+    }
+
+    const timer = setTimeout(() => {
+      if (!request.raw.complete) request.raw.socket.destroy();
+    }, requestTimeoutMs);
+    reply.raw.once('close', () => {
+      clearTimeout(timer);
+      release();
+    });
+    return null;
+  }
 
   // The caller check runs when a connection opens, before TLS starts: a container that is
   // not an app never learns which names have a certificate, so it can not learn who your

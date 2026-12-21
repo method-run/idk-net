@@ -1,12 +1,14 @@
 import { X509Certificate } from 'node:crypto';
 import { request } from 'node:https';
 import { connect } from 'node:tls';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { crossSignCa, generateCa, signLeaf } from '../tls/custom-ca.js';
 import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { Service } from '../db/services-db.js';
-import { buildEgressDoor, _test, type EgressDoor } from './egress-door.js';
+import { buildEgressDoor, _test, type EgressCall, type EgressDoor } from './egress-door.js';
+import { createEgressLimits, type EgressLimits } from './egress-limits.js';
 
 const OWN = 'aaaa1111';
 const FRIEND = 'bbbb2222';
@@ -48,6 +50,12 @@ interface DoorSetup {
   lookupFails?: boolean;
   friends?: Record<string, string>;
   overlapPem?: string;
+  limits?: EgressLimits;
+  /** Runs inside the relay, before it answers. */
+  duringRelay?: () => Promise<void>;
+  /** The relay reads the body first, as the real one does. */
+  relayReadsBody?: boolean;
+  requestTimeoutMs?: number;
 }
 
 async function startDoor(setup: DoorSetup = {}) {
@@ -69,7 +77,17 @@ async function startDoor(setup: DoorSetup = {}) {
   const trustStoreDb = {
     getPeerByHashDomain: async (hash: string) => (friends[hash] ? { hashDomain: hash, status: friends[hash] } : null),
   } as unknown as TrustStoreDb;
-  const relay = vi.fn(async (_request, reply, _target) => reply.send({ relayed: true }));
+  const relay = vi.fn(async (request: FastifyRequest, reply: FastifyReply, _target) => {
+    if (setup.relayReadsBody) {
+      for await (const _chunk of request.raw) {
+        // read it all, as readRelayBody does
+      }
+    }
+
+    await setup.duringRelay?.();
+    return reply.send({ relayed: true });
+  });
+  const logged: EgressCall[] = [];
 
   const started = buildEgressDoor({
     ownHashDomain: OWN,
@@ -83,10 +101,13 @@ async function startDoor(setup: DoorSetup = {}) {
       return name === 'social' ? (setup.appAddresses ?? ['127.0.0.1']) : [];
     },
     relay,
+    limits: setup.limits,
+    logCall: (entry) => logged.push(entry),
+    requestTimeoutMs: setup.requestTimeoutMs,
   });
   door = started;
   await started.listen(0, '127.0.0.1');
-  return { port: started.port(), relay, friends, signFriendLeaf };
+  return { port: started.port(), relay, friends, signFriendLeaf, logged };
 }
 
 // A call as an app makes it: TLS name and Host are the same, and the app trusts only the CA.
@@ -277,4 +298,102 @@ test('with no overlap, an app that trusts only an old CA can not connect', async
 test('an address wrapped as IPv6 is read as IPv4', () => {
   expect(_test.plainIpv4('::ffff:10.10.100.130')).toBe('10.10.100.130');
   expect(_test.plainIpv4('10.10.100.130')).toBe('10.10.100.130');
+});
+
+test('an app that sends too many calls in a minute gets 429, with the seconds to wait', async () => {
+  const { port, relay, logged } = await startDoor({ limits: createEgressLimits({ callsPerMinute: 2, now: () => 0 }) });
+  const name = `social.${FRIEND}.idknet`;
+
+  expect((await call(port, name)).status).toBe(200);
+  expect((await call(port, name)).status).toBe(200);
+
+  const answer = await rawCall(port, name, `GET /inbox HTTP/1.1\r\nHost: ${name}\r\nConnection: close\r\n\r\n`);
+  expect(answer).toMatch(/^HTTP\/1\.1 429/);
+  expect(answer).toMatch(/retry-after: 60\r\n/i);
+  expect(relay).toHaveBeenCalledTimes(2);
+  await vi.waitFor(() => expect(logged[2]).toMatchObject({ app: 'social', status: 429, refused: 'rate' }));
+});
+
+test('too many calls to one friend at once get 503 with Retry-After, and do not use up the minute', async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const { port, relay, logged } = await startDoor({
+    limits: createEgressLimits({ friendCallsAtOnce: 1, callsPerMinute: 2 }),
+    duringRelay: () => held,
+  });
+  const name = `social.${FRIEND}.idknet`;
+  const first = call(port, name);
+
+  await vi.waitFor(() => expect(relay).toHaveBeenCalledTimes(1));
+  const busy = await rawCall(port, name, `GET /inbox HTTP/1.1\r\nHost: ${name}\r\nConnection: close\r\n\r\n`);
+  expect(busy).toMatch(/^HTTP\/1\.1 503/);
+  expect(busy).toMatch(/retry-after: 1\r\n/i);
+  await vi.waitFor(() => expect(logged.some((l) => l.refused === 'busy')).toBe(true));
+
+  release();
+  expect((await first).status).toBe(200);
+  // The busy call did not count: the second of two calls in the minute still goes.
+  expect((await call(port, name)).status).toBe(200);
+});
+
+test('a relay that fails frees its place, and the error is logged with no query', async () => {
+  const limits = createEgressLimits({ friendCallsAtOnce: 1 });
+  const { port, relay } = await startDoor({ limits });
+  relay.mockRejectedValueOnce(new Error('friend went away'));
+  const name = `social.${FRIEND}.idknet`;
+
+  expect((await call(port, name)).status).toBe(500);
+  expect((await call(port, name)).status).toBe(200);
+});
+
+test('an app that sends its body too slowly is cut off, and frees its place', async () => {
+  const { port, relay } = await startDoor({
+    limits: createEgressLimits({ friendCallsAtOnce: 1 }),
+    requestTimeoutMs: 300,
+    relayReadsBody: true,
+  });
+  const name = `social.${FRIEND}.idknet`;
+
+  // Promise 10 bytes and send 2: the door waits for the rest, then gives up.
+  const stalled = rawCall(port, name, `POST /inbox HTTP/1.1\r\nHost: ${name}\r\nContent-Length: 10\r\n\r\nab`);
+  await vi.waitFor(() => expect(relay).toHaveBeenCalledTimes(1));
+  expect(await stalled).toBe('');
+
+  expect((await call(port, name)).status).toBe(200);
+});
+
+test('the door logs one line for each call: the app, the friend, the method, the path with no query, and the status', async () => {
+  const { port, logged } = await startDoor({ friends: { [FRIEND]: 'trusted', [STRANGER]: 'trusted' } });
+
+  await call(port, `social.${FRIEND}.idknet`, undefined, '/users/bao/inbox?token=secret');
+  await call(port, `social.${FRIEND}.idknet`, `social.${STRANGER}.idknet`);
+
+  await vi.waitFor(() => expect(logged).toHaveLength(2));
+  expect(logged[0]).toEqual({
+    app: 'social',
+    friend: FRIEND,
+    method: 'GET',
+    path: '/users/bao/inbox',
+    status: 200,
+    ms: expect.any(Number),
+  });
+  expect(logged[1]).toMatchObject({ app: null, friend: FRIEND, status: 421, refused: 'name' });
+  expect(JSON.stringify(logged)).not.toContain('secret');
+});
+
+test('a call that the app hangs up on still gets a line, marked aborted', async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const { port, relay, logged } = await startDoor({ duringRelay: () => held });
+  const name = `social.${FRIEND}.idknet`;
+  const socket = connect({ host: '127.0.0.1', port, servername: name, ca: ca.certPem }, () =>
+    socket.write(`GET /inbox HTTP/1.1\r\nHost: ${name}\r\n\r\n`),
+  );
+  socket.on('error', () => undefined);
+
+  await vi.waitFor(() => expect(relay).toHaveBeenCalledTimes(1));
+  socket.destroy();
+
+  await vi.waitFor(() => expect(logged[0]).toMatchObject({ app: 'social', status: null, aborted: true }));
+  release();
 });

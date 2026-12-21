@@ -14,6 +14,8 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/coverage/**',
       '.worktrees/**',
+      // Worktrees that Claude Code makes for agents. Each is a whole checkout, linted on its own.
+      '.claude/worktrees/**',
       // Local-only folders: the Obsidian vault settings and the built docs site.
       '.obsidian/**',
       '_site/**',
