@@ -5,8 +5,10 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ to, params, children }: { to: string; params?: { name: string }; children: ReactNode }) => (
-    <a href={params ? to.replace('$name', params.name) : to}>{children}</a>
+  Link: ({ to, params, children, ...rest }: { to: string; params?: { name: string }; children: ReactNode }) => (
+    <a href={params ? to.replace('$name', params.name) : to} {...rest}>
+      {children}
+    </a>
   ),
 }));
 
@@ -42,15 +44,15 @@ test('lists the services with an Open link for an enabled path service', async (
   fetchMock.mockResolvedValueOnce(res([guestbook]));
   render(<Services />);
   expect(await screen.findByText('guestbook')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/guestbook/');
+  expect(screen.getByRole('link', { name: 'Open guestbook' })).toHaveAttribute('href', '/guestbook/');
 });
 
 test('a service that is off shows no Open link', async () => {
   fetchMock.mockResolvedValueOnce(res([{ ...guestbook, enabled: false }]));
   render(<Services />);
   await screen.findByText('guestbook');
-  expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Turn on' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /^Open/ })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Turn on guestbook' })).toBeInTheDocument();
 });
 
 test('adding a service posts it and reloads the list', async () => {
@@ -116,8 +118,14 @@ test('a service reached by name opens at its .idknet name, and GoToSocial links 
   fetchMock.mockResolvedValueOnce(res([social]));
   fetchMock.mockResolvedValueOnce(res(setupInfo));
   render(<Services />);
-  expect(await screen.findByRole('link', { name: 'Open' })).toHaveAttribute('href', 'https://social.abcd1234.idknet/');
-  expect(screen.getByRole('link', { name: 'Setup' })).toHaveAttribute('href', '/services/social/setup');
+  expect(await screen.findByRole('link', { name: 'Open social' })).toHaveAttribute(
+    'href',
+    'https://social.abcd1234.idknet/',
+  );
+  expect(screen.getByRole('link', { name: 'Set up and back up social' })).toHaveAttribute(
+    'href',
+    '/services/social/setup',
+  );
 });
 
 test('the add section offers GoToSocial', async () => {
@@ -135,7 +143,7 @@ test('removing GoToSocial asks the node to remove it with its web client', async
   render(<Services />);
   await screen.findByText('social');
 
-  await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Remove social' }));
 
   await screen.findByText('No services yet.');
   const deletes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => url);
@@ -149,8 +157,8 @@ test('GoToSocial and its web client show as one app, with a link to each', async
   await screen.findByText('social');
 
   expect(screen.queryByText('social-web')).toBeNull();
-  expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1);
-  expect(screen.getAllByRole('link', { name: 'Open' }).map((a) => a.getAttribute('href'))).toEqual([
+  expect(screen.getAllByRole('button', { name: /^Remove/ })).toHaveLength(1);
+  expect(screen.getAllByRole('link', { name: /^Open/ }).map((a) => a.getAttribute('href'))).toEqual([
     'https://social.abcd1234.idknet/',
     'https://social-web.abcd1234.idknet/',
   ]);
@@ -165,7 +173,7 @@ test('turning off GoToSocial turns off its web client too', async () => {
   render(<Services />);
   await screen.findByText('social');
 
-  await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Turn off social' }));
 
   await screen.findByText('No services yet.');
   const puts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT');
@@ -182,7 +190,7 @@ test('if the web client does not turn off, the page says so', async () => {
   render(<Services />);
   await screen.findByText('social');
 
-  await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Turn off social' }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not turn the web client of social off');
 });
@@ -193,7 +201,7 @@ test('the web client shows as off when the app is on and the client is off', asy
   render(<Services />);
   await screen.findByText('social');
 
-  expect(screen.getAllByRole('link', { name: 'Open' })).toHaveLength(1);
+  expect(screen.getAllByRole('link', { name: /^Open/ })).toHaveLength(1);
   expect(screen.getByText(/Web client:/)).toHaveTextContent('Web client: (off)');
 });
 
@@ -203,7 +211,7 @@ test('a web client that belongs to no app shows as its own row, even with a matc
   render(<Services />);
 
   expect(await screen.findByText('social-web')).toBeInTheDocument();
-  expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2);
+  expect(screen.getAllByRole('button', { name: /^Remove/ })).toHaveLength(2);
 });
 
 test('turning GoToSocial on turns its web client on too', async () => {
@@ -218,7 +226,7 @@ test('turning GoToSocial on turns its web client on too', async () => {
   render(<Services />);
   await screen.findByText('social');
 
-  await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Turn on social' }));
 
   const puts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT');
   expect(puts.map(([, init]) => JSON.parse(init.body))).toEqual([{ enabled: true }, { enabled: true }]);

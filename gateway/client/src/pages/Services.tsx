@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useTitle } from '../hooks/useTitle.ts';
 import { appsUrl, serviceHost, type SetupInfo } from '../lib/gotosocial-setup.ts';
+import { rowLabel } from '../lib/row-label.ts';
+import { PageLoading } from './PageLoading.tsx';
 
 type ServiceTier = 'first-party' | 'byo' | 'managed';
 type ServiceExposure = 'path' | 'dedicated-port' | 'host';
@@ -75,9 +77,21 @@ function WebClientLink({ client, appOn, setupInfo }: { client: Service; appOn: b
   );
 }
 
+/**
+ * The ids that name the links and buttons in a service's row, so a screen reader says
+ * "Remove photos".
+ *
+ * @complexity O(1)
+ */
+function serviceRow(service: Service) {
+  return rowLabel('service', service.id);
+}
+
 export function Services() {
   const [services, setServices] = useState<Service[]>([]);
   const [error, setError] = useState('');
+  // Shown next to Add, so the reason is in view where you clicked.
+  const [addError, setAddError] = useState('');
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState('');
   const [tier, setTier] = useState<ServiceTier>('byo');
@@ -102,10 +116,10 @@ export function Services() {
           if (info.ok) setSetupInfo(await info.json());
         }
       } else {
-        setError('Could not load services');
+        setError('Could not load your services.');
       }
     } catch {
-      setError('Could not load services');
+      setError('Could not load your services.');
     } finally {
       setLoading(false);
     }
@@ -117,7 +131,7 @@ export function Services() {
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
+    setAddError('');
 
     const res = await fetch('/services', {
       method: 'POST',
@@ -127,7 +141,7 @@ export function Services() {
 
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      setError(data.error || 'Could not add the service');
+      setAddError(data.error || 'Could not add the service.');
       return;
     }
 
@@ -154,7 +168,7 @@ export function Services() {
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         const what = target === client ? `the web client of ${service.name}` : target.name;
-        setError(data.error || `Could not turn ${what} ${verb}`);
+        setError(data.error || `Could not turn ${what} ${verb}.`);
         break;
       }
     }
@@ -180,7 +194,7 @@ export function Services() {
 
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      setError(data.error || 'Could not remove the service');
+      setError(data.error || 'Could not remove the service.');
     }
 
     await fetchServices();
@@ -189,114 +203,133 @@ export function Services() {
   const webClients = webClientsByApp(services);
   const pairedIds = new Set([...webClients.values()].map((c) => c.id));
 
-  if (loading) {
-    return (
-      <>
-        <h2>Services</h2>
-        <p role="status">Loading…</p>
-      </>
-    );
-  }
+  if (loading) return <PageLoading title="Services" />;
 
   return (
     <>
-      <h2>Services</h2>
-
-      <p>
-        The services your node offers. A change to a service at a path takes effect the next time the node restarts. An
-        app reached by name, such as GoToSocial, works at once.
-      </p>
+      <h1>Services</h1>
 
       {error && <p role="alert">{error}</p>}
 
-      {services.length === 0 ? (
-        <p>No services yet.</p>
-      ) : (
+      <section>
+        <h2>Your services</h2>
+        <p>
+          The services your node offers. A change to a service at a path takes effect the next time the node restarts.
+          An app reached by name, such as GoToSocial, works at once.
+        </p>
+        {services.length === 0 ? (
+          <p>No services yet.</p>
+        ) : (
+          <ul>
+            {services
+              .filter((s) => !pairedIds.has(s.id))
+              .map((s) => (
+                <li key={s.id}>
+                  <strong id={serviceRow(s).nameId}>{s.name}</strong> <small>{TIER_LABELS[s.tier]}</small>{' '}
+                  {!s.enabled && <small>(off)</small>}
+                  <br />
+                  <code>{s.upstreamUrl}</code>{' '}
+                  {s.enabled && s.exposure === 'path' && (
+                    <a
+                      href={`/${s.name}/`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      {...serviceRow(s).control('open')}
+                    >
+                      Open
+                    </a>
+                  )}
+                  {s.enabled && s.exposure === 'host' && setupInfo?.hashDomain && (
+                    <a
+                      href={appsUrl(serviceHost(s.name, setupInfo.hashDomain), setupInfo.appsPort)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      {...serviceRow(s).control('open')}
+                    >
+                      Open
+                    </a>
+                  )}{' '}
+                  {s.app === 'gotosocial' && (
+                    <Link to="/services/$name/setup" params={{ name: s.name }} {...serviceRow(s).control('setup')}>
+                      Set up and back up
+                    </Link>
+                  )}
+                  {webClients.get(s.id) && (
+                    <WebClientLink client={webClients.get(s.id)!} appOn={s.enabled} setupInfo={setupInfo} />
+                  )}
+                  <br />
+                  <button type="button" {...serviceRow(s).control('turn')} onClick={() => toggleEnabled(s)}>
+                    {s.enabled ? 'Turn off' : 'Turn on'}
+                  </button>{' '}
+                  <button type="button" {...serviceRow(s).control('remove')} onClick={() => remove(s)}>
+                    Remove
+                  </button>
+                </li>
+              ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <h2>Add a service</h2>
+        <p>Choose an app. Its page gives you each step.</p>
         <ul>
-          {services
-            .filter((s) => !pairedIds.has(s.id))
-            .map((s) => (
-              <li key={s.id}>
-                <strong>{s.name}</strong> <small>{TIER_LABELS[s.tier]}</small> {!s.enabled && <small>(off)</small>}
-                <br />
-                <code>{s.upstreamUrl}</code>{' '}
-                {s.enabled && s.exposure === 'path' && (
-                  <a href={`/${s.name}/`} target="_blank" rel="noopener noreferrer">
-                    Open
-                  </a>
-                )}
-                {s.enabled && s.exposure === 'host' && setupInfo?.hashDomain && (
-                  <a
-                    href={appsUrl(serviceHost(s.name, setupInfo.hashDomain), setupInfo.appsPort)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Open
-                  </a>
-                )}{' '}
-                {s.app === 'gotosocial' && (
-                  <Link to="/services/$name/setup" params={{ name: s.name }}>
-                    Setup
-                  </Link>
-                )}
-                {webClients.get(s.id) && (
-                  <WebClientLink client={webClients.get(s.id)!} appOn={s.enabled} setupInfo={setupInfo} />
-                )}
-                <br />
-                <button onClick={() => toggleEnabled(s)}>{s.enabled ? 'Turn off' : 'Turn on'}</button>{' '}
-                <button onClick={() => remove(s)}>Remove</button>
-              </li>
-            ))}
+          <li>
+            <Link to="/services/add/gotosocial">GoToSocial</Link>: a small social app, with a web client to read and
+            post.
+          </li>
         </ul>
-      )}
 
-      <h3>Add a service</h3>
-      <ul>
-        <li>
-          <Link to="/services/add/gotosocial">GoToSocial</Link>: a small social app, with a web client to read and post.
-        </li>
-      </ul>
-
-      <h4>Your own app</h4>
-      <p>An app that you already run on your node&apos;s network.</p>
-      <form onSubmit={handleAdd}>
-        <div>
-          <label htmlFor="svc-name">Name</label>
-          <input
-            id="svc-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="gotosocial"
-            required
-          />
-        </div>
-        <div>
-          <label htmlFor="svc-tier">Kind</label>
-          <select id="svc-tier" value={tier} onChange={(e) => setTier(e.target.value as ServiceTier)}>
-            <option value="byo">Your own app</option>
-            <option value="managed">Set up by the node</option>
-            <option value="first-party">Built in</option>
-          </select>
-        </div>
-        <div>
-          <label htmlFor="svc-upstream">Address inside your network</label>
-          <input
-            id="svc-upstream"
-            value={upstreamUrl}
-            onChange={(e) => setUpstreamUrl(e.target.value)}
-            placeholder="http://gotosocial:8080"
-            required
-          />
-        </div>
-        <div>
-          <label htmlFor="svc-exposure">Reach it at</label>
-          <select id="svc-exposure" value={exposure} onChange={(e) => setExposure(e.target.value as ServiceExposure)}>
-            <option value="path">A path (/name/)</option>
-            <option value="dedicated-port">A port of its own</option>
-          </select>
-        </div>
-        <button type="submit">Add</button>
-      </form>
+        <details>
+          <summary>Add an app that you already run</summary>
+          <p>For an app that you already run on your node&apos;s network. Your node sends its visitors to the app.</p>
+          <form onSubmit={handleAdd}>
+            <div>
+              <label htmlFor="svc-name">Name</label>
+              <input
+                id="svc-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="photos"
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="svc-tier">Kind</label>
+              <select id="svc-tier" value={tier} onChange={(e) => setTier(e.target.value as ServiceTier)}>
+                <option value="byo">Your own app</option>
+                <option value="managed">Set up by the node</option>
+                <option value="first-party">Built in</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="svc-upstream">Address inside your network</label>
+              <input
+                id="svc-upstream"
+                value={upstreamUrl}
+                onChange={(e) => setUpstreamUrl(e.target.value)}
+                placeholder="http://photos:8080"
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="svc-exposure">Reach it at</label>
+              <select
+                id="svc-exposure"
+                value={exposure}
+                onChange={(e) => setExposure(e.target.value as ServiceExposure)}
+              >
+                <option value="path">A path (/name/)</option>
+                <option value="dedicated-port">A port of its own</option>
+              </select>
+            </div>
+            <p>
+              <button type="submit">Add</button>
+            </p>
+            {addError && <p role="alert">{addError}</p>}
+          </form>
+        </details>
+      </section>
     </>
   );
 }

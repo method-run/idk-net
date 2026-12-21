@@ -56,7 +56,7 @@ test('on start, signs in with the device key and shows connected', async () => {
 
   await waitFor(() => expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/login', null));
   expect(await screen.findByText(/Trusted device — connected/)).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'my-node' })).toBeInTheDocument();
+  expect(screen.getByText('my-node')).toBeInTheDocument();
 });
 
 test('shows the node name from the sign-in reply, because the install address may be out of reach', async () => {
@@ -66,13 +66,13 @@ test('shows the node name from the sign-in reply, because the install address ma
     json: async () => ({ ok: true, node: { nickname: 'home-node' } }),
   } as unknown as Response);
   render(<DeviceView keyPair={dummyKey} nodeNickname="Your node" defaultGatewayUrl={GATEWAY} />);
-  expect(await screen.findByRole('heading', { name: 'home-node' })).toBeInTheDocument();
+  expect(await screen.findByText('home-node')).toBeInTheDocument();
 });
 
 test('shows an offline hint when the node is unreachable', async () => {
   vi.mocked(deviceFetch).mockRejectedValueOnce(new Error('network'));
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
-  expect(await screen.findByText(/Can.t reach your node/)).toBeInTheDocument();
+  expect(await screen.findByText(/Can not reach your node/)).toBeInTheDocument();
 });
 
 test('lists the services from the node, each linked at the gateway where the device cookie signs you in', async () => {
@@ -196,7 +196,7 @@ test("keeps the home address that works when the node's public address does not 
 test('saving a new home address signs in again at that address', async () => {
   vi.mocked(deviceFetch).mockRejectedValueOnce(new Error('network'));
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
-  expect(await screen.findByText(/Can.t reach your node/)).toBeInTheDocument();
+  expect(await screen.findByText(/Can not reach your node/)).toBeInTheDocument();
 
   const input = await screen.findByLabelText('Home address');
   await userEvent.clear(input);
@@ -233,7 +233,7 @@ test('a refusal for a wrong phone clock shows the offline hint, and keeps the ke
   } as unknown as Response);
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
-  expect(await screen.findByText(/Can.t reach your node/)).toBeInTheDocument();
+  expect(await screen.findByText(/Can not reach your node/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Enroll this phone again' })).not.toBeInTheDocument();
 });
 
@@ -431,7 +431,7 @@ test('a sign-in replaces the offline copy with the current code, and saves it', 
 test('an add with no connection holds the code, and says the phone sends it later', async () => {
   vi.mocked(deviceFetch).mockImplementation(OFFLINE);
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
-  await screen.findByText(/Can.t reach your node/);
+  await screen.findByText(/Can not reach your node/);
 
   scanText = BOB_CODE;
   await userEvent.click(screen.getByRole('button', { name: 'Scan their code' }));
@@ -493,7 +493,7 @@ test('Remove stops holding a code', async () => {
 test('when the phone comes back online, the screen signs in again', async () => {
   vi.mocked(deviceFetch).mockImplementation(OFFLINE);
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
-  await screen.findByText(/Can.t reach your node/);
+  await screen.findByText(/Can not reach your node/);
 
   vi.mocked(deviceFetch).mockImplementation(async () => okResponse());
   fireEvent(window, new Event('online'));
@@ -541,7 +541,7 @@ test('the Friends button shows the Friends page, and Home goes back', async () =
 
   await userEvent.click(screen.getByRole('button', { name: 'Friends' }));
 
-  expect(await screen.findByRole('list', { name: 'Friends' })).toHaveTextContent('bob');
+  expect(await screen.findByRole('list', { name: 'Your friends' })).toHaveTextContent('bob');
   expect(screen.queryByRole('button', { name: 'Scan their code' })).not.toBeInTheDocument();
 
   await userEvent.click(screen.getByRole('button', { name: 'Home' }));
@@ -555,4 +555,15 @@ test('the Friends button counts the codes the phone holds', async () => {
   render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
 
   expect(await screen.findByRole('button', { name: 'Friends (1)' })).toBeInTheDocument();
+});
+
+test('when the node is out of reach, Home address in the status line opens Home with the focus on the field', async () => {
+  vi.mocked(deviceFetch).mockRejectedValue(new Error('network'));
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  await screen.findByText(/Can not reach your node/);
+
+  await userEvent.click(screen.getByRole('button', { name: /^Friends/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Home address' }));
+
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Home address' })).toHaveFocus());
 });

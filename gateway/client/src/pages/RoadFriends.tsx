@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { deviceFetch } from '../lib/device-rpc.ts';
+import { rowLabel } from '../lib/row-label.ts';
 
 export interface RoadFriend {
   id: string;
@@ -70,6 +71,7 @@ export function RoadFriends({
   connected,
   friends,
   reload,
+  onOpenHome,
   children,
 }: {
   gatewayUrl: string;
@@ -77,6 +79,8 @@ export function RoadFriends({
   connected: boolean;
   friends: RoadFriend[] | null;
   reload: () => Promise<void>;
+  /** Opens the road screen's Home page, where you add a friend. */
+  onOpenHome: () => void;
   /** The codes the phone holds, shown under the invites that wait. */
   children?: ReactNode;
 }) {
@@ -94,17 +98,17 @@ export function RoadFriends({
         setMessage(
           res.ok
             ? `${friend.nickname} has your latest card.`
-            : `Couldn't reach ${friend.nickname}'s node. Your node keeps trying.`,
+            : `Could not reach ${friend.nickname}'s node. Your node keeps trying.`,
         );
       } else if (res.ok && body?.status === 'trusted') {
         setMessage(`You and ${friend.nickname} are friends.`);
       } else if (res.ok) {
         setMessage(`Sent. You and ${friend.nickname} are friends when they add you too.`);
       } else {
-        setMessage(`Still can't reach ${friend.nickname}'s node. Your node keeps trying.`);
+        setMessage(`Still can not reach ${friend.nickname}'s node. Your node keeps trying.`);
       }
     } catch {
-      setMessage("Can't reach your node. Try again when you're connected.");
+      setMessage('Can not reach your node. Try again when you are connected.');
     }
 
     await reload();
@@ -114,49 +118,61 @@ export function RoadFriends({
   const waiting = (friends ?? []).filter((f) => f.status !== 'trusted');
 
   return (
-    <section>
-      <h2>Friends</h2>
-      {!connected && <p>Can&apos;t reach your node, so this list can&apos;t load.</p>}
-      {connected && friends === null && <p>Loading…</p>}
+    <>
       {message && <p role="status">{message}</p>}
-      {connected && friends !== null && trusted.length === 0 && <p>No friends yet.</p>}
-      {trusted.length > 0 && (
-        <ul aria-label="Friends">
-          {trusted.map((f) => (
-            <li key={f.id}>
-              {f.nickname} <small>{cardText(f)}</small>{' '}
-              {!f.cardUpToDate && (
-                <button
-                  type="button"
-                  aria-label={`Send card to ${f.nickname}`}
-                  onClick={() => void act(f, 'send-card')}
-                >
-                  Send card
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {waiting.length > 0 && (
-        <>
-          <h3>Waiting</h3>
-          <ul aria-label="Waiting">
-            {waiting.map((f) => (
-              <li key={f.id}>
-                {f.nickname} <small>{waitingText(f)}</small>{' '}
-                {f.status !== 'invited' && (
-                  <button type="button" aria-label={`Retry ${f.nickname}`} onClick={() => void act(f, 'retry')}>
-                    Retry
-                  </button>
-                )}
-              </li>
-            ))}
+      <section>
+        <h2>Your friends</h2>
+        {!connected && <p>Can not reach your node, so this list can not load.</p>}
+        {connected && friends === null && <p>Loading…</p>}
+        {connected && friends !== null && trusted.length === 0 && <p>No friends yet.</p>}
+        {trusted.length > 0 && (
+          <ul aria-label="Your friends">
+            {trusted.map((f) => {
+              const row = rowLabel('road-friend', f.id);
+
+              return (
+                <li key={f.id}>
+                  <span id={row.nameId}>{f.nickname}</span> <small>{cardText(f)}</small>{' '}
+                  {!f.cardUpToDate && (
+                    <button type="button" {...row.control('send-card')} onClick={() => void act(f, 'send-card')}>
+                      Send card
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
-        </>
+        )}
+      </section>
+      {waiting.length > 0 && (
+        <section>
+          <h2>Waiting</h2>
+          <ul aria-label="Waiting">
+            {waiting.map((f) => {
+              const row = rowLabel('road-friend', f.id);
+
+              return (
+                <li key={f.id}>
+                  <span id={row.nameId}>{f.nickname}</span> <small>{waitingText(f)}</small>{' '}
+                  {f.status !== 'invited' && (
+                    <button type="button" {...row.control('retry')} onClick={() => void act(f, 'retry')}>
+                      Retry
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
       {children}
-      <p>To block or remove a friend, use the dashboard at home.</p>
-    </section>
+      <p>
+        To add a friend,{' '}
+        <button type="button" onClick={onOpenHome}>
+          go to Home
+        </button>
+        . To block or remove a friend, use the dashboard at home.
+      </p>
+    </>
   );
 }

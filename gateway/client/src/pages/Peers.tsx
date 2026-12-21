@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useTitle } from '../hooks/useTitle.ts';
+import { rowLabel } from '../lib/row-label.ts';
 import { AddFriend, readAddFriendReply } from './AddFriend.tsx';
+import { PageLoading } from './PageLoading.tsx';
 
 interface Peer {
   id: string;
@@ -51,6 +53,15 @@ function InviteRetryStatus({ peer }: { peer: Peer }) {
   );
 }
 
+/**
+ * The ids that name the buttons in a friend's row, so a screen reader says "Remove Bao".
+ *
+ * @complexity O(1)
+ */
+function friendRow(peer: Peer) {
+  return rowLabel('friend', peer.id);
+}
+
 export function Peers() {
   const [peers, setPeers] = useState<Peer[]>([]);
   const [error, setError] = useState('');
@@ -58,7 +69,7 @@ export function Peers() {
   // Your own code text, so the add box can catch your own code and show yours after an add.
   const [ownCodeText, setOwnCodeText] = useState<string | null>(null);
 
-  useTitle('Peers');
+  useTitle('Friends');
 
   async function fetchPeers() {
     try {
@@ -68,10 +79,10 @@ export function Peers() {
         setPeers(await res.json());
         setError('');
       } else {
-        setError('Failed to load peers');
+        setError('Could not load your friends.');
       }
     } catch {
-      setError('Failed to load peers');
+      setError('Could not load your friends.');
     } finally {
       setLoading(false);
     }
@@ -133,35 +144,51 @@ export function Peers() {
     await action(url, method, errMsg);
   }
 
+  // The same button in each list. A removed friend must swap codes again to come back.
+  function removeButton(p: Peer) {
+    return (
+      <button
+        type="button"
+        {...friendRow(p).control('remove')}
+        onClick={() =>
+          confirmAction(
+            `Remove ${p.nickname}? To be friends again, you and ${p.nickname} add each other's code again.`,
+            `/peers/${p.id}`,
+            'DELETE',
+            `Could not remove ${p.nickname}.`,
+          )
+        }
+      >
+        Remove
+      </button>
+    );
+  }
+
   const trusted = peers.filter((p) => p.status === 'trusted');
   const invited = peers.filter(
     (p) => p.status === 'invited' || p.status === 'invite_failed' || p.status === 'card_pending',
   );
   const blocked = peers.filter((p) => p.status === 'blocked');
 
-  // Loading is mutually exclusive with the sections below: otherwise the four
-  // sections render "None." and the nav shows counts of 0 while we're still
-  // fetching — asserting "no peers" before we actually know.
-  if (loading) {
-    return (
-      <>
-        <h2>Peers</h2>
-        <p role="status">Loading…</p>
-      </>
-    );
-  }
+  // Loading is mutually exclusive with the sections below: otherwise the
+  // sections render their empty text and the list of parts shows counts of 0 while
+  // we're still fetching — asserting "no friends" before we actually know.
+  if (loading) return <PageLoading title="Friends" />;
 
   return (
     <>
-      <h2>Peers</h2>
+      <h1>Friends</h1>
 
-      <nav>
+      <nav aria-label="On this page">
         <ul>
           <li>
-            <a href="#trusted">Trusted ({trusted.length})</a>
+            <a href="#add-friend">Add a friend</a>
           </li>
           <li>
-            <a href="#invited">Invited ({invited.length})</a>
+            <a href="#friends">Your friends ({trusted.length})</a>
+          </li>
+          <li>
+            <a href="#waiting">Waiting ({invited.length})</a>
           </li>
           <li>
             <a href="#blocked">Blocked ({blocked.length})</a>
@@ -173,76 +200,84 @@ export function Peers() {
 
       <AddFriend submit={addFriend} ownCodeText={ownCodeText} onAdded={() => void fetchPeers()} />
 
-      <section id="trusted">
-        <h3>Trusted</h3>
+      <section id="friends">
+        <h2>Your friends</h2>
+        <p>
+          Your node sends each friend your card, which holds your public address. It sends the card again when the
+          address changes.
+        </p>
         {trusted.length === 0 ? (
-          <p>None.</p>
+          <p>No friends yet.</p>
         ) : (
           <ul>
             {trusted.map((p) => (
               <li key={p.id}>
-                <strong>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>} <CardStatus peer={p} />{' '}
+                <strong id={friendRow(p).nameId}>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
+                <CardStatus peer={p} />{' '}
                 {!p.cardUpToDate && (
                   <>
-                    <button onClick={() => sendCard(p)}>Send now</button>{' '}
+                    <button type="button" {...friendRow(p).control('send-card')} onClick={() => sendCard(p)}>
+                      Send card
+                    </button>{' '}
                   </>
                 )}
                 <button
+                  type="button"
+                  {...friendRow(p).control('block')}
                   onClick={() =>
                     confirmAction(
-                      `Block ${p.nickname}? They'll lose access to your services.`,
+                      `Block ${p.nickname}? ${p.nickname} can not use your services.`,
                       `/peers/${p.id}/block`,
                       'POST',
-                      'Failed to block',
+                      `Could not block ${p.nickname}.`,
                     )
                   }
                 >
                   Block
                 </button>{' '}
-                <button
-                  onClick={() =>
-                    confirmAction(
-                      `Remove ${p.nickname}? You'd need to swap codes again to reconnect.`,
-                      `/peers/${p.id}`,
-                      'DELETE',
-                      'Failed to remove',
-                    )
-                  }
-                >
-                  Remove
-                </button>
+                {removeButton(p)}
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <section id="invited">
-        <h3>Invited</h3>
-        <p>You added them. They become trusted when they add you too.</p>
+      <section id="waiting">
+        <h2>Waiting</h2>
+        <p>You added them. They become friends when they add you too.</p>
         {invited.length === 0 ? (
-          <p>None.</p>
+          <p>No one is waiting.</p>
         ) : (
           <ul>
             {invited.map((p) => (
               <li key={p.id}>
-                <strong>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
+                <strong id={friendRow(p).nameId}>{p.nickname}</strong> {p.endpoints[0] && <code>{p.endpoints[0]}</code>}{' '}
                 {(p.status === 'invite_failed' || p.status === 'card_pending') && (
                   <>
                     <InviteRetryStatus peer={p} />{' '}
-                    <button onClick={() => action(`/peers/${p.id}/retry`, 'POST', 'Failed to retry')}>Retry</button>
+                    <button
+                      type="button"
+                      {...friendRow(p).control('retry')}
+                      onClick={() =>
+                        action(`/peers/${p.id}/retry`, 'POST', `Could not send your code to ${p.nickname} again.`)
+                      }
+                    >
+                      Retry
+                    </button>
                   </>
                 )}{' '}
                 {/* Your node can block only a friend whose node answered "not yet". */}
                 {p.status === 'invited' && (
                   <>
                     <button
+                      type="button"
+                      {...friendRow(p).control('block')}
                       onClick={() =>
                         confirmAction(
-                          `Block ${p.nickname}? Their node can not become your friend while blocked.`,
+                          `Block ${p.nickname}? ${p.nickname} can not become your friend.`,
                           `/peers/${p.id}/block`,
                           'POST',
-                          'Failed to block',
+                          `Could not block ${p.nickname}.`,
                         )
                       }
                     >
@@ -250,18 +285,7 @@ export function Peers() {
                     </button>{' '}
                   </>
                 )}
-                <button
-                  onClick={() =>
-                    confirmAction(
-                      `Remove ${p.nickname}? You'd need to swap codes again to reconnect.`,
-                      `/peers/${p.id}`,
-                      'DELETE',
-                      'Failed to remove',
-                    )
-                  }
-                >
-                  Remove
-                </button>
+                {removeButton(p)}
               </li>
             ))}
           </ul>
@@ -269,27 +293,23 @@ export function Peers() {
       </section>
 
       <section id="blocked">
-        <h3>Blocked</h3>
+        <h2>Blocked</h2>
+        <p>A blocked node can not use your services, and can not become your friend.</p>
         {blocked.length === 0 ? (
-          <p>None.</p>
+          <p>No one is blocked.</p>
         ) : (
           <ul>
             {blocked.map((p) => (
               <li key={p.id}>
-                <strong>{p.nickname}</strong>{' '}
-                <button onClick={() => action(`/peers/${p.id}/unblock`, 'POST', 'Failed to unblock')}>Unblock</button>{' '}
+                <strong id={friendRow(p).nameId}>{p.nickname}</strong>{' '}
                 <button
-                  onClick={() =>
-                    confirmAction(
-                      `Remove ${p.nickname}? You'd need to swap codes again to reconnect.`,
-                      `/peers/${p.id}`,
-                      'DELETE',
-                      'Failed to remove',
-                    )
-                  }
+                  type="button"
+                  {...friendRow(p).control('unblock')}
+                  onClick={() => action(`/peers/${p.id}/unblock`, 'POST', `Could not unblock ${p.nickname}.`)}
                 >
-                  Remove
-                </button>
+                  Unblock
+                </button>{' '}
+                {removeButton(p)}
               </li>
             ))}
           </ul>

@@ -28,7 +28,7 @@ function res(body: unknown, ok = true, status = 200) {
 async function submitPassword(password: string) {
   render(<Login />);
   await userEvent.type(screen.getByLabelText('Password'), password);
-  await userEvent.click(screen.getByRole('button', { name: 'Log In' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 }
 
 test('a wrong password says so', async () => {

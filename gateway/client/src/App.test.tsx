@@ -75,7 +75,7 @@ test('away from home, an install with no device key says it cannot reach the nod
   fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
   vi.mocked(getDeviceKey).mockResolvedValue(null);
   renderApp();
-  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't reach your node");
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Can not reach your node/);
   expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
 });
 
@@ -100,7 +100,7 @@ test('an install with no device key waits for the home address, and stops after 
   });
 
   vi.useRealTimers();
-  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't reach your node");
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Can not reach your node/);
 });
 
 /** The home address answers, with or without a password session. */
@@ -117,7 +117,7 @@ test('at home with no password session, the road screen says so, and Open the da
   vi.mocked(getDeviceKey).mockResolvedValue(dummyKey);
   renderApp();
 
-  expect(await screen.findByText(/You.re on your home network/)).toBeInTheDocument();
+  expect(await screen.findByText(/You are on your home network/)).toBeInTheDocument();
   expect(screen.getByText('Road screen page')).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole('button', { name: 'Open the dashboard' }));
@@ -148,7 +148,7 @@ test('the app remembers the road screen as your choice, even at home with a pass
   vi.mocked(getDeviceKey).mockResolvedValue(dummyKey);
   renderApp();
 
-  expect(await screen.findByText(/You.re on your home network/)).toBeInTheDocument();
+  expect(await screen.findByText(/You are on your home network/)).toBeInTheDocument();
   expect(screen.getByText('Road screen page')).toBeInTheDocument();
   expect(screen.queryByText('Dashboard page')).not.toBeInTheDocument();
 });
@@ -183,4 +183,26 @@ test('an install with no device key runs no CA test', async () => {
 
   await screen.findByRole('alert');
   expect(checkInCa).not.toHaveBeenCalled();
+});
+
+test('before setup, the page shows no navigation, because there is no page to go to', async () => {
+  fetchMock.mockImplementation(async (path: string) =>
+    String(path).includes('/auth/status')
+      ? new Response(JSON.stringify({ setup: false, loggedIn: false }))
+      : new Response(JSON.stringify({ nickname: 'alice', publicKey: 'pk' })),
+  );
+  vi.mocked(getDeviceKey).mockResolvedValue(null);
+  renderApp();
+
+  expect(await screen.findByText('Dashboard page')).toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+  expect(navigateMock).toHaveBeenCalledWith({ to: '/setup' });
+});
+
+test('after setup, the page shows the navigation', async () => {
+  atHome(true);
+  vi.mocked(getDeviceKey).mockResolvedValue(null);
+  renderApp();
+
+  expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument();
 });

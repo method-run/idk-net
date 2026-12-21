@@ -1,4 +1,4 @@
-import { createRouter, createRoute, createRootRoute } from '@tanstack/react-router';
+import { createRouter, createRoute, createRootRoute, redirect } from '@tanstack/react-router';
 import { App } from './App.tsx';
 import { Home } from './pages/Home.tsx';
 import { Services } from './pages/Services.tsx';
@@ -24,17 +24,27 @@ const goToSocialSetupRoute = createRoute({
   path: '/services/$name/setup',
   component: GoToSocialSetup,
 });
-const peersRoute = createRoute({ getParentRoute: () => rootRoute, path: '/peers', component: Peers });
+// The page says "Friends". The code says "peers".
+const friendsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/friends', component: Peers });
+// The address of the Friends page before its name changed. A saved link still opens the page.
+const peersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/peers',
+  beforeLoad: () => {
+    throw redirect({ to: '/friends' });
+  },
+});
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: Settings });
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login', component: Login });
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: Setup });
 const enrollRoute = createRoute({ getParentRoute: () => rootRoute, path: '/enroll', component: EnrollDevice });
 
-const routeTree = rootRoute.addChildren([
+export const routeTree = rootRoute.addChildren([
   homeRoute,
   servicesRoute,
   addGoToSocialRoute,
   goToSocialSetupRoute,
+  friendsRoute,
   peersRoute,
   settingsRoute,
   loginRoute,

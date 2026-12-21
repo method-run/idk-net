@@ -136,12 +136,12 @@ const TRUSTED = {
   addedAt: '2026-12-01T00:00:00Z',
 };
 
-test('a friend with your latest card says so, and has no Send now button', async () => {
+test('a friend with your latest card says so, and has no Send card button', async () => {
   fetchMock.mockImplementation(async () => res([{ ...TRUSTED, cardUpToDate: true }]));
   render(<Peers />);
 
   expect(await screen.findByText('Has your latest card')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Send card/ })).toBeNull();
 });
 
 test('a friend without your latest card shows the next try and the last error', async () => {
@@ -161,7 +161,7 @@ test('a friend without your latest card shows the next try and the last error', 
   expect(screen.getByText(/Connection refused/)).toBeInTheDocument();
 });
 
-test('Send now sends your card to that friend, then shows the new state', async () => {
+test('Send card sends your card to that friend, then shows the new state', async () => {
   let upToDate = false;
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     if (url === '/peers/p1/send-card' && init?.method === 'POST') {
@@ -173,12 +173,12 @@ test('Send now sends your card to that friend, then shows the new state', async 
   });
   render(<Peers />);
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Send card December-B' }));
 
   expect(await screen.findByText('Has your latest card')).toBeInTheDocument();
 });
 
-test('Send now that fails shows the reason', async () => {
+test('Send card that fails shows the reason', async () => {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
     url === '/peers/p1/send-card' && init?.method === 'POST'
       ? res({ ok: false, cardUpToDate: false, cardLastError: 'Connection refused' }, false, 502)
@@ -186,7 +186,7 @@ test('Send now that fails shows the reason', async () => {
   );
   render(<Peers />);
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Send card December-B' }));
 
   expect(await screen.findByText(/Could not send your card to December-B: Connection refused/)).toBeInTheDocument();
 });
@@ -207,7 +207,7 @@ test('a friend whose node did not answer shows the next try and a Retry button; 
 
   expect(await screen.findByText(/Waiting for .*'s node\. Next try at/)).toBeInTheDocument();
   expect(screen.getByText(/Connection refused/)).toBeInTheDocument();
-  expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: /^Retry/ })).toHaveLength(1);
 });
 
 test('a friend whose card your node is still fetching shows the wait and Retry, but no Block', async () => {
@@ -217,8 +217,8 @@ test('a friend whose card your node is still fetching shows the wait and Retry, 
   render(<Peers />);
 
   expect(await screen.findByText(/Waiting for December-B's node\./)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Block' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Retry December-B' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Block/ })).not.toBeInTheDocument();
 });
 
 test('an add that stored only the code says your node keeps trying', async () => {

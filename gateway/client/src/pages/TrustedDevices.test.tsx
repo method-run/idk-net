@@ -54,7 +54,7 @@ test('revoke removes the device, because a revoked device can not be trusted aga
   fetchMock.mockResolvedValueOnce(res([])); // reload
   render(<TrustedDevices />);
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Revoke phone' }));
 
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/identity/devices/dev1', { method: 'DELETE' }));
   expect(await screen.findByText('No devices enrolled yet.')).toBeInTheDocument();
@@ -68,7 +68,7 @@ test('a device revoked before removal existed gets a Remove button', async () =>
   fetchMock.mockResolvedValueOnce(res([]));
   render(<TrustedDevices />);
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove old phone' }));
 
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/identity/devices/old', { method: 'DELETE' }));
 });

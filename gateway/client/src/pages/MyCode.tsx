@@ -9,15 +9,19 @@ import { shareMessage } from '../lib/code-text.ts';
 export function MyCode({
   codeText,
   heading = 'My code',
+  nested = false,
   savedAt = null,
 }: {
   codeText: string;
   heading?: string;
+  /** The code sits inside the Add a friend section, under a message that says what to do with it. */
+  nested?: boolean;
   /** Set when this is the phone's saved copy, not the code from a sign-in. */
   savedAt?: string | null;
 }) {
   const [qr, setQr] = useState('');
   const [result, setResult] = useState('');
+  const Heading = nested ? 'h3' : 'h2';
 
   useEffect(() => {
     let cancelled = false;
@@ -58,8 +62,8 @@ export function MyCode({
 
   return (
     <section>
-      <h2>{heading}</h2>
-      <p>To make a friend, let them scan this code. Then scan theirs.</p>
+      <Heading>{heading}</Heading>
+      {!nested && <p>To make a friend, let them scan this code. Then scan theirs.</p>}
       {savedAt && <p role="note">Offline copy, saved {new Date(savedAt).toLocaleDateString()}</p>}
       {qr && <img src={qr} alt="My code as a QR code" style={{ width: '100%', maxWidth: '16rem' }} />}
       <p>

@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import { enrollThisDevice } from '../lib/enroll.ts';
+import { ANCHOR, anchorHref } from '../lib/anchors.ts';
+import { rowLabel } from '../lib/row-label.ts';
+import { settingsPart } from './settings-parts.ts';
 
 interface Device {
   id: string;
@@ -86,16 +89,38 @@ export function TrustedDevices() {
   }
 
   return (
-    <section>
-      <h3>Trusted devices</h3>
-      <p>Enroll a phone or tablet, so you can make friends and use your services on the road.</p>
-      <button
-        onClick={() => {
-          void issue();
-        }}
-      >
-        Issue enrollment code
-      </button>
+    <section id={ANCHOR.trustedDevices}>
+      <h2>{settingsPart(ANCHOR.trustedDevices).title}</h2>
+      <p>
+        A trusted device is a phone or tablet that you enroll. It opens the road screen with no password. There, you
+        make friends and use your services away from home.
+      </p>
+
+      <h3>Enroll a phone or tablet</h3>
+      <ol>
+        <li>Connect the phone to your home network.</li>
+        <li>
+          The phone must trust your node: see{' '}
+          <a href={anchorHref(ANCHOR.deviceTrust)}>{settingsPart(ANCHOR.deviceTrust).title}</a>. In the private way,
+          install your <a href={anchorHref(ANCHOR.personalCa)}>personal CA</a> on the phone first. In the easy way, the
+          phone needs no install.
+        </li>
+        <li>
+          Open this page by an address that the phone can open too. An address with localhost works only on this
+          computer.
+        </li>
+        <li>Issue an enrollment code, and scan its QR code with the phone.</li>
+      </ol>
+      <p>
+        <button
+          type="button"
+          onClick={() => {
+            void issue();
+          }}
+        >
+          Issue enrollment code
+        </button>
+      </p>
 
       {error && <p role="alert">{error}</p>}
 
@@ -110,10 +135,11 @@ export function TrustedDevices() {
             </a>
           </p>
           {qr && <img src={qr} alt="Enrollment code QR" />}
-          <p>Expires at {new Date(issued.expiresAt).toLocaleTimeString()}.</p>
+          <p>The code works one time. It expires at {new Date(issued.expiresAt).toLocaleTimeString()}.</p>
 
           <form onSubmit={trustThisDevice}>
-            <label htmlFor="trust-nickname">Name for this device</label>{' '}
+            <p>To enroll the device that you use now, give it a name here.</p>
+            <label htmlFor="trust-nickname">Name for this device</label>
             <input
               id="trust-nickname"
               value={nickname}
@@ -128,26 +154,50 @@ export function TrustedDevices() {
         </div>
       )}
 
+      <h3>Enrolled devices</h3>
       {devices.length === 0 ? (
         <p>No devices enrolled yet.</p>
       ) : (
         <ul>
-          {devices.map((d) => (
-            <li key={d.id}>
-              <strong>{d.nickname}</strong> — {d.status}{' '}
-              <button
-                onClick={() => {
-                  void remove(d.id);
-                }}
-              >
-                {d.status === 'active' ? 'Revoke' : 'Remove'}
-              </button>
-            </li>
-          ))}
+          {devices.map((d) => {
+            const row = rowLabel('device', d.id);
+
+            return (
+              <li key={d.id}>
+                <strong id={row.nameId}>{d.nickname}</strong> — {d.status} <DeviceDates device={d} />{' '}
+                <button
+                  type="button"
+                  {...row.control('remove')}
+                  onClick={() => {
+                    void remove(d.id);
+                  }}
+                >
+                  {d.status === 'active' ? 'Revoke' : 'Remove'}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
   );
+}
+
+/**
+ * When a device was enrolled, and when it last reached the node. A device that you no
+ * longer see here for a long time is one to revoke.
+ *
+ * @complexity O(1)
+ */
+function DeviceDates({ device }: { device: Device }) {
+  const parts = [
+    device.enrolledAt && `enrolled ${new Date(device.enrolledAt).toLocaleDateString()}`,
+    device.lastSeenAt && `last seen ${new Date(device.lastSeenAt).toLocaleDateString()}`,
+  ].filter(Boolean);
+
+  if (parts.length === 0) return null;
+
+  return <small>({parts.join(', ')})</small>;
 }
 
 /**

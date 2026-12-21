@@ -91,7 +91,7 @@ export function App() {
         {atHome && (
           <aside>
             <p>
-              You&apos;re on your home network.{' '}
+              You are on your home network.{' '}
               <button type="button" onClick={openDashboard}>
                 Open the dashboard
               </button>
@@ -129,8 +129,12 @@ export function App() {
 
     return (
       <main>
-        <p role="alert">Couldn't reach your node. It may still be starting up.</p>
+        <div role="alert">
+          <h1>Can not reach your node</h1>
+          <p>It may still be starting up. Wait a minute, then choose Retry.</p>
+        </div>
         <button
+          type="button"
           onClick={() => {
             void retry();
           }}
@@ -162,37 +166,59 @@ export function App() {
   return (
     <>
       <header>
-        <h1>{identity?.nickname ?? 'Loading…'}</h1>
-        <nav>
-          <ul>
-            <li>
-              <Link to="/">Home</Link>
-            </li>
-            {auth.loggedIn && (
-              <>
-                <li>
-                  <Link to="/services">Services</Link>
-                </li>
-                <li>
-                  <Link to="/peers">Peers</Link>
-                </li>
-                <li>
-                  <Link to="/settings">Settings</Link>
-                </li>
-              </>
-            )}
-            {deviceKey && (
+        {/* The node's name says whose dashboard this is. Each page has its own h1. */}
+        <p>
+          <strong>{identity?.nickname ?? 'Loading…'}</strong>
+        </p>
+        {/* Before setup there is no page to go to, and no password to sign in with. */}
+        {auth.setup && (
+          <nav aria-label="Main">
+            <ul>
               <li>
-                <button type="button" onClick={() => choose('road')}>
-                  Road screen
-                </button>
+                {/* Without "exact", Home is the current page on every page. */}
+                <Link to="/" activeOptions={{ exact: true }}>
+                  Home
+                </Link>
               </li>
-            )}
-            <li>
-              {auth.loggedIn ? <button onClick={handleLogout}>Sign out</button> : <Link to="/login">Sign in</Link>}
-            </li>
-          </ul>
-        </nav>
+              {auth.loggedIn && (
+                <>
+                  <li>
+                    <Link to="/friends">Friends</Link>
+                  </li>
+                  <li>
+                    {/* On a page below Services, the breadcrumb marks the page. This link marks only the part. */}
+                    <Link
+                      to="/services"
+                      activeOptions={{ exact: true }}
+                      aria-current={location.pathname.startsWith('/services/') ? 'true' : undefined}
+                    >
+                      Services
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/settings">Settings</Link>
+                  </li>
+                </>
+              )}
+              {deviceKey && (
+                <li>
+                  <button type="button" onClick={() => choose('road')}>
+                    Road screen
+                  </button>
+                </li>
+              )}
+              <li>
+                {auth.loggedIn ? (
+                  <button type="button" onClick={handleLogout}>
+                    Sign out
+                  </button>
+                ) : (
+                  <Link to="/login">Sign in</Link>
+                )}
+              </li>
+            </ul>
+          </nav>
+        )}
       </header>
       <main>
         <Outlet />

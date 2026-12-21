@@ -1,4 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { ANCHOR, anchorHref } from '../lib/anchors.ts';
+import { settingsPart } from './settings-parts.ts';
 
 export type TrustModeName = 'easy' | 'private';
 
@@ -91,7 +94,9 @@ function AdminNameTest(props: { adminName: string; location?: PageLocation }) {
             names. A phone with private DNS turned on may open it anyway. Until then, use the LAN address, or the
             private way.
           </p>
-          <button onClick={run}>Test again</button>
+          <button type="button" onClick={run}>
+            Test again
+          </button>
         </div>
       )}
     </>
@@ -146,9 +151,11 @@ export function privateDuckdnsNotice(devices: string[]): string {
 }
 
 /**
- * The warning before you leave the easy way, by switching to private or by disconnecting
- * Duck DNS. Devices then need the personal CA. On a Duck DNS address, this address stops
- * working, so the warning links to the LAN address, and checks that this browser can open it.
+ * The warning before you leave the easy way, as a modal dialog. Devices then need the personal CA,
+ * and a Duck DNS address stops working, so it links to the LAN address and checks that it opens.
+ * Used when you switch to private, and when you disconnect Duck DNS.
+ *
+ * @complexity O(n) for n devices
  */
 export function LeaveEasyWarning(props: {
   lanIp: string | null;
@@ -159,10 +166,16 @@ export function LeaveEasyWarning(props: {
   /** Disconnect: the name stops leading to the node. Switch: it leads there, but is not trusted. */
   reason?: 'disconnect' | 'switch';
   location?: PageLocation;
+  /** Why the node refused the change. Shown in the dialog, where you can read it. */
+  error?: string;
   confirmLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { onCancel } = props;
+  const headingId = useId();
+  // The focus starts on Cancel, the safe answer.
+  const { dialogRef, safeAnswerRef: cancelRef } = useModalDialog();
   const location = props.location ?? window.location;
   const onDuckdns = location.hostname.endsWith(DUCKDNS_SUFFIX);
   const lanOrigin = props.lanIp ? `https://${props.lanIp}${location.port ? `:${location.port}` : ''}` : null;
@@ -177,7 +190,21 @@ export function LeaveEasyWarning(props: {
   }, [onDuckdns, lanOrigin]);
 
   return (
-    <div role="group" aria-label="Before you leave the easy way">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={headingId}
+      // Escape cancels. The parent removes the dialog, so the dialog does not close itself.
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+      // The browser can still close the dialog itself, on a second Escape. Then tell the parent.
+      // A close event can also arrive late, after the dialog opened again: that one means nothing.
+      onClose={(event) => {
+        if (!event.currentTarget.open) onCancel();
+      }}
+    >
+      <h2 id={headingId}>Before you leave the easy way</h2>
       <p>Each device must install your personal CA to keep trusting your node.</p>
       {props.devicesWithoutCa && props.devicesWithoutCa.length > 0 && (
         <p role="alert">
@@ -210,17 +237,26 @@ export function LeaveEasyWarning(props: {
       <p>
         <a href="/identity/ca-cert">Download the CA</a>
       </p>
+      {props.error && <p role="alert">{props.error}</p>}
       <p>
-        <button onClick={props.onConfirm}>{props.confirmLabel}</button> <button onClick={props.onCancel}>Cancel</button>
+        <button type="button" onClick={props.onConfirm}>
+          {props.confirmLabel}
+        </button>{' '}
+        <button type="button" ref={cancelRef} onClick={onCancel}>
+          Cancel
+        </button>
       </p>
-    </div>
+    </dialog>
   );
 }
 
 /**
- * The "How devices trust your node" section in Settings. Private: each device installs the
- * personal CA. Easy: the doors also send a Let's Encrypt certificate for the Duck DNS name,
- * so a browser needs no install. Easy needs Duck DNS. Leaving easy shows a warning first.
+ * The choice of the private way or the easy way, in the "How your devices trust your node"
+ * part of Settings. Private: each device installs the personal CA. Easy: the doors also send
+ * a Let's Encrypt certificate for the Duck DNS name, so a browser needs no install. Easy
+ * needs Duck DNS. Leaving easy shows a warning first.
+ *
+ * @complexity O(n) for n names on the certificate
  */
 export function TrustModeSection(props: {
   status: TrustStatus;
@@ -255,9 +291,9 @@ export function TrustModeSection(props: {
 
   return (
     <section>
-      <h3>How devices trust your node</h3>
+      <h3>The private way or the easy way</h3>
       <fieldset>
-        <legend>Trust</legend>
+        <legend>Choose one way</legend>
         <label>
           <input
             type="radio"
@@ -279,15 +315,28 @@ export function TrustModeSection(props: {
         </label>
       </fieldset>
 
-      {!props.hasDuckdns && !easy && <p>Set up Duck DNS under Host first.</p>}
+      {!easy && (
+        <p>
+          In the private way, install your <a href={anchorHref(ANCHOR.personalCa)}>personal CA</a> on each computer and
+          phone.
+        </p>
+      )}
+      {!props.hasDuckdns && !easy && (
+        <p>
+          The easy way needs a Duck DNS name. Set one under{' '}
+          <a href={anchorHref(ANCHOR.publicAddress)}>{settingsPart(ANCHOR.publicAddress).title}</a> first.
+        </p>
+      )}
       {props.hasDuckdns && !easy && !leaving && (
         <p role="note">
           Browsers trust your Duck DNS name only in the easy way, because only Let&apos;s Encrypt signs it.
           Friends&apos; nodes still reach you by it.{' '}
-          <button onClick={() => void choose('easy')}>Turn on the easy way</button>
+          <button type="button" onClick={() => void choose('easy')}>
+            Turn on the easy way
+          </button>
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && !leaving && <p role="alert">{error}</p>}
 
       {leaving && (
         <LeaveEasyWarning
@@ -296,6 +345,7 @@ export function TrustModeSection(props: {
           devicesOnDuckdns={status.devicesOnDuckdns}
           reason="switch"
           location={props.location}
+          error={error}
           confirmLabel="Switch to private"
           onConfirm={() => choose('private')}
           onCancel={() => setLeaving(false)}

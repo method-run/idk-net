@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TrustModeSection, LeaveEasyWarning, type TrustStatus } from './TrustMode.tsx';
 
@@ -43,7 +43,7 @@ test('without Duck DNS, the easy way is off, and the page says what it needs', (
 
   expect(screen.getByRole('radio', { name: /Private/ })).toBeChecked();
   expect(screen.getByRole('radio', { name: /Easy/ })).toBeDisabled();
-  expect(screen.getByText(/Set up Duck DNS under Host first/)).toBeInTheDocument();
+  expect(screen.getByText(/The easy way needs a Duck DNS name/)).toBeInTheDocument();
 });
 
 test('choosing the easy way saves it at once, and says the certificate takes a minute or two', async () => {
@@ -253,4 +253,29 @@ test('in the easy way with no certificate yet, the page warns that browsers show
   );
 
   expect(screen.getByRole('alert')).toHaveTextContent(/No certificate yet. Browsers show a warning/);
+});
+
+test('Escape cancels the warning', async () => {
+  const onCancel = vi.fn();
+  render(
+    <LeaveEasyWarning lanIp={null} location={AT_HOME} confirmLabel="Go" onConfirm={vi.fn()} onCancel={onCancel} />,
+  );
+
+  const cancel = new Event('cancel', { cancelable: true });
+  fireEvent(screen.getByRole('dialog'), cancel);
+
+  expect(onCancel).toHaveBeenCalled();
+  // The parent removes the dialog, so the dialog does not close itself.
+  expect(cancel.defaultPrevented).toBe(true);
+});
+
+test('when the node refuses the switch to private, the warning shows why, inside the dialog', async () => {
+  fetchMock.mockResolvedValue(res({ error: 'Could not save the trust mode' }, false, 500));
+  render(<TrustModeSection status={EASY} hasDuckdns onSaved={vi.fn()} location={AT_HOME} />);
+
+  await userEvent.click(screen.getByRole('radio', { name: /Private/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Switch to private' }));
+
+  const dialog = within(screen.getByRole('dialog'));
+  expect(await dialog.findByText('Could not save the trust mode')).toHaveAttribute('role', 'alert');
 });
