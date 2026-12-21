@@ -32,7 +32,7 @@ The gossip part of this feature will add a second way: a friend who can not reac
 - **Who has the card.** The node hashes its unsigned card (SHA-256 of the card JSON), so a fresh signature does not change the digest. A peer confirms a card when the update gets a 2xx reply. The node then stores that digest on the peer (`trusted_peers.card_confirmed_digest`). Any change to the card (address, CA, name) changes the digest, so every peer is behind again, with no revision number to keep in step. A new peer has no digest, so it gets the card once.
 - **Retries.** A loop runs at boot and once a minute (`startCardDeliveryLoop`). It sends to each peer who is behind and due. After a failed send, the node tries again after 1 m, 5 m, 15 m, 1 h, and 4 h, then every 24 h, and keeps the count and the last error on the peer. A send that works clears them. The schedule is in the database, so it survives restarts, and it goes with the peer when you remove the peer.
 - **A friend who calls.** When a friend in the schedule calls your public door (the [inbound proxy](../../gateway/server/src/proxy/README.md "proxy")) or sends you their card, the node makes them due, so the next pass, within a minute, sends the card.
-- **On the Friends page.** `GET /peers` adds `cardUpToDate` to each peer. Each trusted friend shows "Has your latest card", or "Not yet. Next try at …" with the last error. **Send now** (`POST /peers/:id/send-card`) sends to that friend at once.
+- **On the Friends page.** `GET /peers` adds `cardUpToDate` to each peer. Each trusted friend shows "Has your latest card", or "Not yet. Next try at …" with the last error. **Send card** (`POST /peers/:id/send-card`) sends to that friend at once.
 
 Triggers:
 
@@ -141,7 +141,7 @@ Gossip shows who knows whom. The design accepts this because only trusted peers 
   - [x] Clear an entry on success
   - [x] Clear entries when a peer is removed
   - [x] Try again within a minute when a friend who is behind calls the public door or sends their card ([inbound.ts](../../gateway/server/src/proxy/inbound.ts), [peer-rpc/routes.ts](../../gateway/server/src/peer-rpc/routes.ts))
-  - [x] Show "Has your latest card" or "Not yet. Next try at …" for each friend, with a Send now button ([Peers.tsx](../../gateway/client/src/pages/Peers.tsx))
+  - [x] Show "Has your latest card" or "Not yet. Next try at …" for each friend, with a Send card button ([Peers.tsx](../../gateway/client/src/pages/Peers.tsx))
 - [ ] Store peer updates for gossip
   - [ ] Store updates from peers that allow sharing
   - [ ] Keep only the latest update per peer

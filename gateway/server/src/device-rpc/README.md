@@ -60,10 +60,10 @@ Each signed request works once. After the signature checks out, the gateway reco
 | `POST /device-rpc/open-link` | Gives a link that opens one enabled service on this door. The link works once, within a minute. |
 | `GET /device-rpc/open` | Opens the link: sets the device session cookie and sends you to the service. Needs no signature, because it is a page visit. The link is the proof. |
 | `GET /device-rpc/ca`           | Gives the current CA, the new CA if the owner prepared one, and the end of the overlap. The road screen offers the new CA as a file to install.                                                      |
-| `POST /device-rpc/peer-invite` | Adds a friend from their code: `{code}`, the scanned or pasted text. The node fetches and checks the friend's card and sends the invite, as the Peers page does (see [Trust store](../trust-store/README.md "trust-store")). |
+| `POST /device-rpc/peer-invite` | Adds a friend from their code: `{code}`, the scanned or pasted text. The node fetches and checks the friend's card and sends the invite, as the Friends page does (see [Trust store](../trust-store/README.md "trust-store")). |
 | `GET /device-rpc/peers` | Lists your friends and the invites that wait: id, name, status, whether the friend has your latest card, and the time of the next try. It leaves out blocked friends, keys, and addresses. |
-| `POST /device-rpc/peers/:id/retry` | Sends a waiting invite again now, as Retry on the Peers page does. |
-| `POST /device-rpc/peers/:id/send-card` | Sends your card to one friend now, as Send card on the Peers page does. |
+| `POST /device-rpc/peers/:id/retry` | Sends a waiting invite again now, as Retry on the Friends page does. |
+| `POST /device-rpc/peers/:id/send-card` | Sends your card to one friend now, as Send card on the Friends page does. |
 | `POST /device-rpc/logout`      | Clears the device session cookie.                                                                                                                                                                    |
 
 Each action route needs a freshly signed request. Sign-out does not, because an unsigned sign-out can only end a session. The road screen's Open button gets a one-visit link first, because iOS drops the cookie from the sign-in: the app calls the public door from another site, and the visit to the link is the door's own. The [Proxy](../proxy/README.md "proxy") accepts the device session cookie for service traffic, the same as an admin session. For each request, it also checks that the device is still enrolled ([middleware.ts](../auth/middleware.ts)).
