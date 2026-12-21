@@ -48,11 +48,24 @@ flowchart LR
 
 The hook checks only the caller: it must be a container on this node, else 403. `relayToFriend` in [outbound.ts](outbound.ts) does the rest, so the egress door calls it behind its own check.
 
-**The egress door** ([egress-door.ts](egress-door.ts)) is the one way out for the apps you add on the Services page. It listens on the gateway's apps address, port 443, and not on the computer. The apps DNS sends every `.idknet` name there. The door works in three steps:
+**The egress door** ([egress-door.ts](egress-door.ts)) is the one way out for the apps you add on the Services page. It listens on the gateway's apps address, port 443, and not on the computer. The apps DNS sends every `.idknet` name there. The door works in four steps:
 
 1. **The caller.** When a connection opens, before TLS, the door finds the app that calls from that address: an app that is on, has egress `peers`, and whose `app-<name>` gives exactly one address, inside the apps' range. Anyone else is dropped, so a container that is not an app can not learn which friends have a certificate. A lookup that fails drops the connection too. The door keeps the list of app addresses for 5 seconds, and checks again on each request (403, or 503 when it can not tell).
 2. **The certificate and the name.** The app asks for a name, such as `social.<friendhash>.idknet`. The door shows a certificate for `<friendhash>.idknet` and `*.<friendhash>.idknet`, signed by the personal CA. A name with no trusted friend, your own hash, a bare hash, a public name, or no name gets no certificate, so the connection fails. The door keeps each certificate in memory, signs it again when the CA changes or 30 days before it runs out, and drops it when the friend is no longer trusted. During the overlap after a CA switch, it also sends the old CA's copy of the new CA. The `Host` must be the name the connection asked for (else 421), and the request target must be a path (else 400).
-3. **The relay.** `relayToFriend` signs the call and sends it to the friend, as for any outbound call.
+3. **The limits** ([egress-limits.ts](egress-limits.ts)).
+   - Only 4 calls to one friend may run at once, from all apps behind the door together. More gets 503, with `Retry-After: 1`. This keeps the door from flooding one friend. GoToSocial's own limit for each name is set to 4 too, so it waits in its own queue and never gets the 503.
+   - Only 16 calls may run at once through the whole door. More gets 503 too. With the 10 MB cap on an answer, this caps the door's memory at about 180 MB, however many friends you have.
+   - Each app may send 600 calls a minute, to all friends together. More gets 429, with `Retry-After` set to the seconds left in the minute. A call refused with 503 does not count.
+   - A call holds its place until the answer is sent or the app hangs up. An app must send its whole request within 60 seconds, else the door closes the connection and frees the place.
+   - The counts live in memory, and start again when the gateway restarts.
+4. **The relay and the log.** `relayToFriend` signs the call and sends it to the friend, as for any outbound call. When the call ends, the door writes one line to the gateway's log (`egress door: call`):
+   - the app, the friend's hash, the method, the path with no query, the status, and the time it took. A query can hold data that the log must not keep.
+   - `refused` when the door did not relay the call: `name` (421), `path` (400), `caller` (403), `caller-check` (503), `busy` (503), or `rate` (429).
+   - `aborted: true` and no status when the app hung up first.
+
+   A connection that the caller check drops gets no line. A relay that fails logs its error, with no request details.
+
+`relayToFriend` works in these steps:
 
 1. The request target must be a path, else 400. `node.<hash>.idknet` gets 404.
 2. Look up the hash domain in the [Trust store](../trust-store/README.md "trust-store"). Not found or not `trusted`: 502.
