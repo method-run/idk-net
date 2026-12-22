@@ -180,8 +180,11 @@ test('verifyNodeRequest accepts a request with both signatures', async () => {
 
 test('verifyNodeRequest refuses a missing, a wrong, or a mismatched ML-DSA-87 signature', async () => {
   const [node, other] = await Promise.all([createTestNode(), createTestNode()]);
-  const headers = await node.sign('POST', '/x', 'body');
-  const otherHeaders = await other.sign('POST', '/x', 'body');
+  // One timestamp for both, so the other node's signature fails on its bytes, not on a
+  // timestamp from the next second.
+  const now = Math.floor(Date.now() / 1000);
+  const headers = await node.sign('POST', '/x', 'body', now);
+  const otherHeaders = await other.sign('POST', '/x', 'body', now);
   const keys = { ed25519PublicKey: node.publicKey, mldsaPublicKey: node.mldsaPublicKey };
   const check = (pqSignature: string | undefined, mldsaPublicKey: string | null = node.mldsaPublicKey) =>
     verifyNodeRequest(
