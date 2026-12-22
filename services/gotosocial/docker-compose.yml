@@ -32,11 +32,12 @@ services:
       - GTS_LETSENCRYPT_ENABLED=false
       # Only the gateway may say who the caller is.
       - GTS_TRUSTED_PROXIES=${IDK_GATEWAY_IP:?set IDK_GATEWAY_IP to the gateway's address on the apps network}/32
-      # Today only you reach the app, through the admin door on your home network. Docker
-      # Desktop shows every caller as one address (such as 10.10.0.1), so a per-address
-      # limit would count all your devices as one, and GoToSocial warns on every page.
-      # Friends' requests arrive from the gateway's private address, so change this before
-      # friends reach the app: see "Rate limits" and the M4.5 tasks in docs/features/mastodon.md.
+      # Docker Desktop shows every caller as one address (such as 10.10.0.1), so a
+      # per-address limit would count all your devices as one, and GoToSocial warns on
+      # every page. Friends' requests arrive from the gateway's private address too, so the
+      # app can not tell friends apart. The gateway limits each friend instead (call-limits.ts
+      # in gateway/server/src/proxy), so this exception stays for your own devices. See
+      # "Rate limits" in docs/features/mastodon.md.
       - GTS_ADVANCED_RATE_LIMIT_EXCEPTIONS=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
       # Below the relay's 10 MB cap, so a friend's node can fetch every upload.
       - GTS_MEDIA_LOCAL_MAX_SIZE=8MiB
@@ -54,9 +55,11 @@ services:
       # private address on the apps network. Allow that one address, and no other (F7).
       - GTS_HTTP_CLIENT_ALLOW_IPS=${IDK_GATEWAY_IP:?set IDK_GATEWAY_IP to the gateway's address on the apps network}/32
       # The egress door lets 4 calls to one friend run at once (FRIEND_CALLS_AT_ONCE in
-      # gateway/server/src/proxy/egress-limits.ts), and answers 503 to more. GoToSocial
+      # gateway/server/src/proxy/call-limits.ts), and answers 503 to more. GoToSocial
       # opens 6 by default, and marks a friend as bad for an hour after 5 failed tries.
-      # At 4, GoToSocial waits in its own queue, and never gets the 503.
+      # At 4, GoToSocial waits in its own queue for one busy friend. The friend's gateway
+      # lets in 8 of your calls at once, twice this, so your calls rarely meet its limit.
+      # A burst, or many friends at once, can still get 503, and GoToSocial tries again.
       - GTS_HTTP_CLIENT_MAX_CONNS_PER_HOST=4
     volumes:
       - storage:/gotosocial/storage

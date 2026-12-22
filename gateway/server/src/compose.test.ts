@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from 'vitest';
 import { parse } from 'yaml';
-import { FRIEND_CALLS_AT_ONCE } from './proxy/egress-limits.js';
+import { FRIEND_CALLS_AT_ONCE } from './proxy/call-limits.js';
 
 // The node's Docker layout, read from the compose file that runs it. A live check that the
 // apps really can not connect is scripts/check-db-isolation.sh (npm run test:isolation).

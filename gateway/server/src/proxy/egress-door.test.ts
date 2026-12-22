@@ -8,7 +8,8 @@ import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { Service } from '../db/services-db.js';
 import { buildEgressDoor, _test, type EgressCall, type EgressDoor } from './egress-door.js';
-import { createEgressLimits, type EgressLimits } from './egress-limits.js';
+import type { CallLimits } from './call-limits.js';
+import { limitsWith } from './test-helpers.js';
 
 const OWN = 'aaaa1111';
 const FRIEND = 'bbbb2222';
@@ -50,7 +51,7 @@ interface DoorSetup {
   lookupFails?: boolean;
   friends?: Record<string, string>;
   overlapPem?: string;
-  limits?: EgressLimits;
+  limits?: CallLimits;
   /** Runs inside the relay, before it answers. */
   duringRelay?: () => Promise<void>;
   /** The relay reads the body first, as the real one does. */
@@ -301,7 +302,7 @@ test('an address wrapped as IPv6 is read as IPv4', () => {
 });
 
 test('an app that sends too many calls in a minute gets 429, with the seconds to wait', async () => {
-  const { port, relay, logged } = await startDoor({ limits: createEgressLimits({ callsPerMinute: 2, now: () => 0 }) });
+  const { port, relay, logged } = await startDoor({ limits: limitsWith({ callsPerMinute: 2, now: () => 0 }) });
   const name = `social.${FRIEND}.idknet`;
 
   expect((await call(port, name)).status).toBe(200);
@@ -318,7 +319,7 @@ test('too many calls to one friend at once get 503 with Retry-After, and do not 
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   const { port, relay, logged } = await startDoor({
-    limits: createEgressLimits({ friendCallsAtOnce: 1, callsPerMinute: 2 }),
+    limits: limitsWith({ friendCallsAtOnce: 1, callsPerMinute: 2 }),
     duringRelay: () => held,
   });
   const name = `social.${FRIEND}.idknet`;
@@ -337,7 +338,7 @@ test('too many calls to one friend at once get 503 with Retry-After, and do not 
 });
 
 test('a relay that fails frees its place, and the error is logged with no query', async () => {
-  const limits = createEgressLimits({ friendCallsAtOnce: 1 });
+  const limits = limitsWith({ friendCallsAtOnce: 1 });
   const { port, relay } = await startDoor({ limits });
   relay.mockRejectedValueOnce(new Error('friend went away'));
   const name = `social.${FRIEND}.idknet`;
@@ -348,7 +349,7 @@ test('a relay that fails frees its place, and the error is logged with no query'
 
 test('an app that sends its body too slowly is cut off, and frees its place', async () => {
   const { port, relay } = await startDoor({
-    limits: createEgressLimits({ friendCallsAtOnce: 1 }),
+    limits: limitsWith({ friendCallsAtOnce: 1 }),
     requestTimeoutMs: 300,
     relayReadsBody: true,
   });

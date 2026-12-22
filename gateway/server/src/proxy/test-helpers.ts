@@ -2,6 +2,7 @@ import http from 'node:http';
 import { createHash, createSign, createVerify, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { buildPeerApp } from '../app.js';
+import { createCallLimits, inboundCallLimits, type CallLimits, type CallLimitsOptions } from './call-limits.js';
 import { createMockServicesDb, createMockTrustStoreDb, createMockTrustedDevicesDb } from '../db/test-helpers.js';
 import { createTestNode, type TestNode } from '../crypto/test-helpers.js';
 import type { SignedHeaders } from '../crypto/signing.js';
@@ -312,6 +313,7 @@ export async function startFederationRelay(options: { serviceName?: string } = {
     trustStoreDb: trustStoreB,
     trustedDevicesDb: createMockTrustedDevicesDb(),
     // App B is a federated app: its own name, and egress to friends, so friends reach it.
+    inboundLimits: inboundCallLimits(),
     servicesDb: createMockServicesDb([
       {
         id: serviceName,
@@ -356,6 +358,7 @@ export async function startFederationRelay(options: { serviceName?: string } = {
     identityService: identityServiceFor(nodeA, nodeSignatures),
     trustStoreDb: trustStoreA,
     trustedDevicesDb: createMockTrustedDevicesDb(),
+    inboundLimits: inboundCallLimits(),
     servicesDb: createMockServicesDb(),
     ownHashDomain: nodeA.hashDomain,
     serviceMap: {},
@@ -405,4 +408,9 @@ export async function startFederationRelay(options: { serviceName?: string } = {
       await appB.close();
     },
   };
+}
+
+/** Call limits that are wide, so a test sets only the limit it checks. */
+export function limitsWith(options: Partial<CallLimitsOptions>): CallLimits {
+  return createCallLimits({ callsPerMinute: 1000, friendCallsAtOnce: 1000, totalCallsAtOnce: 1000, ...options });
 }

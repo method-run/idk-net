@@ -4,7 +4,8 @@ import tls from 'node:tls';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { buildAdminApp } from './app.js';
+import { buildAdminApp, buildPeerApp, PEER_CONNECTION_TIMEOUT_MS, PEER_REQUEST_TIMEOUT_MS } from './app.js';
+import { inboundCallLimits } from './proxy/call-limits.js';
 import { createIdentityService, type IdentityDb, type StoredCa } from './identity/service.js';
 import {
   createMockTrustStoreDb,
@@ -581,4 +582,34 @@ test('the admin door refuses a trusted device session on every admin route', asy
   await app.close();
 
   expect([peers, services, overlap, password, devices].map((r) => r.statusCode)).toEqual([401, 401, 401, 401, 401]);
+});
+
+function peerApp() {
+  return buildPeerApp({
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb: createMockTrustedDevicesDb(),
+    servicesDb: createMockServicesDb(),
+    ownHashDomain: 'abcd1234',
+    serviceMap: {},
+    inboundLimits: inboundCallLimits(),
+    jwtSecret: JWT_SECRET,
+  });
+}
+
+test("the friends' door ends a request that is not whole in time, so a slow caller can not hold it open", async () => {
+  const app = peerApp();
+  await app.ready();
+
+  // Fastify sets 0 (no limit) unless it is told otherwise.
+  expect(app.server.requestTimeout).toBe(PEER_REQUEST_TIMEOUT_MS);
+  await app.close();
+});
+
+test("the friends' door closes a quiet connection, so a caller that stops reading loses its place", async () => {
+  const app = peerApp();
+  await app.ready();
+
+  expect(app.server.timeout).toBe(PEER_CONNECTION_TIMEOUT_MS);
+  await app.close();
 });

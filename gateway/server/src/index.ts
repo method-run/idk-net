@@ -22,6 +22,7 @@ import { startCardDeliveryLoop, broadcastContactCard } from './identity/broadcas
 import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
 import { createDoorCertificates } from './tls/door-certs.js';
 import { buildEgressDoor } from './proxy/egress-door.js';
+import { inboundCallLimits } from './proxy/call-limits.js';
 import { createAppsCaFile } from './tls/apps-ca-file.js';
 import { createCaOverlapSync } from './tls/ca-overlap.js';
 import { remindAboutCaOverlap } from './identity/ca-reminder.js';
@@ -279,7 +280,10 @@ async function main() {
   const serviceMap = Object.fromEntries(
     (await servicesDb.listEnabled()).filter((s) => s.exposure !== 'host').map((s) => [s.name, s.upstreamUrl]),
   );
+  // One set of inbound limits for both friends' doors (HTTP and HTTPS), so a friend can
+  // not use each door's share.
   const peerOptions = {
+    inboundLimits: inboundCallLimits(),
     identityService,
     trustStoreDb,
     trustedDevicesDb,

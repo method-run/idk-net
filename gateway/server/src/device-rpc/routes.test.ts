@@ -2,6 +2,7 @@ import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest';
 import { randomBytes, webcrypto, X509Certificate } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildPeerApp } from '../app.js';
+import { inboundCallLimits } from '../proxy/call-limits.js';
 import {
   createIdentityService,
   type IdentityDb,
@@ -136,6 +137,7 @@ function buildApp(
     },
     trustStoreDb,
     trustedDevicesDb,
+    inboundLimits: inboundCallLimits(),
     ownHashDomain: 'abcd1234',
     servicesDb: createMockServicesDb([
       {

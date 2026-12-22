@@ -3,7 +3,7 @@
 // such as social.<friendhash>.idknet, and the apps DNS answers with this door. The door
 // first checks who connects: only a registered app with egress "peers" gets past. Then it
 // shows a certificate for the friend, signed by the personal CA, which the app trusts from
-// its CA file. Then the door checks the limits (egress-limits.ts), the outbound relay
+// its CA file. Then the door checks the limits (call-limits.ts), the outbound relay
 // signs the call and sends it to the friend, and the door logs one line for the call.
 // See "Slice 5" on docs/features/mastodon.md.
 
@@ -17,7 +17,7 @@ import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { FriendLeaf, IdentityService } from '../identity/service.js';
 import { DOOR_TLS_OPTIONS } from '../tls/policy.js';
 import { parseIdknetHost } from './idknet-host.js';
-import { createEgressLimits, type EgressLimits } from './egress-limits.js';
+import { BUSY_RETRY_AFTER_S, egressCallLimits, releaseWhenDone, type CallLimits } from './call-limits.js';
 import { relayToFriend } from './outbound.js';
 
 // The apps' compose files give each app this alias on the apps network (app-<name>), so
@@ -37,8 +37,10 @@ const CALLER_CACHE_MS = 5_000;
 // turns off Node's own timeout. The relay's own 30 s timeout starts after the body arrives.
 const REQUEST_TIMEOUT_MS = 60_000;
 
-// The seconds an app waits after a 503 for a busy friend. A call to a friend takes a second or two.
-const FRIEND_BUSY_RETRY_AFTER_S = 1;
+// A connection with no bytes in either way for this time closes. An app that stops reading
+// an answer would otherwise hold its place for as long as it likes. Longer than the request
+// timeout and the relay's 30 s, so a call that works never meets it.
+const CONNECTION_TIMEOUT_MS = 120_000;
 
 // Docker's answer when no running container has the name: the app is not running.
 const NOT_FOUND_CODES = new Set(['ENOTFOUND', 'ENODATA']);
@@ -57,8 +59,8 @@ export interface EgressDoorOptions {
   lookupApp?: (name: string) => Promise<string[]>;
   /** Sends an accepted call to the friend. Default: relayToFriend. Tests replace it. */
   relay?: typeof relayToFriend;
-  /** The calls each app and each friend may make. Default: createEgressLimits(). */
-  limits?: EgressLimits;
+  /** The calls each app and each friend may make. Default: egressCallLimits(). */
+  limits?: CallLimits;
   /** Writes one line for each call. Default: the door's log, at info. Tests replace it. */
   logCall?: (call: EgressCall) => void;
   /** How long an app may take to send a whole request. Default: REQUEST_TIMEOUT_MS. */
@@ -143,7 +145,7 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
   const { ownHashDomain, identityService, trustStoreDb, servicesDb } = options;
   const lookupApp = options.lookupApp ?? _lookupAppAlias;
   const relay = options.relay ?? relayToFriend;
-  const limits = options.limits ?? createEgressLimits();
+  const limits = options.limits ?? egressCallLimits();
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
   const logCall = options.logCall ?? ((entry: EgressCall) => app.log.info({ egress: entry }, 'egress door: call'));
   const appRange = new BlockList();
@@ -241,6 +243,7 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
     // because they would log the query; the error handler below logs errors instead.
     logger: { level: 'info' },
     disableRequestLogging: true,
+    connectionTimeout: CONNECTION_TIMEOUT_MS,
     https: {
       ...DOOR_TLS_OPTIONS,
       // A name with no trusted friend gets no certificate, so the connection fails.
@@ -336,7 +339,7 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
     const release = limits.tryStartCall(friend);
 
     if (!release) {
-      reply.header('retry-after', String(FRIEND_BUSY_RETRY_AFTER_S));
+      reply.header('retry-after', String(BUSY_RETRY_AFTER_S));
       reply.status(503).send({ error: 'Too many calls to this friend run at once. Try again.' });
       return 'busy';
     }
@@ -353,7 +356,7 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
     const timer = setTimeout(() => {
       if (!request.raw.complete) request.raw.socket.destroy();
     }, requestTimeoutMs);
-    reply.raw.once('close', () => {
+    releaseWhenDone(reply.raw, () => {
       clearTimeout(timer);
       release();
     });
