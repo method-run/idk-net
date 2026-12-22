@@ -183,6 +183,18 @@ export function logsCommand(d: GoToSocialDescription): string {
 }
 
 /**
+ * The command that restarts the app. A restart fills GoToSocial's home feeds again, which
+ * clears its home feed bug once your feed holds two posts.
+ *
+ * @complexity O(1)
+ */
+export function restartCommand(d: GoToSocialDescription): string {
+  _assertSafe(d.container);
+
+  return `docker restart ${d.container}`;
+}
+
+/**
  * The command that makes your account and makes it the app's admin. It reads the
  * password with no echo, uses it, and unsets it, so the password never shows on screen
  * or in the shell history. Null when the user name is not valid.

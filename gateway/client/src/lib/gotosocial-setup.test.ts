@@ -5,6 +5,7 @@ import {
   backupCommand,
   hostsCommand,
   logsCommand,
+  restartCommand,
   removeCommand,
   unhostsCommand,
   restoreCommand,
@@ -57,6 +58,7 @@ test('the start and remove commands set every value inline, in the app’s own c
   expect(startCommand(APP).endsWith('up -d --build')).toBe(true);
   expect(removeCommand(APP).endsWith('down -v --rmi local')).toBe(true);
   expect(logsCommand(APP)).toBe('docker logs --tail 50 idk-apps-social-gotosocial-1');
+  expect(restartCommand(APP)).toBe('docker restart idk-apps-social-gotosocial-1');
 });
 
 test('the account command reads the password with no echo, and never prints it', () => {

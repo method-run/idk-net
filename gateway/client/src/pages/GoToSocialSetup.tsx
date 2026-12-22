@@ -4,6 +4,7 @@ import { useTitle } from '../hooks/useTitle.ts';
 import { HEALTH_POLL_MS, useServiceHealth, type ServiceHealth } from '../hooks/useServiceHealth.ts';
 import {
   accountCommand,
+  restartCommand,
   appsUrl,
   backupCommand,
   hostsCommand,
@@ -209,6 +210,16 @@ function SetUpTheApp({ app }: { app: GoToSocialDescription }) {
             When the app is running, a link to Phanpy shows at the top of this page. Open it, and sign in with your user
             name and password.
           </p>
+        </li>
+
+        <li>
+          <h3>Post twice, then restart the app</h3>
+          <p>
+            GoToSocial 0.22.6 has a bug: when your home feed holds exactly one post, it hides every new post from it,
+            also the posts of friends you follow. The posts are saved, and your profile page shows them. Write two
+            posts, then run this on your node&apos;s computer once. After that, new posts show in your home feed.
+          </p>
+          <CommandBlock label="restart command" command={restartCommand(app)} />
         </li>
       </ol>
     </section>
