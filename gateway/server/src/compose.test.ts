@@ -33,14 +33,18 @@ function membersOf(network: string): string[] {
 test.each([
   ['gateway-db', 'gateway'],
   ['guestbook-db', 'guestbook'],
+  ['messenger-db', 'messenger'],
 ])('the %s network holds only %s and its database', (database, app) => {
   expect(compose.networks).toHaveProperty(database);
   expect(membersOf(database)).toEqual([app, database].sort());
 });
 
-test.each(['gateway-db', 'guestbook-db'])('%s is on no other network, so no app on idknet reaches it', (database) => {
-  expect(networksOf(database)).toEqual([database]);
-});
+test.each(['gateway-db', 'guestbook-db', 'messenger-db'])(
+  '%s is on no other network, so no app on idknet reaches it',
+  (database) => {
+    expect(networksOf(database)).toEqual([database]);
+  },
+);
 
 test('every service starts again after Docker or the computer restarts', () => {
   for (const [name, service] of Object.entries(compose.services)) {

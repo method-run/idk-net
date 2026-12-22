@@ -20,6 +20,15 @@ export const GOTOSOCIAL_FRIEND_REFUSED_PATHS: readonly string[] = Object.freeze(
   'metrics',
 ]);
 
+// The messenger's own pages: your conversations and your node's name. Friends deliver only
+// to /inbox. The messenger refuses friends on these pages itself; this list is a second
+// guard at the gateway.
+export const MESSENGER_FRIEND_REFUSED_PATHS: readonly string[] = Object.freeze([
+  ...GOTOSOCIAL_FRIEND_REFUSED_PATHS,
+  'conversations',
+  'node',
+]);
+
 // The paths that friends can not reach, by the app that a setup page added (the `app`
 // column). Keep the key in step with GOTOSOCIAL_APP in apps/gotosocial.ts.
 const FRIEND_REFUSED_PATHS_BY_APP: Readonly<Record<string, readonly string[]>> = {

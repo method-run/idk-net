@@ -62,6 +62,7 @@ services:
       - "${IDK_APPS_HTTPS_PORT:-443}:8444"
     environment:
       - GUESTBOOK_URL=http://guestbook:3001
+      - MESSENGER_URL=http://messenger:3002
       - GATEWAY_PORT=8080
       - GATEWAY_HTTPS_PORT=8443
       - GATEWAY_ADMIN_HTTPS_PORT=8444
@@ -186,6 +187,58 @@ services:
     networks:
       - guestbook-db
 
+  messenger:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    build:
+      context: .
+      dockerfile: services/messenger/Dockerfile
+    environment:
+      - MESSENGER_PORT=3002
+      # Only calls from the gateway may carry the verified friend header.
+      - GATEWAY_IP=${IDK_SUBNET_BASE:-10.10.0}.10
+      - DATABASE_URL=postgres://idk:${IDK_MESSENGER_DB_PASSWORD:-idk}@messenger-db:5432/${IDK_MESSENGER_DB:-idk_messenger}
+      # Must match the gateway's secret: the messenger checks the same session cookies.
+      - JWT_SECRET=${IDK_JWT_SECRET:?set IDK_JWT_SECRET in .env (generate with openssl rand -hex 32)}
+    depends_on:
+      messenger-db:
+        condition: service_healthy
+      dns:
+        condition: service_started
+    # CoreDNS sends messenger.<friend hash>.idknet to the gateway, which signs the call.
+    dns:
+      - ${IDK_SUBNET_BASE:-10.10.0}.2
+    networks:
+      idknet:
+      messenger-db:
+
+  messenger-db:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=idk
+      - POSTGRES_PASSWORD=${IDK_MESSENGER_DB_PASSWORD:-idk}
+      - POSTGRES_DB=${IDK_MESSENGER_DB:-idk_messenger}
+    volumes:
+      - messenger_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U idk"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    # Only the messenger can reach its database.
+    networks:
+      - messenger-db
+
   # Opt-in UPnP sidecar. Enable with: docker compose --profile upnp up -d
   # Asks the local router to forward IDK_HTTPS_PORT (default 8443) automatically,
   # refreshes the mapping every ~25 min. Requires network_mode: host so it can do
@@ -251,6 +304,9 @@ networks:
   guestbook-db:
     driver: bridge
     internal: true
+  messenger-db:
+    driver: bridge
+    internal: true
   # The apps you add on the Services page, such as GoToSocial. "internal" gives them no
   # way out to the internet, and the gateway is the only other member. The name is fixed,
   # so an app's own compose file can join it. Set IDK_APPS_NETWORK and
@@ -271,6 +327,7 @@ networks:
 volumes:
   gateway_postgres_data:
   guestbook_postgres_data:
+  messenger_postgres_data:
   gateway_data:
   # The node's CA certificate for apps. The fixed name lets an app's compose file mount it.
   apps_ca:

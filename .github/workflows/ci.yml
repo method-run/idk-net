@@ -2,7 +2,7 @@
 # the checks on its own commits. The merge queue runs them again on the pull request rebased
 # onto main, so the result that lands has passed too. The repository is public, so these runs
 # are free on GitHub's standard runners. The pre-push hook runs the quick checks before this.
-# The two client packages are not npm workspaces, so each job that needs them installs them.
+# The three client packages are not npm workspaces, so each job that needs them installs them.
 name: CI
 
 on:
@@ -49,13 +49,16 @@ jobs:
             package-lock.json
             gateway/client/package-lock.json
             services/guestbook/client/package-lock.json
+            services/messenger/client/package-lock.json
       - run: npm ci
       - run: npm --prefix gateway/client ci
       - run: npm --prefix services/guestbook/client ci
+      - run: npm --prefix services/messenger/client ci
       - run: npm run typecheck
       - run: npm run build
       - run: npm --prefix gateway/client run build
       - run: npm --prefix services/guestbook/client run build
+      - run: npm --prefix services/messenger/client run build
 
   test:
     name: Test on Node ${{ matrix.node }}
@@ -74,7 +77,10 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             gateway/client/package-lock.json
+            services/messenger/client/package-lock.json
       - run: npm ci
       - run: npm --prefix gateway/client ci
+      - run: npm --prefix services/messenger/client ci
       - run: npm test
       - run: npm --prefix gateway/client run test
+      - run: npm --prefix services/messenger/client run test
