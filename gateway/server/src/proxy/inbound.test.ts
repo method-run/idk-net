@@ -2,7 +2,8 @@ import http from 'node:http';
 import net from 'node:net';
 import { test, expect, vi } from 'vitest';
 import Fastify from 'fastify';
-import { registerInboundRouter } from './inbound.js';
+import { registerInboundRouter, type InboundCall } from './inbound.js';
+import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { FriendServiceLookup } from '../services/friend-access.js';
 import { limitsWith } from './test-helpers.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
@@ -664,4 +665,114 @@ test('a friend with no hash on file is counted by its key', async () => {
   expect((await first).statusCode).toBe(200);
   await app.close();
   await app$.close();
+});
+
+/** A router whose log lines the test can read. */
+async function loggedRouter(lookupService: FriendServiceLookup, trustStoreDb: TrustStoreDb, limits = limitsWith({})) {
+  const lines: InboundCall[] = [];
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    lookupService,
+    trustStoreDb,
+    limits,
+    logCall: (line) => lines.push(line),
+  });
+  await app.ready();
+  return { app, lines };
+}
+
+test('the log has one line for a passed call, with the friend and the path but no query', async () => {
+  const { trustStoreDb, sign } = await signedFriend('GET', '/users/alice?page=secret', null);
+  const upstream = Fastify();
+  upstream.get('/users/alice', async () => ({ ok: true }));
+  await upstream.listen({ port: 0 });
+  const { app, lines } = await loggedRouter(
+    lookupIn({ social: `http://localhost:${(upstream.server.address() as net.AddressInfo).port}` }),
+    trustStoreDb,
+  );
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/users/alice?page=secret',
+    headers: { Host: 'social.abcd1234.idknet', ...(await sign()) },
+  });
+  expect(response.statusCode).toBe(200);
+  await vi.waitFor(() => expect(lines).toHaveLength(1));
+  expect(lines[0]).toMatchObject({
+    friend: 'peer1234',
+    service: 'social',
+    method: 'GET',
+    path: '/users/alice',
+    status: 200,
+  });
+  expect(lines[0].refused).toBeUndefined();
+  expect(JSON.stringify(lines)).not.toContain('secret');
+  await app.close();
+  await upstream.close();
+});
+
+test('the log names no friend for a caller whose signatures fail', async () => {
+  const { trustStoreDb } = await signedFriend('GET', '/', null);
+  const { app, lines } = await loggedRouter(lookupIn({ social: 'http://localhost:1' }), trustStoreDb);
+
+  await app.inject({ method: 'GET', url: '/', headers: { Host: 'social.abcd1234.idknet' } });
+  await vi.waitFor(() => expect(lines).toHaveLength(1));
+  expect(lines[0]).toMatchObject({ friend: null, status: 401, refused: 'signature' });
+  await app.close();
+});
+
+test.each<[string, string, Record<string, string>, string[], number]>([
+  ['service', '/', {}, [], 404],
+  ['service-off', '/', {}, ['social'], 503],
+  ['path', '/api/v1/accounts', { social: 'http://localhost:1' }, [], 403],
+])('the log gives the reason "%s" for a refused call', async (reason, url, open, off, status) => {
+  const { trustStoreDb, sign } = await signedFriend('GET', url, null);
+  const { app, lines } = await loggedRouter(lookupIn(open, off), trustStoreDb);
+
+  await app.inject({ method: 'GET', url, headers: { Host: 'social.abcd1234.idknet', ...(await sign()) } });
+  await vi.waitFor(() => expect(lines).toHaveLength(1));
+  expect(lines[0]).toMatchObject({ friend: 'peer1234', status, refused: reason });
+  await app.close();
+});
+
+test('the log gives the reason "busy" and "rate" for calls over the limits', async () => {
+  const held = await heldUpstream();
+  const { trustStoreDb, sign } = await signedFriend('GET', '/', null);
+  const { app, lines } = await loggedRouter(
+    lookupIn({ social: held.url }),
+    trustStoreDb,
+    limitsWith({ friendCallsAtOnce: 1, callsPerMinute: 1, now: () => 0 }),
+  );
+  const call = async () =>
+    app.inject({ method: 'GET', url: '/', headers: { Host: 'social.abcd1234.idknet', ...(await sign()) } });
+
+  const first = call();
+  await vi.waitFor(() => expect(held.calls()).toBe(1));
+  await call();
+  held.release();
+  await first;
+  await call();
+  await vi.waitFor(() => expect(lines).toHaveLength(3));
+  expect(lines.map((line) => line.refused)).toEqual(['busy', undefined, 'rate']);
+  await app.close();
+  await held.close();
+});
+
+test('the log marks a call aborted when the friend hangs up before the answer', async () => {
+  const held = await heldUpstream();
+  const { trustStoreDb, sign } = await signedFriend('GET', '/', null);
+  const { app, lines } = await loggedRouter(lookupIn({ social: held.url }), trustStoreDb);
+  await app.listen({ port: 0 });
+  const port = (app.server.address() as net.AddressInfo).port;
+
+  const request = http.get({ port, path: '/', headers: { host: 'social.abcd1234.idknet', ...(await sign()) } });
+  request.on('error', () => {});
+  await vi.waitFor(() => expect(held.calls()).toBe(1));
+  request.destroy();
+  await vi.waitFor(() => expect(lines).toHaveLength(1));
+  expect(lines[0]).toMatchObject({ friend: 'peer1234', status: null, aborted: true });
+  held.release();
+  await app.close();
+  await held.close();
 });

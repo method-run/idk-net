@@ -128,6 +128,7 @@ function buildApp(
   trustStoreDb: TrustStoreDb = createMockTrustStoreDb(),
 ): FastifyInstance {
   return buildPeerApp({
+    logger: false,
     identityService: {
       ...createIdentityService({ db: stubIdentityDb, encryptionSecret: JWT_SECRET }),
       // The stub db holds no node key. The friend's node is a mock, so any headers and card do.
