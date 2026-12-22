@@ -28,6 +28,7 @@ IDK_NODE_URL=https://localhost:9443
 IDK_JWT_SECRET=$(openssl rand -hex 32)
 IDK_GATEWAY_DB_PASSWORD=$(openssl rand -hex 32)
 IDK_GUESTBOOK_DB_PASSWORD=$(openssl rand -hex 32)
+IDK_MESSENGER_DB_PASSWORD=$(openssl rand -hex 32)
 SETTINGS
 fi
 

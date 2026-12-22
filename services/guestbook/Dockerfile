@@ -16,6 +16,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY gateway/server/package.json gateway/server/
 COPY services/guestbook/server/package.json services/guestbook/server/
+COPY services/messenger/server/package.json services/messenger/server/
 COPY services/lan-sidecar/package.json services/lan-sidecar/
 RUN npm ci --workspace=@idk-net/guestbook
 COPY services/guestbook/server/ services/guestbook/server/
@@ -26,6 +27,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY gateway/server/package.json gateway/server/
 COPY services/guestbook/server/package.json services/guestbook/server/
+COPY services/messenger/server/package.json services/messenger/server/
 COPY services/lan-sidecar/package.json services/lan-sidecar/
 RUN npm ci --workspace=@idk-net/guestbook --omit=dev
 COPY --from=server-build /app/services/guestbook/server/dist ./services/guestbook/server/dist

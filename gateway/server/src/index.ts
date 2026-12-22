@@ -27,6 +27,7 @@ import { createAppsCaFile } from './tls/apps-ca-file.js';
 import { createCaOverlapSync } from './tls/ca-overlap.js';
 import { remindAboutCaOverlap } from './identity/ca-reminder.js';
 import { getCaReplacementStatus } from './identity/ca-status.js';
+import { MESSENGER_FRIEND_REFUSED_PATHS } from './services/friend-access.js';
 import { startRenewalLoop } from './tls/renewal.js';
 import { createServingCertRefresher } from './tls/serving-cert-refresh.js';
 
@@ -262,9 +263,12 @@ async function main() {
   });
   const cardDeliveryLoop = startCardDeliveryLoop({ identityService, trustStoreDb, log: bootLogger as any });
 
-  // The services table is the list of services your node offers. The guestbook row is
-  // seeded once, on the first boot. The routes are built from the enabled rows here, so a
-  // change in the table takes effect at the next restart.
+  // The services table is the list of services your node offers. The guestbook and the
+  // messenger rows are added on the first boot that knows them. ensureSeed keeps a row
+  // that exists, so a later change to GUESTBOOK_URL or MESSENGER_URL counts only after
+  // the owner edits the row. The routes are built from the enabled rows here, so a change
+  // in the table takes effect at the next restart. Both apps call friends' apps, so their
+  // egress is `peers`.
   const servicesDb = createServicesDb(db);
   const appsNetwork = readAppsNetwork(process.env);
   await servicesDb.ensureSeed({
@@ -272,9 +276,18 @@ async function main() {
     tier: 'first-party',
     upstreamUrl: process.env.GUESTBOOK_URL || 'http://localhost:3001',
     exposure: 'path',
-    egress: 'none',
+    egress: 'peers',
     // The guestbook checks the owner on its own pages, and friends post to /entries.
     friendRefusedPaths: [],
+  });
+  // Friends' messengers deliver to `messenger.<hash>.idknet` through the inbound router.
+  await servicesDb.ensureSeed({
+    name: 'messenger',
+    tier: 'first-party',
+    upstreamUrl: process.env.MESSENGER_URL || 'http://localhost:3002',
+    exposure: 'path',
+    egress: 'peers',
+    friendRefusedPaths: [...MESSENGER_FRIEND_REFUSED_PATHS],
   });
   // A `host` service is reached by name: by your devices on the admin door, and by friends'
   // nodes on the friends' door when it has egress `peers`. Both doors read the table on

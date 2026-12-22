@@ -4,6 +4,7 @@ import { createMockServicesDb } from '../db/test-helpers.js';
 import { isRefusedForFriends } from '../proxy/friend-paths.js';
 import {
   GOTOSOCIAL_FRIEND_REFUSED_PATHS,
+  MESSENGER_FRIEND_REFUSED_PATHS,
   defaultFriendRefusedPaths,
   friendRefusedPathsFor,
   friendServiceLookup,
@@ -26,7 +27,12 @@ function row(name: string, fields: Pick<Service, 'exposure' | 'egress' | 'enable
 }
 
 test.each<[string, Parameters<typeof isOpenToFriends>[0], boolean]>([
-  ['a service on a path, such as the guestbook', { enabled: true, exposure: 'path', egress: 'none' }, true],
+  ['a service on a path with no egress', { enabled: true, exposure: 'path', egress: 'none' }, true],
+  [
+    'a service on a path that calls friends, such as the messenger',
+    { enabled: true, exposure: 'path', egress: 'peers' },
+    true,
+  ],
   ['a federated app, such as GoToSocial', { enabled: true, exposure: 'host', egress: 'peers' }, true],
   ['a web client, such as Phanpy', { enabled: true, exposure: 'host', egress: 'none' }, false],
   ['an app with internet egress only', { enabled: true, exposure: 'host', egress: 'internet' }, false],
@@ -130,4 +136,14 @@ test('a failed table read rejects, so the caller can answer 503', async () => {
   });
 
   await expect(lookup('social')).rejects.toThrow('database is down');
+});
+
+test.each([
+  ['/inbox', false],
+  ['/conversations', true],
+  ['/conversations/abcd1234/messages', true],
+  ['/node', true],
+  ['/api/v1/accounts', true],
+])("the messenger's list lets a friend reach %s: refused %s", (url, refused) => {
+  expect(isRefusedForFriends(url, MESSENGER_FRIEND_REFUSED_PATHS)).toBe(refused);
 });

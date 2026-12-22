@@ -16,3 +16,9 @@ test('computeHashDomain produces different hashes for different keys', () => {
   const b = computeHashDomain('ed25519:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=');
   expect(a).not.toBe(b);
 });
+
+// The messenger finds a friend's hash domain from the key with its own copy of this
+// function (services/messenger/server/src/hash-domain.ts). Its test pins the same pair.
+test('computeHashDomain gives the value the messenger pins', () => {
+  expect(computeHashDomain('ed25519:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=')).toBe('4bb06f8e');
+});
