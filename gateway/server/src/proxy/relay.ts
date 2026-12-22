@@ -14,6 +14,23 @@ export const RELAY_MAX_REQUEST_BYTES = 1024 * 1024;
  */
 export const RELAY_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
+/**
+ * The most characters of a path that a call line keeps. A caller picks the path, so without
+ * a cut a long path makes a long line for each call.
+ */
+export const LOGGED_PATH_MAX_CHARS = 256;
+
+/**
+ * The path of a request target, as a door's call line shows it: no query, because a query
+ * can hold data that the log must not keep, and cut to LOGGED_PATH_MAX_CHARS characters.
+ * Used by the inbound router and the egress door.
+ *
+ * @complexity O(n) where n is the length of the target
+ */
+export function pathForLog(url: string): string {
+  return url.split('?')[0].slice(0, LOGGED_PATH_MAX_CHARS);
+}
+
 /** The prefix of the headers that name the sending friend. Only the ingress sets them. */
 export const PEER_HEADER_PREFIX = 'x-peer-';
 

@@ -1,6 +1,6 @@
 import http from 'node:http';
 import https from 'node:https';
-import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.js';
 import type { TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
@@ -14,6 +14,7 @@ import {
   RELAY_MAX_RESPONSE_BYTES,
   abortWhenCallerLeaves,
   friendRequestHeaders,
+  pathForLog,
   readRelayBody,
   sendBuffered,
   sendRelayedResponse,
@@ -77,9 +78,20 @@ interface VerifiedFriend {
 }
 
 /**
+ * The name of a friend in the limits and the log: the friend's hash, or the friend's
+ * public key when the friend has no hash on file (a friend from before hash names).
+ *
+ * @complexity O(1)
+ */
+function friendKey(friend: VerifiedFriend): string {
+  return friend.peer.hashDomain ?? friend.publicKey;
+}
+
+/**
  * Check both node signatures on a friend's request, and that the friend is trusted.
- * Answers 401 or 403 and returns null when the check fails; returns the friend and the
- * key that signed when it passes. Also nudges a card delivery that waits for this friend.
+ * Answers 401 or 403, records why on the call, and returns null when the check fails;
+ * returns the friend and the key that signed when it passes. Also nudges a card delivery
+ * that waits for this friend.
  *
  * @complexity O(n) where n is body length, plus one Ed25519 and one ML-DSA-87 verification
  */
@@ -88,11 +100,13 @@ async function verifyFriend(
   reply: FastifyReply,
   body: Buffer | null,
   trustStoreDb: TrustStoreDb,
+  call: CallRecord,
 ): Promise<VerifiedFriend | null> {
   const signatureHeader = request.headers['x-idk-signature'] as string | undefined;
   const publicKeyHeader = request.headers['x-idk-publickey'] as string | undefined;
 
   if (!signatureHeader || !publicKeyHeader) {
+    call.refused = 'unsigned';
     reply.status(401).send({ error: 'Missing peer signature' });
     return null;
   }
@@ -106,11 +120,16 @@ async function verifyFriend(
   });
 
   if (!result.valid || !peer) {
+    // The answer is the same for both, so a caller does not learn which keys you know.
+    call.refused = peer ? 'signature' : 'unknown';
     reply.status(401).send({ error: 'Invalid signature', reason: result.valid ? 'unknown_peer' : result.reason });
     return null;
   }
 
   if (peer.status !== 'trusted') {
+    // The signatures passed, so the key names this friend.
+    call.refused = 'untrusted';
+    call.friend = friendKey({ peer, publicKey: publicKeyHeader });
     reply.status(403).send({ error: 'Peer not trusted', status: peer.status });
     return null;
   }
@@ -148,23 +167,43 @@ function serviceHeaders(
   };
 }
 
-/** Why the inbound router did not pass a friend's call to the app. */
+/**
+ * Why the inbound router did not pass a friend's call to the app. `unsigned`: no signature
+ * headers (401). `signature`: a known friend's signatures fail (401). `unknown`: no friend
+ * has the key (401). `untrusted`: the signatures pass, but the friend is not trusted, for
+ * example blocked (403). `error`: the gateway failed (500).
+ */
 export type InboundRefusal =
-  'target' | 'body' | 'signature' | 'service' | 'service-off' | 'lookup' | 'path' | 'busy' | 'rate';
+  | 'target'
+  | 'body'
+  | 'unsigned'
+  | 'signature'
+  | 'unknown'
+  | 'untrusted'
+  | 'service'
+  | 'service-off'
+  | 'lookup'
+  | 'path'
+  | 'busy'
+  | 'rate'
+  | 'error';
 
 /** One call to your apps by a friend's node, as the log shows it. */
 export interface InboundCall {
-  /** The friend's hash, or null before the signatures pass: an unproven key names no one. */
+  /**
+   * The friend's hash, or the friend's public key when the friend has no hash on file.
+   * Null when there is no friend: before the signatures pass, a key names no one.
+   */
   friend: string | null;
   service: string;
   method: string;
-  /** The path, with no query: a query can hold data that the log must not keep. */
+  /** The path, with no query, cut to 256 characters: a query can hold data that the log must not keep. */
   path: string;
-  /** The status the router sent, or null when the friend hung up first. */
+  /** The status the router sent, or null when the router did not finish the answer. */
   status: number | null;
   /** Why the router did not pass the call to the app. Absent for a passed call. */
   refused?: InboundRefusal;
-  /** True when the friend hung up before the answer was sent. */
+  /** True when the friend hung up before the router finished writing the answer. */
   aborted?: boolean;
   ms: number;
 }
@@ -226,8 +265,8 @@ interface InboundRouterOptions {
    * doors. Default: a new inboundCallLimits(), for tests.
    */
   limits?: CallLimits;
-  /** Writes one line for each call. Default: the door's log, at info. Tests replace it. */
-  logCall?: (call: InboundCall) => void;
+  /** Writes one line for each call. Default: the request's log, at info. Tests replace it. */
+  logCall?: (call: InboundCall, log: FastifyBaseLogger) => void;
 }
 
 /**
@@ -240,8 +279,7 @@ interface InboundRouterOptions {
  * @complexity O(1)
  */
 function startFriendCall(limits: CallLimits, friend: VerifiedFriend, reply: FastifyReply, call: CallRecord): boolean {
-  // A friend from before hash names has no hash on file: count it by its key.
-  const key = friend.peer.hashDomain ?? friend.publicKey;
+  const key = friendKey(friend);
   const release = limits.tryStartCall(key);
 
   if (!release) {
@@ -277,7 +315,9 @@ function startFriendCall(limits: CallLimits, friend: VerifiedFriend, reply: Fast
 async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterOptions): Promise<void> {
   const { ownHashDomain, lookupService, trustStoreDb } = options;
   const limits = options.limits ?? inboundCallLimits();
-  const logCall = options.logCall ?? ((entry: InboundCall) => app.log.info({ inbound: entry }, 'inbound router: call'));
+  const logCall =
+    options.logCall ??
+    ((entry: InboundCall, log: FastifyBaseLogger) => log.info({ inbound: entry }, 'inbound router: call'));
 
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     const host = request.headers.host;
@@ -297,71 +337,90 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 
     // One line when the call ends, also when the friend hangs up first.
     reply.raw.once('close', () => {
-      // Ended: the router sent the whole answer. A friend who hangs up after that still got it.
+      // writableEnded: the router finished writing the answer. It does not tell that the
+      // friend got it. writableFinished would, but it is never set under app.inject, which
+      // the tests use. The egress door uses writableFinished.
       const finished = reply.raw.writableEnded;
-      logCall({
-        friend: call.friend,
-        service,
-        method: request.method,
-        path: request.url.split('?')[0],
-        status: finished ? reply.statusCode : null,
-        ...(call.refused ? { refused: call.refused } : {}),
-        ...(finished ? {} : { aborted: true }),
-        ms: Math.round(reply.elapsedTime),
-      });
+
+      try {
+        logCall(
+          {
+            friend: call.friend,
+            service,
+            method: request.method,
+            path: pathForLog(request.url),
+            status: finished ? reply.statusCode : null,
+            ...(call.refused ? { refused: call.refused } : {}),
+            ...(finished ? {} : { aborted: true }),
+            ms: Math.round(reply.elapsedTime),
+          },
+          request.log,
+        );
+      } catch (err) {
+        // A throw in a 'close' listener would end the gateway.
+        request.log.warn({ err }, 'inbound router: could not log a call');
+      }
     });
 
-    // Only a path (origin form) names a target in the app. An absolute URL or a bare
-    // authority would make the gateway build a URL from the caller's text.
-    if (!request.url.startsWith('/')) {
-      call.refused = 'target';
-      return reply.status(400).send({ error: 'The request target must be a path' });
-    }
-
-    const body = await readRelayBody(request, reply, RELAY_MAX_REQUEST_BYTES);
-
-    if (body === 'replied') {
-      call.refused = 'body';
-      return reply;
-    }
-
-    const friend = await verifyFriend(request, reply, body, trustStoreDb);
-
-    if (!friend) {
-      call.refused = 'signature';
-      return reply;
-    }
-
-    const peer = friend.peer;
-    call.friend = peer.hashDomain ?? friend.publicKey;
-    // Only after the signatures: a caller who is not your friend can not learn which apps you run.
-    const serviceUrl = await lookupFriendService(request, reply, lookupService, service, call);
-
-    if (!serviceUrl) return reply;
-
-    if (isRefusedForFriends(request.url, DEFAULT_FRIEND_REFUSED_SEGMENTS)) {
-      call.refused = 'path';
-      return reply.status(403).send({ error: 'This path is not open to friends' });
-    }
-
-    if (!startFriendCall(limits, friend, reply, call)) return reply;
-
     try {
-      const response = await forwardToService(
-        new URL(`${serviceUrl}${request.url}`),
-        request.method,
-        serviceHeaders(request, host, body, friend),
-        body,
-        abortWhenCallerLeaves(reply.raw),
-      );
+      // Only a path (origin form) names a target in the app. An absolute URL or a bare
+      // authority would make the gateway build a URL from the caller's text.
+      if (!request.url.startsWith('/')) {
+        call.refused = 'target';
+        return reply.status(400).send({ error: 'The request target must be a path' });
+      }
 
-      return sendRelayedResponse(reply, response, STRIP_SERVICE_RESPONSE_HEADERS);
+      const body = await readRelayBody(request, reply, RELAY_MAX_REQUEST_BYTES);
+
+      if (body === 'replied') {
+        call.refused = 'body';
+        return reply;
+      }
+
+      const friend = await verifyFriend(request, reply, body, trustStoreDb, call);
+
+      if (!friend) return reply;
+
+      call.friend = friendKey(friend);
+      // Only after the signatures: a caller who is not your friend can not learn which apps you run.
+      const serviceUrl = await lookupFriendService(request, reply, lookupService, service, call);
+
+      if (!serviceUrl) return reply;
+
+      if (isRefusedForFriends(request.url, DEFAULT_FRIEND_REFUSED_SEGMENTS)) {
+        call.refused = 'path';
+        return reply.status(403).send({ error: 'This path is not open to friends' });
+      }
+
+      if (!startFriendCall(limits, friend, reply, call)) return reply;
+
+      const callerLeft = abortWhenCallerLeaves(reply.raw);
+
+      try {
+        const response = await forwardToService(
+          new URL(`${serviceUrl}${request.url}`),
+          request.method,
+          serviceHeaders(request, host, body, friend),
+          body,
+          callerLeft,
+        );
+
+        return sendRelayedResponse(reply, response, STRIP_SERVICE_RESPONSE_HEADERS);
+      } catch (err) {
+        // A friend who hung up stopped the call: the app did not fail.
+        if (!reply.raw.destroyed && !callerLeft.aborted) {
+          request.log.warn(
+            { err, service, friend: call.friend, reason: (err as Error).message },
+            'inbound router: failed to reach local service',
+          );
+        }
+
+        return reply.status(502).send({ error: 'Failed to reach local service' });
+      }
     } catch (err) {
-      request.log.warn(
-        { err, service, peer: peer.hashDomain, reason: (err as Error).message },
-        'inbound router: failed to reach local service',
-      );
-      return reply.status(502).send({ error: 'Failed to reach local service' });
+      // A gateway error is not a passed call. The error handler answers 500 and logs it.
+      call.refused = 'error';
+      throw err;
     }
   });
 }

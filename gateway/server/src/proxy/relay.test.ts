@@ -1,6 +1,12 @@
 import http from 'node:http';
 import { test, expect } from 'vitest';
-import { friendRequestHeaders, sendBuffered, withoutHopByHop } from './relay.js';
+import { LOGGED_PATH_MAX_CHARS, friendRequestHeaders, pathForLog, sendBuffered, withoutHopByHop } from './relay.js';
+
+test('a call line shows the path with no query, cut to 256 characters', () => {
+  expect(LOGGED_PATH_MAX_CHARS).toBe(256);
+  expect(pathForLog('/users/alice?token=secret')).toBe('/users/alice');
+  expect(pathForLog(`/${'a'.repeat(1000)}?q=1`)).toBe(`/${'a'.repeat(255)}`);
+});
 
 test('friendRequestHeaders keeps the headers an HTTP Signature covers, byte for byte', () => {
   const headers = friendRequestHeaders({
