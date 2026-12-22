@@ -22,9 +22,10 @@ The messenger lets you send messages to your friends on idk-net. Open it at `/me
 - The message box is always at the bottom. Enter sends. Shift+Enter makes a new line. The text stays in the box until your node answers, so a failed send loses nothing.
 - Your messages are on the right, and your friend's messages are on the left. Each message shows its time.
 - When your friend's node does not take a message, the message shows "Not delivered", the reason, and a Retry button. The message stays on your node.
+- When you block or remove a friend, the open conversation says "<name> is no longer your friend." in place of the message box, within 10 seconds. You can still read the old messages, but Retry is gone. When the friend comes back, the box comes back. A conversation with a node whose name the page never had says "This node is not one of your friends." If focus was in the message box, it moves to the notice. A friend list read that fails keeps the notice, and a page whose first read failed shows the box.
 - The open conversation asks your node for new messages every 3 seconds. The friend list asks every 10 seconds.
 - A conversation shows the newest 500 messages. When there are more, it says "Older messages are not shown."
-- A screen reader hears one short line for each change: "New message from <name>", "Delivered", "Not delivered", or "Still not delivered".
+- A screen reader hears one short line for each change: "New message from <name>", "Delivered", "Not delivered", "Still not delivered", or "<name> is no longer your friend.".
 
 Only you and your friends' nodes can use the messenger. A stranger gets no access.
 
@@ -44,8 +45,9 @@ Two parts, built into one image ([Dockerfile](Dockerfile)), the same as the [Gue
 | 404 | `no-messenger` | Your friend has no messenger. |
 | 401, 403, or another 4xx | `refused` | Your friend's node refused the message. |
 | 429 or 503 | `busy` | Your friend's node is busy. Try again soon. |
+| 403 from your own gateway with `x-idk-refused: blocked` | `blocked` | You blocked this friend. |
 
-Retry sends the same id again.
+Retry sends the same id again. A send to a hash that is not in the gateway's list gets 404 with `code: "not-a-friend"` from your messenger. The page then shows the "no longer your friend" notice in place of the box, with no alert. Any other 404 says "Could not send the message."
 
 **Receiving a message.** Your friend's gateway sends the call to your gateway, at `messenger.<your hash>.idknet`. Your gateway checks the signatures and the [Trust store](../../gateway/server/src/trust-store/README.md "trust-store"), then adds `x-peer-publickey` and `x-peer-nickname`. Your messenger stores the message in the conversation that the public key names: it finds the friend's hash domain from the key, the same way the gateway does. A test on each side pins one key and its hash, so the two can not drift. The messenger never reads a sender from the body. A second call with the same id from the same friend stores no second copy, so a retry after a lost answer is safe.
 
@@ -106,6 +108,8 @@ Retry sends the same id again.
 - [x] Ask for new messages every few seconds while a conversation is open
 - [x] Run the messenger and its own database in compose, and add its row to the services table at boot
 - [x] Refuse `conversations` and `node` to friends at the gateway too, with the messenger's own refuse list in the services table
+- [x] Send messages both ways between two live nodes, see why a message was not delivered while the friend's node sleeps, and deliver it with Retry **[H]**
+- [x] Show "<name> is no longer your friend." in place of the message box when you block or remove the friend, also while the conversation is open
 - [ ] Try a message that was not delivered again by itself, from a queue, until the friend's node takes it
 - [ ] Show your friend's node read a message (read receipts)
 - [ ] Tell you about a new message when the messenger is not open (notifications)
