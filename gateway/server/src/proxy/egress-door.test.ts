@@ -1,5 +1,5 @@
 import { X509Certificate } from 'node:crypto';
-import { request } from 'node:https';
+import { Agent, request } from 'node:https';
 import { connect } from 'node:tls';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
@@ -76,8 +76,14 @@ async function startDoor(setup: DoorSetup = {}) {
     getCaOverlap: async () => (setup.overlapPem ? { crossSignedPem: setup.overlapPem } : null),
     signFriendLeaf,
   } as unknown as IdentityService;
+  // Tests set fail to make the friend's status read fail.
+  const peerRead = { fail: false };
   const trustStoreDb = {
-    getPeerByHashDomain: async (hash: string) => (friends[hash] ? { hashDomain: hash, status: friends[hash] } : null),
+    getPeerByHashDomain: async (hash: string) => {
+      if (peerRead.fail) throw new Error('database gone');
+
+      return friends[hash] ? { hashDomain: hash, status: friends[hash] } : null;
+    },
   } as unknown as TrustStoreDb;
   const relay = vi.fn(async (request: FastifyRequest, reply: FastifyReply, _target) => {
     if (setup.relayReadsBody) {
@@ -109,18 +115,33 @@ async function startDoor(setup: DoorSetup = {}) {
   });
   door = started;
   await started.listen(0, '127.0.0.1');
-  return { port: started.port(), relay, friends, signFriendLeaf, logged };
+  return { port: started.port(), relay, friends, signFriendLeaf, logged, peerRead };
 }
 
 // A call as an app makes it: TLS name and Host are the same, and the app trusts only the CA.
-function call(port: number, name: string, host = name, path = '/inbox'): Promise<{ status: number; body: string }> {
+// With an agent, the call goes on the agent's open connection when it has one, as an app's
+// keep-alive does. reused tells whether it did.
+function call(
+  port: number,
+  name: string,
+  host = name,
+  path = '/inbox',
+  agent: Agent | false = false,
+): Promise<{ status: number; body: string; reused: boolean; retryAfter?: string }> {
   return new Promise((resolve, reject) => {
     const req = request(
-      { host: '127.0.0.1', port, servername: name, headers: { host }, ca: ca.certPem, path, agent: false },
+      { host: '127.0.0.1', port, servername: name, headers: { host }, ca: ca.certPem, path, agent },
       (res) => {
         let body = '';
         res.on('data', (chunk) => (body += chunk));
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            body,
+            reused: req.reusedSocket,
+            retryAfter: res.headers['retry-after'],
+          }),
+        );
       },
     );
     req.on('error', reject);
@@ -163,7 +184,7 @@ test('the door relays a call from an app with egress to friends, to a trusted fr
   const { port, relay } = await startDoor();
   const res = await call(port, `social.${FRIEND}.idknet`);
 
-  expect(res).toEqual({ status: 200, body: '{"relayed":true}' });
+  expect(res).toMatchObject({ status: 200, body: '{"relayed":true}' });
   expect(relay).toHaveBeenCalledTimes(1);
   expect(relay.mock.calls[0][2]).toEqual({ hashDomain: FRIEND, service: 'social' });
 });
@@ -180,7 +201,6 @@ test('a Host with a port, a trailing dot, or capitals is the same name', async (
 
 test.each([
   ['a stranger', `social.${STRANGER}.idknet`, {}],
-  ['a blocked friend', `social.${FRIEND}.idknet`, { friends: { [FRIEND]: 'blocked' } }],
   ['your own node', `social.${OWN}.idknet`, {}],
   ["a friend's bare name", `${FRIEND}.idknet`, {}],
   ['a public name', 'example.com', {}],
@@ -242,17 +262,114 @@ test('the door refuses a full URL or * as the request target', async () => {
   expect(relay).not.toHaveBeenCalled();
 });
 
-test('a friend you block loses the certificate at once, even if the door has signed one', async () => {
-  const { port, friends, signFriendLeaf } = await startDoor();
+test.each([
+  ['blocked', 'blocked', 'This friend is blocked'],
+  ['invited', 'not-friend', 'This friend has not added you yet'],
+  ['invite_failed', 'not-friend', 'This friend has not added you yet'],
+])(
+  'a friend with status %s gets a certificate and a 403, so the app drops the call',
+  async (status, refused, error) => {
+    const { port, relay, logged } = await startDoor({ friends: { [FRIEND]: status } });
+    const res = await call(port, `social.${FRIEND}.idknet`);
+
+    expect(res).toMatchObject({ status: 403, body: JSON.stringify({ error }) });
+    expect(relay).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(logged[0]).toMatchObject({ app: 'social', friend: FRIEND, status: 403, refused }));
+  },
+);
+
+/** One open connection, kept for the next call, as an app keeps it. */
+function keepAlive(): Agent {
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  agents.push(agent);
+  return agent;
+}
+
+const agents: Agent[] = [];
+
+afterEach(() => {
+  for (const agent of agents.splice(0)) agent.destroy();
+});
+
+test('a friend you block gets a 403 on a new connection, and an unblock needs no new signing', async () => {
+  const { port, friends, relay, signFriendLeaf } = await startDoor();
   const name = `social.${FRIEND}.idknet`;
 
   expect((await call(port, name)).status).toBe(200);
   friends[FRIEND] = 'blocked';
+  expect((await call(port, name)).status).toBe(403);
+
+  friends[FRIEND] = 'trusted';
+  expect((await call(port, name)).status).toBe(200);
+  expect(relay).toHaveBeenCalledTimes(2);
+  expect(signFriendLeaf).toHaveBeenCalledTimes(1);
+});
+
+test("a friend you block while an app's connection is open gets 403 blocked on the next request", async () => {
+  const { port, friends, relay, logged } = await startDoor();
+  const name = `social.${FRIEND}.idknet`;
+  const agent = keepAlive();
+
+  expect((await call(port, name, name, '/inbox', agent)).status).toBe(200);
+  friends[FRIEND] = 'blocked';
+  const res = await call(port, name, name, '/inbox', agent);
+
+  expect(res).toMatchObject({ status: 403, reused: true });
+  expect(relay).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(logged[1]).toMatchObject({ status: 403, refused: 'blocked' }));
+});
+
+test("a friend you remove while an app's connection is open gets 403 not-friend on the next request", async () => {
+  const { port, friends, relay, logged } = await startDoor();
+  const name = `social.${FRIEND}.idknet`;
+  const agent = keepAlive();
+
+  expect((await call(port, name, name, '/inbox', agent)).status).toBe(200);
+  delete friends[FRIEND];
+  const res = await call(port, name, name, '/inbox', agent);
+
+  expect(res).toMatchObject({ status: 403, reused: true, body: '{"error":"This node is not in your friend list"}' });
+  expect(relay).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(logged[1]).toMatchObject({ status: 403, refused: 'not-friend' }));
+});
+
+test('a friend you remove loses the certificate at once, so a new connection fails', async () => {
+  const { port, friends, signFriendLeaf } = await startDoor();
+  const name = `social.${FRIEND}.idknet`;
+
+  expect((await call(port, name)).status).toBe(200);
+  delete friends[FRIEND];
   await expect(call(port, name)).rejects.toThrow();
 
   friends[FRIEND] = 'trusted';
   expect((await call(port, name)).status).toBe(200);
   expect(signFriendLeaf).toHaveBeenCalledTimes(2);
+});
+
+test("when the door can not read the friend's status, the app gets 503 with Retry-After, and nothing is relayed", async () => {
+  const { port, relay, logged, peerRead } = await startDoor();
+  const name = `social.${FRIEND}.idknet`;
+  const agent = keepAlive();
+
+  expect((await call(port, name, name, '/inbox', agent)).status).toBe(200);
+  peerRead.fail = true;
+  const res = await call(port, name, name, '/inbox', agent);
+
+  expect(res).toMatchObject({ status: 503, reused: true, retryAfter: '1' });
+  expect(relay).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(logged[1]).toMatchObject({ status: 503, refused: 'status-check' }));
+});
+
+test("a 403 for a blocked friend does not use up the app's minute", async () => {
+  const { port, friends } = await startDoor({
+    friends: { [FRIEND]: 'blocked' },
+    limits: limitsWith({ callsPerMinute: 1, now: () => 0 }),
+  });
+  const name = `social.${FRIEND}.idknet`;
+
+  expect((await call(port, name)).status).toBe(403);
+  friends[FRIEND] = 'trusted';
+  expect((await call(port, name)).status).toBe(200);
 });
 
 test('handshakes that arrive together sign one certificate', async () => {

@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
-import type { TrustStoreDb } from '../db/trust-store-db.js';
+import type { PeerStatus, TrustStoreDb } from '../db/trust-store-db.js';
 import type { IdentityService } from '../identity/service.js';
 import { createPinnedHttpRequest } from '../net/pinned-fetch.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
@@ -27,13 +27,18 @@ const PROXY_TIMEOUT_MS = 30_000;
 // is on connects in well under a second, even across the internet.
 const PROXY_CONNECT_TIMEOUT_MS = 5_000;
 
+// Your own gateway's 403 for a blocked friend carries this header, so a service on this node
+// can tell your block from a friend's refusal. The messenger reads it.
+const REFUSED_HEADER = 'x-idk-refused';
+
 // Response headers we must NOT relay verbatim from a peer to the browser under our
 // own origin, besides the hop-by-hop set that sendRelayedResponse always drops:
 // content-length (dropped so Fastify recomputes it from the Buffer we send — a stale
 // length breaks the response) and set-cookie (a peer must not set cookies on the
 // gateway's origin). content-encoding is KEPT, because the relay forwards the peer's
-// raw still-encoded bytes as-is.
-const STRIP_PEER_RESPONSE_HEADERS = new Set(['content-length', 'set-cookie']);
+// raw still-encoded bytes as-is. REFUSED_HEADER goes too: only your own gateway says
+// that you blocked a friend.
+const STRIP_PEER_RESPONSE_HEADERS = new Set(['content-length', 'set-cookie', REFUSED_HEADER]);
 
 interface OutboundProxyOptions {
   trustStoreDb: TrustStoreDb;
@@ -93,6 +98,23 @@ export interface RelayToFriendDeps {
 }
 
 /**
+ * The text of the 403 for a call to a node that is not a trusted friend. The gateway answers
+ * 403, so the app drops the delivery and does not retry it. Used by relayToFriend and the egress door.
+ *
+ * @complexity O(1)
+ */
+export function notTrustedText(
+  /** Null when the node is not in your friend list. */
+  status: PeerStatus | null,
+): string {
+  if (status === 'blocked') return 'This friend is blocked';
+
+  if (status === 'invited' || status === 'invite_failed') return 'This friend has not added you yet';
+
+  return 'This node is not in your friend list';
+}
+
+/**
  * Relay one request from a service on this node to a trusted friend's node: find the
  * friend, pick its endpoint, read the body, sign as this node, copy the app's headers
  * byte for byte, send pinned to the friend's node CA, and relay the answer.
@@ -119,10 +141,17 @@ export async function relayToFriend(
     return reply.status(400).send({ error: 'The request target must be a path' });
   }
 
+  // The egress door read the friend too, but a block can land between the two reads.
   const peer = await deps.trustStoreDb.getPeerByHashDomain(target.hashDomain);
 
-  if (!peer || peer.status !== 'trusted') {
-    return reply.status(502).send({ error: 'Peer not found or not trusted' });
+  if (!peer) {
+    return reply.status(502).send({ error: 'Peer not found' });
+  }
+
+  if (peer.status !== 'trusted') {
+    if (peer.status === 'blocked') reply.header(REFUSED_HEADER, 'blocked');
+
+    return reply.status(403).send({ error: notTrustedText(peer.status) });
   }
 
   const endpoint = primaryEndpoint(peer);

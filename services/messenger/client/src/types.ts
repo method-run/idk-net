@@ -1,5 +1,5 @@
 /** Why the friend's node did not take a message. */
-export type DeliveryFailure = 'unreachable' | 'no-messenger' | 'refused' | 'busy';
+export type DeliveryFailure = 'unreachable' | 'no-messenger' | 'refused' | 'busy' | 'blocked';
 
 /** One message, as the messenger server sends it. */
 export interface Message {

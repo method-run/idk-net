@@ -9,6 +9,8 @@ interface FriendsState {
   conversations: Conversation[];
   loaded: boolean;
   error: string;
+  /** How many reads of the list worked. A page that had one good read can say that a friend left. */
+  goodReads: number;
   reload: () => Promise<void>;
 }
 
@@ -16,6 +18,7 @@ const FriendsContext = createContext<FriendsState>({
   conversations: [],
   loaded: false,
   error: '',
+  goodReads: 0,
   reload: async () => {},
 });
 
@@ -29,10 +32,12 @@ export function FriendsProvider({ children }: { children: React.ReactNode }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
+  const [goodReads, setGoodReads] = useState(0);
 
   const reload = useCallback(async () => {
     try {
       setConversations(await getConversations());
+      setGoodReads((n) => n + 1);
       setError('');
     } catch (err) {
       setError(describeError(err, 'Could not load your friends.'));
@@ -51,7 +56,11 @@ export function FriendsProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(timer);
   }, [reload]);
 
-  return <FriendsContext.Provider value={{ conversations, loaded, error, reload }}>{children}</FriendsContext.Provider>;
+  return (
+    <FriendsContext.Provider value={{ conversations, loaded, error, goodReads, reload }}>
+      {children}
+    </FriendsContext.Provider>
+  );
 }
 
 /** The friend list and a way to read it again. @complexity O(1) */

@@ -201,6 +201,13 @@ main {
 .composer-note:empty {
   display: none;
 }
+/* In place of the box, when the friend left your friend list. */
+.gone-note {
+  margin: 0;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+}
 .message-failure {
   margin: 0.15em 0 0;
   font-size: 0.8em;

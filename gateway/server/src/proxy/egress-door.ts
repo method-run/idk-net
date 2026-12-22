@@ -3,8 +3,9 @@
 // such as social.<friendhash>.idknet, and the apps DNS answers with this door. The door
 // first checks who connects: only a registered app with egress "peers" gets past. Then it
 // shows a certificate for the friend, signed by the personal CA, which the app trusts from
-// its CA file. Then the door checks the limits (call-limits.ts), the outbound relay
-// signs the call and sends it to the friend, and the door logs one line for the call.
+// its CA file. A friend you blocked gets a 403. Then the door checks the limits
+// (call-limits.ts), the outbound relay signs the call and sends it to the friend, and the
+// door logs one line for the call.
 // See "Slice 5" on docs/features/mastodon.md.
 
 import { X509Certificate } from 'node:crypto';
@@ -18,7 +19,7 @@ import type { FriendLeaf, IdentityService } from '../identity/service.js';
 import { DOOR_TLS_OPTIONS } from '../tls/policy.js';
 import { parseIdknetHost } from './idknet-host.js';
 import { BUSY_RETRY_AFTER_S, egressCallLimits, releaseWhenDone, type CallLimits } from './call-limits.js';
-import { relayToFriend } from './outbound.js';
+import { notTrustedText, relayToFriend } from './outbound.js';
 import { pathForLog } from './relay.js';
 
 // The apps' compose files give each app this alias on the apps network (app-<name>), so
@@ -69,7 +70,8 @@ export interface EgressDoorOptions {
 }
 
 /** Why the door did not relay a call. */
-export type EgressRefusal = 'name' | 'path' | 'caller' | 'caller-check' | 'busy' | 'rate';
+export type EgressRefusal =
+  'name' | 'path' | 'caller' | 'caller-check' | 'blocked' | 'not-friend' | 'status-check' | 'busy' | 'rate';
 
 /** One call through the door, as the log shows it. */
 export interface EgressCall {
@@ -137,8 +139,8 @@ function _plainIpv4(address: string | undefined): string {
 /**
  * Build the egress door. It checks the caller when a connection opens, picks a
  * certificate for each friend by the name the app asks for, checks the caller, the name,
- * and the limits on each request, relays the call, and logs it. The entry point listens
- * on the gateway's apps address, port 443.
+ * the friend's status, and the limits on each request, relays the call, and logs it. The
+ * entry point listens on the gateway's apps address, port 443.
  *
  * @complexity O(1) per request with a warm cache; O(s) lookups every few seconds, where s is the number of apps that may call out
  */
@@ -153,7 +155,8 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
   appRange.addSubnet(options.appRange.address, options.appRange.prefix, 'ipv4');
 
   // One entry for each friend that an app called, or a signing in progress. An entry
-  // goes when the friend is no longer trusted.
+  // goes when the friend is no longer in your friend list. A block keeps it, so an
+  // unblock needs no new signing.
   const leaves = new Map<string, Promise<{ leaf: FriendLeaf; overlapPem: string | null; context: SecureContext }>>();
   let callers: { at: number; byAddress: Promise<Map<string, string>> } | null = null;
 
@@ -194,8 +197,8 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
   }
 
   /**
-   * The TLS context for a name: a certificate for a trusted friend, signed by the
-   * current CA, with the overlap copy during the overlap. Null for any other name.
+   * The TLS context for a name: a certificate for a node in your friend list, signed by
+   * the current CA, with the overlap copy during the overlap. Null for any other name.
    *
    * @complexity O(1) with a warm cache; one signing per friend and CA
    */
@@ -206,7 +209,14 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
 
     const peer = await trustStoreDb.getPeerByHashDomain(target.hashDomain);
 
-    if (peer?.status !== 'trusted') {
+    // Every node in your friend list gets a certificate, also one you blocked or one that has
+    // not added you yet: onRequest then answers 403. GoToSocial retries a dropped connection
+    // for about 4 minutes, then marks the friend's host bad for an hour. A 403 is final: a
+    // reply fails at once, nothing sent during a block arrives later, and the host is never
+    // marked bad, so deliveries after an unblock are not dropped. A name that is not in the
+    // list still gets none, so an app can not make the gateway sign for invented names, and
+    // a removed friend's new connections fail, because the node no longer knows the name.
+    if (!peer) {
       leaves.delete(target.hashDomain);
       return null;
     }
@@ -247,7 +257,7 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
     connectionTimeout: CONNECTION_TIMEOUT_MS,
     https: {
       ...DOOR_TLS_OPTIONS,
-      // A name with no trusted friend gets no certificate, so the connection fails.
+      // A name that is not in your friend list gets no certificate, so the connection fails.
       SNICallback: (servername, done) => {
         contextFor(servername).then(
           (context) => (context ? done(null, context) : done(new Error('No certificate for this name'))),
@@ -317,6 +327,24 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
     if (!call.app) {
       call.refused = 'caller';
       return reply.status(403).send({ error: 'Only an app with egress to friends may call out' });
+    }
+
+    // Again on each request: a friend you block or remove gets 403, also on an open
+    // connection. A 403 does not count against the app's limits.
+    let peer: Awaited<ReturnType<TrustStoreDb['getPeerByHashDomain']>>;
+
+    try {
+      peer = await trustStoreDb.getPeerByHashDomain(target.hashDomain);
+    } catch (err) {
+      call.refused = 'status-check';
+      request.log.warn({ err }, "egress door: could not read the friend's status");
+      reply.header('retry-after', String(BUSY_RETRY_AFTER_S));
+      return reply.status(503).send({ error: "The door could not read the friend's status. Try again." });
+    }
+
+    if (peer?.status !== 'trusted') {
+      call.refused = peer?.status === 'blocked' ? 'blocked' : 'not-friend';
+      return reply.status(403).send({ error: notTrustedText(peer?.status ?? null) });
     }
 
     const refusal = startCallWithinLimits(call.app, target.hashDomain, request, reply);

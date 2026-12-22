@@ -44,6 +44,12 @@ function deferred<T>() {
 }
 
 let messages: Message[];
+// The friend list that the server gives. Tests take the friend out to block them.
+let friends: Array<typeof FRIEND>;
+// When true, a read of the friend list fails.
+let friendsFail: boolean;
+// While set, a read of the friend list waits for it.
+let friendsGate: Promise<void> | null;
 let olderHidden: boolean;
 let posts: Array<{ url: string; body: unknown }>;
 let reads: number;
@@ -54,6 +60,9 @@ let onRead: () => Promise<Response>;
 
 beforeEach(() => {
   messages = [];
+  friends = [FRIEND];
+  friendsFail = false;
+  friendsGate = null;
   olderHidden = false;
   posts = [];
   reads = 0;
@@ -72,7 +81,11 @@ beforeEach(() => {
       if (url.endsWith('/node')) return reply({ nickname: 'November-A' });
 
       if (url.endsWith('/conversations')) {
-        return reply([{ ...FRIEND, lastMessage: messages[messages.length - 1] ?? null }]);
+        if (friendsGate) await friendsGate;
+
+        if (friendsFail) return reply({ error: 'Failed to read the friends list' }, 502);
+
+        return reply(friends.map((f) => ({ ...f, lastMessage: messages[messages.length - 1] ?? null })));
       }
 
       if (init?.method === 'POST') {
@@ -332,6 +345,7 @@ test.each<[DeliveryFailure, string]>([
   ['no-messenger', 'Your friend has no messenger.'],
   ['refused', "Your friend's node refused the message."],
   ['busy', "Your friend's node is busy. Try again soon."],
+  ['blocked', 'You blocked this friend.'],
 ])('a failure of %s shows its reason in plain words', async (failure, text) => {
   messages = [message('m1', 'sent', 'Hi', 1, 'not_delivered', failure)];
 
@@ -457,4 +471,160 @@ test('the friend list is a nav, with a link to each conversation', async () => {
   const link = await within(nav).findByRole('link', { name: /December-B/ });
   expect(link).toHaveAttribute('href', `/messenger/chat/${FRIEND.hashDomain}`);
   expect(link).toHaveAttribute('aria-current', 'page');
+});
+
+const GONE_TEXT = `${FRIEND.nickname} is no longer your friend.`;
+// The notice in place of the box. The status line says the same words.
+const findNotice = (text = GONE_TEXT) => screen.findByText(text, { selector: '.gone-note' });
+const queryNotice = () => document.querySelector('.gone-note');
+const notFriendReply = () => reply({ error: 'This is not one of your friends', code: 'not-a-friend' }, 404);
+
+/** Let the friend list be read again, as it is every 10 seconds. */
+const nextFriendRead = () => act(async () => vi.advanceTimersByTime(10_000));
+
+test('when you block a friend while the conversation is open, a notice takes the place of the box', async () => {
+  useFakeClock();
+  messages = [message('a', 'received', 'Before the block', 1)];
+  const list = await openConversation();
+  expect(box()).toBeInTheDocument();
+
+  friends = [];
+  await nextFriendRead();
+
+  expect(await findNotice()).toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(within(list).getByText('Before the block')).toBeInTheDocument();
+  expect(status()).toHaveTextContent(GONE_TEXT);
+});
+
+test('when the friend comes back, the box comes back, and the notice does not keep focus', async () => {
+  useFakeClock();
+  await openConversation();
+  box().focus();
+
+  friends = [];
+  await nextFriendRead();
+  expect(await findNotice()).toHaveFocus();
+
+  friends = [FRIEND];
+  await nextFriendRead();
+
+  expect(await screen.findByRole('textbox', { name: BOX_NAME })).toBeInTheDocument();
+  expect(queryNotice()).toBeNull();
+  expect(box()).not.toHaveFocus();
+});
+
+test('the notice takes focus only when focus was in the message box', async () => {
+  useFakeClock();
+  await openConversation();
+  const back = screen.getByRole('link', { name: /Friends/ });
+  back.focus();
+
+  friends = [];
+  await nextFriendRead();
+
+  expect(await findNotice()).not.toHaveFocus();
+  expect(back).toHaveFocus();
+});
+
+test('a message that did not reach a friend who is gone has no Retry button', async () => {
+  useFakeClock();
+  messages = [message('m1', 'sent', 'Hello?', 1, 'not_delivered', 'refused')];
+  const list = await openConversation();
+  expect(await within(list).findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+
+  friends = [];
+  await nextFriendRead();
+  await findNotice();
+
+  expect(within(list).getByText('Hello?')).toBeInTheDocument();
+  expect(within(list).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+});
+
+test('a send refused because the friend is gone shows the notice at once, with no extra alert', async () => {
+  const listRead = deferred<void>();
+  onSend = async () => {
+    friends = [];
+    // The friend list read after the send waits, so the test sees the page before it ends.
+    friendsGate = listRead.promise;
+
+    return notFriendReply();
+  };
+  const user = userEvent.setup();
+  await openConversation();
+
+  await user.type(box(), 'Still there?{Enter}');
+
+  expect(await findNotice()).toHaveFocus();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(status()).toHaveTextContent(GONE_TEXT);
+
+  await act(async () => listRead.resolve());
+  expect(queryNotice()).not.toBeNull();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a 404 that is not the "not one of your friends" answer says only that the send failed', async () => {
+  onSend = async () => reply({ error: 'Not found' }, 404);
+  const user = userEvent.setup();
+  await openConversation();
+
+  await user.type(box(), 'Hi{Enter}');
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not send the message.');
+  expect(queryNotice()).toBeNull();
+});
+
+test('an old send error goes away when the box goes and comes back', async () => {
+  const user = useFakeClock();
+  onSend = async () => reply({ error: 'relation does not exist' }, 500);
+  await openConversation();
+  await user.type(box(), 'Hi{Enter}');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not send the message.');
+
+  friends = [];
+  await nextFriendRead();
+  await findNotice();
+  friends = [FRIEND];
+  await nextFriendRead();
+
+  await screen.findByRole('textbox', { name: BOX_NAME });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a conversation with a node whose name the page never had says it is not one of your friends', async () => {
+  friends = [];
+  const router = createAppRouter(createMemoryHistory({ initialEntries: [`/messenger/chat/${FRIEND.hashDomain}`] }));
+  render(<RouterProvider router={router} />);
+
+  expect(await findNotice('This node is not one of your friends.')).toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+});
+
+test('when the first read of the friend list fails, the box stays and no notice shows', async () => {
+  friendsFail = true;
+  const router = createAppRouter(createMemoryHistory({ initialEntries: [`/messenger/chat/${FRIEND.hashDomain}`] }));
+  render(<RouterProvider router={router} />);
+
+  expect(await screen.findByRole('textbox')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText('Could not load your friends.')).toBeInTheDocument());
+  expect(queryNotice()).toBeNull();
+});
+
+test('a failed read of the friend list after a block keeps the notice, and does not bring back the box', async () => {
+  useFakeClock();
+  messages = [message('m1', 'sent', 'Hello?', 1, 'not_delivered', 'refused')];
+  const list = await openConversation();
+
+  friends = [];
+  await nextFriendRead();
+  await findNotice();
+
+  friendsFail = true;
+  await nextFriendRead();
+
+  expect(queryNotice()).not.toBeNull();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(within(list).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
 });

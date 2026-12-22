@@ -127,7 +127,7 @@ async function listen(server: FastifyInstance) {
  *
  * @complexity O(1)
  */
-async function fakeFriend(status: () => number = () => 201) {
+async function fakeFriend(status: () => number = () => 201, headers: Record<string, string> = {}) {
   const friend = Fastify();
   const delivered: Array<{ id: string; body: string }> = [];
   friend.post('/inbox', async (request, reply) => {
@@ -135,7 +135,7 @@ async function fakeFriend(status: () => number = () => 201) {
 
     if (answer < 300) delivered.push(request.body as { id: string; body: string });
 
-    return reply.status(answer).send({});
+    return reply.status(answer).headers(headers).send({});
   });
 
   return { url: await listen(friend), delivered };
@@ -416,6 +416,7 @@ test('sending refuses a hash that is not a friend, such as your own node', async
   const response = await send('Hi me', 'ffffffff');
 
   expect(response.statusCode).toBe(404);
+  expect(response.json()).toEqual({ error: 'This is not one of your friends', code: 'not-a-friend' });
   expect(mockDb._messages).toHaveLength(0);
   expect(friend.delivered).toHaveLength(0);
 });
@@ -445,6 +446,15 @@ test.each([
   const response = await send('Hi');
 
   expect(response.json()).toMatchObject({ status: 'not_delivered', failure });
+});
+
+test("a 403 that your own gateway marks as blocked is recorded as blocked, not as the friend's refusal", async () => {
+  const friend = await fakeFriend(() => 403, { 'x-idk-refused': 'blocked' });
+  app = await buildTestApp(mockDb, { friendUrl: friend.url });
+
+  const response = await send('Hi');
+
+  expect(response.json()).toMatchObject({ status: 'not_delivered', failure: 'blocked' });
 });
 
 test('Retry delivers a message that was not delivered, with the same id, and clears the reason', async () => {

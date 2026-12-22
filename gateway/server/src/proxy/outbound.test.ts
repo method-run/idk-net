@@ -512,6 +512,57 @@ test('returns 502 when peer not found', async () => {
   expect(response.statusCode).toBe(502);
 });
 
+test.each([
+  ['blocked', 'This friend is blocked'],
+  ['invited', 'This friend has not added you yet'],
+])('answers 403 for a friend with status %s, so the app drops the call and does not retry', async (status, error) => {
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: ['http://localhost:1'],
+    status: status as 'blocked' | 'invited',
+  });
+
+  const app = await buildTestApp('99999999');
+
+  const response = await app.inject({
+    method: 'GET',
+    url: '/test',
+    headers: { host: 'abcd1234.idknet' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(403);
+  expect(response.json()).toEqual({ error });
+  expect(response.headers['x-idk-refused']).toBe(status === 'blocked' ? 'blocked' : undefined);
+});
+
+test("a friend's node can not set x-idk-refused: only your own gateway says that you blocked a friend", async () => {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(403, { 'Content-Type': 'application/json', 'x-idk-refused': 'blocked' });
+    res.end('{}');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+
+  await mockDb.addPeer({
+    nickname: 'bob',
+    publicKey: 'ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    hashDomain: 'abcd1234',
+    endpoints: [`http://127.0.0.1:${port}`],
+    status: 'trusted',
+  });
+
+  const app = await buildTestApp('99999999');
+  const response = await app.inject({ method: 'GET', url: '/test', headers: { host: 'abcd1234.idknet' } });
+
+  await app.close();
+  server.close();
+  expect(response.statusCode).toBe(403);
+  expect(response.headers['x-idk-refused']).toBeUndefined();
+});
+
 test('does not proxy non-.idknet hosts', async () => {
   const app = await buildTestApp('99999999');
 

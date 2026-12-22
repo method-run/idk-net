@@ -6,6 +6,9 @@ const API_BASE = import.meta.env.BASE_URL;
 // A hash domain is 8 hex characters. Nothing else goes into an API path.
 export const HASH_DOMAIN_PATTERN = /^[0-9a-f]{8}$/;
 
+/** The code on the server's 404 for a send to a node that is not in your friend list. */
+export const NOT_A_FRIEND_CODE = 'not-a-friend';
+
 /** What the user sees when the session is gone. */
 export const SIGNED_OUT_TEXT = 'You are signed out. Open the messenger from your node again.';
 
@@ -15,6 +18,8 @@ export class ApiError extends Error {
     readonly status: number,
     /** The server's own error text, or an empty string. Show it only when no plain text fits. */
     readonly serverText: string,
+    /** The server's error code, such as `not-a-friend`, or an empty string. */
+    readonly code = '',
   ) {
     super(serverText || `The messenger answered ${status}`);
   }
@@ -32,7 +37,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, typeof data.error === 'string' ? data.error : '');
+    throw new ApiError(
+      response.status,
+      typeof data.error === 'string' ? data.error : '',
+      typeof data.code === 'string' ? data.code : '',
+    );
   }
 
   return response.json();

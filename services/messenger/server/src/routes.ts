@@ -52,6 +52,13 @@ const DEFAULT_GATEWAY_IP = '10.10.0.10';
 // The gateway answers its internal routes at once; a slow answer means it is stuck.
 const GATEWAY_CALL_TIMEOUT_MS = 5_000;
 
+// The gateway sets this header on its own 403 for a friend you blocked.
+const GATEWAY_REFUSED_HEADER = 'x-idk-refused';
+
+// The code on the 404 for a send to a node that is not in your friend list. The page shows
+// "no longer your friend" only for this code.
+const NOT_A_FRIEND_CODE = 'not-a-friend';
+
 interface AuthenticatedRequest {
   user?: { username: string };
   peer?: { publicKey: string };
@@ -210,7 +217,9 @@ async function _deliver(log: FastifyBaseLogger, friendUrl: string, message: Mess
       body: JSON.stringify({ id: message.id, body: message.body }),
       signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
     });
-    const failure = _failureForStatus(response.status);
+    // Your own gateway marks its 403 for a friend you blocked, and drops the mark from a friend's answer.
+    const blocked = response.status === 403 && response.headers.get(GATEWAY_REFUSED_HEADER) === 'blocked';
+    const failure = blocked ? 'blocked' : _failureForStatus(response.status);
 
     if (failure) log.warn({ friend: message.friendHashDomain, status: response.status, failure }, 'delivery failed');
 
@@ -381,7 +390,7 @@ export async function registerMessengerRoutes(
       }
 
       if (!friends.some((f) => f.hashDomain === hashDomain)) {
-        return reply.status(404).send({ error: 'This is not one of your friends' });
+        return reply.status(404).send({ error: 'This is not one of your friends', code: NOT_A_FRIEND_CODE });
       }
 
       // Store first, so the message stays, with a Retry button, when the friend is away.
