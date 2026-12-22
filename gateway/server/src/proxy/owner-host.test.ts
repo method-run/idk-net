@@ -34,6 +34,7 @@ function service(name: string, upstreamUrl: string, overrides: Partial<Service> 
     egress: 'none',
     app: 'gotosocial',
     partOf: null,
+    friendRefusedPaths: null,
     enabled: true,
     createdAt: new Date(),
     ...overrides,

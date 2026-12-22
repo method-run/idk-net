@@ -1,7 +1,7 @@
 import { FriendNameTakenError, withScheduleReset, type TrustStoreDb, type TrustStorePeer } from './trust-store-db.js';
 import type { TrustedDevice, TrustedDevicesDb } from './trusted-devices-db.js';
 import type { EnrollCodesDb } from './enroll-codes-db.js';
-import { ServiceNameTakenError, type Service, type ServicesDb } from './services-db.js';
+import { ServiceNameTakenError, normalizeFriendRefusedPaths, type Service, type ServicesDb } from './services-db.js';
 
 /**
  * Create an in-memory TrustStoreDb for testing.
@@ -222,6 +222,7 @@ export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _serv
         egress: data.egress ?? 'none',
         app: data.app ?? null,
         partOf: data.partOf ?? null,
+        friendRefusedPaths: data.friendRefusedPaths ? normalizeFriendRefusedPaths(data.friendRefusedPaths) : null,
         enabled: true,
         createdAt: new Date(),
       };
@@ -237,6 +238,13 @@ export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _serv
       if (data.upstreamUrl !== undefined) service.upstreamUrl = data.upstreamUrl;
       if (data.exposure !== undefined) service.exposure = data.exposure;
       if (data.egress !== undefined) service.egress = data.egress;
+
+      if (data.friendRefusedPaths !== undefined) {
+        service.friendRefusedPaths = data.friendRefusedPaths
+          ? normalizeFriendRefusedPaths(data.friendRefusedPaths)
+          : null;
+      }
+
       if (data.enabled !== undefined) service.enabled = data.enabled;
 
       return service;

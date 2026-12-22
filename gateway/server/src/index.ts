@@ -273,6 +273,8 @@ async function main() {
     upstreamUrl: process.env.GUESTBOOK_URL || 'http://localhost:3001',
     exposure: 'path',
     egress: 'none',
+    // The guestbook checks the owner on its own pages, and friends post to /entries.
+    friendRefusedPaths: [],
   });
   // A `host` service is reached by name: by your devices on the admin door, and by friends'
   // nodes on the friends' door when it has egress `peers`. Both doors read the table on

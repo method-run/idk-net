@@ -8,6 +8,7 @@ import { registerServicesAdminRoutes, _test, type ServicesSetupContext } from '.
 import { createMockServicesDb } from '../db/test-helpers.js';
 import { SESSION_COOKIE } from '../constants.js';
 import type { Service } from '../db/services-db.js';
+import { GOTOSOCIAL_FRIEND_REFUSED_PATHS } from './friend-access.js';
 
 const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
@@ -21,6 +22,7 @@ function guestbook(): Service {
     egress: 'none',
     app: null,
     partOf: null,
+    friendRefusedPaths: [],
     enabled: true,
     createdAt: new Date(),
   };
@@ -61,6 +63,41 @@ test('GET /services with a session lists the registry (including disabled)', asy
       .map((s: Service) => s.name)
       .sort(),
   ).toEqual(['draft', 'guestbook']);
+});
+
+test('GET /services says whether friends reach each service when it is on, and which paths they can not reach', async () => {
+  const social: Service = {
+    ...guestbook(),
+    id: 'svc-3',
+    name: 'social',
+    tier: 'managed',
+    exposure: 'host',
+    egress: 'peers',
+    app: 'gotosocial',
+    friendRefusedPaths: null,
+    enabled: false,
+  };
+  const web: Service = { ...social, id: 'svc-4', name: 'social-web', egress: 'none', app: 'phanpy', partOf: 'social' };
+  const notes: Service = { ...social, id: 'svc-5', name: 'notes', app: null, friendRefusedPaths: ['/Admin/'] };
+  const { app } = await buildTestApp([guestbook(), social, web, notes]);
+  const res = await app.inject({ method: 'GET', url: '/services', cookies: authCookie(app) });
+  await app.close();
+
+  const byName = Object.fromEntries(
+    res
+      .json()
+      .map((s: { name: string; openToFriends: boolean; friendRefusedPaths: string[] }) => [
+        s.name,
+        [s.openToFriends, s.friendRefusedPaths],
+      ]),
+  );
+
+  expect(byName).toEqual({
+    guestbook: [true, []],
+    social: [true, [...GOTOSOCIAL_FRIEND_REFUSED_PATHS]],
+    'social-web': [false, [...GOTOSOCIAL_FRIEND_REFUSED_PATHS]],
+    notes: [true, ['admin']],
+  });
 });
 
 test('POST /services creates a service (201) and defaults exposure/egress', async () => {
