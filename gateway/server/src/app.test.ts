@@ -19,6 +19,7 @@ const JWT_SECRET = 'test-secret-minimum-32-characters-long!!';
 
 let upstream: FastifyInstance;
 let upstreamUrl: string;
+let upstreamCalls = 0;
 let sharedStaticDir: string;
 
 function createMockDb() {
@@ -156,6 +157,10 @@ function createMockIdentityDb(): IdentityDb {
 
 beforeAll(async () => {
   upstream = Fastify();
+  // Counts every call that reaches the app, so a test can show that a refused call never did.
+  upstream.addHook('onRequest', async () => {
+    upstreamCalls += 1;
+  });
   upstream.get('/', async () => ({ message: 'Hello from Guestbook' }));
   upstreamUrl = await upstream.listen({ port: 0 });
   sharedStaticDir = await mkdtemp(join(tmpdir(), 'gateway-static-'));
@@ -683,3 +688,66 @@ test("a client error on the friends' door keeps Fastify's status and message, an
   expect(response.json().message).toContain('name');
   expect(lines).toEqual([]);
 });
+
+test("the friends' door path proxy serves your own session, such as the road screen's Open link", async () => {
+  const app = buildPeerApp({ ...peerAppOptions(), logger: false, serviceMap: { guestbook: upstreamUrl } });
+  await app.ready();
+  const token = app.jwt.sign({ username: 'owner' });
+
+  const response = await app.inject({ method: 'GET', url: '/guestbook', cookies: { idk_session: token } });
+
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ message: 'Hello from Guestbook' });
+});
+
+type DoorKind = 'friends' | 'admin';
+
+function doorWithGuestbook(door: DoorKind) {
+  if (door === 'friends')
+    return buildPeerApp({ ...peerAppOptions(), logger: false, serviceMap: { guestbook: upstreamUrl } });
+
+  return buildAdminApp({
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb: createMockTrustedDevicesDb(),
+    enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
+    serviceMap: { guestbook: upstreamUrl },
+  });
+}
+
+test.each<{ door: DoorKind; headers: Record<string, string>; session: boolean; url: string }>([
+  {
+    door: 'friends',
+    headers: { 'x-idk-signature': 'sig', 'x-idk-publickey': 'ed25519:key' },
+    session: false,
+    url: '/guestbook',
+  },
+  { door: 'friends', headers: { 'x-idk-publickey': 'ed25519:key' }, session: true, url: '/guestbook' },
+  { door: 'friends', headers: { 'x-idk-signature': '' }, session: true, url: '/guestbook/entries' },
+  {
+    door: 'admin',
+    headers: { 'x-idk-signature': 'sig', 'x-idk-publickey': 'ed25519:key' },
+    session: false,
+    url: '/guestbook/entries',
+  },
+])(
+  "the $door door path proxy refuses a call with a friend's signature header (session: $session, $url), and the app never sees it",
+  async ({ door, headers, session, url }) => {
+    const app = doorWithGuestbook(door);
+    await app.ready();
+    const before = upstreamCalls;
+    const cookies = session ? { idk_session: app.jwt.sign({ username: 'owner' }) } : undefined;
+
+    const response = await app.inject({ method: 'GET', url, headers, cookies });
+
+    await app.close();
+    expect(response.statusCode).toBe(403);
+    expect(response.json().reason).toContain('<service>.<hash>.idknet');
+    expect(upstreamCalls).toBe(before);
+  },
+);
