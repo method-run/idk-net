@@ -52,11 +52,11 @@ The hook checks only the caller: it must be a container on this node, else 403. 
 
 1. **The caller.** When a connection opens, before TLS, the door finds the app that calls from that address: an app that is on, has egress `peers`, and whose `app-<name>` gives exactly one address, inside the apps' range. Anyone else is dropped, so a container that is not an app can not learn which friends have a certificate. A lookup that fails drops the connection too. The door keeps the list of app addresses for 5 seconds, and checks again on each request (403, or 503 when it can not tell).
 2. **The certificate and the name.** The app asks for a name, such as `social.<friendhash>.idknet`. The door shows a certificate for `<friendhash>.idknet` and `*.<friendhash>.idknet`, signed by the personal CA. A name with no trusted friend, your own hash, a bare hash, a public name, or no name gets no certificate, so the connection fails. The door keeps each certificate in memory, signs it again when the CA changes or 30 days before it runs out, and drops it when the friend is no longer trusted. During the overlap after a CA switch, it also sends the old CA's copy of the new CA. The `Host` must be the name the connection asked for (else 421), and the request target must be a path (else 400).
-3. **The limits** ([egress-limits.ts](egress-limits.ts)).
-   - Only 4 calls to one friend may run at once, from all apps behind the door together. More gets 503, with `Retry-After: 1`. This keeps the door from flooding one friend. GoToSocial's own limit for each name is set to 4 too, so it waits in its own queue and never gets the 503.
-   - Only 16 calls may run at once through the whole door. More gets 503 too. With the 10 MB cap on an answer, this caps the door's memory at about 180 MB, however many friends you have.
+3. **The limits** ([call-limits.ts](call-limits.ts)).
+   - Only 4 calls to one friend may run at once, from all apps behind the door together. More gets 503, with `Retry-After: 1`. This keeps the door from flooding one friend. GoToSocial's own limit for each name is set to 4 too, so it waits in its own queue for one busy friend.
+   - Only 16 calls may run at once through the whole door. More gets 503 too. With the 10 MB cap on an answer and the 1 MB cap on a body, this caps the door's memory at about 180 MB, however many friends you have.
    - Each app may send 600 calls a minute, to all friends together. More gets 429, with `Retry-After` set to the seconds left in the minute. A call refused with 503 does not count.
-   - A call holds its place until the answer is sent or the app hangs up. An app must send its whole request within 60 seconds, else the door closes the connection and frees the place.
+   - A call holds its place until the answer is sent or the app hangs up. An app must send its whole request within 60 seconds, else the door closes the connection and frees the place. A connection with no bytes in either way for 120 seconds closes too, so an app that stops reading an answer frees its place.
    - The counts live in memory, and start again when the gateway restarts.
 4. **The relay and the log.** `relayToFriend` signs the call and sends it to the friend, as for any outbound call. When the call ends, the door writes one line to the gateway's log (`egress door: call`):
    - the app, the friend's hash, the method, the path with no query, the status, and the time it took. A query can hold data that the log must not keep.
@@ -80,6 +80,11 @@ The outbound proxy uses `http.request`, not `fetch`, because Node's `fetch` (und
 
 ### Inbound
 
+Two timeouts on the friends' door keep a slow caller on the internet from holding it open. They cover every route on the door, the HTTP door too, and the service prefix proxy as well as the inbound router.
+
+- A request that is not whole in 60 seconds ends. Node checks every 30 seconds, so a slow request ends within 90 seconds.
+- A connection with no bytes in either way for 120 seconds closes. So a caller that stops reading an answer frees its place in the limits.
+
 1. Host must be `<service>.<own hash>.idknet`. Host is read in any case, with or without a trailing dot.
 2. The request target must be a path (origin form), else 400. An absolute URL or a bare authority never reaches the app.
 3. Read the body as raw bytes (1 MB limit).
@@ -91,9 +96,17 @@ The outbound proxy uses `http.request`, not `fetch`, because Node's `fetch` (und
    - Any other name gets 404.
    - This step comes after the signatures, so a caller who is not your friend can not learn which apps you run. A 503 tells only a friend that the app exists.
 7. Refuse the paths that belong to you, not to federation, with 403 ([friend-paths.ts](friend-paths.ts)). The first path segment must not be `auth` (sign-in), `oauth`, `api` (the client API), `settings`, `admin`, or `metrics` (GoToSocial's Prometheus page). The check decodes the path the way an app does, so `/%61pi/` and `//api` are refused too. Each refusal logs an info line with the friend, the service, and the path.
-8. Copy the friend's headers as they are, with the friend policy in "Which headers cross" below. Then set `Host` (the name the friend asked for, not the upstream address), `Content-Length`, `X-Forwarded-Proto: https`, `x-peer-publickey`, and `x-peer-nickname`. The caller's own `x-peer-*` never pass.
-9. Forward the body bytes to `<service upstream><path>` with `http.request`. Node's `fetch` would change `Host` to the upstream address and decode the response.
-10. Give up after 30 seconds, when the response is over 10 MB, or when the friend hangs up. On failure, log the friend, the service, and the reason, and answer 502. Relay the response as raw bytes, still encoded, without hop-by-hop headers, `content-length`, and `set-cookie` (a friend's node never holds a session in your app).
+8. Limit each friend ([call-limits.ts](call-limits.ts)). The app sees every friend come from the gateway's address, so it can not limit each friend; the gateway does.
+   - Only 8 of one friend's calls may run at once, and 32 from all friends. More gets 503, with `Retry-After: 1`.
+   - Each friend may send 1200 calls a minute. More gets 429, with `Retry-After` set to the seconds left in the minute. A call refused with 503 does not count.
+   - These are twice the egress door's limits, so a friend's normal traffic rarely meets them. A burst can still get 503 or 429, and GoToSocial tries again later.
+   - A call holds its place until the answer is sent or the friend hangs up, also when the friend hangs up before this step. A call refused before this step takes no place and does not count.
+   - The HTTP and HTTPS doors share one set of counts, so a friend can not use each door's share.
+   - With the 10 MB cap on an answer and the 1 MB cap on a body, 32 calls cap the router's memory at about 350 MB. A body that the router reads before it checks the signatures holds no place, so this cap does not cover it: the timeouts and the 1 MB limit do.
+   - The counts live in memory, and start again when the gateway restarts.
+9. Copy the friend's headers as they are, with the friend policy in "Which headers cross" below. Then set `Host` (the name the friend asked for, not the upstream address), `Content-Length`, `X-Forwarded-Proto: https`, `x-peer-publickey`, and `x-peer-nickname`. The caller's own `x-peer-*` never pass.
+10. Forward the body bytes to `<service upstream><path>` with `http.request`. Node's `fetch` would change `Host` to the upstream address and decode the response.
+11. Give up after 30 seconds, when the response is over 10 MB, or when the friend hangs up. On failure, log the friend, the service, and the reason, and answer 502. Relay the response as raw bytes, still encoded, without hop-by-hop headers, `content-length`, and `set-cookie` (a friend's node never holds a session in your app).
 
 ### Which headers cross
 
