@@ -353,7 +353,7 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
     - [ ] Give the `/<name>/` path proxy on the friends' door the same lookup, refused paths, and limits as the inbound router, or refuse friends' signatures there: today it is a second way in for a friend's node
     - [x] Refuse a second friend whose hash equals a friend's hash (see [Trust store](../../gateway/server/src/trust-store/README.md "trust-store"))
     - [x] Limit each friend's requests to the app at the gateway: 8 at once, 32 from all friends, and 1200 a minute; the app's own limit can not tell friends apart
-    - [ ] Write one log line for each inbound call, with a `refused` reason, as the egress door does: `buildPeerApp` makes Fastify with no logger, so `request.log` on the friends' door writes nothing today
+    - [x] Write one log line for each call a friend's node sends to your apps, with a `refused` reason, as the egress door does
     - [ ] Count refused calls in each friend's minute, so a friend that sends only bad calls meets the limit too
     - [ ] Keep the rule for who may reach what in one place: the inbound router, `owner-host.ts`, the path map in `index.ts`, and the egress door's caller check each have a copy
     - [ ] Show `@alice` on node A following `@bob` on node B, with boosts and replies both ways **[H]**

@@ -95,7 +95,7 @@ Two timeouts on the friends' door keep a slow caller on the internet from holdin
    - A services table that can not be read gets 503 with `Retry-After: 30` too. The router logs the error, and the friend never sees it.
    - Any other name gets 404.
    - This step comes after the signatures, so a caller who is not your friend can not learn which apps you run. A 503 tells only a friend that the app exists.
-7. Refuse the paths that belong to you, not to federation, with 403 ([friend-paths.ts](friend-paths.ts)). The first path segment must not be `auth` (sign-in), `oauth`, `api` (the client API), `settings`, `admin`, or `metrics` (GoToSocial's Prometheus page). The check decodes the path the way an app does, so `/%61pi/` and `//api` are refused too. Each refusal logs an info line with the friend, the service, and the path.
+7. Refuse the paths that belong to you, not to federation, with 403 ([friend-paths.ts](friend-paths.ts)). The first path segment must not be `auth` (sign-in), `oauth`, `api` (the client API), `settings`, `admin`, or `metrics` (GoToSocial's Prometheus page). The check decodes the path the way an app does, so `/%61pi/` and `//api` are refused too.
 8. Limit each friend ([call-limits.ts](call-limits.ts)). The app sees every friend come from the gateway's address, so it can not limit each friend; the gateway does.
    - Only 8 of one friend's calls may run at once, and 32 from all friends. More gets 503, with `Retry-After: 1`.
    - Each friend may send 1200 calls a minute. More gets 429, with `Retry-After` set to the seconds left in the minute. A call refused with 503 does not count.
@@ -107,6 +107,8 @@ Two timeouts on the friends' door keep a slow caller on the internet from holdin
 9. Copy the friend's headers as they are, with the friend policy in "Which headers cross" below. Then set `Host` (the name the friend asked for, not the upstream address), `Content-Length`, `X-Forwarded-Proto: https`, `x-peer-publickey`, and `x-peer-nickname`. The caller's own `x-peer-*` never pass.
 10. Forward the body bytes to `<service upstream><path>` with `http.request`. Node's `fetch` would change `Host` to the upstream address and decode the response.
 11. Give up after 30 seconds, when the response is over 10 MB, or when the friend hangs up. On failure, log the friend, the service, and the reason, and answer 502. Relay the response as raw bytes, still encoded, without hop-by-hop headers, `content-length`, and `set-cookie` (a friend's node never holds a session in your app).
+
+The router writes one info line for each call that reaches step 1, when the call ends, also when the friend hangs up first. The line has the friend's hash, the service, the method, the path with no query, the status, and the time. A call the router did not pass on has a `refused` reason: `target`, `body`, `signature`, `service`, `service-off`, `lookup`, `path`, `busy`, or `rate`. A call the friend hung up on has `aborted: true`. Before the signatures pass, the friend is empty: a key that no signature proves names no one. The query stays out of the log, because it can hold data the log must not keep. Fastify's own request lines are off on the friends' door, so they do not log the query either.
 
 ### Which headers cross
 
