@@ -44,7 +44,7 @@ Zoom in: [Gateway](./gateway/README.md "gateway") · [Services](./services/READM
 | `dns/` | CoreDNS configuration for `.idknet` names |
 | `docs/` | Guides, feature pages, and concern pages |
 
-Only `gateway/server` and `services/guestbook/server` are npm workspaces. The two clients have their own lockfiles. See [Contributing](./CONTRIBUTING.md "contributing") for install and test commands.
+The npm workspaces are `gateway/server`, `services/guestbook/server`, `services/messenger/server`, and `services/lan-sidecar`. The three clients have their own lockfiles. See [Contributing](./CONTRIBUTING.md "contributing") for install and test commands.
 
 Tech stack: TypeScript, Fastify 5, React 19 with TanStack Router, PostgreSQL with Drizzle ORM, Ed25519 (`@noble/ed25519`), TLS certificates (`@peculiar/x509`), argon2id, Docker Compose, CoreDNS, Vitest, and Playwright.
 
@@ -60,6 +60,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
 - Apps
   - [Federated apps (Mastodon-style social)](./docs/features/mastodon.md "mastodon")
   - [Guestbook](./services/guestbook/README.md "guestbook")
+  - [Messenger](./services/messenger/README.md "messenger")
 - Connect
   - [Add a friend](./docs/features/add-a-friend.md "add-a-friend")
     - [Peer RPC](./gateway/server/src/peer-rpc/README.md "peer-rpc")

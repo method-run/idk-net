@@ -181,4 +181,5 @@ On the peer door, a request for `<service>.<own hash>.idknet` without a peer sig
 - [x] Give apps an egress door: a certificate for each trusted friend, a check of the calling app, then the outbound relay ([egress-door.ts](egress-door.ts); see [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon"))
 - [ ] Refuse to send to an HTTP endpoint when the friend has a node CA on file ([outbound.ts](outbound.ts) sends plain HTTP to an `http:` endpoint)
 - [ ] Protect `x-peer-*` headers with a secret shared between the gateway and each service
+- [ ] Encode `x-peer-nickname` before the inbound router sets it: a friend's name with an emoji makes `http.request` throw, so the call fails. The guestbook needs the name and has this bug; the messenger reads only `x-peer-publickey`.
 - [x] Route the owner's `<service>.<own hash>.idknet` requests to local services on the admin door (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))

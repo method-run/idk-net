@@ -55,12 +55,12 @@ Calls to a friend go to the gateway (CoreDNS resolves `.idknet` to it, see [DNS]
 <details>
 <summary>Why it works this way</summary>
 
-The guestbook is the only service in the gateway's service map today (see [Services](../README.md "services")). It has privileges that a third-party service must never get: the shared session secret (which can also mint admin sessions), blind trust in `x-peer-*` headers, the use of the outbound proxy to sign as the node, and a flat network shared with the gateway. The planned [Service registry](../../gateway/server/src/services/README.md "service-registry") will mark it `first-party` and give other services less trust.
+The guestbook and the [Messenger](../messenger/README.md "messenger") are the only services in the gateway's service map today (see [Services](../README.md "services")). They have privileges that a third-party service must never get: the shared session secret (which can also mint admin sessions), blind trust in `x-peer-*` headers, the use of the outbound proxy to sign as the node, and a flat network shared with the gateway. The planned [Service registry](../../gateway/server/src/services/README.md "service-registry") will mark it `first-party` and give other services less trust.
 
-The cookie name `idk_session` is defined once in the gateway and once in the guestbook. A shared package for one constant would cost more than the duplication. Grep for `idk_session` to find both.
+The cookie name `idk_session` is defined in three places: the gateway, the guestbook, and the [Messenger](../messenger/README.md "messenger"). A shared package for one constant would cost more than the copies. Grep for `idk_session` to find them all.
 
 </details>
 
 ## Tasks
 
-- [ ] Rework the guestbook into a messenger, so you and a friend can send each other messages
+- [x] Add a messenger next to the guestbook, so you and a friend can send each other messages (see [Messenger](../messenger/README.md "messenger"))
