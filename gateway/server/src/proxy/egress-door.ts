@@ -19,6 +19,7 @@ import { DOOR_TLS_OPTIONS } from '../tls/policy.js';
 import { parseIdknetHost } from './idknet-host.js';
 import { BUSY_RETRY_AFTER_S, egressCallLimits, releaseWhenDone, type CallLimits } from './call-limits.js';
 import { relayToFriend } from './outbound.js';
+import { pathForLog } from './relay.js';
 
 // The apps' compose files give each app this alias on the apps network (app-<name>), so
 // its address tells the door which app is calling.
@@ -77,7 +78,7 @@ export interface EgressCall {
   /** The friend's hash, from the TLS name the app asked for. */
   friend: string | null;
   method: string;
-  /** The path, with no query: a query can hold data that the log must not keep. */
+  /** The path, with no query, cut to 256 characters: a query can hold data that the log must not keep. */
   path: string;
   /** The status the door sent, or null when the app hung up first. */
   status: number | null;
@@ -273,16 +274,22 @@ export function buildEgressDoor(options: EgressDoorOptions): EgressDoor {
     // One line when the call ends, also when the app hangs up first.
     reply.raw.once('close', () => {
       const finished = reply.raw.writableFinished;
-      logCall({
-        app: call.app,
-        friend: named?.hashDomain ?? null,
-        method: request.method,
-        path: request.url.split('?')[0],
-        status: finished ? reply.statusCode : null,
-        ...(call.refused ? { refused: call.refused } : {}),
-        ...(finished ? {} : { aborted: true }),
-        ms: Math.round(reply.elapsedTime),
-      });
+
+      try {
+        logCall({
+          app: call.app,
+          friend: named?.hashDomain ?? null,
+          method: request.method,
+          path: pathForLog(request.url),
+          status: finished ? reply.statusCode : null,
+          ...(call.refused ? { refused: call.refused } : {}),
+          ...(finished ? {} : { aborted: true }),
+          ms: Math.round(reply.elapsedTime),
+        });
+      } catch (err) {
+        // A throw in a 'close' listener would end the gateway.
+        request.log.warn({ err }, 'egress door: could not log a call');
+      }
     });
 
     // The certificate was picked for the TLS name. A call for another name on the same

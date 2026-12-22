@@ -1,4 +1,10 @@
-import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify';
+import Fastify, {
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+  type FastifyServerOptions,
+} from 'fastify';
 import proxy from '@fastify/http-proxy';
 import fastifyStatic from '@fastify/static';
 import cookie from '@fastify/cookie';
@@ -29,15 +35,13 @@ import { PEER_HEADER_PREFIX } from './proxy/relay.js';
 import { DOOR_TLS_OPTIONS } from './tls/policy.js';
 import type { DoorSniCallback } from './tls/door-certs.js';
 
-// The friends' door logs at info: one line for each friend's call, and warnings. An error
-// line shows the method and the path, with no query, because a query can hold data that
-// the log must not keep.
-const PEER_LOGGER = {
-  level: 'info',
-  serializers: {
-    req: (req: { method: string; url: string }) => ({ method: req.method, path: req.url.split('?')[0] }),
-  },
-};
+// The friends' door logs at info: one line for each friend's call, warnings, and errors.
+// No line holds a request object, so no line holds a query.
+const PEER_LOGGER = { level: 'info' };
+
+// An error at or above this status is the door's own fault: it logs the error, and the
+// caller gets a plain answer with no error text.
+const SERVER_ERROR_STATUS = 500;
 
 // The friends' door faces the internet. A caller must send a whole request in this time,
 // so a slow caller can not hold connections open for ever: Fastify turns off Node's own
@@ -67,7 +71,7 @@ export interface TlsOptions {
  * internal service needs to talk to. Excludes anything admin-only.
  */
 export interface PeerAppOptions {
-  /** The door's log. Default: info, with no queries. Tests pass false to keep output quiet. */
+  /** The door's log. Default: info. Tests pass false to keep output quiet, or a stream to read it. */
   logger?: FastifyServerOptions['logger'];
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
@@ -162,6 +166,8 @@ function registerServiceProxies(
       app.register(proxy, {
         upstream,
         prefix: `/${name}`,
+        // No lines for each call: they would only repeat the door's own lines.
+        disableRequestLogging: true,
         preHandler: async (request, reply) => {
           if (refuseIdknetHosts && isIdknetName(request.headers.host)) {
             request.log.debug({ host: request.headers.host }, 'service proxy: .idknet host refused on the peer door');
@@ -179,6 +185,30 @@ function registerServiceProxies(
       });
     });
   }
+}
+
+/**
+ * Answer an error on the friends' door, and log a server error. With request logging off,
+ * Fastify's own handler logs nothing, so the door logs the error here. The line holds no
+ * request object, so the query stays out of the log. A 5xx answer never holds the error's text.
+ * Used by buildPeerApp.
+ *
+ * @complexity O(1)
+ */
+function peerErrorHandler(err: FastifyError, request: FastifyRequest, reply: FastifyReply): FastifyReply {
+  // Fastify's rule: the error's own status, or the status already set, or 500.
+  const fallback = reply.statusCode >= 400 ? reply.statusCode : SERVER_ERROR_STATUS;
+  const status = err.statusCode !== undefined && err.statusCode >= 400 ? err.statusCode : fallback;
+
+  if (status < SERVER_ERROR_STATUS) {
+    // A client error, such as a body that fails validation. Sending the error passes it on
+    // to Fastify's own handler, which sets the status and the message, and logs nothing.
+    request.log.debug({ status, code: err.code }, "friends' door: client error");
+    return reply.send(err);
+  }
+
+  request.log.error({ err }, "friends' door: request failed");
+  return reply.status(status).send({ error: 'The request failed' });
 }
 
 /**
@@ -205,6 +235,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
     ? Fastify({ ...base, https: { ...DOOR_TLS_OPTIONS, ...options.https } })
     : Fastify(base);
 
+  app.setErrorHandler(peerErrorHandler);
   app.register(cookie);
   app.register(jwt, { secret: options.jwtSecret });
 
@@ -438,6 +469,3 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
 
   return app;
 }
-
-// Implementation details exposed for unit testing
-export const _test = { PEER_LOGGER };

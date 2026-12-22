@@ -18,6 +18,7 @@
 # volumes carry it, so start the app with the same project name each time, or its data
 # is not found.
 
+# Each container keeps its log in at most 5 files of 10 MB, so a busy app can not fill the disk.
 services:
   gotosocial:
     image: docker.io/superseriousbusiness/gotosocial:0.22.6@sha256:6bf55df3624400b791f33a18eceb4aa6405cefc1f2fdadd1b0092653fdc55aea
@@ -76,6 +77,11 @@ services:
       retries: 5
       start_period: 30s
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     # The node's DNS on the apps network answers .idknet names with the gateway, and
     # refuses every other name. Docker still answers container names first.
     dns:
@@ -92,6 +98,11 @@ services:
     cap_drop:
       - NET_RAW
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
       apps:
         aliases:

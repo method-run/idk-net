@@ -4,7 +4,7 @@ import tls from 'node:tls';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { _test, buildAdminApp, buildPeerApp, PEER_CONNECTION_TIMEOUT_MS, PEER_REQUEST_TIMEOUT_MS } from './app.js';
+import { buildAdminApp, buildPeerApp, PEER_CONNECTION_TIMEOUT_MS, PEER_REQUEST_TIMEOUT_MS } from './app.js';
 import { inboundCallLimits } from './proxy/call-limits.js';
 import { createIdentityService, type IdentityDb, type StoredCa } from './identity/service.js';
 import {
@@ -626,9 +626,60 @@ test("the friends' door logs at info, so each friend's call has a line", async (
   await app.close();
 });
 
-test("the friends' door log shows the path of a request with no query", () => {
-  expect(_test.PEER_LOGGER.serializers.req({ method: 'GET', url: '/users/alice?token=secret' })).toEqual({
+/** A friends' door at info whose log lines the test can read. */
+function loggedPeerApp() {
+  const lines: Record<string, unknown>[] = [];
+  const stream = { write: (line: string) => lines.push(JSON.parse(line)) };
+  const app = buildPeerApp({ ...peerAppOptions(), logger: { level: 'info', stream } });
+  return { app, lines };
+}
+
+test("the friends' door writes a call line for a friend's call, and no Fastify request lines", async () => {
+  const { app, lines } = loggedPeerApp();
+  await app.ready();
+
+  const response = await app.inject({
     method: 'GET',
-    path: '/users/alice',
+    url: '/users/alice?token=secret',
+    headers: { host: 'social.abcd1234.idknet' },
   });
+  await app.close();
+
+  expect(response.statusCode).toBe(401);
+  expect(lines.map((line) => line.msg)).toEqual(['inbound router: call']);
+  expect(lines[0]).toMatchObject({ level: 30, inbound: { refused: 'unsigned', path: '/users/alice' } });
+  expect(lines[0].reqId).toBeDefined();
+  expect(JSON.stringify(lines)).not.toContain('secret');
+});
+
+test("a route that throws on the friends' door answers 500, and logs one error line with no query", async () => {
+  const { app, lines } = loggedPeerApp();
+  app.get('/boom', async () => {
+    throw new Error('the database broke');
+  });
+  await app.ready();
+
+  const response = await app.inject({ method: 'GET', url: '/boom?token=secret' });
+  await app.close();
+
+  expect(response.statusCode).toBe(500);
+  expect(response.body).not.toContain('the database broke');
+
+  const errors = lines.filter((line) => line.level === 50);
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toMatchObject({ err: { message: 'the database broke' } });
+  expect(JSON.stringify(lines)).not.toContain('secret');
+});
+
+test("a client error on the friends' door keeps Fastify's status and message, and logs no line at info", async () => {
+  const { app, lines } = loggedPeerApp();
+  app.post('/form', { schema: { body: { type: 'object', required: ['name'] } } }, async () => ({ ok: true }));
+  await app.ready();
+
+  const response = await app.inject({ method: 'POST', url: '/form', payload: {} });
+  await app.close();
+
+  expect(response.statusCode).toBe(400);
+  expect(response.json().message).toContain('name');
+  expect(lines).toEqual([]);
 });

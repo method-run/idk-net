@@ -1,6 +1,13 @@
+# Each service keeps its log in at most 5 files of 10 MB, so a busy door can not fill the
+# disk. The gateway writes one line for each call through its doors.
 services:
   dns:
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     image: coredns/coredns:1.12.0
     volumes:
       - ./dns/Corefile:/etc/coredns/Corefile:ro
@@ -16,6 +23,11 @@ services:
   # forward, so an app can not use it to send a lookup out (see dns/Corefile.apps).
   apps-dns:
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     image: coredns/coredns:1.12.0
     volumes:
       - ./dns/Corefile.apps:/etc/coredns/Corefile:ro
@@ -28,6 +40,11 @@ services:
 
   gateway:
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     build:
       context: .
       dockerfile: gateway/Dockerfile
@@ -94,6 +111,11 @@ services:
 
   gateway-db:
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     image: postgres:16-alpine
     # No published port. Docker accepts a published port from every Docker network on
     # the machine, not only from the host, so a port here would let any app container
@@ -116,6 +138,11 @@ services:
 
   guestbook:
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     build:
       context: .
       dockerfile: services/guestbook/Dockerfile
@@ -138,6 +165,11 @@ services:
 
   guestbook-db:
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     image: postgres:16-alpine
     environment:
       - POSTGRES_USER=idk
@@ -171,6 +203,11 @@ services:
       - IDK_HTTPS_PORT=${IDK_HTTPS_PORT:-8443}
       - IDK_UPNP_DESCRIPTION=idk-net peer port (${COMPOSE_PROJECT_NAME:-idk-net})
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
   # Opt-in LAN sidecar. Enable with:
   #   docker compose --profile lan-sidecar up -d
@@ -191,6 +228,11 @@ services:
       - IDK_LAN_SIDECAR_PORT=${IDK_LAN_SIDECAR_PORT:-8445}
       - IDK_LAN_CIDRS=${IDK_LAN_CIDRS:-}
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
 networks:
   idknet:

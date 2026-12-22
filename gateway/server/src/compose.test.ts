@@ -11,6 +11,7 @@ interface ComposeService {
   networks?: string[] | Record<string, unknown>;
   restart?: string;
   environment?: string[];
+  logging?: { driver?: string; options?: Record<string, string> };
 }
 
 const compose = parse(readFileSync(COMPOSE_PATH, 'utf8')) as {
@@ -44,6 +45,23 @@ test.each(['gateway-db', 'guestbook-db'])('%s is on no other network, so no app 
 test('every service starts again after Docker or the computer restarts', () => {
   for (const [name, service] of Object.entries(compose.services)) {
     expect(service.restart, name).toBe('unless-stopped');
+  }
+});
+
+// Each container keeps at most 5 log files of 10 MB. Docker's default keeps one file
+// with no size limit, and the doors write one line for each call.
+const BOUNDED_LOG = { driver: 'json-file', options: { 'max-size': '10m', 'max-file': '5' } };
+
+test.each([
+  ['the node', '../../../docker-compose.yml'],
+  ['GoToSocial', '../../../services/gotosocial/docker-compose.yml'],
+])('every service in the %s compose file keeps a bounded log, so the log can not fill the disk', (_name, path) => {
+  const file = parse(readFileSync(new URL(path, import.meta.url), 'utf8')) as {
+    services: Record<string, ComposeService>;
+  };
+
+  for (const [name, service] of Object.entries(file.services)) {
+    expect(service.logging, name).toEqual(BOUNDED_LOG);
   }
 });
 
