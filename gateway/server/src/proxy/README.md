@@ -33,9 +33,9 @@ The `Host` header decides the direction. [idknet-host.ts](idknet-host.ts) `parse
 | ------------------------------- | ----------------------------------------------- | ----------------------------------------------- |
 | `*.<peer hash>.idknet`          | Outbound: sign and forward to the trusted peer. | [outbound.ts](outbound.ts)                      |
 | `<service>.<own hash>.idknet`   | Inbound: verify and route to a local service.   | [inbound.ts](inbound.ts)                        |
-| Other host, path `/<service>/…` | Service prefix proxy, dual auth.                | `registerServiceProxies` in [app.ts](../app.ts) |
+| Other host, path `/<service>/…` | Service prefix proxy, your own session only.    | `registerServiceProxies` in [app.ts](../app.ts) |
 
-On the peer door, the service prefix proxy answers 404 to any `.idknet` Host, such as the bare `<own hash>.idknet`. A friend's node reaches a service at `<service>.<hash>.idknet`, through the inbound router. The service prefix proxy is a second way in: see "Service prefix proxy" below.
+On the peer door, the service prefix proxy answers 404 to any `.idknet` Host, such as the bare `<own hash>.idknet`. A friend's node reaches a service at `<service>.<hash>.idknet`, through the inbound router, and never through the service prefix proxy (see "Service prefix proxy" below).
 
 ```mermaid
 flowchart LR
@@ -135,9 +135,16 @@ The friend policy is a deny list, not an allow list: an app's signature can cove
 
 ### Service prefix proxy
 
-For each service, `/<name>/*` is proxied to the upstream URL with the prefix removed (`GET /guestbook/entries` → `http://guestbook:3001/entries`). On the peer door, its pre-handler first answers 404 to any `.idknet` Host, and logs a debug line. Then it deletes every incoming `x-peer-*` header, then runs dual auth (see [Owner authentication](../auth/README.md "owner-auth")), then adds `x-peer-*` headers only for a verified peer. It runs on both the peer and admin listeners.
+For each service, `/<name>/*` is proxied to the upstream URL with the prefix removed (`GET /guestbook/entries` → `http://guestbook:3001/entries`). It runs on both the peer and admin listeners, for your own session only. Its pre-handler works in these steps:
 
-On the peer door, the service prefix proxy is a second way in for a friend's node. It uses the path map from boot, not the services table, and dual auth accepts a friend's signatures. So a friend's call to `/<name>/` skips the inbound router's checks: the services table on each request, and the refused paths. It reaches only `path` services, such as the guestbook. Your phones on the road may use this route, so it stays for now (task on [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon")).
+1. On the peer door, answer 404 to any `.idknet` Host, and log a debug line.
+2. Answer 403 to a call with a friend's signature header (`X-IDK-Signature` or `X-IDK-PublicKey`, also when empty), and log an info line with the service name. This holds also with your session cookie, because such a call came the wrong way.
+3. Delete every incoming `x-peer-*` header, so no caller can claim to be a friend to the app.
+4. Require your live session: a password session, or a trusted device that is still enrolled (see [Owner authentication](../auth/README.md "owner-auth")). Without it, redirect to `/`.
+
+On the peer door, the road screen's "Open guestbook" link uses the service prefix proxy with your session. A friend's node never needs it. Even the guestbook reads a friend's guestbook at `guestbook.<hash>.idknet`. So a friend's node reaches an app only through the inbound router, with its checks: the services table on each request, the refused paths, the friend's limits, and the call line.
+
+The path proxy uses the path map from boot. So an app you turn off stays open to your own session there until the gateway restarts.
 
 ### Owner `.idknet` routing
 
@@ -161,7 +168,7 @@ On the peer door, a request for `<service>.<own hash>.idknet` without a peer sig
 - The outbound proxy serves only callers on this node: loopback and the Docker network in `INTERNAL_CIDRS`, but not the bridge gateway address, where published-port traffic can appear. The door that carries it is open to the internet, and the proxy signs as your node, so any other caller gets 403. The check runs before the friend lookup, so a stranger can not learn who your friends are. A service on its own network outside `INTERNAL_CIDRS` (planned for managed apps) needs its own allow rule on the planned egress listener.
 - Services trust `x-peer-*` headers because only the gateway can set them, after it verifies the signature. This depends on services being reachable only on the Docker network (see [Security](../../../../docs/concerns/security.md "security")).
 - The relay passes the body as bytes, never as text. Decoding to text changes any byte that is not valid UTF-8, and an app's `Digest` header covers the exact bytes. The node signature hashes the same bytes. A text body and its UTF-8 bytes hash the same, so the signing format did not change.
-- The service prefix proxy on the peer door refuses `.idknet` names. Its dual auth re-encodes a JSON body and the proxy cuts the `/<service>` prefix, so a federation request would reach the app changed. The admin door keeps `.idknet` names for you.
+- The service prefix proxy on the peer door refuses `.idknet` names, and on both doors it refuses a friend's signatures. The proxy cuts the `/<service>` prefix, so a federation request would reach the app changed. The admin door keeps `.idknet` names for you.
 - A friend's node can reach the whole app at `<service>.<hash>.idknet`, so the inbound router refuses the paths where you sign in and manage the app. A short refuse list breaks less than a full allow list. One list serves every service; a list for each service in the service registry can replace it.
 - The node signature covers the method, the path, and the body, but not `Host`. So a signed request is not bound to one service: a friend could send the same signed request to another service name. The replay guard stops a second use of the same signature.
 - Timeouts and size limits exist because a slow or hostile peer could otherwise hold a handler open forever or use up the gateway's memory.

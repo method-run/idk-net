@@ -351,7 +351,7 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
   - [/] Federate two real nodes (M4.5, slices 6 and 7)
     - [x] Route a friend's call for `<svc>.<your hash>.idknet` to an app with egress `peers`; read the services table on each request, and only after the friend's signatures pass
     - [x] Answer 503 with `Retry-After` when the app is off or the services table can not be read, so GoToSocial tries again and keeps the post
-    - [ ] Give the `/<name>/` path proxy on the friends' door the same lookup, refused paths, limits, and call line as the inbound router, or refuse friends' signatures there: today it is a second way in for a friend's node, and it writes no call line
+    - [x] Refuse a friend's signatures on the `/<name>/` path proxy on both doors, so a friend's node reaches an app only through the inbound router; the path takes only your own session
     - [x] Refuse a second friend whose hash equals a friend's hash (see [Trust store](../../gateway/server/src/trust-store/README.md "trust-store"))
     - [x] Limit each friend's requests to the app at the gateway: 8 at once, 32 from all friends, and 1200 a minute; the app's own limit can not tell friends apart
     - [x] Write one log line for each call through the inbound router, with a `refused` reason, as the egress door does
