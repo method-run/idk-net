@@ -59,7 +59,7 @@ The hook checks only the caller: it must be a container on this node, else 403. 
    - A call holds its place until the answer is sent or the app hangs up. An app must send its whole request within 60 seconds, else the door closes the connection and frees the place. A connection with no bytes in either way for 120 seconds closes too, so an app that stops reading an answer frees its place.
    - The counts live in memory, and start again when the gateway restarts.
 4. **The relay and the log.** `relayToFriend` signs the call and sends it to the friend, as for any outbound call. When the call ends, the door writes one line to the gateway's log (`egress door: call`):
-   - the app, the friend's hash, the method, the path with no query, the status, and the time it took. A query can hold data that the log must not keep.
+   - the app, the friend's hash, the method, the path with no query and cut to 256 characters, the status, and the time it took. A query can hold data that the log must not keep.
    - `refused` when the door did not relay the call: `name` (421), `path` (400), `caller` (403), `caller-check` (503), `busy` (503), or `rate` (429).
    - `aborted: true` and no status when the app hung up first.
 
@@ -106,9 +106,17 @@ Two timeouts on the friends' door keep a slow caller on the internet from holdin
    - The counts live in memory, and start again when the gateway restarts.
 9. Copy the friend's headers as they are, with the friend policy in "Which headers cross" below. Then set `Host` (the name the friend asked for, not the upstream address), `Content-Length`, `X-Forwarded-Proto: https`, `x-peer-publickey`, and `x-peer-nickname`. The caller's own `x-peer-*` never pass.
 10. Forward the body bytes to `<service upstream><path>` with `http.request`. Node's `fetch` would change `Host` to the upstream address and decode the response.
-11. Give up after 30 seconds, when the response is over 10 MB, or when the friend hangs up. On failure, log the friend, the service, and the reason, and answer 502. Relay the response as raw bytes, still encoded, without hop-by-hop headers, `content-length`, and `set-cookie` (a friend's node never holds a session in your app).
+11. Give up after 30 seconds, when the response is over 10 MB, or when the friend hangs up. On failure, log a warning with the friend, the service, and the reason, and answer 502. A friend who hung up gets no warning, because the app did not fail. Relay the response as raw bytes, still encoded, without hop-by-hop headers, `content-length`, and `set-cookie` (a friend's node never holds a session in your app).
 
-The router writes one info line for each call that reaches step 1, when the call ends, also when the friend hangs up first. The line has the friend's hash, the service, the method, the path with no query, the status, and the time. A call the router did not pass on has a `refused` reason: `target`, `body`, `signature`, `service`, `service-off`, `lookup`, `path`, `busy`, or `rate`. A call the friend hung up on has `aborted: true`. Before the signatures pass, the friend is empty: a key that no signature proves names no one. The query stays out of the log, because it can hold data the log must not keep. Fastify's own request lines are off on the friends' door, so they do not log the query either.
+The router writes one info line (`inbound router: call`) for each call that passes step 1, when the call ends, also when the friend hangs up first. The line carries the request's id, so it joins the request's other lines.
+
+- The line has the friend, the service, the method, the path, the status, and the time. The friend is the friend's hash, or the friend's public key when the friend has no hash on file. The same key counts the friend in the limits.
+- A call the router did not pass on has a `refused` reason: `target` (400), `body` (413), `unsigned` (no signature headers, 401), `signature` (a known friend's signatures fail, 401), `unknown` (no friend has the key, 401), `untrusted` (the signatures pass, but the friend is not trusted, for example blocked, 403), `service` (404), `service-off` (503), `lookup` (503), `path` (403), `busy` (503), `rate` (429), or `error` (the gateway failed, 500).
+- A call has `aborted: true` and no status when the friend hung up before the router finished writing the answer. A finished answer does not prove that the friend got it.
+- Until the signatures pass, there is no friend: a key that no signature proves names no one. An `untrusted` call names the friend, because the signatures passed.
+- The path has no query, because a query can hold data the log must not keep. The router cuts the path to 256 characters. It keeps the rest of the path, so an app that puts secrets in path segments has them in the log.
+- Refusals before the signatures are at info too, so you see the probes on your door. Docker keeps each container's log in at most 5 files of 10 MB, so the log can not fill the disk.
+- Fastify's own request lines are off on the friends' door, and so are the path proxy's lines. A server error logs one error line with no request object, so with no query, and the friend gets an answer with no error text.
 
 ### Which headers cross
 

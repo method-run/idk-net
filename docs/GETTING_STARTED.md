@@ -197,6 +197,8 @@ docker compose restart gateway      # restart one container
 docker compose down                 # stop everything (data survives)
 ```
 
+**Logs.** Each container keeps its log in at most 5 files of 10 MB. Docker deletes the oldest file when the newest is full, so the log can not fill the disk. The gateway writes one line for each call through its doors, so a busy node keeps less history.
+
 **Update:**
 
 ```bash
