@@ -73,6 +73,14 @@ test('shows the app name and the commands, built from what the node sent', async
   expect(screen.getByText('Type your user name to see the command.')).toBeInTheDocument();
 });
 
+test('tells a new account to post twice, then restart the app, because of the home feed bug', async () => {
+  node({ app: false, web: false });
+  render(<GoToSocialSetup />);
+
+  expect(await screen.findByRole('heading', { name: 'Post twice, then restart the app' })).toBeInTheDocument();
+  expect(screen.getByText('docker restart idk-apps-social-gotosocial-1')).toBeInTheDocument();
+});
+
 test('shows how to back up and restore the app, and that a backup works only for this name', async () => {
   node({ app: false, web: false });
   render(<GoToSocialSetup />);
