@@ -4,9 +4,9 @@ export type MessageStatus = 'delivered' | 'not_delivered' | 'received';
 /**
  * Why the friend's node did not take a message.
  * `unreachable`: no answer, a timeout, or 502. `no-messenger`: 404. `refused`: 401, 403, or another 4xx.
- * `busy`: 429 or 503.
+ * `busy`: 429 or 503. `blocked`: your own gateway answered 403 because you blocked the friend.
  */
-export type DeliveryFailure = 'unreachable' | 'no-messenger' | 'refused' | 'busy';
+export type DeliveryFailure = 'unreachable' | 'no-messenger' | 'refused' | 'busy' | 'blocked';
 
 /** One message in a conversation, as the messenger stores it. */
 export interface Message {

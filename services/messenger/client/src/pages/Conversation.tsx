@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import {
   ApiError,
   HASH_DOMAIN_PATTERN,
+  NOT_A_FRIEND_CODE,
   SIGNED_OUT_TEXT,
   describeError,
   getMessages,
@@ -32,7 +33,21 @@ const FAILURE_TEXT: Record<DeliveryFailure, string> = {
   'no-messenger': 'Your friend has no messenger.',
   refused: "Your friend's node refused the message.",
   busy: "Your friend's node is busy. Try again soon.",
+  blocked: 'You blocked this friend.',
 };
+
+/**
+ * The text for a friend who is no longer in your friend list: you blocked or removed them.
+ * Shown in place of the message box.
+ *
+ * @complexity O(1)
+ */
+function goneText(
+  /** Null when the page never had the friend's name. */
+  name: string | null,
+): string {
+  return name ? `${name} is no longer your friend.` : 'This node is not one of your friends.';
+}
 
 /**
  * The text for a send that the server refused.
@@ -41,8 +56,6 @@ const FAILURE_TEXT: Record<DeliveryFailure, string> = {
  */
 function sendErrorText(err: ApiError): string {
   if (err.status === 401) return SIGNED_OUT_TEXT;
-
-  if (err.status === 404) return 'This is not one of your friends.';
 
   if (err.status === 413) return 'The message is too long.';
 
@@ -58,7 +71,7 @@ function sendErrorText(err: ApiError): string {
  */
 export function ConversationPage() {
   const { hashDomain } = useParams({ from: '/chat/$hashDomain' });
-  const { conversations } = useFriends();
+  const { conversations, goodReads } = useFriends();
 
   if (!HASH_DOMAIN_PATTERN.test(hashDomain)) {
     return (
@@ -70,9 +83,20 @@ export function ConversationPage() {
     );
   }
 
-  const nickname = conversations.find((c) => c.hashDomain === hashDomain)?.nickname ?? hashDomain;
+  const friend = conversations.find((c) => c.hashDomain === hashDomain);
+  // Only a friend list that loaded once can say that the friend is gone. A failed read later
+  // keeps the last list, so one failed read does not bring the box back for a blocked friend.
+  const gone = goodReads > 0 && !friend;
 
-  return <Conversation key={hashDomain} hashDomain={hashDomain} nickname={nickname} />;
+  return (
+    <Conversation
+      key={hashDomain}
+      hashDomain={hashDomain}
+      nickname={friend?.nickname ?? null}
+      gone={gone}
+      listReads={goodReads}
+    />
+  );
 }
 
 /**
@@ -105,11 +129,30 @@ function withId(ids: Set<string>, id: string, present: boolean): Set<string> {
 /**
  * One conversation: the messages, oldest at the top and newest at the bottom, and the message box under them.
  * Asks for new messages every POLL_MS. Stays at the bottom when a new message comes, unless you scrolled up.
+ * When the friend leaves your friend list, a notice takes the place of the box, and the messages stay.
  *
  * @complexity O(n) per render, where n is the number of messages
  */
-export function Conversation({ hashDomain, nickname }: { hashDomain: string; nickname: string }) {
+export function Conversation({
+  hashDomain,
+  nickname: listedName,
+  gone: goneFromList,
+  listReads,
+}: {
+  hashDomain: string;
+  /** The friend's name from the friend list. Null while the list loads, and after the friend leaves it. */
+  nickname: string | null;
+  /** True when the friend list no longer has this friend: you blocked or removed them. */
+  gone: boolean;
+  /** How many reads of the friend list worked. Each new read ends the send's own "not a friend". */
+  listReads: number;
+}) {
   const { reload: reloadFriends } = useFriends();
+  // The page keeps the friend's last name after they leave the list, so the notice can name them.
+  const knownNameRef = useRef<string | null>(null);
+  knownNameRef.current = listedName ?? knownNameRef.current;
+  const knownName = knownNameRef.current;
+  const nickname = knownName ?? hashDomain;
   const [messages, setMessages] = useState<Message[]>([]);
   const [olderHidden, setOlderHidden] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -137,7 +180,40 @@ export function Conversation({ hashDomain, nickname }: { hashDomain: string; nic
   const nicknameRef = useRef(nickname);
   nicknameRef.current = nickname;
 
+  // The server refused a send because the friend is not in the list. This shows the notice
+  // until the friend list is read again, so it does not wait for the next read.
+  const [sendFoundGone, setSendFoundGone] = useState(false);
+  const gone = goneFromList || sendFoundGone;
+  const formRef = useRef<HTMLFormElement>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const wasGoneRef = useRef(gone);
+  const focusNoticeRef = useRef(false);
+
+  // The box goes away when the friend does. Read where focus is now, while the box is still
+  // on the page: the notice takes focus only when it was in the box or its buttons.
+  if (gone !== wasGoneRef.current) {
+    focusNoticeRef.current = gone && !!formRef.current && document.activeElement?.closest('form') === formRef.current;
+    wasGoneRef.current = gone;
+  }
+
   const announce = useCallback((text: string) => setAnnouncement((a) => ({ text, key: a.key + 1 })), []);
+  const goneNotice = goneText(knownName);
+
+  useEffect(() => setSendFoundGone(false), [listReads]);
+
+  // An old send error does not stay when the box goes or comes back.
+  useEffect(() => setSendError(''), [gone]);
+
+  // Say it when the friend leaves the list while the conversation is open.
+  useEffect(() => {
+    if (gone) announce(goneNotice);
+  }, [gone, goneNotice, announce]);
+
+  useLayoutEffect(() => {
+    if (gone && focusNoticeRef.current) noticeRef.current?.focus();
+
+    focusNoticeRef.current = false;
+  }, [gone]);
 
   const load = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -233,7 +309,15 @@ export function Conversation({ hashDomain, nickname }: { hashDomain: string; nic
       if (err instanceof ApiError) {
         // The server did not store it. If you cleared the box, the text comes back.
         setDraft((current) => (current === '' ? body : current));
-        setSendError(sendErrorText(err));
+
+        if (err.status === 404 && err.code === NOT_A_FRIEND_CODE) {
+          // The friend left your friend list. The notice and the status line say so, with no
+          // alert of their own. Read the list again, so the page agrees with the server.
+          setSendFoundGone(true);
+          reloadFriends();
+        } else {
+          setSendError(sendErrorText(err));
+        }
       } else {
         // No answer: the server may have stored it. Read the list, and leave the box alone.
         setSendError('Could not reach your node. Look in the list before you send the message again.');
@@ -308,6 +392,7 @@ export function Conversation({ hashDomain, nickname }: { hashDomain: string; nic
               nickname={nickname}
               retrying={retrying.has(m.id)}
               stillNotDelivered={stillNotDelivered.has(m.id)}
+              canRetry={!gone}
               onRetry={() => retry(m.id)}
             />
           ))}
@@ -318,62 +403,69 @@ export function Conversation({ hashDomain, nickname }: { hashDomain: string; nic
         {announcement.text && <span key={announcement.key}>{announcement.text}</span>}
       </p>
 
-      <form
-        className="composer"
-        aria-label={`Send a message to ${nickname}`}
-        onSubmit={(event) => {
-          event.preventDefault();
-          send();
-        }}
-      >
-        {loadError && (
-          <p role="alert" className="composer-note">
-            {loadError}
-          </p>
-        )}
-        {sendError && (
-          <p role="alert" className="composer-note">
-            {sendError}
-          </p>
-        )}
-        <label htmlFor="message-input" className="visually-hidden">
-          Message to {nickname}
-        </label>
-        <textarea
-          id="message-input"
-          ref={boxRef}
-          rows={1}
-          value={draft}
-          maxLength={MAX_MESSAGE_LENGTH}
-          placeholder={`Message ${nickname}`}
-          enterKeyHint="send"
-          aria-describedby="composer-hint"
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={handleKeyDown}
-        />
-        <button
-          type="submit"
-          disabled={!draft.trim() || sending}
-          // Keep focus in the box, so the phone keyboard stays open after Send.
-          onPointerDown={(event) => event.preventDefault()}
+      {gone ? (
+        <p className="composer gone-note" ref={noticeRef} tabIndex={-1}>
+          {goneNotice}
+        </p>
+      ) : (
+        <form
+          ref={formRef}
+          className="composer"
+          aria-label={`Send a message to ${nickname}`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            send();
+          }}
         >
-          Send
-        </button>
-        <p className="composer-note" aria-live="polite">
-          {draft.length >= COUNT_FROM ? `${charactersLeft} characters left` : ''}
-        </p>
-        <p className="composer-note">{sending ? (slowSend ? 'Still sending…' : 'Sending…') : ''}</p>
-        <p id="composer-hint" className="visually-hidden">
-          Enter sends. Shift and Enter make a new line.
-        </p>
-      </form>
+          {loadError && (
+            <p role="alert" className="composer-note">
+              {loadError}
+            </p>
+          )}
+          {sendError && (
+            <p role="alert" className="composer-note">
+              {sendError}
+            </p>
+          )}
+          <label htmlFor="message-input" className="visually-hidden">
+            Message to {nickname}
+          </label>
+          <textarea
+            id="message-input"
+            ref={boxRef}
+            rows={1}
+            value={draft}
+            maxLength={MAX_MESSAGE_LENGTH}
+            placeholder={`Message ${nickname}`}
+            enterKeyHint="send"
+            aria-describedby="composer-hint"
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+          <button
+            type="submit"
+            disabled={!draft.trim() || sending}
+            // Keep focus in the box, so the phone keyboard stays open after Send.
+            onPointerDown={(event) => event.preventDefault()}
+          >
+            Send
+          </button>
+          <p className="composer-note" aria-live="polite">
+            {draft.length >= COUNT_FROM ? `${charactersLeft} characters left` : ''}
+          </p>
+          <p className="composer-note">{sending ? (slowSend ? 'Still sending…' : 'Sending…') : ''}</p>
+          <p id="composer-hint" className="visually-hidden">
+            Enter sends. Shift and Enter make a new line.
+          </p>
+        </form>
+      )}
     </section>
   );
 }
 
 /**
  * One message: who wrote it, the text, the time, and for a message that did not reach the friend,
- * why, and a Retry button.
+ * why, and a Retry button while the friend is in your friend list.
  *
  * @complexity O(1)
  */
@@ -382,12 +474,14 @@ function MessageItem({
   nickname,
   retrying,
   stillNotDelivered,
+  canRetry,
   onRetry,
 }: {
   message: Message;
   nickname: string;
   retrying: boolean;
   stillNotDelivered: boolean;
+  canRetry: boolean;
   onRetry: () => void;
 }) {
   const notDelivered = message.status === 'not_delivered';
@@ -404,9 +498,11 @@ function MessageItem({
           <>
             {' · '}
             <strong>Not delivered</strong>{' '}
-            <button type="button" onClick={onRetry} disabled={retrying}>
-              {retrying ? 'Retrying…' : 'Retry'}
-            </button>
+            {canRetry && (
+              <button type="button" onClick={onRetry} disabled={retrying}>
+                {retrying ? 'Retrying…' : 'Retry'}
+              </button>
+            )}
           </>
         )}
       </p>
