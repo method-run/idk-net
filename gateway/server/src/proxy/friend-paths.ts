@@ -1,22 +1,5 @@
-// The paths of a hosted app that a friend's node must never reach.
-
-/**
- * First path segments that belong to you, not to federation: sign-in (`/auth/sign_in`),
- * OAuth (`/oauth/authorize`, `/oauth/token`), the client API (`/api/v1/…`), the settings
- * and admin pages, and GoToSocial's Prometheus `/metrics`. GoToSocial and Mastodon use
- * these names. Federation (WebFinger, nodeinfo, actors, inboxes, outboxes, media) uses
- * none of them, and neither does the guestbook.
- */
-// A short refuse list breaks less than a full allow list. One list serves every service;
-// a list for each service in the service registry can replace it.
-export const DEFAULT_FRIEND_REFUSED_SEGMENTS: ReadonlySet<string> = new Set([
-  'auth',
-  'oauth',
-  'api',
-  'settings',
-  'admin',
-  'metrics',
-]);
+// The paths of a hosted app that a friend's node must never reach. Each service keeps its
+// own list in the services table (services/friend-access.ts gives the defaults).
 
 /**
  * Tell if a request target is on a path that a friend's node must never reach. The check
@@ -25,13 +8,13 @@ export const DEFAULT_FRIEND_REFUSED_SEGMENTS: ReadonlySet<string> = new Set([
  * `//api`, `/x/../api`, and `/API` are all refused. A path that does not decode is refused.
  * Used by the inbound router after it checks the friend's signatures.
  *
- * @complexity O(n) where n is the length of the request target
+ * @complexity O(n + k) where n is the length of the request target and k is the list length
  */
 export function isRefusedForFriends(
   /** The request target as sent: path and query. */
   url: string,
-  /** First path segments to refuse, in lower case. */
-  refusedSegments: ReadonlySet<string>,
+  /** The service's list: first path segments to refuse, normalized (normalizeFriendRefusedPaths). */
+  refusedPaths: readonly string[],
 ): boolean {
   const path = url.split('?')[0];
   let decoded: string;
@@ -55,5 +38,5 @@ export function isRefusedForFriends(
     segments.push(segment.toLowerCase());
   }
 
-  return segments.length > 0 && refusedSegments.has(segments[0]);
+  return segments.length > 0 && refusedPaths.includes(segments[0]);
 }

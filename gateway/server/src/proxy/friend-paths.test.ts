@@ -1,7 +1,8 @@
 import { test, expect } from 'vitest';
-import { DEFAULT_FRIEND_REFUSED_SEGMENTS, isRefusedForFriends } from './friend-paths.js';
+import { isRefusedForFriends } from './friend-paths.js';
+import { GOTOSOCIAL_FRIEND_REFUSED_PATHS } from '../services/friend-access.js';
 
-const refused = (url: string) => isRefusedForFriends(url, DEFAULT_FRIEND_REFUSED_SEGMENTS);
+const refused = (url: string) => isRefusedForFriends(url, GOTOSOCIAL_FRIEND_REFUSED_PATHS);
 
 test('a friend may reach the federation paths of an app', () => {
   for (const url of [
@@ -55,6 +56,6 @@ test('a path that does not decode is refused', () => {
 });
 
 test('the caller picks the refused segments', () => {
-  expect(isRefusedForFriends('/entries', new Set(['entries']))).toBe(true);
-  expect(isRefusedForFriends('/api/v1', new Set())).toBe(false);
+  expect(isRefusedForFriends('/entries', ['entries'])).toBe(true);
+  expect(isRefusedForFriends('/api/v1', [])).toBe(false);
 });

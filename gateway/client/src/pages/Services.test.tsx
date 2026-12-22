@@ -128,6 +128,31 @@ test('a service reached by name opens at its .idknet name, and GoToSocial links 
   );
 });
 
+test('each service that friends reach shows the paths that they can not reach, and a service closed to friends shows none', async () => {
+  fetchMock.mockResolvedValueOnce(
+    res([
+      { ...guestbook, openToFriends: true, friendRefusedPaths: [] },
+      { ...social, openToFriends: true, friendRefusedPaths: ['auth', 'api'] },
+      { ...social, id: 'svc-6', name: 'notes', enabled: false, openToFriends: true, friendRefusedPaths: ['admin'] },
+      {
+        ...socialWeb,
+        id: 'svc-5',
+        name: 'notes-web',
+        partOf: null,
+        openToFriends: false,
+        friendRefusedPaths: ['auth'],
+      },
+    ]),
+  );
+  fetchMock.mockResolvedValueOnce(res(setupInfo));
+  render(<Services />);
+
+  expect(await screen.findByText('Friends can not reach: /auth, /api')).toBeInTheDocument();
+  expect(screen.getByText('Friends can reach every path. The app checks its own pages.')).toBeInTheDocument();
+  expect(screen.getByText('When it is on, friends can not reach: /admin')).toBeInTheDocument();
+  expect(screen.queryByText('Friends can not reach: /auth')).toBeNull();
+});
+
 test('the add section offers GoToSocial', async () => {
   fetchMock.mockResolvedValueOnce(res([]));
   render(<Services />);

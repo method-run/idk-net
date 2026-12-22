@@ -20,6 +20,10 @@ interface Service {
   app?: string | null;
   /** The service this one belongs to, such as the GoToSocial app for its web client, or null. */
   partOf?: string | null;
+  /** From the node: friends' nodes reach this service when it is on. */
+  openToFriends?: boolean;
+  /** From the node: the first path segments that friends' nodes can not reach, such as `api`. */
+  friendRefusedPaths?: string[];
   enabled: boolean;
   createdAt: string;
 }
@@ -73,6 +77,32 @@ function WebClientLink({ client, appOn, setupInfo }: { client: Service; appOn: b
       ) : (
         <small>(off)</small>
       )}
+    </>
+  );
+}
+
+/**
+ * The line that tells which paths of a service friends can not reach. The node says if
+ * friends reach the service and gives the list; this page only shows them. You can not
+ * change the list here yet.
+ *
+ * @complexity O(n) in the length of the list
+ */
+function FriendPathsLine({ service }: { service: Service }) {
+  if (!service.openToFriends || !service.friendRefusedPaths) return null;
+
+  const who = service.enabled ? 'Friends' : 'When it is on, friends';
+  const what =
+    service.friendRefusedPaths.length === 0
+      ? 'can reach every path. The app checks its own pages.'
+      : `can not reach: ${service.friendRefusedPaths.map((p) => `/${p}`).join(', ')}`;
+
+  return (
+    <>
+      <br />
+      <small>
+        {who} {what}
+      </small>
     </>
   );
 }
@@ -257,6 +287,7 @@ export function Services() {
                   {webClients.get(s.id) && (
                     <WebClientLink client={webClients.get(s.id)!} appOn={s.enabled} setupInfo={setupInfo} />
                   )}
+                  <FriendPathsLine service={s} />
                   <br />
                   <button type="button" {...serviceRow(s).control('turn')} onClick={() => toggleEnabled(s)}>
                     {s.enabled ? 'Turn off' : 'Turn on'}

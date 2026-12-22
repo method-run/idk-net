@@ -4,7 +4,7 @@ import { test, expect, vi } from 'vitest';
 import Fastify from 'fastify';
 import { registerInboundRouter, type InboundCall } from './inbound.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
-import type { FriendServiceLookup } from '../services/friend-access.js';
+import { GOTOSOCIAL_FRIEND_REFUSED_PATHS, type FriendServiceLookup } from '../services/friend-access.js';
 import { limitsWith } from './test-helpers.js';
 import { LOGGED_PATH_MAX_CHARS, RELAY_MAX_REQUEST_BYTES } from './relay.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
@@ -18,9 +18,20 @@ const TEST_MLDSA = generateMldsaKeyPair();
 // Host parsing is covered by ./idknet-host.test.ts.
 
 // A lookup over a fixed list of services that friends may reach, and of apps that are off.
-function lookupIn(services: Record<string, string>, off: string[] = []): FriendServiceLookup {
+// A service refuses the GoToSocial list unless `refusedPaths` gives its own.
+function lookupIn(
+  services: Record<string, string>,
+  off: string[] = [],
+  refusedPaths: Record<string, readonly string[]> = {},
+): FriendServiceLookup {
   return async (name) => {
-    if (services[name]) return { kind: 'open', upstreamUrl: services[name] };
+    if (services[name]) {
+      return {
+        kind: 'open',
+        upstreamUrl: services[name],
+        refusedPaths: refusedPaths[name] ?? GOTOSOCIAL_FRIEND_REFUSED_PATHS,
+      };
+    }
 
     return off.includes(name) ? { kind: 'off' } : { kind: 'none' };
   };
@@ -637,6 +648,31 @@ test('a call to a refused path takes no place', async () => {
   });
   expect(refused.statusCode).toBe(403);
   expect(limits.tryStartCall('peer1234')).not.toBeNull();
+  await app.close();
+  await app$.close();
+});
+
+test("the router refuses a path on one service's list, and passes the same path to a service without it", async () => {
+  const app$ = await heldUpstream();
+  app$.release();
+  const { trustStoreDb, sign } = await signedFriend('GET', '/api/v1/accounts', null);
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    lookupService: lookupIn({ social: app$.url, notes: app$.url }, [], { social: ['api'], notes: ['admin'] }),
+    trustStoreDb,
+  });
+  await app.ready();
+  const call = async (service: string) =>
+    app.inject({
+      method: 'GET',
+      url: '/api/v1/accounts',
+      headers: { Host: `${service}.abcd1234.idknet`, ...(await sign()) },
+    });
+
+  expect((await call('social')).statusCode).toBe(403);
+  expect((await call('notes')).statusCode).toBe(200);
+  expect(app$.calls()).toBe(1);
   await app.close();
   await app$.close();
 });

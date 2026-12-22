@@ -239,6 +239,13 @@
       "when": 1810000000000,
       "tag": "0033_gotosocial_egress_peers",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1811000000000,
+      "tag": "0034_service_friend_refused_paths",
+      "breakpoints": true
     }
   ]
 }

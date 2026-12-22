@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest';
-import { ownerCredentials, nodeIdentity, trustedPeers } from './schema.js';
+import { getTableConfig } from 'drizzle-orm/pg-core';
+import { ownerCredentials, nodeIdentity, services, trustedPeers } from './schema.js';
 
 test('ownerCredentials table has expected columns', () => {
   const columns = Object.keys(ownerCredentials);
@@ -29,4 +30,12 @@ test('trustedPeers table has expected columns', () => {
   expect(columns).toContain('notes');
   expect(columns).toContain('addedAt');
   expect(columns).toContain('lastSeen');
+});
+
+test('services table keeps a refuse list for friends with each service; null means the default for its kind', () => {
+  const column = getTableConfig(services).columns.find((c) => c.name === 'friend_refused_paths');
+
+  expect(column).toBeDefined();
+  expect(column!.notNull).toBe(false);
+  expect(column!.hasDefault).toBe(false);
 });

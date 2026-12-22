@@ -26,6 +26,12 @@ export interface Service {
   app: string | null;
   /** The service this one belongs to, such as the GoToSocial app for its web client. The admin panel shows them as one. */
   partOf: string | null;
+  /**
+   * The first path segments that friends' nodes can not reach, such as `api` for `/api/v1/…`,
+   * as stored. Null: the default for the service's kind. Read it with friendRefusedPathsFor
+   * (services/friend-access.ts), which also checks its shape.
+   */
+  friendRefusedPaths: string[] | null;
   enabled: boolean;
   createdAt: Date;
 }
@@ -38,7 +44,12 @@ export interface NewService {
   egress?: ServiceEgress;
   app?: string | null;
   partOf?: string | null;
+  /** Null or left out: the default for the service's kind. */
+  friendRefusedPaths?: string[] | null;
 }
+
+/** The fields that update() may change. */
+export type ServiceUpdate = Partial<Omit<NewService, 'name'>> & { enabled?: boolean };
 
 /** A service with this name already exists. The routes answer 409. */
 export class ServiceNameTakenError extends Error {
@@ -53,7 +64,7 @@ export interface ServicesDb {
   listEnabled(): Promise<Service[]>;
   getByName(name: string): Promise<Service | null>;
   create(data: NewService): Promise<Service>;
-  update(name: string, data: Partial<Omit<NewService, 'name'>> & { enabled?: boolean }): Promise<Service | null>;
+  update(name: string, data: ServiceUpdate): Promise<Service | null>;
   remove(name: string): Promise<boolean>;
   /** Add services that belong together, such as an app and its web client: all or none. */
   createMany(data: NewService[]): Promise<Service[]>;
@@ -61,6 +72,28 @@ export interface ServicesDb {
   removeMany(names: string[]): Promise<number>;
   /** Insert the service only when no row with that name exists. Safe to run at every boot. */
   ensureSeed(data: NewService): Promise<void>;
+}
+
+/**
+ * Put a refuse list in the one form that the friends' door checks: lower case, with no `/`
+ * at the start or end, and no empty or repeated entries. So `['API', '/Admin/']` becomes
+ * `['api', 'admin']`. Used when a list is written, and by the friends' door when it reads one.
+ *
+ * @complexity O(k) where k is the total length of the entries
+ */
+export function normalizeFriendRefusedPaths(paths: readonly string[]): string[] {
+  const normalized = paths.map((path) => path.toLowerCase().replace(/^\/+|\/+$/g, '')).filter((path) => path !== '');
+
+  return [...new Set(normalized)];
+}
+
+/**
+ * A stored refuse list in its normal form. Null stays null: the node never writes a default.
+ *
+ * @complexity O(k) where k is the total length of the entries
+ */
+function _storedFriendRefusedPaths(paths: string[] | null | undefined): string[] | null {
+  return paths ? normalizeFriendRefusedPaths(paths) : null;
 }
 
 /**
@@ -77,7 +110,19 @@ function _toRow(d: NewService): typeof services.$inferInsert {
     egress: d.egress ?? 'none',
     app: d.app ?? null,
     partOf: d.partOf ?? null,
+    friendRefusedPaths: _storedFriendRefusedPaths(d.friendRefusedPaths),
   };
+}
+
+/**
+ * The table changes for an update. A refuse list is normalized; null stays null.
+ *
+ * @complexity O(k) where k is the total length of the list's entries
+ */
+function _toUpdate(data: ServiceUpdate): ServiceUpdate {
+  if (data.friendRefusedPaths === undefined) return data;
+
+  return { ...data, friendRefusedPaths: _storedFriendRefusedPaths(data.friendRefusedPaths) };
 }
 
 function toService(r: typeof services.$inferSelect): Service {
@@ -90,6 +135,7 @@ function toService(r: typeof services.$inferSelect): Service {
     egress: r.egress as ServiceEgress,
     app: r.app,
     partOf: r.partOf,
+    friendRefusedPaths: r.friendRefusedPaths,
     enabled: r.enabled,
     createdAt: r.createdAt,
   };
@@ -122,7 +168,7 @@ export function createServicesDb(db: PostgresJsDatabase<typeof schema>): Service
     },
 
     async update(name, data) {
-      const [row] = await db.update(services).set(data).where(eq(services.name, name)).returning();
+      const [row] = await db.update(services).set(_toUpdate(data)).where(eq(services.name, name)).returning();
       return row ? toService(row) : null;
     },
 
@@ -160,3 +206,6 @@ export function createServicesDb(db: PostgresJsDatabase<typeof schema>): Service
     },
   };
 }
+
+// Implementation details exposed for unit testing
+export const _test = { toRow: _toRow, toUpdate: _toUpdate };

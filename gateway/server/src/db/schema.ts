@@ -161,6 +161,9 @@ export const services = pgTable('services', {
   app: varchar('app', { length: 32 }),
   // The service this one belongs to, such as the GoToSocial app for its web client. Null for most services.
   partOf: varchar('part_of', { length: 64 }),
+  // The first path segments that friends' nodes can not reach, such as 'auth' and 'api', when
+  // the owner chose a list. Null: the default for the service's kind (services/friend-access.ts).
+  friendRefusedPaths: jsonb('friend_refused_paths').$type<string[]>(),
   enabled: boolean('enabled').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });

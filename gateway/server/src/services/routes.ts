@@ -5,9 +5,11 @@ import {
   type ServiceTier,
   type ServiceExposure,
   type ServiceEgress,
+  type Service,
 } from '../db/services-db.js';
 import { requireSessionJson } from '../auth/middleware.js';
 import { registerGoToSocialRoutes, type ServicesSetupContext } from './apps/gotosocial.js';
+import { friendRefusedPathsFor, isOpenToFriends, type FriendAccessLog } from './friend-access.js';
 import { isServiceUp } from './health.js';
 import { HOST_LABEL_PATTERN, NAME_PATTERN, RESERVED_NAMES } from './names.js';
 
@@ -33,6 +35,29 @@ function isValidUpstream(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** A service as the Services page gets it: with what friends' nodes may reach. */
+export interface ServiceWithFriendAccess extends Omit<Service, 'friendRefusedPaths'> {
+  /** Friends' nodes reach this service when it is on. */
+  openToFriends: boolean;
+  /** The paths that friends can not reach: the service's own list, or the default for its kind. */
+  friendRefusedPaths: string[];
+}
+
+/**
+ * Add what friends' nodes may reach to a service, for the Services page. The page shows it
+ * and keeps no copy of the rule. A service that is off counts as on here, so the page can
+ * say what friends reach when you turn it on.
+ *
+ * @complexity O(k) where k is the length of the refuse list
+ */
+function _withFriendAccess(service: Service, log?: FriendAccessLog): ServiceWithFriendAccess {
+  return {
+    ...service,
+    openToFriends: isOpenToFriends({ ...service, enabled: true }),
+    friendRefusedPaths: friendRefusedPathsFor(service, log),
+  };
 }
 
 /** Check a new service from the dashboard, and return either the clean row or the message to show. */
@@ -95,8 +120,9 @@ export async function registerServicesAdminRoutes(
   await app.register(async function protectedServiceRoutes(app) {
     app.addHook('onRequest', requireSessionJson(app));
 
-    app.get('/services', async () => {
-      return servicesDb.list();
+    // The node owns the rule for who reaches what, so the Services page only shows it.
+    app.get('/services', async (request) => {
+      return (await servicesDb.list()).map((s) => _withFriendAccess(s, request.log));
     });
 
     // What the setup pages need to build your commands: the node's hash, its home
@@ -220,4 +246,4 @@ export async function registerServicesAdminRoutes(
 }
 
 // Implementation details exposed for unit testing
-export const _test = { validateNew, NAME_PATTERN, RESERVED_NAMES };
+export const _test = { validateNew, withFriendAccess: _withFriendAccess, NAME_PATTERN, RESERVED_NAMES };

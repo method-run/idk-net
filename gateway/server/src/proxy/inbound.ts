@@ -5,10 +5,10 @@ import fp from 'fastify-plugin';
 import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.js';
 import type { TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
 import { nudgeCardDelivery } from '../identity/broadcast-card.js';
-import type { FriendServiceLookup } from '../services/friend-access.js';
+import type { FriendServiceLookup, OpenFriendService } from '../services/friend-access.js';
 import { BUSY_RETRY_AFTER_S, inboundCallLimits, releaseWhenDone, type CallLimits } from './call-limits.js';
 import { parseIdknetHost } from './idknet-host.js';
-import { DEFAULT_FRIEND_REFUSED_SEGMENTS, isRefusedForFriends } from './friend-paths.js';
+import { isRefusedForFriends } from './friend-paths.js';
 import {
   RELAY_MAX_REQUEST_BYTES,
   RELAY_MAX_RESPONSE_BYTES,
@@ -215,10 +215,11 @@ interface CallRecord {
 }
 
 /**
- * Find the address of the service a friend asks for, or answer the friend and return null. An app that is off, or a services
- * table that could not be read, gets 503 with Retry-After, so a federated app tries again
- * later and keeps the post. Any other name gets 404. The friend is already verified, so a
- * 503 tells only a friend that the app exists.
+ * Find the service a friend asks for, with its address and its refuse list, or answer the
+ * friend and return null. An app that is off, or a services table that could not be read,
+ * gets 503 with Retry-After, so a federated app tries again later and keeps the post. Any
+ * other name gets 404. The friend is already verified, so a 503 tells only a friend that
+ * the app exists.
  *
  * @complexity O(1) plus one table read
  */
@@ -228,11 +229,11 @@ async function lookupFriendService(
   lookupService: FriendServiceLookup,
   service: string,
   call: CallRecord,
-): Promise<string | null> {
+): Promise<OpenFriendService | null> {
   let found;
 
   try {
-    found = await lookupService(service);
+    found = await lookupService(service, request.log);
   } catch (err) {
     request.log.warn({ err, service }, 'inbound router: could not read the services table');
     call.refused = 'lookup';
@@ -241,7 +242,7 @@ async function lookupFriendService(
     return null;
   }
 
-  if (found.kind === 'open') return found.upstreamUrl;
+  if (found.kind === 'open') return found;
 
   if (found.kind === 'off') {
     call.refused = 'service-off';
@@ -383,11 +384,12 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 
       call.friend = friendKey(friend);
       // Only after the signatures: a caller who is not your friend can not learn which apps you run.
-      const serviceUrl = await lookupFriendService(request, reply, lookupService, service, call);
+      const friendService = await lookupFriendService(request, reply, lookupService, service, call);
 
-      if (!serviceUrl) return reply;
+      if (!friendService) return reply;
 
-      if (isRefusedForFriends(request.url, DEFAULT_FRIEND_REFUSED_SEGMENTS)) {
+      // Each service has its own list, such as the sign-in and admin pages of GoToSocial.
+      if (isRefusedForFriends(request.url, friendService.refusedPaths)) {
         call.refused = 'path';
         return reply.status(403).send({ error: 'This path is not open to friends' });
       }
@@ -398,7 +400,7 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 
       try {
         const response = await forwardToService(
-          new URL(`${serviceUrl}${request.url}`),
+          new URL(`${friendService.upstreamUrl}${request.url}`),
           request.method,
           serviceHeaders(request, host, body, friend),
           body,
