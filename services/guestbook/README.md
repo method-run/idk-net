@@ -50,8 +50,6 @@ Two parts, built into one image ([Dockerfile](Dockerfile)):
 
 Calls to a friend go to the gateway (CoreDNS resolves `.idknet` to it, see [DNS](../../dns/README.md "dns")). The gateway signs them as your node and sends them over pinned HTTPS.
 
-[scripts/sign-guestbook-entry.ts](../../scripts/sign-guestbook-entry.ts) signs a test entry with the node key, for manual testing.
-
 </details>
 
 <details>

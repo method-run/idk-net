@@ -70,11 +70,11 @@ Passwords are hashed with argon2id ([password.ts](password.ts)). The session is 
 
 - `authenticateSession` checks the cookie and sets `request.user`. It is the one check for "is this a valid session".
 - `requireSession` redirects to `/` on failure (for browser pages); `requireSessionJson` returns 401 (for API routes).
-- `createDualAuthMiddleware` is used on service prefix routes ([Proxy](../proxy/README.md "proxy")). When both `X-IDK-Signature` and `X-IDK-PublicKey` are present, it looks up the key in the [Trust store](../trust-store/README.md "trust-store") and verifies both signatures over the raw body, with `X-IDK-Signature-PQ` checked by the friend's ML-DSA-87 key ([Crypto](../crypto/README.md "crypto")). An unknown key or a bad signature gets 401. A known friend that is not `trusted` gets 403. It stores the peer on the request, and the proxy adds the `x-peer-*` headers. Without signature headers, it falls back to the session cookie and redirects to `/` on failure.
+- `createSessionMiddleware` is used on service prefix routes ([Proxy](../proxy/README.md "proxy")). It requires your live session: a password session, or a trusted device that is still enrolled. Without it, it redirects to `/`. Before it runs, the proxy answers 403 to a call with a friend's signature header. A friend's node reaches an app by name, through the inbound router.
 
 ### Open endpoints
 
-These need no session: `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, the admin dashboard files under `/admin/`, `GET /identity`, the signed `/peer-rpc/*` routes, and the `/internal/*` routes on the peer listener (guarded by caller address). Everything else on the admin listener needs a session. Service routes need a session or a peer signature.
+These need no session: `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, the admin dashboard files under `/admin/`, `GET /identity`, the signed `/peer-rpc/*` routes, and the `/internal/*` routes on the peer listener (guarded by caller address). Everything else on the admin listener needs a session. Service routes on both listeners take only your session. A friend's node reaches an app by name, through the inbound router.
 
 </details>
 
