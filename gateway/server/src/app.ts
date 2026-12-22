@@ -21,12 +21,24 @@ import type { EnrollCodesDb } from './db/enroll-codes-db.js';
 import type { ServicesDb } from './db/services-db.js';
 import { registerOutboundProxy } from './proxy/outbound.js';
 import { registerInboundRouter } from './proxy/inbound.js';
+import type { CallLimits } from './proxy/call-limits.js';
 import { friendServiceLookup } from './services/friend-access.js';
 import { registerOwnerHostRouting } from './proxy/owner-host.js';
 import { isIdknetName } from './proxy/idknet-host.js';
 import { PEER_HEADER_PREFIX } from './proxy/relay.js';
 import { DOOR_TLS_OPTIONS } from './tls/policy.js';
 import type { DoorSniCallback } from './tls/door-certs.js';
+
+// The friends' door faces the internet. A caller must send a whole request in this time,
+// so a slow caller can not hold connections open for ever: Fastify turns off Node's own
+// timeout. Node checks it every 30 seconds, so a slow request ends within 90 seconds.
+export const PEER_REQUEST_TIMEOUT_MS = 60_000;
+
+// A connection with no bytes in either way for this time closes. The request timeout ends
+// only a slow request; a caller that stops reading the answer would otherwise hold its
+// place in the inbound limits for as long as it likes. Longer than the request timeout and
+// the 30 s an app may take to answer, so a call that works never meets it.
+export const PEER_CONNECTION_TIMEOUT_MS = 120_000;
 
 /**
  * Shared TLS materials accepted by either app builder. When provided, the
@@ -53,6 +65,8 @@ export interface PeerAppOptions {
   ownHashDomain: string;
   /** Service name to upstream URL, built from the enabled services at boot. */
   serviceMap: Record<string, string>;
+  /** The limits on friends' calls to your apps. Give both friends' doors the same set, so a friend can not use each door's share. */
+  inboundLimits: CallLimits;
   allowedInternalCidrs?: string[];
   https?: TlsOptions;
   /** Signs the device session cookie. The same secret as the admin door. */
@@ -167,9 +181,10 @@ function registerServiceProxies(
  * @complexity O(1)
  */
 export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
+  const timeouts = { requestTimeout: PEER_REQUEST_TIMEOUT_MS, connectionTimeout: PEER_CONNECTION_TIMEOUT_MS };
   const app: FastifyInstance = options.https
-    ? Fastify({ https: { ...DOOR_TLS_OPTIONS, ...options.https } })
-    : Fastify();
+    ? Fastify({ ...timeouts, https: { ...DOOR_TLS_OPTIONS, ...options.https } })
+    : Fastify(timeouts);
 
   app.register(cookie);
   app.register(jwt, { secret: options.jwtSecret });
@@ -185,6 +200,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
     ownHashDomain: options.ownHashDomain,
     lookupService: friendServiceLookup(options.servicesDb),
     trustStoreDb: options.trustStoreDb,
+    limits: options.inboundLimits,
   });
 
   app.register(async function trustStoreInternalPlugin(app) {

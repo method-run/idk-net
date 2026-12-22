@@ -6,6 +6,7 @@ import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.
 import type { TrustStoreDb, TrustStorePeer } from '../db/trust-store-db.js';
 import { nudgeCardDelivery } from '../identity/broadcast-card.js';
 import type { FriendServiceLookup } from '../services/friend-access.js';
+import { BUSY_RETRY_AFTER_S, inboundCallLimits, releaseWhenDone, type CallLimits } from './call-limits.js';
 import { parseIdknetHost } from './idknet-host.js';
 import { DEFAULT_FRIEND_REFUSED_SEGMENTS, isRefusedForFriends } from './friend-paths.js';
 import {
@@ -189,6 +190,44 @@ interface InboundRouterOptions {
   /** Finds a service that friends may reach, by its name. Read on each request. */
   lookupService: FriendServiceLookup;
   trustStoreDb: TrustStoreDb;
+  /**
+   * The calls each friend may send in. The entry point gives the same set to both friends'
+   * doors. Default: a new inboundCallLimits(), for tests.
+   */
+  limits?: CallLimits;
+}
+
+/**
+ * Take a place for a friend's call, or answer 503 or 429 and return false. Your app sees
+ * every friend come from the gateway's address, so it can not limit each friend; the
+ * gateway does. The place is free again when the answer is sent or the friend hangs up,
+ * also when the friend hung up before this point. A call refused with 503 does not count
+ * against the friend's minute.
+ *
+ * @complexity O(1)
+ */
+function startFriendCall(limits: CallLimits, friend: VerifiedFriend, reply: FastifyReply): boolean {
+  // A friend from before hash names has no hash on file: count it by its key.
+  const key = friend.peer.hashDomain ?? friend.publicKey;
+  const release = limits.tryStartCall(key);
+
+  if (!release) {
+    reply.header('retry-after', String(BUSY_RETRY_AFTER_S));
+    reply.status(503).send({ error: 'Too many of your calls run at once. Try again.' });
+    return false;
+  }
+
+  const waitMs = limits.waitBeforeCall(key);
+
+  if (waitMs > 0) {
+    release();
+    reply.header('retry-after', String(Math.ceil(waitMs / 1000)));
+    reply.status(429).send({ error: 'You sent too many calls. Try again later.' });
+    return false;
+  }
+
+  releaseWhenDone(reply.raw, release);
+  return true;
 }
 
 /**
@@ -202,6 +241,7 @@ interface InboundRouterOptions {
  */
 async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterOptions): Promise<void> {
   const { ownHashDomain, lookupService, trustStoreDb } = options;
+  const limits = options.limits ?? inboundCallLimits();
 
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     const host = request.headers.host;
@@ -245,6 +285,8 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
       );
       return reply.status(403).send({ error: 'This path is not open to friends' });
     }
+
+    if (!startFriendCall(limits, friend, reply)) return reply;
 
     try {
       const response = await forwardToService(

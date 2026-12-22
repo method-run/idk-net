@@ -181,13 +181,20 @@ export function sendRelayedResponse(
 }
 
 /**
- * An abort signal that fires when the caller leaves before the gateway answers.
- * Pass it to sendBuffered, so the gateway stops the upstream call that nobody waits for.
+ * An abort signal that fires when the caller leaves before the gateway answers, or that
+ * is already aborted when the caller has left. Pass it to sendBuffered, so the gateway stops the upstream call that nobody waits for.
  *
  * @complexity O(1)
  */
 export function abortWhenCallerLeaves(res: http.ServerResponse): AbortSignal {
   const controller = new AbortController();
+
+  // The caller may have left already, while the gateway read the body or checked the
+  // signatures. Then 'close' has fired, so abort now: the call never reaches the app.
+  if (res.destroyed && !res.writableEnded) {
+    controller.abort();
+    return controller.signal;
+  }
 
   res.once('close', () => {
     if (!res.writableEnded) controller.abort();

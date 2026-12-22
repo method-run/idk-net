@@ -1,11 +1,13 @@
+import http from 'node:http';
 import net from 'node:net';
 import { test, expect, vi } from 'vitest';
 import Fastify from 'fastify';
 import { registerInboundRouter } from './inbound.js';
 import type { FriendServiceLookup } from '../services/friend-access.js';
+import { limitsWith } from './test-helpers.js';
 import { createMockTrustStoreDb } from '../db/test-helpers.js';
 import { generateKeyPair, formatPublicKey } from '../crypto/keys.js';
-import { signRequest } from '../crypto/signing.js';
+import { signRequest, type SignedHeaders } from '../crypto/signing.js';
 import { generateMldsaKeyPair } from '../crypto/node-code.js';
 
 // Every test friend here shares one ML-DSA-87 key; each has its own Ed25519 key.
@@ -23,24 +25,32 @@ function lookupIn(services: Record<string, string>, off: string[] = []): FriendS
 }
 
 /** A trusted friend in a mock trust store, and signed headers for one request. */
-async function signedFriend(method: string, url: string, body: string | null) {
+async function signedFriend(
+  method: string,
+  url: string,
+  body: string | null,
+  /** A friend from before hash names has none. */
+  hashDomain: string | null = 'peer1234',
+) {
   const { publicKey, privateKey } = await generateKeyPair();
   const formattedPublicKey = formatPublicKey(publicKey);
   const trustStoreDb = createMockTrustStoreDb();
   await trustStoreDb.addPeer({
     nickname: 'test-peer',
     publicKey: formattedPublicKey,
-    hashDomain: 'peer1234',
+    hashDomain,
     endpoints: ['http://localhost:9999'],
     mldsaPublicKey: TEST_MLDSA.publicKey,
     status: 'trusted',
   });
-  const headers = await signRequest(method, url, body, {
-    ed25519PrivateKey: privateKey,
-    ed25519PublicKey: formattedPublicKey,
-    mldsaPrivateKeyDer: TEST_MLDSA.privateKeyDer,
-  });
-  return { trustStoreDb, headers };
+  // A signature is good for one request, so sign each call again.
+  const sign = () =>
+    signRequest(method, url, body, {
+      ed25519PrivateKey: privateKey,
+      ed25519PublicKey: formattedPublicKey,
+      mldsaPrivateKeyDer: TEST_MLDSA.privateKeyDer,
+    });
+  return { trustStoreDb, headers: await sign(), sign, publicKey: formattedPublicKey };
 }
 
 test('inbound router proxies signed request with peer identity headers', async () => {
@@ -376,4 +386,282 @@ test('inbound router answers 400 to a request target that is not a path', async 
   await app.close();
 
   expect(answer.startsWith('HTTP/1.1 400')).toBe(true);
+});
+
+/** An app that holds each answer until the test lets it go. */
+async function heldUpstream() {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let calls = 0;
+  const upstream = Fastify();
+  upstream.get('/*', async () => {
+    calls += 1;
+    await held;
+    return { ok: true };
+  });
+  await upstream.listen({ port: 0 });
+  return {
+    url: `http://localhost:${(upstream.server.address() as net.AddressInfo).port}`,
+    release,
+    calls: () => calls,
+    close: () => upstream.close(),
+  };
+}
+
+test('a friend with too many calls at once gets 503 with Retry-After, and a finished call frees a place', async () => {
+  const app$ = await heldUpstream();
+  const { trustStoreDb, sign } = await signedFriend('GET', '/inbox', null);
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    lookupService: lookupIn({ social: app$.url }),
+    trustStoreDb,
+    limits: limitsWith({ friendCallsAtOnce: 1 }),
+  });
+  await app.ready();
+  const call = async () =>
+    app.inject({ method: 'GET', url: '/inbox', headers: { Host: 'social.abcd1234.idknet', ...(await sign()) } });
+
+  const first = call();
+  await vi.waitFor(() => expect(app$.calls()).toBe(1));
+  const busy = await call();
+  expect(busy.statusCode).toBe(503);
+  expect(busy.headers['retry-after']).toBe('1');
+
+  app$.release();
+  expect((await first).statusCode).toBe(200);
+  expect((await call()).statusCode).toBe(200);
+  await app.close();
+  await app$.close();
+});
+
+test('a friend who sends too many calls in a minute gets 429, with the seconds to wait', async () => {
+  const { trustStoreDb, sign } = await signedFriend('GET', '/', null);
+  const upstream = Fastify();
+  upstream.get('/', async () => ({ ok: true }));
+  await upstream.listen({ port: 0 });
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    lookupService: lookupIn({ social: `http://localhost:${(upstream.server.address() as net.AddressInfo).port}` }),
+    trustStoreDb,
+    limits: limitsWith({ callsPerMinute: 1, now: () => 0 }),
+  });
+  await app.ready();
+  const call = async () =>
+    app.inject({ method: 'GET', url: '/', headers: { Host: 'social.abcd1234.idknet', ...(await sign()) } });
+
+  expect((await call()).statusCode).toBe(200);
+  const refused = await call();
+  expect(refused.statusCode).toBe(429);
+  expect(refused.headers['retry-after']).toBe('60');
+  await app.close();
+  await upstream.close();
+});
+
+test('a call for an app that is not open to friends does not count against the friend', async () => {
+  const app$ = await heldUpstream();
+  app$.release();
+  const { trustStoreDb, sign } = await signedFriend('GET', '/', null);
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    lookupService: lookupIn({ social: app$.url }),
+    trustStoreDb,
+    limits: limitsWith({ callsPerMinute: 1, now: () => 0 }),
+  });
+  await app.ready();
+  const call = async (name: string) =>
+    app.inject({ method: 'GET', url: '/', headers: { Host: `${name}.abcd1234.idknet`, ...(await sign()) } });
+
+  expect((await call('unknown')).statusCode).toBe(404);
+  // The minute holds one call, so this call gets in only if the 404 did not count.
+  expect((await call('social')).statusCode).toBe(200);
+  await app.close();
+  await app$.close();
+});
+
+/** An inbound router on a real port, for tests that hang up. */
+async function listeningRouter(options: Parameters<typeof registerInboundRouter>[1]) {
+  const app = Fastify();
+  app.register(registerInboundRouter, options);
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  return { app, port: (app.server.address() as net.AddressInfo).port };
+}
+
+/** Send a friend's call on its own connection. Answers the status, or null when the test hangs up. */
+function rawCall(port: number, host: string, path: string, headers: SignedHeaders) {
+  let request!: http.ClientRequest;
+  const answer = new Promise<number | null>((resolve) => {
+    request = http.get({ host: '127.0.0.1', port, path, agent: false, headers: { ...headers, host } }, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? null);
+    });
+    request.on('error', () => resolve(null));
+  });
+  return { answer, hangUp: () => request.destroy() };
+}
+
+test('a friend who hangs up while the router looks up the app frees the place, and the app never gets the call', async () => {
+  const app$ = await heldUpstream();
+  app$.release();
+  const { trustStoreDb, sign } = await signedFriend('GET', '/inbox', null);
+  let lookupStarted!: () => void;
+  const started = new Promise<void>((resolve) => (lookupStarted = resolve));
+  let letLookupGo!: () => void;
+  const lookupGate = new Promise<void>((resolve) => (letLookupGo = resolve));
+  let lookups = 0;
+  const { app, port } = await listeningRouter({
+    ownHashDomain: 'abcd1234',
+    lookupService: async (name) => {
+      lookups += 1;
+
+      if (lookups === 1) {
+        lookupStarted();
+        await lookupGate;
+      }
+
+      return lookupIn({ social: app$.url })(name);
+    },
+    trustStoreDb,
+    limits: limitsWith({ friendCallsAtOnce: 1 }),
+  });
+  let closed!: () => void;
+  const serverSawClose = new Promise<void>((resolve) => (closed = resolve));
+  app.server.once('connection', (socket) => socket.once('close', () => closed()));
+
+  const first = rawCall(port, 'social.abcd1234.idknet', '/inbox', await sign());
+  await started;
+  first.hangUp();
+  await serverSawClose;
+  letLookupGo();
+  expect(await first.answer).toBeNull();
+
+  const second = rawCall(port, 'social.abcd1234.idknet', '/inbox', await sign());
+  expect(await second.answer).toBe(200);
+  expect(app$.calls()).toBe(1);
+  await app.close();
+  await app$.close();
+});
+
+test('a friend who hangs up while the app answers frees the place', async () => {
+  const app$ = await heldUpstream();
+  const { trustStoreDb, sign } = await signedFriend('GET', '/inbox', null);
+  const limits = limitsWith({ friendCallsAtOnce: 1 });
+  const { app, port } = await listeningRouter({
+    ownHashDomain: 'abcd1234',
+    lookupService: lookupIn({ social: app$.url }),
+    trustStoreDb,
+    limits,
+  });
+
+  const first = rawCall(port, 'social.abcd1234.idknet', '/inbox', await sign());
+  await vi.waitFor(() => expect(app$.calls()).toBe(1));
+  expect(limits.tryStartCall('peer1234')).toBeNull();
+  first.hangUp();
+
+  await vi.waitFor(() => {
+    const place = limits.tryStartCall('peer1234');
+    expect(place).not.toBeNull();
+    place!();
+  });
+  app$.release();
+  await app.close();
+  await app$.close();
+});
+
+test('a call that gets 429 frees its place at once', async () => {
+  const app$ = await heldUpstream();
+  app$.release();
+  const { trustStoreDb, sign } = await signedFriend('GET', '/', null);
+  const limits = limitsWith({ friendCallsAtOnce: 1, callsPerMinute: 1, now: () => 0 });
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    lookupService: lookupIn({ social: app$.url }),
+    trustStoreDb,
+    limits,
+  });
+  await app.ready();
+  const call = async () =>
+    app.inject({ method: 'GET', url: '/', headers: { Host: 'social.abcd1234.idknet', ...(await sign()) } });
+
+  expect((await call()).statusCode).toBe(200);
+  expect((await call()).statusCode).toBe(429);
+  expect(limits.tryStartCall('peer1234')).not.toBeNull();
+  await app.close();
+  await app$.close();
+});
+
+test('a call that the app fails, with 502, frees its place', async () => {
+  const { trustStoreDb, sign } = await signedFriend('GET', '/', null);
+  const limits = limitsWith({ friendCallsAtOnce: 1 });
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    // Port 9 (discard) refuses the connection.
+    lookupService: lookupIn({ social: 'http://127.0.0.1:9' }),
+    trustStoreDb,
+    limits,
+  });
+  await app.ready();
+  const call = async () =>
+    app.inject({ method: 'GET', url: '/', headers: { Host: 'social.abcd1234.idknet', ...(await sign()) } });
+
+  expect((await call()).statusCode).toBe(502);
+  expect((await call()).statusCode).toBe(502);
+  expect(limits.tryStartCall('peer1234')).not.toBeNull();
+  await app.close();
+});
+
+test('a call to a refused path takes no place', async () => {
+  const app$ = await heldUpstream();
+  app$.release();
+  const { trustStoreDb, sign } = await signedFriend('GET', '/api/v1/accounts', null);
+  const limits = limitsWith({ friendCallsAtOnce: 1 });
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    lookupService: lookupIn({ social: app$.url }),
+    trustStoreDb,
+    limits,
+  });
+  await app.ready();
+
+  const refused = await app.inject({
+    method: 'GET',
+    url: '/api/v1/accounts',
+    headers: { Host: 'social.abcd1234.idknet', ...(await sign()) },
+  });
+  expect(refused.statusCode).toBe(403);
+  expect(limits.tryStartCall('peer1234')).not.toBeNull();
+  await app.close();
+  await app$.close();
+});
+
+test('a friend with no hash on file is counted by its key', async () => {
+  const app$ = await heldUpstream();
+  const { trustStoreDb, sign, publicKey } = await signedFriend('GET', '/inbox', null, null);
+  const limits = limitsWith({ friendCallsAtOnce: 1 });
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    lookupService: lookupIn({ social: app$.url }),
+    trustStoreDb,
+    limits,
+  });
+  await app.ready();
+
+  const first = app.inject({
+    method: 'GET',
+    url: '/inbox',
+    headers: { Host: 'social.abcd1234.idknet', ...(await sign()) },
+  });
+  await vi.waitFor(() => expect(app$.calls()).toBe(1));
+  expect(limits.tryStartCall(publicKey)).toBeNull();
+
+  app$.release();
+  expect((await first).statusCode).toBe(200);
+  await app.close();
+  await app$.close();
 });
