@@ -341,7 +341,7 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
     - [x] Allow the gateway's apps address in GoToSocial's own guard (F7)
     - [x] Rate-limit each app's calls out, limit each friend's calls at once, and log every signed call
     - [ ] Give each app its own share of a friend's calls at once, when a second app gets egress: today one app can use all 4 places
-    - [ ] Set a size limit on the gateway container's log in `docker-compose.yml`: the door can write 600 lines a minute for each app
+    - [x] Set a size limit on each container's log in the compose files: the door can write 600 lines a minute for each app
     - [x] Answer a one-label name in the node's DNS, so a lookup of a stopped app's name (`app-<name>`) never goes out to public DNS
     - [ ] Check the isolation on every pull request: an optional CI job that starts the node with Docker and runs `npm run test:isolation`, with checks for the new services ([Security](../concerns/security.md "security"))
     - [ ] Show from inside the app's container that a friend's name answers and a public name does not **[H]**
@@ -351,13 +351,16 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
   - [/] Federate two real nodes (M4.5, slices 6 and 7)
     - [x] Route a friend's call for `<svc>.<your hash>.idknet` to an app with egress `peers`; read the services table on each request, and only after the friend's signatures pass
     - [x] Answer 503 with `Retry-After` when the app is off or the services table can not be read, so GoToSocial tries again and keeps the post
-    - [ ] Give the `/<name>/` path proxy on the friends' door the same lookup, refused paths, and limits as the inbound router, or refuse friends' signatures there: today it is a second way in for a friend's node
+    - [ ] Give the `/<name>/` path proxy on the friends' door the same lookup, refused paths, limits, and call line as the inbound router, or refuse friends' signatures there: today it is a second way in for a friend's node, and it writes no call line
     - [x] Refuse a second friend whose hash equals a friend's hash (see [Trust store](../../gateway/server/src/trust-store/README.md "trust-store"))
     - [x] Limit each friend's requests to the app at the gateway: 8 at once, 32 from all friends, and 1200 a minute; the app's own limit can not tell friends apart
-    - [x] Write one log line for each call a friend's node sends to your apps, with a `refused` reason, as the egress door does
+    - [x] Write one log line for each call through the inbound router, with a `refused` reason, as the egress door does
+    - [ ] Set the log level of both doors in one place, with a `LOG_LEVEL` setting
+    - [ ] Write the call line of both doors with one shared helper, so the two lines can not drift apart
+    - [ ] Split the inbound router's hook into one small step for each check
     - [ ] Count refused calls in each friend's minute, so a friend that sends only bad calls meets the limit too
     - [ ] Keep the rule for who may reach what in one place: the inbound router, `owner-host.ts`, the path map in `index.ts`, and the egress door's caller check each have a copy
-    - [ ] Show `@alice` on node A following `@bob` on node B, with boosts and replies both ways **[H]**
+    - [x] Show `@alice` on node A following `@bob` on node B, with boosts, replies, and favorites both ways **[H]**
     - [ ] Show that a photo below the upload limit reaches the friend's timeline **[H]**
     - [ ] Show that federation continues after a friend's address changes **[H]**
     - [ ] Show that a block stops deliveries and fetches in both directions at once, and write the manual clean-up in the app **[H]**
