@@ -1,38 +1,15 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { Readable } from 'node:stream';
-import { nodeSignatureHeaders, verifyNodeRequest } from '../crypto/verification.js';
-import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
-import { collectBodyText } from '../proxy/body.js';
-import { RELAY_MAX_REQUEST_BYTES } from '../proxy/relay.js';
 import { SESSION_COOKIE } from '../constants.js';
-
-/**
- * Peer identity after Ed25519 signature verification.
- * Attached to the request by dual auth middleware for downstream use.
- * Read by proxy preHandler to inject x-peer-* headers.
- *
- * @complexity N/A (data type)
- */
-export interface VerifiedPeer {
-  publicKey: string;
-  nickname: string;
-}
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
     /**
      * `scope` tells a password session ('admin', the default when absent) from a
-     * trusted-device session ('device'). The dual-auth middleware accepts both for
-     * service traffic. Routes that only you may use check the scope.
+     * trusted-device session ('device'). The service path proxy accepts both. Routes that
+     * only you may use check the scope.
      */
     user: { username: string; scope?: 'admin' | 'device'; deviceId?: string };
-  }
-}
-
-declare module 'fastify' {
-  interface FastifyRequest {
-    __verifiedPeer?: VerifiedPeer;
   }
 }
 
@@ -126,77 +103,15 @@ export function requireSessionJson(app: FastifyInstance) {
 }
 
 /**
- * Create a preHandler hook that accepts Ed25519 peer signatures OR JWT cookies.
- * Peer signatures are verified against the trust store; JWT cookies are verified
- * as session tokens. Used on proxy routes where both peers and local users need access.
+ * preHandler that requires your own live session: a password session, or a trusted device
+ * that is still enrolled. Redirects to / on failure. Used on the service path proxy on both
+ * doors. A friend's node never uses that path: it reaches an app by name, through the
+ * inbound router, which checks the services table, the refused paths, and the limits.
  *
- * @complexity O(n) where n is body length (for signature verification)
+ * @complexity O(1) per request, plus one database read for a device session
  */
-export function createDualAuthMiddleware(
-  app: FastifyInstance,
-  trustStoreDb: TrustStoreDb,
-  trustedDevicesDb: Pick<TrustedDevicesDb, 'isActive'>,
-) {
-  return async function dualAuthMiddleware(request: FastifyRequest, reply: FastifyReply) {
-    const signatureHeader = request.headers['x-idk-signature'] as string | undefined;
-    const publicKeyHeader = request.headers['x-idk-publickey'] as string | undefined;
-
-    // Try peer signature auth if headers are present
-    if (signatureHeader && publicKeyHeader) {
-      let rawBody: string | null = null;
-
-      if (request.body !== undefined && request.body !== null) {
-        if (typeof request.body === 'string') {
-          rawBody = request.body;
-        } else if (request.body instanceof Readable) {
-          // @fastify/http-proxy sets body to the raw stream — consume it
-          try {
-            rawBody = await collectBodyText(request.body, RELAY_MAX_REQUEST_BYTES);
-          } catch {
-            return reply.status(413).send({ error: 'Request body too large' });
-          }
-
-          // Replace consumed stream with parsed object so reply-from
-          // can re-serialize it without double-encoding
-          try {
-            request.body = JSON.parse(rawBody);
-          } catch {
-            request.body = rawBody;
-          }
-        } else {
-          rawBody = JSON.stringify(request.body);
-        }
-      }
-
-      // A friend's request carries two signatures; the ML-DSA-87 key comes from their card.
-      // An unknown key has none on file, so its request fails here as unsigned.
-      const peer = await trustStoreDb.getPeerByPublicKey(publicKeyHeader);
-      const result = await verifyNodeRequest(
-        request.method,
-        request.url,
-        rawBody,
-        nodeSignatureHeaders(request.headers),
-        {
-          ed25519PublicKey: publicKeyHeader,
-          mldsaPublicKey: peer?.mldsaPublicKey ?? null,
-        },
-      );
-
-      if (!result.valid || !peer) {
-        return reply
-          .status(401)
-          .send({ error: 'Invalid signature', reason: result.valid ? 'unknown_peer' : result.reason });
-      }
-
-      if (peer.status !== 'trusted') {
-        return reply.status(403).send({ error: 'Peer not trusted', status: peer.status });
-      }
-
-      request.__verifiedPeer = { publicKey: publicKeyHeader, nickname: peer.nickname };
-      return;
-    }
-
-    // Fall back to the session cookie: a password session, or a trusted device that is still enrolled.
+export function createSessionMiddleware(app: FastifyInstance, trustedDevicesDb: Pick<TrustedDevicesDb, 'isActive'>) {
+  return async function sessionMiddleware(request: FastifyRequest, reply: FastifyReply) {
     if (!(await authenticateLiveSession(app, request, trustedDevicesDb))) {
       return reply.redirect('/');
     }

@@ -10,7 +10,7 @@ import fastifyStatic from '@fastify/static';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { registerAuthRoutes, type AuthDb } from './auth/routes.js';
-import { createDualAuthMiddleware, authenticateLiveSession } from './auth/middleware.js';
+import { createSessionMiddleware, authenticateLiveSession } from './auth/middleware.js';
 import { SESSION_COOKIE } from './constants.js';
 import { registerIdentityRoutes, registerIdentityInternalRoutes } from './identity/routes.js';
 import type { IdentityService } from './identity/service.js';
@@ -122,8 +122,8 @@ export interface AdminAppOptions {
 }
 
 /**
- * Strip incoming x-peer-* headers to prevent spoofing, then let downstream
- * auth re-inject verified ones.
+ * Strip incoming x-peer-* headers, so a caller can never claim to be a friend to the app.
+ * Only the inbound router sets them, after it verifies the friend.
  *
  * @complexity O(n) where n is number of headers
  */
@@ -136,23 +136,36 @@ function stripPeerHeaders(request: { headers: Record<string, unknown> }): void {
 }
 
 /**
- * Register service proxies (/<service-name>/*) using the dual-auth middleware.
- * Shared by both app builders because services need to be reachable by peers
- * (signature-authed) and by the admin's PWA (session-authed).
+ * True when a call carries a friend's node signature header. Used by the path proxy, which
+ * only your own session may use. A header that is present but empty counts too, so the
+ * check fails closed.
+ *
+ * @complexity O(1)
+ */
+function hasFriendSignature(request: FastifyRequest): boolean {
+  return request.headers['x-idk-signature'] !== undefined || request.headers['x-idk-publickey'] !== undefined;
+}
+
+/**
+ * Register service proxies (/<service-name>/*) for your own session: a password session,
+ * or a trusted device. Shared by both doors, so the road screen's "Open" links work on the
+ * friends' door. A friend's node never uses this path: it reaches an app by name, through
+ * the inbound router, which checks the services table, the refused paths, and the limits,
+ * and logs the call. So a call with a friend's signature gets 403 here, also with your
+ * session: it shows a caller that went the wrong way.
  *
  * @complexity O(n) where n is number of services in the map
  */
 function registerServiceProxies(
   app: FastifyInstance,
   serviceMap: Record<string, string>,
-  trustStoreDb: TrustStoreDb,
   trustedDevicesDb: TrustedDevicesDb,
   options: {
     /**
      * Answer 404 to any `.idknet` Host. True on the peer door: a friend's node reaches an app
-     * only at `<service>.<hash>.idknet`, through the inbound router. On the path proxy, dual
-     * auth re-encodes a JSON body and the proxy cuts the prefix, so a federation request
-     * would reach the app changed. The admin door keeps `.idknet` names for the owner.
+     * only at `<service>.<hash>.idknet`, through the inbound router. The path proxy cuts the
+     * prefix, so a federation request would reach the app changed. The admin door keeps
+     * `.idknet` names for you.
      */
     refuseIdknetHosts?: boolean;
   } = {},
@@ -161,7 +174,7 @@ function registerServiceProxies(
 
   for (const [name, upstream] of Object.entries(serviceMap)) {
     app.register(async function serviceProxy(app) {
-      const middleware = createDualAuthMiddleware(app, trustStoreDb, trustedDevicesDb);
+      const requireLiveSession = createSessionMiddleware(app, trustedDevicesDb);
 
       app.register(proxy, {
         upstream,
@@ -174,13 +187,13 @@ function registerServiceProxies(
             return reply.status(404).send({ error: 'Not found' });
           }
 
-          stripPeerHeaders(request);
-          await middleware(request, reply);
-
-          if (request.__verifiedPeer) {
-            request.headers['x-peer-publickey'] = request.__verifiedPeer.publicKey;
-            request.headers['x-peer-nickname'] = request.__verifiedPeer.nickname;
+          if (hasFriendSignature(request)) {
+            request.log.info({ service: name }, "service proxy: a friend's signature refused");
+            return reply.status(403).send({ error: 'Friends use the app name', reason: 'use <service>.<hash>.idknet' });
           }
+
+          stripPeerHeaders(request);
+          await requireLiveSession(request, reply);
         },
       });
     });
@@ -212,8 +225,8 @@ function peerErrorHandler(err: FastifyError, request: FastifyRequest, reply: Fas
 }
 
 /**
- * Build the peer-facing Fastify app: handles inbound peer traffic (peer-rpc,
- * service requests with peer signatures), device RPC from your trusted devices,
+ * Build the peer-facing Fastify app: handles inbound peer traffic (peer-rpc, and
+ * friends' calls to your apps by name), device RPC from your trusted devices,
  * and outbound Host: *.idknet proxying for local Docker services. Plus the
  * internal trust-store lookups that sibling Docker services use.
  *
@@ -277,9 +290,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
     });
   });
 
-  registerServiceProxies(app, options.serviceMap, options.trustStoreDb, options.trustedDevicesDb, {
-    refuseIdknetHosts: true,
-  });
+  registerServiceProxies(app, options.serviceMap, options.trustedDevicesDb, { refuseIdknetHosts: true });
 
   // The start page. A service visit with no session, or a refused one, is sent here.
   app.get('/', async (_request, reply) => reply.type('text/html').send(PUBLIC_DOOR_START_PAGE));
@@ -462,10 +473,9 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
     });
   });
 
-  // Service proxies are dual-served: the peer app handles peer-signed requests,
-  // the admin app handles PWA session-authed requests for the admin to use
-  // their own services from anywhere their PWA can reach this listener.
-  registerServiceProxies(app, options.serviceMap, options.trustStoreDb, options.trustedDevicesDb);
+  // Both doors serve the path proxy to your own session, so you reach your services from
+  // any place your browser or phone can reach a door.
+  registerServiceProxies(app, options.serviceMap, options.trustedDevicesDb);
 
   return app;
 }
