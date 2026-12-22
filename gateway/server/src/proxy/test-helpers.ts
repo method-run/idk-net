@@ -309,6 +309,7 @@ export async function startFederationRelay(options: { serviceName?: string } = {
   });
 
   const gatewayB = buildPeerApp({
+    logger: false,
     identityService: identityServiceFor(nodeB, []),
     trustStoreDb: trustStoreB,
     trustedDevicesDb: createMockTrustedDevicesDb(),
@@ -355,6 +356,7 @@ export async function startFederationRelay(options: { serviceName?: string } = {
   });
 
   const gatewayA = buildPeerApp({
+    logger: false,
     identityService: identityServiceFor(nodeA, nodeSignatures),
     trustStoreDb: trustStoreA,
     trustedDevicesDb: createMockTrustedDevicesDb(),

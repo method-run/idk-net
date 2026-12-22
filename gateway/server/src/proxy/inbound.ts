@@ -148,6 +148,33 @@ function serviceHeaders(
   };
 }
 
+/** Why the inbound router did not pass a friend's call to the app. */
+export type InboundRefusal =
+  'target' | 'body' | 'signature' | 'service' | 'service-off' | 'lookup' | 'path' | 'busy' | 'rate';
+
+/** One call to your apps by a friend's node, as the log shows it. */
+export interface InboundCall {
+  /** The friend's hash, or null before the signatures pass: an unproven key names no one. */
+  friend: string | null;
+  service: string;
+  method: string;
+  /** The path, with no query: a query can hold data that the log must not keep. */
+  path: string;
+  /** The status the router sent, or null when the friend hung up first. */
+  status: number | null;
+  /** Why the router did not pass the call to the app. Absent for a passed call. */
+  refused?: InboundRefusal;
+  /** True when the friend hung up before the answer was sent. */
+  aborted?: boolean;
+  ms: number;
+}
+
+/** What the router learns about a call as it goes, for the log line. */
+interface CallRecord {
+  friend: string | null;
+  refused?: InboundRefusal;
+}
+
 /**
  * Find the address of the service a friend asks for, or answer the friend and return null. An app that is off, or a services
  * table that could not be read, gets 503 with Retry-After, so a federated app tries again
@@ -161,6 +188,7 @@ async function lookupFriendService(
   reply: FastifyReply,
   lookupService: FriendServiceLookup,
   service: string,
+  call: CallRecord,
 ): Promise<string | null> {
   let found;
 
@@ -168,6 +196,7 @@ async function lookupFriendService(
     found = await lookupService(service);
   } catch (err) {
     request.log.warn({ err, service }, 'inbound router: could not read the services table');
+    call.refused = 'lookup';
     reply.header('retry-after', String(SERVICE_UNAVAILABLE_RETRY_AFTER_S));
     reply.status(503).send({ error: 'The node could not find the service. Try again later.' });
     return null;
@@ -176,11 +205,13 @@ async function lookupFriendService(
   if (found.kind === 'open') return found.upstreamUrl;
 
   if (found.kind === 'off') {
+    call.refused = 'service-off';
     reply.header('retry-after', String(SERVICE_UNAVAILABLE_RETRY_AFTER_S));
     reply.status(503).send({ error: `The service ${service} is off. Try again later.` });
     return null;
   }
 
+  call.refused = 'service';
   reply.status(404).send({ error: `No service named ${service} is open to friends` });
   return null;
 }
@@ -195,6 +226,8 @@ interface InboundRouterOptions {
    * doors. Default: a new inboundCallLimits(), for tests.
    */
   limits?: CallLimits;
+  /** Writes one line for each call. Default: the door's log, at info. Tests replace it. */
+  logCall?: (call: InboundCall) => void;
 }
 
 /**
@@ -206,12 +239,13 @@ interface InboundRouterOptions {
  *
  * @complexity O(1)
  */
-function startFriendCall(limits: CallLimits, friend: VerifiedFriend, reply: FastifyReply): boolean {
+function startFriendCall(limits: CallLimits, friend: VerifiedFriend, reply: FastifyReply, call: CallRecord): boolean {
   // A friend from before hash names has no hash on file: count it by its key.
   const key = friend.peer.hashDomain ?? friend.publicKey;
   const release = limits.tryStartCall(key);
 
   if (!release) {
+    call.refused = 'busy';
     reply.header('retry-after', String(BUSY_RETRY_AFTER_S));
     reply.status(503).send({ error: 'Too many of your calls run at once. Try again.' });
     return false;
@@ -221,6 +255,7 @@ function startFriendCall(limits: CallLimits, friend: VerifiedFriend, reply: Fast
 
   if (waitMs > 0) {
     release();
+    call.refused = 'rate';
     reply.header('retry-after', String(Math.ceil(waitMs / 1000)));
     reply.status(429).send({ error: 'You sent too many calls. Try again later.' });
     return false;
@@ -242,6 +277,7 @@ function startFriendCall(limits: CallLimits, friend: VerifiedFriend, reply: Fast
 async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterOptions): Promise<void> {
   const { ownHashDomain, lookupService, trustStoreDb } = options;
   const limits = options.limits ?? inboundCallLimits();
+  const logCall = options.logCall ?? ((entry: InboundCall) => app.log.info({ inbound: entry }, 'inbound router: call'));
 
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     const host = request.headers.host;
@@ -257,36 +293,58 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
     if (parsed.hashDomain !== ownHashDomain) return;
 
     const service = parsed.service;
+    const call: CallRecord = { friend: null };
+
+    // One line when the call ends, also when the friend hangs up first.
+    reply.raw.once('close', () => {
+      // Ended: the router sent the whole answer. A friend who hangs up after that still got it.
+      const finished = reply.raw.writableEnded;
+      logCall({
+        friend: call.friend,
+        service,
+        method: request.method,
+        path: request.url.split('?')[0],
+        status: finished ? reply.statusCode : null,
+        ...(call.refused ? { refused: call.refused } : {}),
+        ...(finished ? {} : { aborted: true }),
+        ms: Math.round(reply.elapsedTime),
+      });
+    });
 
     // Only a path (origin form) names a target in the app. An absolute URL or a bare
     // authority would make the gateway build a URL from the caller's text.
     if (!request.url.startsWith('/')) {
+      call.refused = 'target';
       return reply.status(400).send({ error: 'The request target must be a path' });
     }
 
     const body = await readRelayBody(request, reply, RELAY_MAX_REQUEST_BYTES);
 
-    if (body === 'replied') return reply;
+    if (body === 'replied') {
+      call.refused = 'body';
+      return reply;
+    }
 
     const friend = await verifyFriend(request, reply, body, trustStoreDb);
 
-    if (!friend) return reply;
+    if (!friend) {
+      call.refused = 'signature';
+      return reply;
+    }
 
     const peer = friend.peer;
+    call.friend = peer.hashDomain ?? friend.publicKey;
     // Only after the signatures: a caller who is not your friend can not learn which apps you run.
-    const serviceUrl = await lookupFriendService(request, reply, lookupService, service);
+    const serviceUrl = await lookupFriendService(request, reply, lookupService, service, call);
 
     if (!serviceUrl) return reply;
 
     if (isRefusedForFriends(request.url, DEFAULT_FRIEND_REFUSED_SEGMENTS)) {
-      request.log.info(
-        { peer: peer.hashDomain, service, path: request.url },
-        'inbound router: path refused for friends',
-      );
+      call.refused = 'path';
       return reply.status(403).send({ error: 'This path is not open to friends' });
     }
 
-    if (!startFriendCall(limits, friend, reply)) return reply;
+    if (!startFriendCall(limits, friend, reply, call)) return reply;
 
     try {
       const response = await forwardToService(

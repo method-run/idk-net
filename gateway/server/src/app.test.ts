@@ -4,7 +4,7 @@ import tls from 'node:tls';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { buildAdminApp, buildPeerApp, PEER_CONNECTION_TIMEOUT_MS, PEER_REQUEST_TIMEOUT_MS } from './app.js';
+import { _test, buildAdminApp, buildPeerApp, PEER_CONNECTION_TIMEOUT_MS, PEER_REQUEST_TIMEOUT_MS } from './app.js';
 import { inboundCallLimits } from './proxy/call-limits.js';
 import { createIdentityService, type IdentityDb, type StoredCa } from './identity/service.js';
 import {
@@ -584,8 +584,8 @@ test('the admin door refuses a trusted device session on every admin route', asy
   expect([peers, services, overlap, password, devices].map((r) => r.statusCode)).toEqual([401, 401, 401, 401, 401]);
 });
 
-function peerApp() {
-  return buildPeerApp({
+function peerAppOptions() {
+  return {
     identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
     trustStoreDb: createMockTrustStoreDb(),
     trustedDevicesDb: createMockTrustedDevicesDb(),
@@ -594,7 +594,11 @@ function peerApp() {
     serviceMap: {},
     inboundLimits: inboundCallLimits(),
     jwtSecret: JWT_SECRET,
-  });
+  };
+}
+
+function peerApp() {
+  return buildPeerApp({ ...peerAppOptions(), logger: false });
 }
 
 test("the friends' door ends a request that is not whole in time, so a slow caller can not hold it open", async () => {
@@ -612,4 +616,19 @@ test("the friends' door closes a quiet connection, so a caller that stops readin
 
   expect(app.server.timeout).toBe(PEER_CONNECTION_TIMEOUT_MS);
   await app.close();
+});
+
+test("the friends' door logs at info, so each friend's call has a line", async () => {
+  const app = buildPeerApp(peerAppOptions());
+  await app.ready();
+
+  expect(app.log.level).toBe('info');
+  await app.close();
+});
+
+test("the friends' door log shows the path of a request with no query", () => {
+  expect(_test.PEER_LOGGER.serializers.req({ method: 'GET', url: '/users/alice?token=secret' })).toEqual({
+    method: 'GET',
+    path: '/users/alice',
+  });
 });

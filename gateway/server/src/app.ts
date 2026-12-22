@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import proxy from '@fastify/http-proxy';
 import fastifyStatic from '@fastify/static';
 import cookie from '@fastify/cookie';
@@ -29,6 +29,16 @@ import { PEER_HEADER_PREFIX } from './proxy/relay.js';
 import { DOOR_TLS_OPTIONS } from './tls/policy.js';
 import type { DoorSniCallback } from './tls/door-certs.js';
 
+// The friends' door logs at info: one line for each friend's call, and warnings. An error
+// line shows the method and the path, with no query, because a query can hold data that
+// the log must not keep.
+const PEER_LOGGER = {
+  level: 'info',
+  serializers: {
+    req: (req: { method: string; url: string }) => ({ method: req.method, path: req.url.split('?')[0] }),
+  },
+};
+
 // The friends' door faces the internet. A caller must send a whole request in this time,
 // so a slow caller can not hold connections open for ever: Fastify turns off Node's own
 // timeout. Node checks it every 30 seconds, so a slow request ends within 90 seconds.
@@ -57,6 +67,8 @@ export interface TlsOptions {
  * internal service needs to talk to. Excludes anything admin-only.
  */
 export interface PeerAppOptions {
+  /** The door's log. Default: info, with no queries. Tests pass false to keep output quiet. */
+  logger?: FastifyServerOptions['logger'];
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
   trustedDevicesDb: TrustedDevicesDb;
@@ -181,10 +193,17 @@ function registerServiceProxies(
  * @complexity O(1)
  */
 export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
-  const timeouts = { requestTimeout: PEER_REQUEST_TIMEOUT_MS, connectionTimeout: PEER_CONNECTION_TIMEOUT_MS };
+  const base = {
+    requestTimeout: PEER_REQUEST_TIMEOUT_MS,
+    connectionTimeout: PEER_CONNECTION_TIMEOUT_MS,
+    logger: options.logger ?? PEER_LOGGER,
+    // The inbound router writes one line for each friend's call, so Fastify's own lines
+    // would only repeat it, with the query.
+    disableRequestLogging: true,
+  };
   const app: FastifyInstance = options.https
-    ? Fastify({ ...timeouts, https: { ...DOOR_TLS_OPTIONS, ...options.https } })
-    : Fastify(timeouts);
+    ? Fastify({ ...base, https: { ...DOOR_TLS_OPTIONS, ...options.https } })
+    : Fastify(base);
 
   app.register(cookie);
   app.register(jwt, { secret: options.jwtSecret });
@@ -419,3 +438,6 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
 
   return app;
 }
+
+// Implementation details exposed for unit testing
+export const _test = { PEER_LOGGER };
