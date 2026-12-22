@@ -100,10 +100,10 @@ These fields are not in the database yet.
 
 | Secret | Env var (compose) | Role |
 |---|---|---|
-| `JWT_SECRET` | `IDK_JWT_SECRET` | Signs owner session JWTs. The guestbook shares it to check the same cookies. |
+| `JWT_SECRET` | `IDK_JWT_SECRET` | Signs owner session JWTs. The guestbook and the messenger share it to check the same cookies. |
 | `ENCRYPTION_SECRET` | `IDK_ENCRYPTION_SECRET` | Derives the AES key for private keys and tokens at rest ([Crypto](../../gateway/server/src/crypto/README.md "crypto")). |
 
-- Outside dev, the node refuses to boot when a secret is missing, a known default, or shorter than 32 characters. The error says how to make one (`openssl rand -hex 32`). The guestbook must reject the same JWT defaults.
+- Outside dev, the node refuses to boot when a secret is missing, a known default, or shorter than 32 characters. The error says how to make one (`openssl rand -hex 32`). The guestbook and the messenger must reject the same JWT defaults.
 - For each secret the order is: environment variable, then the persisted file (`IDK_SECRETS_FILE`, default `/data/secrets.json`, mode 0600), then a new random 64-hex value. A fresh node gets two independent secrets.
 - If only `JWT_SECRET` is set and nothing is persisted, the encryption secret falls back to it. This keeps old deployments working, because their data is already encrypted with that value.
 - A secrets file that does not parse stops the boot. Making new secrets would make the encrypted data unreadable.

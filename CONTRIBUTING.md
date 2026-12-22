@@ -16,12 +16,13 @@ tags: [system/guides/contributing]
 
 ## Install
 
-The two servers are npm workspaces; the two clients are separate packages, so install all four:
+The servers are npm workspaces; the three clients are separate packages, so install each one:
 
 ```bash
 npm install
 npm --prefix gateway/client install
 npm --prefix services/guestbook/client install
+npm --prefix services/messenger/client install
 ```
 
 ## The core commands
@@ -30,7 +31,7 @@ Run from the repo root:
 
 ```bash
 npm test         # Vitest across the server workspaces — mock-based, NO database needed
-npm run typecheck # tsc --noEmit across all four projects
+npm run typecheck # tsc --noEmit across the servers and the clients
 npm run lint      # eslint across the repo
 npm run build     # tsc build of the server workspaces
 ```
@@ -40,13 +41,16 @@ Build the clients (Vite) separately when you need their bundles:
 ```bash
 npm --prefix gateway/client run build
 npm --prefix services/guestbook/client run build
+npm --prefix services/messenger/client run build
 ```
+
+The gateway client and the messenger client have their own tests: `npm --prefix gateway/client test` and `npm --prefix services/messenger/client test`.
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on each pull request, again in the merge queue, and on each push to `main`. Its jobs run at the same time:
 
 - Lint, format, and docs, on Node 24.
-- Typecheck and build, for the servers and both clients, on Node 24.
-- Tests on Node 24, for the servers and the gateway client.
+- Typecheck and build, for the servers and the three clients, on Node 24.
+- Tests on Node 24, for the servers, the gateway client, and the messenger client.
 
 `npm run ci` runs the same steps on your machine.
 
@@ -92,7 +96,7 @@ Nodes that already ran with a **real** (non-placeholder) `IDK_JWT_SECRET` are un
 
 ## Migrations & schema changes
 
-Schema lives in `gateway/server/src/db/schema.ts` (and the guestbook's own `db/schema.ts`). After editing it, generate a migration with Drizzle Kit from the relevant workspace:
+Schema lives in `gateway/server/src/db/schema.ts` (and the guestbook's and the messenger's own `db/schema.ts`). After editing it, generate a migration with Drizzle Kit from the relevant workspace:
 
 ```bash
 npm --prefix gateway/server exec drizzle-kit generate
