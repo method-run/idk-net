@@ -163,7 +163,9 @@ function serviceHeaders(
     ...(body ? { 'content-length': String(body.length) } : {}),
     'x-forwarded-proto': FORWARDED_PROTO,
     'x-peer-publickey': friend.publicKey,
-    'x-peer-nickname': friend.peer.nickname,
+    // A header value must be plain ASCII, and a friend's name can hold an emoji, so the
+    // service gets the name percent-encoded (UTF-8) and decodes it.
+    'x-peer-nickname': encodeURIComponent(friend.peer.nickname),
   };
 }
 

@@ -53,6 +53,21 @@ interface AuthenticatedRequest {
 }
 
 /**
+ * Decode the friend's name from `x-peer-nickname`. The gateway percent-encodes it, because a
+ * header value must be ASCII and a name can hold an emoji. A value that does not decode is
+ * kept as it came, so a bad name never blocks a friend's entry.
+ *
+ * @complexity O(n) where n is the name length
+ */
+function decodePeerNickname(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
  * Auth hook: accepts gateway-forwarded peer headers OR JWT cookie.
  * Peer identity is verified by the gateway and forwarded via x-peer-* headers.
  * Local users authenticate via JWT session cookie.
@@ -70,7 +85,7 @@ async function authHook(
   const peerNickname = request.headers['x-peer-nickname'] as string | undefined;
 
   if (peerPublicKey && peerNickname) {
-    request.peer = { publicKey: peerPublicKey, nickname: peerNickname };
+    request.peer = { publicKey: peerPublicKey, nickname: decodePeerNickname(peerNickname) };
     return;
   }
 

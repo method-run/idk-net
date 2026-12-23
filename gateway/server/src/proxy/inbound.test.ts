@@ -44,12 +44,13 @@ async function signedFriend(
   body: string | null,
   /** A friend from before hash names has none. */
   hashDomain: string | null = 'peer1234',
+  nickname = 'test-peer',
 ) {
   const { publicKey, privateKey } = await generateKeyPair();
   const formattedPublicKey = formatPublicKey(publicKey);
   const trustStoreDb = createMockTrustStoreDb();
   await trustStoreDb.addPeer({
-    nickname: 'test-peer',
+    nickname,
     publicKey: formattedPublicKey,
     hashDomain,
     endpoints: ['http://localhost:9999'],
@@ -127,6 +128,37 @@ test('inbound router proxies signed request with peer identity headers', async (
   expect(result.ok).toBe(true);
   expect(result.peerPublicKey).toBe(formattedPublicKey);
   expect(result.peerNickname).toBe('test-peer');
+});
+
+test('inbound router passes a friend name with an emoji or a space to the service, percent-encoded', async () => {
+  const nickname = 'December 🎄 B';
+  const { trustStoreDb, headers } = await signedFriend('POST', '/entries', '{}', 'peer1234', nickname);
+  const upstream = Fastify();
+  upstream.post('/entries', async (request) => ({ peerNickname: request.headers['x-peer-nickname'] }));
+  await upstream.listen({ port: 0 });
+  const upstreamPort = (upstream.server.address() as any).port;
+
+  const app = Fastify();
+  app.register(registerInboundRouter, {
+    ownHashDomain: 'abcd1234',
+    lookupService: lookupIn({ guestbook: `http://localhost:${upstreamPort}` }),
+    trustStoreDb,
+  });
+  await app.ready();
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    headers: { Host: 'guestbook.abcd1234.idknet', 'Content-Type': 'application/json', ...headers },
+    payload: '{}',
+  });
+
+  await app.close();
+  await upstream.close();
+
+  expect(response.statusCode).toBe(200);
+  expect(response.json().peerNickname).toBe(encodeURIComponent(nickname));
+  expect(decodeURIComponent(response.json().peerNickname)).toBe(nickname);
 });
 
 test('inbound router rejects invalid signature', async () => {
