@@ -9,13 +9,23 @@ const IDKNET_SUFFIX = '.idknet';
 export const NODE_LABEL = 'node';
 
 /**
+ * The `.idknet` name of one service on a node: `<service>.<hash>.idknet`.
+ * The one place that builds these names. Used for an app's own address and the node leaf's name.
+ *
+ * @complexity O(1)
+ */
+export function serviceHostName(service: string, hashDomain: string): string {
+  return `${service}.${hashDomain}${IDKNET_SUFFIX}`;
+}
+
+/**
  * The name a node's ML-DSA-87 leaf is for, and the name a friend's node asks for.
  * A separate name keeps the bare `<hash>.idknet` free for browsers and the federation identity.
  *
  * @complexity O(1)
  */
 export function nodeLeafName(hashDomain: string): string {
-  return `${NODE_LABEL}.${hashDomain}${IDKNET_SUFFIX}`;
+  return serviceHostName(NODE_LABEL, hashDomain);
 }
 
 export interface ParsedIdknetHost {

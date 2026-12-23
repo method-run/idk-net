@@ -1,5 +1,11 @@
 import { test, expect } from 'vitest';
-import { isIdknetName, parseIdknetHost, resolveOwnerServiceTarget } from './idknet-host.js';
+import {
+  isIdknetName,
+  nodeLeafName,
+  parseIdknetHost,
+  resolveOwnerServiceTarget,
+  serviceHostName,
+} from './idknet-host.js';
 
 const OWNER_MAP: Record<string, string> = { guestbook: 'http://guestbook:3001', social: 'http://gotosocial:8080' };
 const lookup = async (service: string) => OWNER_MAP[service] ?? null;
@@ -72,4 +78,10 @@ test('parseIdknetHost reads any case and a trailing dot the same as lower case',
   expect(parseIdknetHost('Social.ABCD1234.IDKNET:8443')).toEqual({ hashDomain: 'abcd1234', service: 'social' });
   expect(parseIdknetHost('abcd1234.idknet.')).toEqual({ hashDomain: 'abcd1234' });
   expect(parseIdknetHost('A.B.ABCD1234.IDKNET')).toBeNull();
+});
+
+test('builds a service name that parses back to the same service and hash', () => {
+  expect(serviceHostName('social', 'abcd1234')).toBe('social.abcd1234.idknet');
+  expect(parseIdknetHost(serviceHostName('social', 'abcd1234'))).toEqual({ hashDomain: 'abcd1234', service: 'social' });
+  expect(nodeLeafName('abcd1234')).toBe('node.abcd1234.idknet');
 });

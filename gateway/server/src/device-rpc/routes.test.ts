@@ -167,6 +167,32 @@ function buildApp(
         enabled: false,
         createdAt: new Date(),
       },
+      {
+        id: 'svc-3',
+        name: 'social',
+        tier: 'byo',
+        upstreamUrl: 'http://social:8080',
+        exposure: 'host',
+        egress: 'peers',
+        app: null,
+        partOf: null,
+        friendRefusedPaths: null,
+        enabled: true,
+        createdAt: new Date(),
+      },
+      {
+        id: 'svc-4',
+        name: 'old-door',
+        tier: 'byo',
+        upstreamUrl: 'http://old-door:1',
+        exposure: 'dedicated-port',
+        egress: 'none',
+        app: null,
+        partOf: null,
+        friendRefusedPaths: null,
+        enabled: true,
+        createdAt: new Date(),
+      },
     ]),
     serviceMap: { guestbook: upstreamUrl },
     jwtSecret: JWT_SECRET,
@@ -241,7 +267,7 @@ test('a device away from home signs in over device RPC and reaches the guestbook
   expect(guestbook.json()).toEqual({ message: 'Hello from Guestbook' });
 });
 
-test('GET /device-rpc/services lists the services with their same-door paths', async () => {
+test('GET /device-rpc/services gives a path app its path on this door, an app with its own name its address, and other apps neither', async () => {
   const { privateKey, jwk } = await generateDeviceCredential();
   const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)));
   await app.ready();
@@ -257,7 +283,13 @@ test('GET /device-rpc/services lists the services with their same-door paths', a
   await app.close();
 
   expect(res.statusCode).toBe(200);
-  expect(res.json()).toEqual({ services: [{ name: 'guestbook', path: '/guestbook/' }] });
+  expect(res.json()).toEqual({
+    services: [
+      { name: 'guestbook', path: '/guestbook/', address: null },
+      { name: 'social', path: null, address: 'https://social.abcd1234.idknet/' },
+      { name: 'old-door', path: null, address: null },
+    ],
+  });
 });
 
 test('GET /device-rpc/ca gives a trusted device the current CA, the new CA, and the end of the overlap', async () => {
@@ -720,7 +752,8 @@ test('a link only opens an enabled service on this door, so it can not send you 
 
   const results = [];
 
-  for (const path of ['https://evil.example/', '//evil.example/', '/admin/', '/draft/']) {
+  // '/social/' is an app with its own name: it has no path on this door.
+  for (const path of ['https://evil.example/', '//evil.example/', '/admin/', '/draft/', '/social/']) {
     results.push((await requestOpenLink(app, privateKey, jwk, path)).statusCode);
   }
 
@@ -728,7 +761,7 @@ test('a link only opens an enabled service on this door, so it can not send you 
 
   await app.close();
 
-  expect(results).toEqual([400, 400, 400, 400]);
+  expect(results).toEqual([400, 400, 400, 400, 400]);
   expect(unsigned.statusCode).toBe(401);
 });
 

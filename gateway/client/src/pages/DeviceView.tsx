@@ -444,8 +444,10 @@ function NewCa({ gatewayUrl, keyPair, connected }: { gatewayUrl: string; keyPair
 
 interface RoadService {
   name: string;
-  /** The path to open the service at on the gateway, where the device session signs you in. */
-  path: string;
+  /** The path to open the service at on the gateway, where the device session signs you in. Null for other apps. */
+  path: string | null;
+  /** The address of an app with its own name, such as `https://social.<hash>.idknet/`. It opens through the tunnel. */
+  address: string | null;
 }
 
 /** Action: open one of your services. The list comes from the node once the device is signed in. */
@@ -484,16 +486,16 @@ function OpenServices({
   // the door's own cookie, which iOS keeps. iOS drops the cookie from the sign-in, because
   // the app calls the door from another site. If the node can not give a link, the plain
   // address still works where the sign-in cookie was kept, as on Android.
-  async function open(service: RoadService) {
+  async function open(path: string) {
     try {
-      const res = await deviceFetch(gatewayUrl, keyPair, 'POST', '/device-rpc/open-link', { path: service.path });
+      const res = await deviceFetch(gatewayUrl, keyPair, 'POST', '/device-rpc/open-link', { path });
 
       if (!res.ok) throw new Error(`open-link returned ${res.status}`);
 
       const { url } = (await res.json()) as { url: string };
       navigateTo(`${gatewayUrl}${url}`);
     } catch {
-      navigateTo(`${gatewayUrl}${service.path}`);
+      navigateTo(`${gatewayUrl}${path}`);
     }
   }
 
@@ -508,21 +510,58 @@ function OpenServices({
         <ul>
           {services.map((s) => (
             <li key={s.name}>
-              <a
-                href={`${gatewayUrl}${s.path}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  void open(s);
-                }}
-              >
-                Open {s.name}
-              </a>
+              <ServiceEntry service={s} gatewayUrl={gatewayUrl} onOpenPath={(path) => void open(path)} />
             </li>
           ))}
         </ul>
       )}
     </section>
   );
+}
+
+/**
+ * One service on the road screen. A path service opens through a one-visit link on the
+ * gateway. An app with its own name opens at its address, which works when the tunnel is on.
+ * A service with neither shows its name only, so the screen never links to nowhere.
+ *
+ * @complexity O(1)
+ */
+function ServiceEntry({
+  service,
+  gatewayUrl,
+  onOpenPath,
+}: {
+  service: RoadService;
+  gatewayUrl: string;
+  onOpenPath: (path: string) => void;
+}) {
+  const { name, path, address } = service;
+
+  if (path) {
+    return (
+      <a
+        href={`${gatewayUrl}${path}`}
+        onClick={(event) => {
+          event.preventDefault();
+          onOpenPath(path);
+        }}
+      >
+        Open {name}
+      </a>
+    );
+  }
+
+  if (address) {
+    return (
+      <>
+        <a href={address}>Open {name}</a>
+        <br />
+        <small>Opens through the tunnel. Turn on the tunnel in the WireGuard app first.</small>
+      </>
+    );
+  }
+
+  return <>{name}</>;
 }
 
 interface SignInReply {

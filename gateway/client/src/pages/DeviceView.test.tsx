@@ -10,7 +10,7 @@ vi.mock('../lib/device-rpc.ts', () => ({
   deviceFetch: vi.fn(async () => okResponse()),
 }));
 
-const SERVICES = { services: [{ name: 'guestbook', path: '/guestbook/' }] };
+const SERVICES = { services: [{ name: 'guestbook', path: '/guestbook/', address: null }] };
 
 function okResponse(): Response {
   return { ok: true, status: 200, json: async () => SERVICES } as unknown as Response;
@@ -105,6 +105,38 @@ test('when the node gives no link, Open goes to the plain address', async () => 
   fireEvent.click(link);
 
   await waitFor(() => expect(navigateTo).toHaveBeenCalledWith(`${GATEWAY}/guestbook/`));
+});
+
+test('an app with its own name opens at its address through the tunnel, with no one-visit link', async () => {
+  vi.mocked(deviceFetch).mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      services: [{ name: 'social-web', path: null, address: 'https://social-web.abcd1234.idknet/' }],
+    }),
+  } as unknown as Response);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+  const link = await screen.findByRole('link', { name: 'Open social-web' });
+
+  expect(link).toHaveAttribute('href', 'https://social-web.abcd1234.idknet/');
+  expect(screen.getByText(/through the tunnel/)).toBeInTheDocument();
+
+  fireEvent.click(link);
+
+  expect(deviceFetch).not.toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/open-link', expect.anything());
+  expect(navigateTo).not.toHaveBeenCalled();
+});
+
+test('a service with no path and no address shows its name only, never a link to nowhere', async () => {
+  vi.mocked(deviceFetch).mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({ services: [{ name: 'old-door', path: null, address: null }] }),
+  } as unknown as Response);
+  render(<DeviceView keyPair={dummyKey} nodeNickname="my-node" defaultGatewayUrl={GATEWAY} />);
+
+  expect(await screen.findByText('old-door')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /old-door/ })).toBeNull();
 });
 
 test('says when there are no services to open', async () => {
