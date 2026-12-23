@@ -56,7 +56,7 @@ Each signed request works once. After the signature checks out, the gateway reco
 | Route                          | Action                                                                                                                                                                                               |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /device-rpc/login`       | Sets a 7-day `idk_session` cookie with `scope: 'device'` (`SameSite=None; Secure`), and records last seen. The reply's `node` carries the node's name, public address, and code text (`codeText`), for the road screen. |
-| `GET /device-rpc/services`     | Lists the services, with the path to open each one on this door.                                                                                                                                     |
+| `GET /device-rpc/services`     | Lists the services. A path service comes with its path on this door. An app with its own name comes with its address, `https://<name>.<hash>.idknet/`, which opens through the tunnel.                                                                                                                                     |
 | `POST /device-rpc/open-link` | Gives a link that opens one enabled service on this door. The link works once, within a minute. |
 | `GET /device-rpc/open` | Opens the link: sets the device session cookie and sends you to the service. Needs no signature, because it is a page visit. The link is the proof. |
 | `GET /device-rpc/ca`           | Gives the current CA, the new CA if the owner prepared one, and the end of the overlap. The road screen offers the new CA as a file to install.                                                      |
@@ -119,6 +119,7 @@ The warning before you leave the easy mode also uses the CA test. It names each 
 - [x] Refuse a device session on every admin route, not only on device management
 - [x] List friends, retry a waiting invite, and send your card from the road screen's Friends page; block and remove stay on the dashboard ([routes.ts](routes.ts), [RoadFriends.tsx](../../../client/src/pages/RoadFriends.tsx))
 - [x] Open a service from the road screen with a one-visit link, so iOS keeps the session cookie. iOS drops the cookie from the sign-in, because the app calls the public door from another site
+- [x] Open an app with its own name, such as GoToSocial, from the road screen at its `.idknet` address, through the tunnel. A service with no path and no address shows its name only
 - [x] End a removed device's session at once: the service proxy and the service door check that the device is still enrolled
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost
