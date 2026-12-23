@@ -206,6 +206,26 @@ test('POST /entries with peer headers creates peer entry', async () => {
   expect(entry.peerPublicKey).toBe('ed25519:dGVzdC1wdWJsaWMta2V5LWJhc2U2NA==');
 });
 
+// The gateway percent-encodes the friend's name, because a header value must be ASCII.
+test.each([
+  ['an encoded name with an emoji and a space', encodeURIComponent('December 🎄 B'), 'December 🎄 B'],
+  ['a plain name', 'alice-node', 'alice-node'],
+  ['a name that is not valid percent-encoding, kept as it came', 'bad%E0%A4%A', 'bad%E0%A4%A'],
+])('POST /entries with peer headers decodes %s', async (_case, header, author) => {
+  const app = await buildTestApp(mockDb);
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/entries',
+    headers: { 'x-peer-publickey': 'ed25519:dGVzdC1wdWJsaWMta2V5LWJhc2U2NA==', 'x-peer-nickname': header },
+    payload: { body: 'Hello from peer!' },
+  });
+
+  await app.close();
+  expect(response.statusCode).toBe(201);
+  expect(response.json().author).toBe(author);
+});
+
 test('GET /entries with peer headers returns entries', async () => {
   const app = await buildTestApp(mockDb);
 
