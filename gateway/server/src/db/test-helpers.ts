@@ -1,6 +1,13 @@
 import { FriendNameTakenError, withScheduleReset, type TrustStoreDb, type TrustStorePeer } from './trust-store-db.js';
 import type { TrustedDevice, TrustedDevicesDb } from './trusted-devices-db.js';
 import type { EnrollCodesDb } from './enroll-codes-db.js';
+import {
+  TunnelAddressTakenError,
+  type OwnerTunnelDb,
+  type NewTunnelDevice,
+  type OwnerTunnelDevice,
+  type StoredTunnelServerKey,
+} from './owner-tunnel-db.js';
 import { ServiceNameTakenError, normalizeFriendRefusedPaths, type Service, type ServicesDb } from './services-db.js';
 
 /**
@@ -284,4 +291,46 @@ export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _serv
       if (!rows.some((s) => s.name === data.name)) await this.create(data);
     },
   };
+}
+
+/**
+ * Create an in-memory OwnerTunnelDb for testing. Like the database, it refuses a second
+ * active device at one tunnel address.
+ * Used by the owner tunnel's service and route tests.
+ *
+ * @complexity O(n) for list and add
+ */
+export function createMockOwnerTunnelDb(): OwnerTunnelDb & {
+  _devices: OwnerTunnelDevice[];
+  _serverKey: StoredTunnelServerKey | null;
+} {
+  const store = {
+    _devices: [] as OwnerTunnelDevice[],
+    _serverKey: null as StoredTunnelServerKey | null,
+    async getServerKey() {
+      return store._serverKey;
+    },
+    async saveServerKey(key: StoredTunnelServerKey) {
+      store._serverKey ??= key;
+    },
+    async listDevices() {
+      return [...store._devices];
+    },
+    async addDevice(data: NewTunnelDevice) {
+      if (store._devices.some((d) => !d.revokedAt && d.address === data.address)) throw new TunnelAddressTakenError();
+
+      const device: OwnerTunnelDevice = { id: crypto.randomUUID(), ...data, createdAt: new Date(), revokedAt: null };
+      store._devices.push(device);
+      return device;
+    },
+    async revokeDevice(id: string) {
+      const device = store._devices.find((d) => d.id === id && !d.revokedAt);
+
+      if (!device) return false;
+
+      device.revokedAt = new Date();
+      return true;
+    },
+  };
+  return store;
 }
