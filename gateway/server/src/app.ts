@@ -21,6 +21,8 @@ import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
 import { registerDeviceRpcRoutes, registerCaCheckRoute } from './device-rpc/routes.js';
 import { registerDevicesRoutes } from './identity/devices-routes.js';
 import { registerServicesAdminRoutes, type AppsNetwork } from './services/routes.js';
+import { registerOwnerTunnelRoutes } from './owner-tunnel/routes.js';
+import type { OwnerTunnelService } from './owner-tunnel/service.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
 import type { TrustedDevicesDb } from './db/trusted-devices-db.js';
 import type { EnrollCodesDb } from './db/enroll-codes-db.js';
@@ -119,6 +121,8 @@ export interface AdminAppOptions {
   /** Signs a new personal-CA certificate when an address changes, and swaps it into the doors. */
   servingCert?: { refresh(): Promise<void> };
   caOverlap?: { sync(): Promise<void> };
+  /** The WireGuard tunnel for your devices. Absent when the node runs without it. */
+  ownerTunnel?: OwnerTunnelService;
 }
 
 /**
@@ -471,6 +475,12 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
       lanIp: options.lanIp ?? null,
       apps: options.apps,
     });
+  });
+
+  // Your devices on the WireGuard tunnel: list, add (the config comes back once), and
+  // revoke, with a password session. The tunnel itself ends at this door.
+  app.register(async function ownerTunnelPlugin(app) {
+    await registerOwnerTunnelRoutes(app, { ownerTunnel: options.ownerTunnel ?? null });
   });
 
   // Both doors serve the path proxy to your own session, so you reach your services from

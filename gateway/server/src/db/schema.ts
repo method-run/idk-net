@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, uuid, varchar, text, timestamp, jsonb, integer, boolean, uniqueIndex } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  uuid,
+  varchar,
+  text,
+  timestamp,
+  jsonb,
+  integer,
+  boolean,
+  uniqueIndex,
+  check,
+} from 'drizzle-orm/pg-core';
 
 /**
  * Stores hashed credentials for the node owner.
@@ -261,3 +272,54 @@ export const notificationProvider = pgTable('notification_provider', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Stores the node's WireGuard key for the owner tunnel. One row (id 1, by a check), made at
+ * the first boot that has the tunnel. The private key is encrypted at rest with the same AEAD as the
+ * node's other private keys. Used by the owner tunnel (owner-tunnel/service.ts).
+ *
+ * @complexity O(1) per query (single row)
+ */
+export const ownerTunnelServer = pgTable(
+  'owner_tunnel_server',
+  {
+    // Always 1: the node has one tunnel key.
+    id: integer('id').primaryKey().default(1),
+    publicKey: text('public_key').notNull(),
+    privateKeyEncrypted: text('private_key_encrypted').notNull(),
+    keyIv: text('key_iv').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('owner_tunnel_server_singleton', sql`${t.id} = 1`)],
+);
+
+/**
+ * Stores your devices on the owner tunnel: a phone, a tablet, or a computer with the
+ * official WireGuard app. The node keeps only each device's public key; the private key
+ * is in the config that you scan once. A revoked row stays, so the list shows it, and its
+ * tunnel address is free again.
+ *
+ * @complexity O(1) per query (unique public key; one active device per tunnel address)
+ */
+export const ownerTunnelDevices = pgTable(
+  'owner_tunnel_devices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: varchar('name', { length: 64 }).notNull(),
+    publicKey: text('public_key').notNull().unique(),
+    // The device's address in the tunnel, such as 10.77.0.2.
+    address: varchar('address', { length: 15 }).notNull(),
+    // What the device's config names: the node's public address and UDP port, and the
+    // tunnel's /24. When one of them changes, the device needs a new config.
+    endpointHost: text('endpoint_host').notNull(),
+    endpointPort: integer('endpoint_port').notNull(),
+    subnetBase: varchar('subnet_base', { length: 11 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('owner_tunnel_devices_active_address_unique')
+      .on(t.address)
+      .where(sql`${t.revokedAt} IS NULL`),
+  ],
+);

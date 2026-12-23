@@ -30,6 +30,16 @@ import { getCaReplacementStatus } from './identity/ca-status.js';
 import { MESSENGER_FRIEND_REFUSED_PATHS } from './services/friend-access.js';
 import { startRenewalLoop } from './tls/renewal.js';
 import { createServingCertRefresher } from './tls/serving-cert-refresh.js';
+import { createOwnerTunnelDb } from './db/owner-tunnel-db.js';
+import { createOwnerTunnelService } from './owner-tunnel/service.js';
+import { createTunnelFileStore } from './owner-tunnel/config-files.js';
+import {
+  gatewayNetworks,
+  isTunnelInterfaceUp,
+  readOwnerTunnelSettings,
+  readTunnelEndpoint,
+  removeTunnelConfig,
+} from './owner-tunnel/settings.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -319,6 +329,38 @@ async function main() {
       })
     : null;
 
+  // The WireGuard tunnel for your devices. The gateway keeps the device list and writes
+  // the config; the wireguard container, in this network namespace, applies it.
+  const tunnelSettings = readOwnerTunnelSettings(
+    process.env,
+    (message) => console.warn('[tunnel]', message),
+    gatewayNetworks(),
+  );
+  const ownerTunnel = tunnelSettings
+    ? createOwnerTunnelService({
+        db: createOwnerTunnelDb(db),
+        encryptionSecret: ENCRYPTION_SECRET,
+        files: createTunnelFileStore(tunnelSettings.configDir, tunnelSettings.stateDir),
+        subnetBase: tunnelSettings.subnetBase,
+        publicPort: tunnelSettings.publicPort,
+        ownHashDomain,
+        getEndpoint: () => readTunnelEndpoint(identityService),
+        isTunnelUp: isTunnelInterfaceUp,
+        log: { error: (message) => console.error('[tunnel]', message) },
+      })
+    : null;
+
+  // The node works without the tunnel, so a failed start is only logged. A failed write
+  // takes the tunnel down, and status() tries the write again. With the tunnel off, an
+  // old config must not stay on the volume, so the node removes it.
+  if (ownerTunnel) {
+    await ownerTunnel.start().catch(() => {});
+  } else {
+    await removeTunnelConfig(process.env).catch((err: Error) =>
+      console.error('[tunnel] could not remove the old config:', err.message),
+    );
+  }
+
   const adminOptions = {
     staticDir: STATIC_DIR,
     jwtSecret: JWT_SECRET,
@@ -338,6 +380,7 @@ async function main() {
     caOverlap: caOverlap ?? undefined,
     appsCa: appsCa ?? undefined,
     lanIp: sidecarLanIp ?? configuredLanIp,
+    ownerTunnel: ownerTunnel ?? undefined,
   };
 
   const httpPeerApp = buildPeerApp(peerOptions);

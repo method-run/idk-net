@@ -59,6 +59,11 @@ jobs:
       - run: npm --prefix gateway/client run build
       - run: npm --prefix services/guestbook/client run build
       - run: npm --prefix services/messenger/client run build
+      # The owner tunnel's script runs in the wireguard image. The runner has shellcheck.
+      - name: Check the wireguard shell scripts
+        run: shellcheck services/wireguard/*.sh
+      - name: Build the wireguard image
+        run: docker build -f services/wireguard/Dockerfile -t idk-net-wireguard-ci .
 
   test:
     name: Test on Node ${{ matrix.node }}

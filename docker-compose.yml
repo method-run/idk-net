@@ -60,6 +60,9 @@ services:
       # Apps write their links with no port, so they need 443. Home network only, like
       # the admin port: never forward it on your router.
       - "${IDK_APPS_HTTPS_PORT:-443}:8444"
+      # The owner tunnel (WireGuard, UDP). The wireguard service runs in this container's
+      # network namespace, so the port is published here. Forward this one on your router.
+      - "${IDK_WG_PORT:-51820}:51820/udp"
     environment:
       - GUESTBOOK_URL=http://guestbook:3001
       - MESSENGER_URL=http://messenger:3002
@@ -85,6 +88,12 @@ services:
       # The gateway writes the node's CA here, for apps to trust (tls/apps-ca-file.ts).
       - IDK_APPS_CA_DIR=/apps-ca
       - IDK_APPS_HTTPS_PORT=${IDK_APPS_HTTPS_PORT:-443}
+      # The owner tunnel: the gateway writes the WireGuard config here, and the wireguard
+      # service applies it. The port goes into each device's config.
+      - IDK_WG_CONFIG_DIR=/wireguard
+      - IDK_WG_STATE_DIR=/wireguard-state
+      - IDK_WG_PORT=${IDK_WG_PORT:-51820}
+      - IDK_WG_SUBNET_BASE=${IDK_WG_SUBNET_BASE:-10.77.0}
     depends_on:
       gateway-db:
         condition: service_healthy
@@ -103,12 +112,78 @@ services:
       - gateway_data:/data
       # Holds only the CA certificate. Apps mount it read-only.
       - apps_ca:/apps-ca
+      # The owner tunnel's config. wg0.conf holds the node's WireGuard key (mode 600).
+      - wireguard_config:/wireguard
+      # What the wireguard service last applied, and when. Read-only here.
+      - wireguard_state:/wireguard-state:ro
     networks:
       idknet:
         ipv4_address: ${IDK_SUBNET_BASE:-10.10.0}.10
       apps:
         ipv4_address: ${IDK_APPS_SUBNET_BASE:-10.10.100}.10
       gateway-db:
+
+  # The owner tunnel: your phones and computers reach the node's apps and admin page
+  # through WireGuard, at home and on the road. This container joins the gateway's network
+  # namespace, so wg0 appears inside the gateway. Only this container gets NET_ADMIN; the
+  # gateway gets no new capability. It brings up wg0 at the node's tunnel address (.1),
+  # sends port 443 on the tunnel to the admin door, lets a device reach only the DNS
+  # server and the admin door, and runs the tunnel DNS server on the tunnel address only.
+  # It applies a change to the device list within seconds (services/wireguard/tunnel.sh).
+  wireguard:
+    # "always", not "unless-stopped": a tunnel that a kill or the memory limit stopped
+    # comes back, because only this container applies a revoke.
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    build:
+      context: .
+      dockerfile: services/wireguard/Dockerfile
+    network_mode: "service:gateway"
+    # Only what the script needs: NET_ADMIN for wg0 and the firewall, NET_BIND_SERVICE for
+    # port 53, SETUID and SETGID for dnsmasq to drop to its own user, and KILL to stop it.
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - NET_BIND_SERVICE
+      - SETUID
+      - SETGID
+      - KILL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
+    environment:
+      - IDK_WG_CONFIG_DIR=/wireguard
+      - IDK_WG_STATE_DIR=/wireguard-state
+      - IDK_WG_SUBNET_BASE=${IDK_WG_SUBNET_BASE:-10.77.0}
+      - GATEWAY_ADMIN_HTTPS_PORT=8444
+      # Where the tunnel DNS sends names that are not .idknet, comma-separated. Empty: the
+      # gateway's own resolver.
+      - IDK_WG_DNS_UPSTREAM=${IDK_WG_DNS_UPSTREAM:-}
+    volumes:
+      - wireguard_config:/wireguard:ro
+      # The checksum of the applied config and the time of the last check. The gateway
+      # reads it to tell you when changes stop applying.
+      - wireguard_state:/wireguard-state
+    # Healthy while wg0 is up and the last check is less than 10 seconds old.
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/usr/local/bin/tunnel.sh", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      gateway:
+        condition: service_started
+        # The tunnel lives in the gateway's namespace, so it starts again with the gateway.
+        restart: true
 
   gateway-db:
     restart: unless-stopped
@@ -240,7 +315,8 @@ services:
       - messenger-db
 
   # Opt-in UPnP sidecar. Enable with: docker compose --profile upnp up -d
-  # Asks the local router to forward IDK_HTTPS_PORT (default 8443) automatically,
+  # Asks the local router to forward IDK_HTTPS_PORT (default 8443, TCP) and the owner
+  # tunnel's IDK_WG_PORT (default 51820, UDP) automatically,
   # refreshes the mapping every ~25 min. Requires network_mode: host so it can do
   # SSDP multicast discovery against the router. On Docker Desktop Mac/Windows,
   # host networking shows the VM's internal network instead of the real LAN, so
@@ -254,7 +330,8 @@ services:
     network_mode: host
     environment:
       - IDK_HTTPS_PORT=${IDK_HTTPS_PORT:-8443}
-      - IDK_UPNP_DESCRIPTION=idk-net peer port (${COMPOSE_PROJECT_NAME:-idk-net})
+      - IDK_WG_PORT=${IDK_WG_PORT:-51820}
+      - IDK_UPNP_DESCRIPTION=${COMPOSE_PROJECT_NAME:-idk-net}
     restart: unless-stopped
     logging:
       driver: json-file
@@ -329,6 +406,10 @@ volumes:
   guestbook_postgres_data:
   messenger_postgres_data:
   gateway_data:
+  # The owner tunnel's config, written by the gateway and read by the wireguard service.
+  wireguard_config:
+  # What the wireguard service last applied, written by it and read by the gateway.
+  wireguard_state:
   # The node's CA certificate for apps. The fixed name lets an app's compose file mount it.
   apps_ca:
     name: ${IDK_APPS_NETWORK:-idk-apps}-ca
