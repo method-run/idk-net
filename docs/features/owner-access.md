@@ -218,8 +218,8 @@ Other ways to soften the cost:
   - [x] Push DNS over the tunnel so `.idknet` resolves to the node's tunnel IP
   - [x] Route tunnel traffic to services on the node
   - [x] Add a device on the admin page: a QR code, a `.conf` download, and the setup notes for each platform
-  - [ ] Check on the Pixel that Private DNS set to Automatic keeps `.idknet` working with the node as the only DNS server **[P]**
-  - [ ] Show the tunnel config as a QR code for the official WireGuard apps, and post from a phone on cellular **[P]**
+  - [x] Check on the Pixel that Private DNS set to Automatic keeps `.idknet` working with the node as the only DNS server **[P]**
+  - [x] Show the tunnel config as a QR code for the official WireGuard apps, and post from a phone on cellular **[P]**
   - [ ] Check on a real Android phone and a real iPhone which client apps accept the personal CA **[P]**
   - [ ] Grant owner access to traffic that arrives on the tunnel, for authless services
   - [ ] Publish the new WireGuard endpoint through existing discovery (contact card, phones-home) when the node IP changes
