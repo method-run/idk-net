@@ -148,14 +148,14 @@ The path proxy uses the path map from boot. So an app you turn off stays open to
 
 ### Owner `.idknet` routing
 
-On the admin door, a request for one of your own `host` services, `<service>.<own hash>.idknet`, goes to that service before the admin app sees it ([owner-host.ts](owner-host.ts)). The door reads the services table on each request, so a new service works with no restart. Every other name goes to the admin app, on port 8444 and on port 443 alike.
+On the admin door, a request for one of your own `host` services, `<service>.<own hash>.idknet`, goes to that service before the admin app sees it ([owner-host.ts](owner-host.ts)). The door reads the services table on each request, so a new service works with no restart. Every other name goes to the admin app, on port 8444 and on port 443 alike. The [Owner tunnel](../owner-tunnel/README.md "owner-tunnel") ends at this door too: port 443 and port 8444 on the node's tunnel address reach it, with the same rules.
 
 - The request keeps its Host, its path, and the app's cookies. The gateway removes only its own session cookie, the caller's forwarding and client-address headers (such as `X-Forwarded-Port`, `True-Client-IP`, and `CF-Connecting-IP`), and `x-idk-*` and `x-peer-*`. It then sets `X-Forwarded-For`, `X-Forwarded-Proto: https`, and `X-Forwarded-Host`.
 - Only a path is a target. An absolute URL gets 400, because it would let the caller choose the Host that the app sees.
 - Bodies stream in both directions with no size limit. A connection with no bytes for 5 minutes closes.
 - Websockets pass through. When one side closes, the gateway closes both. A socket that resets during the service lookup closes with no effect on the gateway.
 - If the app does not answer, you get 502 and a short message.
-- idk-net asks for no sign-in here: the app has its own. The admin door is for your home network only.
+- idk-net asks for no sign-in here: the app has its own. The admin door is for your home network and your devices on the tunnel only.
 
 On the peer door, a request for `<service>.<own hash>.idknet` without a peer signature gets 401. A friend's node reaches a `host` service there only when it has egress `peers`, through the inbound router. See [Owner access](../../../../docs/features/owner-access.md "owner-access").
 

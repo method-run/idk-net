@@ -59,17 +59,20 @@ docker compose logs -f gateway
 
 A healthy gateway logs three listeners. That's not a bug — see the next section.
 
-### The three doors
+### The four doors
 
-This trips people up, so it's worth being explicit. The gateway listens on three ports, and they are **not** interchangeable:
+This trips people up, so it's worth being explicit. The node has four doors, and they are **not** interchangeable:
 
 | Port | Who it's for | Forward it on your router? |
 | --- | --- | --- |
-| **8443** | Other people's nodes. Peer traffic, HTTPS, signature-authenticated. | **Yes** — this is the one. |
-| **8444** | You. The admin dashboard and your own services. | **No. Never.** |
+| **8443** | Other people's nodes. Peer traffic, HTTPS, signature-authenticated. | **Yes**, TCP. |
+| **8444** and **443** | You. The admin dashboard and your own services. Port 443 goes to the same door, for your apps by name. | **No. Never.** |
 | **8080** | Legacy plain-HTTP peer traffic, for a friend whose endpoint is `http:`. | Only if you have such a peer. |
+| **51820** (UDP) | Your own phones and computers, through the [Owner tunnel](../gateway/server/src/owner-tunnel/README.md "owner-tunnel"). | **Yes**, UDP, to use your apps on the road. |
 
-The admin door<sup>[?](./glossary.md#admin-door "glossary")</sup> is safe because nothing outside your home can reach it, not because the node checks addresses. Docker rewrites the source address of every connection, so an address check would not be reliable. Leaving 8444 unforwarded is the lock. Treat it that way. See [Admin door](./features/admin-door.md "admin-door").
+The admin door<sup>[?](./glossary.md#admin-door "glossary")</sup> is safe because nothing outside your home can reach it, not because the node checks addresses. Docker rewrites the source address of every connection, so an address check would not be reliable. Leaving 8444 and 443 unforwarded is the lock. Treat it that way. See [Admin door](./features/admin-door.md "admin-door").
+
+The tunnel is how the admin door is reachable from outside, and only for your devices. Each device has its own WireGuard key, which you add on the admin page. Without a key, the UDP port answers nothing.
 
 ---
 
@@ -179,7 +182,7 @@ Everything past that point is **optional and opt-in** — the node works fully w
 | --- | --- |
 | **Detect** (Settings) | Your node asks public "what is my IP" services for its address, and fills it in. |
 | **Duck DNS** | A free stable hostname that tracks your changing home IP. |
-| **UPnP** | Asks your router to forward 8443 for you. `docker compose --profile upnp up -d` on Linux, or `npm run upnp` from the host on Mac/Windows. |
+| **UPnP** | Asks your router to forward 8443, and the tunnel's UDP port 51820, for you. `docker compose --profile upnp up -d` on Linux, or `npm run upnp` from the host on Mac/Windows. |
 | **Tunnels** | See [TUNNEL_OPTIONS.md](TUNNEL_OPTIONS.md) — read the TLS-termination trade-off there before choosing one. |
 
 **Carrier-grade NAT will defeat all of this.** If your ISP doesn't give you a real public IP, no amount of port forwarding helps; you need a tunnel.

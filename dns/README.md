@@ -30,6 +30,8 @@ CoreDNS 1.12 runs as the `dns` container at 10.10.0.2 on the `idknet` bridge (10
 
 A second CoreDNS container, `apps-dns`, serves the apps you add on the Services page. It sits on the apps network only, at `<apps base>.2` (10.10.100.2 by default). [Corefile.apps](Corefile.apps) answers every `.idknet` name with the gateway's apps address (`IDK_APPS_GATEWAY_IP`, 10.10.100.10). It refuses every other name, and it has no forward. The apps network has no route out. So an app's lookups lead only to the gateway. The gateway's door for apps is described on [Federated apps (Mastodon-style social)](../docs/features/mastodon.md "mastodon").
 
+A third server answers your own devices on the [Owner tunnel](../gateway/server/src/owner-tunnel/README.md "owner-tunnel"). It is dnsmasq in the `wireguard` container, on the node's tunnel address only (`10.77.0.1`). It answers your node's `.idknet` names with that address, and another node's `.idknet` name and `resolver.arpa` with "no such name". It sends every other name to the gateway's own resolver, which ends at this page's CoreDNS, or to the servers in `IDK_WG_DNS_UPSTREAM`.
+
 The two servers are separate containers on purpose. A container on two networks answers on both of its addresses, so an app could reach a forwarding server through the other address.
 
 The DNS server has no state and no API. It does not need to know which peers exist. The gateway reads the `Host` header:
@@ -55,6 +57,6 @@ A wildcard to one address keeps the DNS server static: one config file, no updat
 ## Tasks
 
 - [x] Let an environment variable override the compose subnet (10.10.0.x) and the fixed addresses that DNS answers with ([docker-compose.yml](../docker-compose.yml), [Corefile](Corefile)) Resolving `.idknet` from the home LAN is on the [Owner access](../docs/features/owner-access.md "owner-access") page.
-- [ ] Forward other names to the host's resolver or to one the owner sets, not to Google's servers ([Corefile](Corefile)); a phone on the tunnel sends every lookup through the node
+- [ ] Forward other names to the host's resolver or to one the owner sets, not to Google's servers ([Corefile](Corefile)); a phone on the tunnel sends every lookup through the node, unless the owner sets `IDK_WG_DNS_UPSTREAM`
 - [x] Answer `.idknet` on a locked app network with the gateway's address there, and answer no other name (see [Federated apps (Mastodon-style social)](../docs/features/mastodon.md "mastodon"))
 - [x] Answer a one-label name with "no such name", so a stopped container's name never goes out to public DNS ([Corefile](Corefile))

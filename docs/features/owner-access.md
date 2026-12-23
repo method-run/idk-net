@@ -2,8 +2,8 @@
 id: owner-access
 title: Owner access
 summary: >-
-  Planned: open your own services at your node's permanent `<hash>.idknet` name from your trusted devices.
-  It will work at home and on the road through a WireGuard tunnel to your node.
+  Open your own services at your node's permanent `<hash>.idknet` name from your trusted devices.
+  A WireGuard tunnel to your node carries them, at home and on the road.
 parent: proxy
 parents:
   feature: connect
@@ -40,7 +40,9 @@ flowchart LR
 
 ### One way in: the tunnel
 
-A personal **WireGuard tunnel to the owner's own node** is the way in on every device, at home and on the road. The endpoint is the node, so there is no third party (a Tailscale-style coordination server would only be an opt-in variant). The tunnel carries only traffic to the node, and it pushes a DNS server: the node's tunnel IP, which answers `.idknet`. At home, the device reaches the node's public address through the router's NAT loopback. The admin panel issues the tunnel as a QR code, reusing the enrollment-QR flow planned for [Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices"). The node serves `<svc>.<hash>.idknet` on the tunnel with a leaf that carries the `.idknet` names (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")).
+A personal **WireGuard tunnel to the owner's own node** is the way in on every device, at home and on the road. The endpoint is the node, so there is no third party (a Tailscale-style coordination server would only be an opt-in variant). The tunnel carries only traffic to the node, and it pushes a DNS server: the node's tunnel IP, which answers `.idknet`. At home, the device reaches the node's public address through the router's NAT loopback. The admin page issues the tunnel for each device as a QR code and a `.conf` file. The node serves `<svc>.<hash>.idknet` on the tunnel with a leaf that carries the `.idknet` names (see [TLS certificates](../../gateway/server/src/tls/README.md "tls")).
+
+The node side is built: see [Owner tunnel](../../gateway/server/src/owner-tunnel/README.md "owner-tunnel"). A `wireguard` container in the gateway's network namespace runs `wg0` at `10.77.0.1`, the tunnel DNS server, and a firewall. The tunnel ends at the admin door, on port 443 and port 8444.
 
 Two shortcuts stay for a computer at home:
 
@@ -90,7 +92,7 @@ For an app with its own login, idk-net only resolves and routes. Authless servic
 
 - Host parsing (on main): `parseIdknetHost` in [proxy/idknet-host.ts](../../gateway/server/src/proxy/idknet-host.ts) accepts a bare `<hash>.idknet` and `<svc>.<hash>.idknet` (port stripped; more labels rejected).
 - The owner routing decision: `resolveOwnerServiceTarget` in the same file maps `<svc>.<ownhash>.idknet` to a `host` service's upstream. It rejects another node's hash: the node never answers a friend's name with its own content. (The planned browser relay on [Federated apps](./mastodon.md "mastodon") may pass a friend's name on to that friend, signed and pinned, read only.) It also rejects the bare apex (reserved for the federation identity), unknown services, and malformed or non-`.idknet` hosts. The admin door acts on it, on ports 8444 and 443 (see [Proxy](../../gateway/server/src/proxy/README.md "proxy")).
-- The listener that uses it carries no idk-net auth, so its whole safety rests on binding it to a device-reachable but **non-public** interface (LAN or WireGuard). That binding can only be checked on a real host, so it waits for the home-resolution work.
+- The listener that uses it carries no idk-net auth, so its whole safety rests on binding it to a device-reachable but **non-public** interface (LAN or WireGuard). On the home network, that is the admin door's ports, which the router never forwards. On the tunnel, a firewall rule sends port 443 on the node's tunnel address to the same admin door, and a device on the tunnel reaches nothing else but the DNS server (see [Owner tunnel](../../gateway/server/src/owner-tunnel/README.md "owner-tunnel")).
 - Today's inbound host-routing in [Proxy](../../gateway/server/src/proxy/README.md "proxy") is peer-signature-gated and looks services up in the map built from the [service registry](../../gateway/server/src/services/README.md "service-registry") at boot. The owner path needs a different gate (the app's login, the tunnel, or a session for authless services).
 - Tags on tasks: **[H]** needs a Docker host; **[P]** needs a phone. Estimates in the source plan were human-days without AI.
 
@@ -106,6 +108,8 @@ For an app with its own login, idk-net only resolves and routes. Authless servic
 - **Each device still trusts the personal CA one time,** for the HTTPS certificates.
 - **Your home router sends a home device to the node's public address** (NAT loopback works). So the tunnel uses the same address at home and on the road.
 - **The Mac resolver file stays as a shortcut** for a computer at home. It is not the main path.
+- **The tunnel ends at the admin door,** with the same rules as on the home network. An app with its own login gets the request straight through; the admin page and the path services need your session. The tunnel adds no new way past a sign-in.
+- **The node makes each device's keys,** and shows the private key once, in the QR code and the `.conf` file. The node does not keep it. To get a new config, revoke the device and add it again.
 
 ### Proven on a Mac
 
@@ -192,13 +196,15 @@ Other ways to soften the cost:
   - [>] Document the node-as-LAN-resolver option with router and DHCP guidance
 - [/] Reach services from a phone through a WireGuard tunnel to the node, at home and on the road (M2)
   - [x] Test the tunnel on an iPad and an Android phone with a throwaway server: traffic split, name lookups, a second DNS server, and the node down **[P]**
-  - [ ] Answer `resolver.arpa` on the node's tunnel DNS with "no such name", so devices do not move to an outside encrypted resolver
+  - [x] Answer `resolver.arpa` on the node's tunnel DNS with "no such name", so devices do not move to an outside encrypted resolver
   - [ ] Offer each tunnel as a `.conf` download next to the QR code, with its own keys for each device
-  - [ ] Add a WireGuard interface and listener to the node (compose and config) **[H]**
+  - [x] Add a WireGuard interface and listener to the node (compose and config) **[H]**
   - [ ] Forward the tunnel's UDP port: router guidance, and the UPnP sidecar when it is on **[H]**
-  - [ ] Add, list, and revoke owner-device WireGuard peers
-  - [ ] Push DNS over the tunnel so `.idknet` resolves to the node's tunnel IP
-  - [ ] Route tunnel traffic to services on the node
+    - [ ] Check the UPnP sidecar's UDP mapping on a real router **[H]**
+  - [x] Add, list, and revoke owner-device WireGuard peers
+  - [x] Push DNS over the tunnel so `.idknet` resolves to the node's tunnel IP
+  - [x] Route tunnel traffic to services on the node
+  - [ ] Add a device on the admin page: a QR code, a `.conf` download, and the setup notes for each platform
   - [ ] Show the tunnel config as a QR code for the official WireGuard apps, and post from a phone on cellular **[P]**
   - [ ] Check on a real Android phone and a real iPhone which client apps accept the personal CA **[P]**
   - [ ] Grant owner access to traffic that arrives on the tunnel, for authless services

@@ -19,6 +19,8 @@ A service is an app that your node offers to you and to your friends, such as th
 
 This folder also has a helper, called a sidecar. It is not an app. It runs on your host network, which the gateway cannot see from inside Docker. The [UPnP sidecar](./upnp/README.md "upnp-sidecar") asks your router to open the peer port. It is optional.
 
+The `wireguard` container is not an app either. It runs the [Owner tunnel](../gateway/server/src/owner-tunnel/README.md "owner-tunnel") in the gateway's network namespace, and its page is with the gateway's code.
+
 Two more children are planned, not built. The [LAN sidecar](./lan-sidecar/README.md "lan-sidecar") will tell the gateway your home network address. [Federated apps (Mastodon-style social)](../docs/features/mastodon.md "mastodon") will add a social app next to the guestbook and the messenger.
 
 ```mermaid

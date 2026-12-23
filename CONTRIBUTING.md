@@ -93,6 +93,9 @@ Nodes that already ran with a **real** (non-placeholder) `IDK_JWT_SECRET` are un
 | `IDK_ENCRYPTION_SECRET` | No | At-rest encryption key. Falls back to the session secret; set it separately for stronger key separation. |
 | `IDK_PORT` / `IDK_HTTPS_PORT` | No | Default 8080 / 8443. Forward 8443 for cross-network peering. |
 | `IDK_NODE_URL` | No | Seeds the contact card on first boot; overridable in Settings. |
+| `IDK_WG_PORT` | No | Default 51820. The owner tunnel's UDP port. Forward it on your router. After a change, revoke each device and add it again. |
+| `IDK_WG_SUBNET_BASE` | No | Default `10.77.0`. The tunnel's private /24; the node is `.1`. It must not overlap the node's networks. After a change, revoke each device and add it again. |
+| `IDK_WG_DNS_UPSTREAM` | No | Empty by default: the tunnel DNS sends names that are not `.idknet` to the node's own resolver. Set servers, comma-separated, to use them instead. |
 
 ## Migrations & schema changes
 
