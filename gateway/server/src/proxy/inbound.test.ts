@@ -58,13 +58,14 @@ async function signedFriend(
     status: 'trusted',
   });
   // A signature is good for one request, so sign each call again.
-  const sign = () =>
-    signRequest(method, url, body, {
+  const signFor = (callUrl: string) =>
+    signRequest(method, callUrl, body, {
       ed25519PrivateKey: privateKey,
       ed25519PublicKey: formattedPublicKey,
       mldsaPrivateKeyDer: TEST_MLDSA.privateKeyDer,
     });
-  return { trustStoreDb, headers: await sign(), sign, publicKey: formattedPublicKey };
+  const sign = () => signFor(url);
+  return { trustStoreDb, headers: await sign(), sign, signFor, publicKey: formattedPublicKey };
 }
 
 test('inbound router proxies signed request with peer identity headers', async () => {
@@ -504,26 +505,53 @@ test('a friend who sends too many calls in a minute gets 429, with the seconds t
   await upstream.close();
 });
 
-test('a call for an app that is not open to friends does not count against the friend', async () => {
+// A friend that sends only bad calls meets the minute too. A refused call takes no place.
+async function minuteRouter(off: string[] = []) {
   const app$ = await heldUpstream();
   app$.release();
-  const { trustStoreDb, sign } = await signedFriend('GET', '/', null);
+  const { trustStoreDb, signFor } = await signedFriend('GET', '/', null);
   const app = Fastify();
   app.register(registerInboundRouter, {
     ownHashDomain: 'abcd1234',
-    lookupService: lookupIn({ social: app$.url }),
+    lookupService: lookupIn({ social: app$.url }, off),
     trustStoreDb,
-    limits: limitsWith({ callsPerMinute: 1, now: () => 0 }),
+    limits: limitsWith({ callsPerMinute: 1, friendCallsAtOnce: 1, now: () => 0 }),
   });
   await app.ready();
-  const call = async (name: string) =>
-    app.inject({ method: 'GET', url: '/', headers: { Host: `${name}.abcd1234.idknet`, ...(await sign()) } });
+  const call = async (name: string, path = '/') =>
+    app.inject({ method: 'GET', url: path, headers: { Host: `${name}.abcd1234.idknet`, ...(await signFor(path)) } });
+  return { call, close: async () => (await app.close(), await app$.close()) };
+}
 
-  expect((await call('unknown')).statusCode).toBe(404);
-  // The minute holds one call, so this call gets in only if the 404 did not count.
-  expect((await call('social')).statusCode).toBe(200);
-  await app.close();
-  await app$.close();
+test.each([
+  ['a call for an app that is not open to friends', 'unknown', '/', 404],
+  ['a call for a refused path', 'social', '/api/v1/accounts', 403],
+])("%s counts in the friend's minute", async (_case, name, path, status) => {
+  const router = await minuteRouter();
+
+  expect((await router.call(name, path)).statusCode).toBe(status);
+  // The minute holds one call, and the refused call used it.
+  expect((await router.call('social')).statusCode).toBe(429);
+  await router.close();
+});
+
+test('a refused call past the minute gets 429, not its refusal', async () => {
+  const router = await minuteRouter();
+
+  expect((await router.call('social')).statusCode).toBe(200);
+  const refused = await router.call('social', '/api/v1/accounts');
+  expect(refused.statusCode).toBe(429);
+  expect(refused.headers['retry-after']).toBe('60');
+  await router.close();
+});
+
+test("a call for an app that is off gets 503 and does not count in the friend's minute", async () => {
+  const router = await minuteRouter(['paused']);
+
+  expect((await router.call('paused')).statusCode).toBe(503);
+  // The minute holds one call, so this call gets in only if the 503 did not count.
+  expect((await router.call('social')).statusCode).toBe(200);
+  await router.close();
 });
 
 /** An inbound router on a real port, for tests that hang up. */
