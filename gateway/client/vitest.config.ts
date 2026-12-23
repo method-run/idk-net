@@ -9,5 +9,9 @@ export default defineConfig({
     // round-trip through IndexedDB is verified in a browser, not here.)
     environment: 'node',
     setupFiles: ['./src/test-setup.ts'],
+    // The page tests render React and type with user-event. On a busy machine (load
+    // average ~46 seen) they pass the 5s default and fail for no fault of their own.
+    // 20s matches the server's suite (gateway/server/vitest.config.ts).
+    testTimeout: 20_000,
   },
 });
