@@ -32,7 +32,7 @@ Two parts, built into one image ([Dockerfile](Dockerfile)):
 
 **Auth** (`authHook` in [routes.ts](server/src/routes.ts)). The guestbook accepts either:
 
-- `x-peer-publickey` and `x-peer-nickname` headers, which only the gateway sets after it checks a peer signature (see [Proxy](../../gateway/server/src/proxy/README.md "proxy")), or
+- `x-peer-publickey` and `x-peer-nickname` headers (the name is percent-encoded, and the guestbook decodes it), which only the gateway sets after it checks a peer signature (see [Proxy](../../gateway/server/src/proxy/README.md "proxy")), or
 - the owner's `idk_session` cookie. The guestbook checks it with the same `JWT_SECRET` as the gateway, set in [docker-compose.yml](../../docker-compose.yml).
 
 **API.**

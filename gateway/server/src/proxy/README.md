@@ -104,7 +104,7 @@ Two timeouts on the friends' door keep a slow caller on the internet from holdin
    - The HTTP and HTTPS doors share one set of counts, so a friend can not use each door's share.
    - With the 10 MB cap on an answer and the 1 MB cap on a body, 32 calls cap the router's memory at about 350 MB. A body that the router reads before it checks the signatures holds no place, so this cap does not cover it: the timeouts and the 1 MB limit do.
    - The counts live in memory, and start again when the gateway restarts.
-9. Copy the friend's headers as they are, with the friend policy in "Which headers cross" below. Then set `Host` (the name the friend asked for, not the upstream address), `Content-Length`, `X-Forwarded-Proto: https`, `x-peer-publickey`, and `x-peer-nickname`. The caller's own `x-peer-*` never pass.
+9. Copy the friend's headers as they are, with the friend policy in "Which headers cross" below. Then set `Host` (the name the friend asked for, not the upstream address), `Content-Length`, `X-Forwarded-Proto: https`, `x-peer-publickey`, and `x-peer-nickname`. The caller's own `x-peer-*` never pass. `x-peer-nickname` is percent-encoded (UTF-8), because a header value must be ASCII and a friend's name can hold an emoji. A service decodes it.
 10. Forward the body bytes to `<service upstream><path>` with `http.request`. Node's `fetch` would change `Host` to the upstream address and decode the response.
 11. Give up after 30 seconds, when the response is over 10 MB, or when the friend hangs up. On failure, log a warning with the friend, the service, and the reason, and answer 502. A friend who hung up gets no warning, because the app did not fail. Relay the response as raw bytes, still encoded, without hop-by-hop headers, `content-length`, and `set-cookie` (a friend's node never holds a session in your app).
 
@@ -183,5 +183,5 @@ On the peer door, a request for `<service>.<own hash>.idknet` without a peer sig
 - [x] Answer an app's call to a blocked friend with 403 at the egress door, so the app drops it and does not retry it after the unblock ([egress-door.ts](egress-door.ts))
 - [ ] Refuse to send to an HTTP endpoint when the friend has a node CA on file ([outbound.ts](outbound.ts) sends plain HTTP to an `http:` endpoint)
 - [ ] Protect `x-peer-*` headers with a secret shared between the gateway and each service
-- [ ] Encode `x-peer-nickname` before the inbound router sets it: a friend's name with an emoji makes `http.request` throw, so the call fails. The guestbook needs the name and has this bug; the messenger reads only `x-peer-publickey`.
+- [x] Percent-encode `x-peer-nickname` before the inbound router sets it, so a friend's name with an emoji no longer makes the call fail. The guestbook decodes it; the messenger reads only `x-peer-publickey`.
 - [x] Route the owner's `<service>.<own hash>.idknet` requests to local services on the admin door (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))
