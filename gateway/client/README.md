@@ -25,6 +25,7 @@ In the dashboard you can:
 - Open your services, and add, turn off, or remove one.
 - Set your public address, how your devices trust your node, your alerts, your node name, and your password.
 - Enroll a phone as a trusted device, from the phone or from Settings on the phone itself, and revoke it.
+- Add a phone, tablet, or computer to the tunnel for your devices: scan its QR code or download its `.conf` file, and revoke it.
 
 The pages, their order, and the rules that each page follows are on [Dashboard layout](../../docs/features/dashboard-layout.md "dashboard-layout").
 
@@ -59,7 +60,7 @@ The `src/lib/` folder holds the pieces a trusted phone needs: the device key, si
 | `/friends` | [Peers.tsx](src/pages/Peers.tsx) | "Add a friend": scan their code, or paste the message with it ([AddFriend.tsx](src/pages/AddFriend.tsx)). Then your friends, the friends who are waiting, and the nodes that you blocked. The old address, `/peers`, sends you here. |
 | `/services` | [Services.tsx](src/pages/Services.tsx) | The services from the [Service registry](../server/src/services/README.md "service-registry"): open, add, turn on or off, and remove. A change takes effect at the next restart. |
 | `/services/add/gotosocial`, `/services/<name>/setup` | [AddGoToSocial.tsx](src/pages/AddGoToSocial.tsx), [GoToSocialSetup.tsx](src/pages/GoToSocialSetup.tsx) | Choose the name of a GoToSocial app. Then the steps to start it, and to back up, restore, and remove it. |
-| `/settings` | [Settings.tsx](src/pages/Settings.tsx) | In this order: public address (a Duck DNS name or your public IP, and the port; saving it also updates this device's home address), how your devices trust your node ([TrustMode.tsx](src/pages/TrustMode.tsx), [CaPanel.tsx](src/pages/CaPanel.tsx)), trusted devices ([TrustedDevices.tsx](src/pages/TrustedDevices.tsx)), alerts (email, webhook), node name, password |
+| `/settings` | [Settings.tsx](src/pages/Settings.tsx) | In this order: public address (a Duck DNS name or your public IP, and the port; saving it also updates this device's home address), how your devices trust your node ([TrustMode.tsx](src/pages/TrustMode.tsx), [CaPanel.tsx](src/pages/CaPanel.tsx)), trusted devices ([TrustedDevices.tsx](src/pages/TrustedDevices.tsx)), the tunnel for your devices ([OwnerTunnel.tsx](src/pages/OwnerTunnel.tsx)), alerts (email, webhook), node name, password |
 | `/enroll` | [EnrollDevice.tsx](src/pages/EnrollDevice.tsx) | A new phone enters the enrollment code and a name, and becomes a trusted device |
 | `/login`, `/setup` | [Login.tsx](src/pages/Login.tsx), [Setup.tsx](src/pages/Setup.tsx) | Password sign-in, and first-boot name and password ([Owner authentication](../server/src/auth/README.md "owner-auth")) |
 

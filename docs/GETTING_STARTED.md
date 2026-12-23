@@ -72,7 +72,7 @@ This trips people up, so it's worth being explicit. The node has four doors, and
 
 The admin door<sup>[?](./glossary.md#admin-door "glossary")</sup> is safe because nothing outside your home can reach it, not because the node checks addresses. Docker rewrites the source address of every connection, so an address check would not be reliable. Leaving 8444 and 443 unforwarded is the lock. Treat it that way. See [Admin door](./features/admin-door.md "admin-door").
 
-The tunnel is how the admin door is reachable from outside, and only for your devices. Each device has its own WireGuard key, which you add on the admin page. Without a key, the UDP port answers nothing.
+The tunnel is how the admin door is reachable from outside, and only for your devices. Each device has its own WireGuard key, which you add on the admin page. Without a key, the UDP port answers nothing. To add a device, open Settings → "Tunnel for your devices".
 
 ---
 
