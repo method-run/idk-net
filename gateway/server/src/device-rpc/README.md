@@ -122,4 +122,4 @@ The warning before you leave the easy mode also uses the CA test. It names each 
 - [x] End a removed device's session at once: the service proxy and the service door check that the device is still enrolled
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost
-- [ ] Retire the restricted on-the-road view once the tunnel lands, so a trusted device away from home opens the same admin panel and login page as at home (see [Owner access](../../../../docs/features/owner-access.md "owner-access"))
+- [ ] Retire the road screen: each trusted device gets the tunnel, and away from home it opens the same admin pages at `<hash>.idknet` as at home (D15 on [Owner access](../../../../docs/features/owner-access.md "owner-access"))
