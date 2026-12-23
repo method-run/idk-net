@@ -287,6 +287,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
       identityService: options.identityService,
       trustStoreDb: options.trustStoreDb,
       servicesDb: options.servicesDb,
+      ownHashDomain: options.ownHashDomain,
     });
   });
 

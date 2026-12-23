@@ -12,6 +12,7 @@ import { inviteFriend, retryFriend } from '../trust-store/invite.js';
 import { cardDigest, sendCardNow } from '../identity/broadcast-card.js';
 import { SESSION_COOKIE } from '../constants.js';
 import { caFileIdentity, caFileName } from '../identity/ca-file-name.js';
+import { serviceHostName } from '../proxy/idknet-host.js';
 
 const DEVICE_SIGNATURE_HEADER = 'x-device-signature';
 const DEVICE_PUBLIC_KEY_HEADER = 'x-device-public-key';
@@ -63,6 +64,8 @@ interface DeviceRpcOptions {
   trustStoreDb: TrustStoreDb;
   /** The services table. The road screen lists the enabled rows. */
   servicesDb: ServicesDb;
+  /** The node's own hash, for the address of each app that has its own name. */
+  ownHashDomain: string;
 }
 
 /**
@@ -74,7 +77,7 @@ interface DeviceRpcOptions {
  * @complexity O(1) per route registration
  */
 export async function registerDeviceRpcRoutes(app: FastifyInstance, options: DeviceRpcOptions): Promise<void> {
-  const { trustedDevicesDb, identityService, trustStoreDb, servicesDb } = options;
+  const { trustedDevicesDb, identityService, trustStoreDb, servicesDb, ownHashDomain } = options;
 
   // The nonces of the signed requests in the last window, so each request works once.
   const nonces = createNonceStore();
@@ -194,13 +197,18 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
 
   // Action: list the enabled services, so the road screen can show an "Open"
   // button for each. A path service is reachable at /<name>/ on this same door,
-  // where the device cookie signs the request in. A dedicated-port service has
-  // no path here, so the screen shows its name only.
+  // where the device cookie signs the request in. An app with its own name gets
+  // its address instead: the phone reaches it through the tunnel, and the app has
+  // its own login. A dedicated-port service gets neither, so the screen shows its name only.
   app.get('/device-rpc/services', async () => {
     const enabled = await servicesDb.listEnabled();
 
     return {
-      services: enabled.map((s) => ({ name: s.name, path: s.exposure === 'path' ? `/${s.name}/` : null })),
+      services: enabled.map((s) => ({
+        name: s.name,
+        path: s.exposure === 'path' ? `/${s.name}/` : null,
+        address: s.exposure === 'host' ? `https://${serviceHostName(s.name, ownHashDomain)}/` : null,
+      })),
     };
   });
 

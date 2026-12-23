@@ -196,7 +196,8 @@ test('before setup, the page shows no navigation, because there is no page to go
 
   expect(await screen.findByText('Dashboard page')).toBeInTheDocument();
   expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
-  expect(navigateMock).toHaveBeenCalledWith({ to: '/setup' });
+  // The redirect runs in an effect after the render, so wait for it.
+  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: '/setup' }));
 });
 
 test('after setup, the page shows the navigation', async () => {
