@@ -197,14 +197,15 @@ Other ways to soften the cost:
 - [/] Reach services from a phone through a WireGuard tunnel to the node, at home and on the road (M2)
   - [x] Test the tunnel on an iPad and an Android phone with a throwaway server: traffic split, name lookups, a second DNS server, and the node down **[P]**
   - [x] Answer `resolver.arpa` on the node's tunnel DNS with "no such name", so devices do not move to an outside encrypted resolver
-  - [ ] Offer each tunnel as a `.conf` download next to the QR code, with its own keys for each device
+  - [x] Offer each tunnel as a `.conf` download next to the QR code, with its own keys for each device
   - [x] Add a WireGuard interface and listener to the node (compose and config) **[H]**
   - [ ] Forward the tunnel's UDP port: router guidance, and the UPnP sidecar when it is on **[H]**
     - [ ] Check the UPnP sidecar's UDP mapping on a real router **[H]**
   - [x] Add, list, and revoke owner-device WireGuard peers
   - [x] Push DNS over the tunnel so `.idknet` resolves to the node's tunnel IP
   - [x] Route tunnel traffic to services on the node
-  - [ ] Add a device on the admin page: a QR code, a `.conf` download, and the setup notes for each platform
+  - [x] Add a device on the admin page: a QR code, a `.conf` download, and the setup notes for each platform
+  - [ ] Check on the Pixel that Private DNS set to Automatic keeps `.idknet` working with the node as the only DNS server **[P]**
   - [ ] Show the tunnel config as a QR code for the official WireGuard apps, and post from a phone on cellular **[P]**
   - [ ] Check on a real Android phone and a real iPhone which client apps accept the personal CA **[P]**
   - [ ] Grant owner access to traffic that arrives on the tunnel, for authless services

@@ -121,6 +121,27 @@ The gateway logs why in a line that starts with `[tunnel]`, and the admin page p
 - `IDK_WG_SUBNET_BASE` is not a private /24, or it overlaps one of the node's networks: `INTERNAL_CIDRS`, the apps network, or a network of the gateway's own interfaces, such as the database network.
 - `IDK_WG_PORT` is not a port from 1 to 65535.
 
+### On the admin page
+
+Settings has a part, "Tunnel for your devices" ([OwnerTunnel.tsx](../../../client/src/pages/OwnerTunnel.tsx)). It says that the tunnel is different from trusted devices: a trusted device signs in without the password, and the tunnel is the way in from outside your home. It says whether the tunnel is on, where devices connect, and the first 8 characters of the node's key, or what is wrong:
+
+- The tunnel is off: the page points to the gateway log lines that start with `[tunnel]`.
+- The node could not write its settings: the tunnel is off, and a revoke is not applied yet.
+- No public address: the page links to it.
+- Duck DNS failed its last update: new devices use the next address.
+- The tunnel is not applying changes: a warning above the device list.
+
+You name a device and add it. When the endpoint is the detected IP, the page warns that the address can change, and that Duck DNS avoids this. The page shows the config once, as a QR code and a `.conf` download named for the device (`idk-pixel.conf`, at most 15 characters before `.conf`, so every WireGuard app accepts it as the tunnel's name). The focus moves to the steps, and back to the name after Done. The steps say:
+
+- To scan from another device: **Scan from QR code** on Android, **Create from QR code** on iPhone and iPad. On iOS, tap **Allow** for the new VPN configuration. It is the button on the left. "Don't Allow" gives "Reading or writing the configuration failed".
+- To set up the phone that shows the page: download the file, then **Import from file or archive** on Android, or **Create from file or archive** on iOS. The Mac app imports a file only.
+- Delete the downloaded file after you import it: it holds the device's key.
+- The tunnel name is at most 15 characters. Delete the old tunnel in the app before you add a device again.
+- If `.idknet` names fail on Android, set Private DNS to Off (Settings → Network → Private DNS). Whether "Automatic" works is not tested yet. The node resets DNS over TLS (port 853) at once, so "Automatic" falls back to plain DNS with no wait.
+- While the tunnel is on, every name lookup goes to the node. When the node is down, turn the tunnel off.
+
+The list shows each device with its tunnel address, and Revoke for an active one. Revoke asks first. A device whose config names an old address, port, or subnet says: "This device has the old address. Revoke it and add it again." The page also says that a revoke ends the tunnel, not the device's admin session.
+
 ### Admin API
 
 All three routes need a password session. A trusted device's session is not enough, so a lost phone can not add a device or remove yours.
