@@ -4,6 +4,7 @@ export type SettingsPartId =
   | typeof ANCHOR.publicAddress
   | typeof ANCHOR.deviceTrust
   | typeof ANCHOR.trustedDevices
+  | typeof ANCHOR.ownerTunnel
   | typeof ANCHOR.alerts
   | typeof ANCHOR.nodeName
   | typeof ANCHOR.password;
@@ -42,6 +43,15 @@ export const SETTINGS_PARTS: readonly SettingsPart[] = [
     needs: [
       { id: ANCHOR.deviceTrust, why: 'The phone must trust your node first:' },
       { id: ANCHOR.publicAddress, why: 'The phone saves the address from' },
+    ],
+  },
+  {
+    id: ANCHOR.ownerTunnel,
+    title: 'Tunnel for your devices',
+    what: 'open your apps by name from your phone or computer, at home and on the road.',
+    needs: [
+      { id: ANCHOR.publicAddress, why: 'The tunnel goes to the address from' },
+      { id: ANCHOR.deviceTrust, why: 'Each device must trust your node:' },
     ],
   },
   {

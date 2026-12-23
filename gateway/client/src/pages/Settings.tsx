@@ -3,6 +3,7 @@ import { useTitle } from '../hooks/useTitle.ts';
 import { useAppContext } from '../context.tsx';
 import { ANCHOR, anchorHref } from '../lib/anchors.ts';
 import { TrustedDevices } from './TrustedDevices.tsx';
+import { OwnerTunnel } from './OwnerTunnel.tsx';
 import { CaPanel } from './CaPanel.tsx';
 import { TrustModeSection, type TrustStatus } from './TrustMode.tsx';
 import { PublicAddressSection } from './PublicAddressSection.tsx';
@@ -103,6 +104,8 @@ export function Settings() {
       </section>
 
       <TrustedDevices />
+
+      <OwnerTunnel />
 
       <AlertsSection />
 
