@@ -137,7 +137,7 @@ You name a device and add it. When the endpoint is the detected IP, the page war
 - To set up the phone that shows the page: download the file, then **Import from file or archive** on Android, or **Create from file or archive** on iOS. The Mac app imports a file only.
 - Delete the downloaded file after you import it: it holds the device's key.
 - The tunnel name is at most 15 characters. Delete the old tunnel in the app before you add a device again.
-- If `.idknet` names fail on Android, set Private DNS to Off (Settings → Network → Private DNS). Whether "Automatic" works is not tested yet. The node resets DNS over TLS (port 853) at once, so "Automatic" falls back to plain DNS with no wait.
+- Private DNS on "Automatic" works: the node resets DNS over TLS (port 853) at once, so Android falls back to plain DNS through the tunnel. If `.idknet` names still fail on Android, set Private DNS to Off (Settings → Network → Private DNS).
 - While the tunnel is on, every name lookup goes to the node. When the node is down, turn the tunnel off.
 
 The list shows each device with its tunnel address, and Revoke for an active one. Revoke asks first. A device whose config names an old address, port, or subnet says: "This device has the old address. Revoke it and add it again." The page also says that a revoke ends the tunnel, not the device's admin session.
