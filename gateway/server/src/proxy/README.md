@@ -99,8 +99,9 @@ Two timeouts on the friends' door keep a slow caller on the internet from holdin
 8. Limit each friend ([call-limits.ts](call-limits.ts)). The app sees every friend come from the gateway's address, so it can not limit each friend; the gateway does.
    - Only 8 of one friend's calls may run at once, and 32 from all friends. More gets 503, with `Retry-After: 1`.
    - Each friend may send 1200 calls a minute. More gets 429, with `Retry-After` set to the seconds left in the minute. A call refused with 503 does not count.
+   - A call refused with 404 (step 6) or 403 (step 7) counts in the friend's minute too, so a friend that sends only bad calls meets the limit. Past the limit, that call gets 429 instead. It takes no place, because the app never gets it. A friend that is not trusted, such as a blocked one, is not counted: it gets 403 at step 5.
    - These are twice the egress door's limits, so a friend's normal traffic rarely meets them. A burst can still get 503 or 429, and GoToSocial tries again later.
-   - A call holds its place until the answer is sent or the friend hangs up, also when the friend hangs up before this step. A call refused before this step takes no place and does not count.
+   - A call holds its place until the answer is sent or the friend hangs up, also when the friend hangs up before this step. A call refused before this step takes no place.
    - The HTTP and HTTPS doors share one set of counts, so a friend can not use each door's share.
    - With the 10 MB cap on an answer and the 1 MB cap on a body, 32 calls cap the router's memory at about 350 MB. A body that the router reads before it checks the signatures holds no place, so this cap does not cover it: the timeouts and the 1 MB limit do.
    - The counts live in memory, and start again when the gateway restarts.
