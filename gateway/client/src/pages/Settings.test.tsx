@@ -314,7 +314,9 @@ test('the list at the top links to each part, and to the parts it needs', async 
     '#public-address',
     '#public-address',
     '#public-address',
+    '#public-address',
   ]);
-  expect(contents.getAllByRole('link', { name: 'How your devices trust your node' })).toHaveLength(2);
+  expect(contents.getAllByRole('link', { name: 'How your devices trust your node' })).toHaveLength(3);
+  expect(contents.getByRole('link', { name: 'Tunnel for your devices' })).toHaveAttribute('href', '#owner-tunnel');
   expect(document.getElementById('device-trust')).toHaveTextContent('How your devices trust your node');
 });

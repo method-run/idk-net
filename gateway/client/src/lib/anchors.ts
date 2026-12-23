@@ -8,6 +8,7 @@ export const ANCHOR = {
   deviceTrust: 'device-trust',
   personalCa: 'personal-ca',
   trustedDevices: 'trusted-devices',
+  ownerTunnel: 'owner-tunnel',
   alerts: 'alerts',
   nodeName: 'node-name',
   password: 'password',
