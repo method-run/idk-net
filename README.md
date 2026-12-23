@@ -70,6 +70,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
     - [Network helpers](./gateway/server/src/net/README.md "net")
     - [UPnP sidecar](./services/upnp/README.md "upnp-sidecar")
   - [Owner access](./docs/features/owner-access.md "owner-access")
+    - [Owner tunnel](./gateway/server/src/owner-tunnel/README.md "owner-tunnel")
 - Safety
   - [Backup and restore](./docs/features/backup-restore.md "backup-restore")
 - Setup
@@ -85,6 +86,7 @@ The same pages, arranged by what you can do and by cross-cutting concern.
   - [Owner authentication](./gateway/server/src/auth/README.md "owner-auth")
     - [Admin door](./docs/features/admin-door.md "admin-door")
     - [Owner access](./docs/features/owner-access.md "owner-access")
+    - [Owner tunnel](./gateway/server/src/owner-tunnel/README.md "owner-tunnel")
     - [Trusted devices](./gateway/server/src/device-rpc/README.md "trusted-devices")
   - Peer auth
     - [Crypto](./gateway/server/src/crypto/README.md "crypto")

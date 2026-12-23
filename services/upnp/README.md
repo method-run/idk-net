@@ -19,20 +19,21 @@ tags: [system/services/upnp-sidecar, feature/connect/network-connectivity/upnp-s
 
 # UPnP sidecar
 
-Friends' nodes reach yours on port 8443. Most home routers block that port until you forward it. If your router supports UPnP, this helper forwards the port for you and keeps the forward active. It forwards only the peer port, never the admin port.
+Friends' nodes reach yours on port 8443. Your devices reach the [Owner tunnel](../../gateway/server/src/owner-tunnel/README.md "owner-tunnel") on UDP port 51820. Most home routers block both ports until you forward them. If your router supports UPnP, this helper forwards both for you and keeps the forwards active. It never forwards the admin door's ports, 8444 and 443.
 
 The helper is optional. You can also forward the port by hand in your router settings.
 
 <details>
 <summary>How it works</summary>
 
-[scripts/upnp-keepalive.mjs](../../scripts/upnp-keepalive.mjs) uses `nat-upnp` to find the router (SSDP multicast) and map an external TCP port to this machine's LAN address. It asks for a 1-hour lease and renews the mapping every 25 minutes. On exit it tries to remove the mapping.
+[scripts/upnp-keepalive.mjs](../../scripts/upnp-keepalive.mjs) uses `nat-upnp` to find the router (SSDP multicast) and map two external ports to this machine's LAN address: the peer port (TCP) and the tunnel port (UDP). It asks for a 1-hour lease and renews the mapping every 25 minutes. On exit it tries to remove the mapping.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `IDK_HTTPS_PORT` | 8443 | Port to forward |
+| `IDK_HTTPS_PORT` | 8443 | Peer port to forward (TCP) |
+| `IDK_WG_PORT` | 51820 | Tunnel port to forward (UDP) |
 | `IDK_UPNP_REFRESH_MS` | 25 minutes | Renew interval |
-| `IDK_UPNP_DESCRIPTION` | `idk-net peer port` (compose adds the project name) | Name in the router's admin page |
+| `IDK_UPNP_DESCRIPTION` | `idk-net` (compose uses the project name) | Name in the router's admin page; each forward adds "peer port" or "owner tunnel" |
 
 The script also reads these values from a `.env` file when they are not in the environment.
 

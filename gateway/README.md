@@ -34,6 +34,7 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 - [Network helpers](./server/src/net/README.md "net"): Helps friends reach your node from a home internet connection. It finds your public address, keeps a Duck DNS name current, and makes safe outbound requests.
 - [Notifications](./server/src/notification/README.md "notifications"): Emails you when your public address changes, when Let's Encrypt renewal fails, and before the old CA stops working.
 - [Owner authentication](./server/src/auth/README.md "owner-auth"): Lets you, the owner, log in to your node with a password. It also lets services accept either your login or a trusted peer's signature.
+- [Owner tunnel](./server/src/owner-tunnel/README.md "owner-tunnel"): A WireGuard tunnel from your phone, tablet, or computer to your node. Through it, your devices open your apps at their `.idknet` names and the admin page, at home and on the road.
 - [Peer RPC](./server/src/peer-rpc/README.md "peer-rpc"): Receives messages that other nodes send to your node: card fetches, invites, and new contact cards. Each invite and card must carry valid signatures from both node keys.
 - [Proxy](./server/src/proxy/README.md "proxy"): Carries requests between your services and your friends' services. It signs requests that go out and checks requests that come in.
 - [Service registry](./server/src/services/README.md "service-registry"): Keeps the list of services that your node offers. The gateway uses the list to send each request to the right service and to show your services in the app.
