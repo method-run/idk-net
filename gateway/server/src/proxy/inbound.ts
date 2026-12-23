@@ -220,8 +220,8 @@ interface CallRecord {
  * Find the service a friend asks for, with its address and its refuse list, or answer the
  * friend and return null. An app that is off, or a services table that could not be read,
  * gets 503 with Retry-After, so a federated app tries again later and keeps the post. Any
- * other name gets 404. The friend is already verified, so a 503 tells only a friend that
- * the app exists.
+ * other name gets 404, or 429 past the friend's minute. The friend is already verified, so
+ * a 503 tells only a friend that the app exists.
  *
  * @complexity O(1) plus one table read
  */
@@ -231,6 +231,7 @@ async function lookupFriendService(
   lookupService: FriendServiceLookup,
   service: string,
   call: CallRecord,
+  overMinute: () => boolean,
 ): Promise<OpenFriendService | null> {
   let found;
 
@@ -252,6 +253,8 @@ async function lookupFriendService(
     reply.status(503).send({ error: `The service ${service} is off. Try again later.` });
     return null;
   }
+
+  if (overMinute()) return null;
 
   call.refused = 'service';
   reply.status(404).send({ error: `No service named ${service} is open to friends` });
@@ -303,6 +306,24 @@ function startFriendCall(limits: CallLimits, friend: VerifiedFriend, reply: Fast
   }
 
   releaseWhenDone(reply.raw, release);
+  return true;
+}
+
+/**
+ * Count a refused call in the friend's minute, so a friend that sends only bad calls meets
+ * the limit too. Past the limit, answer 429 and return true. A refused call takes no place,
+ * because the router does not pass it to the app.
+ *
+ * @complexity O(1)
+ */
+function overFriendMinute(limits: CallLimits, friend: VerifiedFriend, reply: FastifyReply, call: CallRecord): boolean {
+  const waitMs = limits.waitBeforeCall(friendKey(friend));
+
+  if (waitMs <= 0) return false;
+
+  call.refused = 'rate';
+  reply.header('retry-after', String(Math.ceil(waitMs / 1000)));
+  reply.status(429).send({ error: 'You sent too many calls. Try again later.' });
   return true;
 }
 
@@ -386,12 +407,15 @@ async function inboundRouterPlugin(app: FastifyInstance, options: InboundRouterO
 
       call.friend = friendKey(friend);
       // Only after the signatures: a caller who is not your friend can not learn which apps you run.
-      const friendService = await lookupFriendService(request, reply, lookupService, service, call);
+      const overMinute = () => overFriendMinute(limits, friend, reply, call);
+      const friendService = await lookupFriendService(request, reply, lookupService, service, call, overMinute);
 
       if (!friendService) return reply;
 
       // Each service has its own list, such as the sign-in and admin pages of GoToSocial.
       if (isRefusedForFriends(request.url, friendService.refusedPaths)) {
+        if (overMinute()) return reply;
+
         call.refused = 'path';
         return reply.status(403).send({ error: 'This path is not open to friends' });
       }
