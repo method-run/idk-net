@@ -363,7 +363,7 @@ Each entry: decision, reason, cost to reverse. Restore point before the build or
     - [ ] Set the log level of both doors in one place, with a `LOG_LEVEL` setting
     - [ ] Write the call line of both doors with one shared helper, so the two lines can not drift apart
     - [ ] Split the inbound router's hook into one small step for each check
-    - [ ] Count refused calls in each friend's minute, so a friend that sends only bad calls meets the limit too
+    - [x] Count refused calls in each friend's minute, so a friend that sends only bad calls meets the limit too
     - [ ] Keep the rule for who may reach what in one place: the inbound router, `owner-host.ts`, the path map in `index.ts`, and the egress door's caller check each have a copy
     - [x] Show `@alice` on node A following `@bob` on node B, with boosts, replies, and favorites both ways **[H]**
     - [ ] Show that a photo below the upload limit reaches the friend's timeline **[H]**
