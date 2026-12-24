@@ -22,7 +22,7 @@ Your friends' nodes do not use your personal CA. Your node has a second CA for t
 If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md "letsencrypt") instead. It needs Duck DNS. It is optional, and the node works fully without it.
 
 <!-- idk-plans:children:start (generated) -->
-- [Let's Encrypt](./letsencrypt.md "letsencrypt"): The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name and the admin name. The node proves each name with a DNS record.
+- [Let's Encrypt](./letsencrypt.md "letsencrypt"): The easy way to trust your node, for a node with a Duck DNS name. Both doors send a public certificate for that name, the admin name, and each app's name. The node proves each name with a DNS record.
 <!-- idk-plans:children:end -->
 
 <details>
@@ -41,6 +41,7 @@ If you prefer a public certificate, you can use [Let's Encrypt](./letsencrypt.md
 
 - A caller that asks for the node's own `node.<hash>.idknet` gets the node leaf. Friends' nodes ask for this name. `node` is a reserved service name, and the outbound relay never relays it. The bare `<hash>.idknet` gets the CA leaf like other names, because a browser may ask for it (the federation identity, and the planned browser relay), and browsers can not check an ML-DSA certificate.
 - In the easy trust mode, a caller that asks for a name on the stored Let's Encrypt certificate, such as `alice.duckdns.org`, gets that certificate, while it has not run out.
+- In the easy trust mode, a caller that asks for an app's public name, such as `social.alice.duckdns.org`, gets the Let's Encrypt wildcard for `*.alice.duckdns.org`, while it has not run out. The wildcard covers one label only, so `alice.duckdns.org` keeps the certificate above.
 - Every other caller gets the CA leaf, or the self-signed fallback. A browser on an IP address asks for no name, so it gets the CA leaf. A renewed Let's Encrypt certificate reaches both running doors with no restart. The node asks Let's Encrypt for a P-384 key, because Node sends a certificate picked by name only when its key type matches the default's, and the CA leaf is always EC. An older certificate with an RSA key is renewed at the next check.
 
 **Leaf SANs.** `ensureServingCert` puts these names in the leaf:

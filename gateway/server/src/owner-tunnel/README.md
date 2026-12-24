@@ -21,7 +21,7 @@ tags: [system/gateway/owner-tunnel, feature/connect/owner-access/owner-tunnel, c
 
 You install the official WireGuard app on a device. On the admin page, you add the device by name, and the node shows a QR code and a `.conf` file. You scan the code or import the file. While the tunnel is on, the device opens `https://<svc>.<hash>.idknet/` and the admin page, at home and on cellular.
 
-The tunnel carries only traffic to your node. Websites and other apps go direct. The node is the device's DNS server while the tunnel is on: it answers your node's `.idknet` names and passes other names on. The plan and the test results are on [Owner access](../../../../docs/features/owner-access.md "owner-access").
+The tunnel carries only traffic to your node. Websites and other apps go direct. The node is the device's DNS server while the tunnel is on: it answers your node's `.idknet` names and passes other names on. The tunnel belongs to the private mode. In the easy mode, your apps and the admin page have public names, and no device needs the tunnel (D16 and D18 on Owner access). The tunnel DNS does not answer your Duck DNS names. The plan and the test results are on [Owner access](../../../../docs/features/owner-access.md "owner-access").
 
 The tunnel needs a public IPv4 address on your router and a forward of the UDP port. It does not work behind carrier-grade NAT (CGNAT): the bore tunnel for friends carries TCP only.
 
