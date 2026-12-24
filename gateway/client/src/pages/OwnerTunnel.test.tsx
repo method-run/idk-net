@@ -37,7 +37,7 @@ const RUNNING: TunnelStatus = {
   devices: [],
 };
 
-const PIXEL = { id: 'd1', name: 'Pixel', address: '10.77.0.2', createdAt: '2026-12-20', revokedAt: null };
+const PIXEL = { id: 'd1', name: 'Pixel', address: '10.77.0.2', createdAt: '2026-12-20' };
 
 const CONFIG = '[Interface]\nPrivateKey = secret\nAddress = 10.77.0.2/32\n';
 
@@ -96,7 +96,7 @@ test('adding a device shows its QR code, the .conf download, and the steps, unti
   fetchMock.mockResolvedValueOnce(
     res({
       ...RUNNING,
-      devices: [{ id: 'd1', name: 'Pixel', address: '10.77.0.2', createdAt: '2026-12-22', revokedAt: null }],
+      devices: [{ id: 'd1', name: 'Pixel', address: '10.77.0.2', createdAt: '2026-12-22' }],
     }),
   ); // reload
   render(<OwnerTunnel />);
@@ -140,24 +140,16 @@ test("the node's error shows when a device can not be added", async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('The tunnel has no free address.');
 });
 
-test('the list shows each device, with Revoke for an active one only, after you confirm', async () => {
-  fetchMock.mockResolvedValueOnce(
-    res({
-      ...RUNNING,
-      devices: [
-        PIXEL,
-        { id: 'd2', name: 'Old iPad', address: '10.77.0.3', createdAt: '2026-12-01', revokedAt: '2026-12-10' },
-      ],
-    }),
-  ); // load
+test('the list shows each device with Revoke, after you confirm, and a revoked device leaves it', async () => {
+  fetchMock.mockResolvedValueOnce(res({ ...RUNNING, devices: [PIXEL] })); // load
   fetchMock.mockResolvedValueOnce(res({ ok: true })); // revoke
   fetchMock.mockResolvedValueOnce(res(RUNNING)); // reload
   const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
   vi.stubGlobal('confirm', confirm);
   render(<OwnerTunnel />);
 
-  expect(await screen.findByText('Old iPad')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Revoke Old iPad' })).not.toBeInTheDocument();
+  expect(await screen.findByText('Pixel')).toBeInTheDocument();
+  expect(screen.queryByText('(this device)')).not.toBeInTheDocument();
 
   // Cancel changes nothing.
   await userEvent.click(screen.getByRole('button', { name: 'Revoke Pixel' }));
@@ -169,6 +161,44 @@ test('the list shows each device, with Revoke for an active one only, after you 
   await userEvent.click(screen.getByRole('button', { name: 'Revoke Pixel' }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/owner-tunnel/devices/d1/revoke', { method: 'POST' }));
   expect(await screen.findByText('No devices yet.')).toBeInTheDocument();
+});
+
+test('the device you use now says "this device", and its revoke warns that you are signed out here', async () => {
+  const IPAD = { id: 'd2', name: 'iPad', address: '10.77.0.3', createdAt: '2026-12-21' };
+  fetchMock.mockResolvedValueOnce(res({ ...RUNNING, devices: [PIXEL, IPAD], thisDeviceId: 'd1' }));
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal('confirm', confirm);
+  render(<OwnerTunnel />);
+
+  // A screen reader hears which device is this one.
+  const pixelButton = await screen.findByRole('button', { name: 'Revoke Pixel (this device)' });
+  expect(screen.getByRole('button', { name: 'Revoke iPad' })).toBeInTheDocument();
+
+  await userEvent.click(pixelButton);
+  expect(confirm).toHaveBeenCalledWith(
+    'Revoke Pixel, the device you are using now? Its tunnel stops, and this page stops working here at once. To use it again, add it again from another device or on your home network.',
+  );
+});
+
+test('after you revoke the device you use now, the page does not reload, and says what happened', async () => {
+  const IPAD = { id: 'd2', name: 'iPad', address: '10.77.0.3', createdAt: '2026-12-21' };
+  fetchMock.mockResolvedValueOnce(res({ ...RUNNING, devices: [PIXEL, IPAD], thisDeviceId: 'd1' })); // load
+  fetchMock.mockResolvedValueOnce(res({ ok: true })); // revoke
+  vi.stubGlobal(
+    'confirm',
+    vi.fn(() => true),
+  );
+  render(<OwnerTunnel />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Revoke Pixel (this device)' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Pixel is revoked. This page can not reach your node from here now.',
+  );
+  expect(screen.queryByText('Pixel')).not.toBeInTheDocument();
+  expect(screen.getByText('iPad')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
 test("a revoke that the node can not apply shows the node's words, and the tunnel shows as off", async () => {
