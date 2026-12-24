@@ -68,7 +68,7 @@ It then backfills a self-signed TLS certificate (ECDSA P-256, 5-year validity, c
 | `GET /identity` (open)                                                                        | Nickname, public key, endpoint, contact card, node code, and code text. They are public.                                             |
 | `GET /identity/ca-cert` (open)                                                                | Download the personal CA's public certificate as `idk-net-<hash>-<nickname>-ca.crt`, to install on a device one time. The name tells apart CAs from different nodes in a Downloads folder.                                   |
 | `PUT /identity/nickname`                                                                      | Change the nickname.                                                                                                                 |
-| `PUT /identity/node-url`                                                                      | Save the public endpoint (http or https only), then broadcast the card.                                                              |
+| `PUT /identity/node-url`                                                                      | Save the public endpoint (http or https only), then broadcast the card. It refuses a home-network address, because friends refuse a card with one. |
 | `/identity/duckdns`, `/identity/connectivity`, `/identity/webhook`, `/identity/notifications` | Reachability settings. See [Network helpers](../net/README.md "net") and [Notifications](../notification/README.md "notifications"). |
 
 On the peer listener, `GET /internal/identity` gives only the nickname, to services on the Docker network. It has the same caller check as the trust store's internal routes. The guestbook shows the name with it, also on the road.
@@ -89,6 +89,7 @@ On the peer listener, `GET /internal/identity` gives only the nickname, to servi
 ## Tasks
 
 - [x] Let the owner change the nickname after setup ([routes.ts](routes.ts), `PUT /identity/nickname`)
+- [x] Refuse to save a home-network public address, which friends refuse, and say why in Settings ([routes.ts](routes.ts), `PUT /identity/node-url`)
 - [ ] Send a nickname change to peers (today it changes only the local card; peers see it at the next card broadcast)
 - [ ] Split [service.ts](service.ts) into smaller modules (405 lines; review B1)
 - [ ] Rotate the identity key without losing peers
