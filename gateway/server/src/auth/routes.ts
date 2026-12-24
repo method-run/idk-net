@@ -7,6 +7,8 @@ import { createLoginLimiter, type LoginLimiter } from './login-limiter.js';
 
 // Session duration: 7 days in seconds.
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+const NOT_A_TUNNEL_DEVICE =
+  'This device is not on your tunnel now. Add it again in Settings, or sign in on your home network.';
 
 export interface AuthRouteOptions {
   /** Tests inject a limiter with their own clock. */
@@ -34,8 +36,13 @@ export async function registerAuthRoutes(
 ): Promise<void> {
   const loginLimiter = options.loginLimiter ?? createLoginLimiter();
 
-  function setSessionCookie(reply: FastifyReply, username: string) {
-    const token = app.jwt.sign({ username }, { expiresIn: '7d' });
+  function setSessionCookie(
+    reply: FastifyReply,
+    username: string,
+    /** The tunnel device you signed in through. The session then works only through its tunnel. */
+    tunnelDeviceId?: string,
+  ) {
+    const token = app.jwt.sign(tunnelDeviceId ? { username, tunnelDeviceId } : { username }, { expiresIn: '7d' });
     reply.setCookie(SESSION_COOKIE, token, {
       path: '/',
       httpOnly: true,
@@ -77,8 +84,9 @@ export async function registerAuthRoutes(
       await identityService.updateNickname(nickname.trim());
     }
 
-    // Auto-login so the admin isn't bounced back to /login after their fresh setup.
-    setSessionCookie(reply, 'owner');
+    // Auto-login so the admin isn't bounced back to /login after their fresh setup. Every
+    // password cookie made on the tunnel is tied to its device, this one too.
+    setSessionCookie(reply, 'owner', request.tunnelDevice?.id);
 
     return { ok: true };
   });
@@ -97,6 +105,13 @@ export async function registerAuthRoutes(
       });
     }
 
+    // On the tunnel, but from an address with no active device: a device you just revoked,
+    // before the tunnel drops it, or a failed lookup. A cookie made now would be tied to
+    // nothing, so refuse.
+    if (request.onTunnel && !request.tunnelDevice) {
+      return reply.status(403).send({ error: NOT_A_TUNNEL_DEVICE });
+    }
+
     const credentials = await db.getCredentials();
 
     if (!credentials) {
@@ -113,7 +128,7 @@ export async function registerAuthRoutes(
     }
 
     loginLimiter.clear(request.ip);
-    setSessionCookie(reply, credentials.username);
+    setSessionCookie(reply, credentials.username, request.tunnelDevice?.id);
 
     return { ok: true };
   });

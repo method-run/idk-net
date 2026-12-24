@@ -751,3 +751,86 @@ test.each<{ door: DoorKind; headers: Record<string, string>; session: boolean; u
     expect(upstreamCalls).toBe(before);
   },
 );
+
+function tunnelAdminApp(caller: () => { onTunnel: boolean; device: { id: string } | null }) {
+  return buildAdminApp({
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb: createMockTrustedDevicesDb(),
+    enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb: createMockServicesDb(),
+    serviceMap: { guestbook: upstreamUrl },
+    identifyTunnelDevice: async () => caller(),
+  });
+}
+
+const ON_PIXEL = { onTunnel: true, device: { id: 'dev-1' } };
+const OFF_TUNNEL = { onTunnel: false, device: null };
+
+async function signIn(app: FastifyInstance) {
+  await app.inject({ method: 'POST', url: '/auth/setup', payload: { password: 'my-password' } });
+  return app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'my-password' } });
+}
+
+test('a password sign-in through the tunnel works only through that device, and a revoke ends it', async () => {
+  let caller: { onTunnel: boolean; device: { id: string } | null } = ON_PIXEL;
+  const app = tunnelAdminApp(() => caller);
+  const login = await signIn(app);
+  const cookie = login.cookies.find((c) => c.name === 'idk_session')!.value;
+  const peers = () => app.inject({ method: 'GET', url: '/peers', cookies: { idk_session: cookie } });
+  const status = async () =>
+    (await app.inject({ method: 'GET', url: '/auth/status', cookies: { idk_session: cookie } })).json();
+
+  // Through the Pixel's tunnel, the session works, also for a service.
+  expect((await peers()).statusCode).toBe(200);
+  expect((await app.inject({ method: 'GET', url: '/guestbook/', cookies: { idk_session: cookie } })).statusCode).toBe(
+    200,
+  );
+
+  // Through another device's tunnel, it does not.
+  caller = { onTunnel: true, device: { id: 'dev-2' } };
+  expect((await peers()).statusCode).toBe(401);
+
+  // After a revoke, the address names no device.
+  caller = { onTunnel: true, device: null };
+  expect((await peers()).statusCode).toBe(401);
+
+  // Off the tunnel, on the home network, it does not work, and the status says signed out.
+  caller = OFF_TUNNEL;
+  expect((await peers()).statusCode).toBe(401);
+  expect(await status()).toMatchObject({ loggedIn: false });
+
+  await app.close();
+
+  // The friends' door names no tunnel device, so the cookie does not work there either.
+  const peerApp = buildPeerApp({ ...peerAppOptions(), logger: false, serviceMap: { guestbook: upstreamUrl } });
+  await peerApp.ready();
+  const onFriendsDoor = await peerApp.inject({ method: 'GET', url: '/guestbook', cookies: { idk_session: cookie } });
+  await peerApp.close();
+  expect(onFriendsDoor.statusCode).toBe(302);
+});
+
+test('a sign-in on the home network is not tied to a device, and works on the tunnel too', async () => {
+  let caller: { onTunnel: boolean; device: { id: string } | null } = OFF_TUNNEL;
+  const app = tunnelAdminApp(() => caller);
+  const login = await signIn(app);
+  const cookie = login.cookies.find((c) => c.name === 'idk_session')!.value;
+
+  caller = ON_PIXEL;
+  const peers = await app.inject({ method: 'GET', url: '/peers', cookies: { idk_session: cookie } });
+  await app.close();
+
+  expect(peers.statusCode).toBe(200);
+});
+
+test('a sign-in through the tunnel from an address with no active device is refused', async () => {
+  const app = tunnelAdminApp(() => ({ onTunnel: true, device: null }));
+  const login = await signIn(app);
+  await app.close();
+
+  expect(login.statusCode).toBe(403);
+  expect(login.cookies.find((c) => c.name === 'idk_session')).toBeUndefined();
+});

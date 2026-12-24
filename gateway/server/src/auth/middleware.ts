@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { SESSION_COOKIE } from '../constants.js';
+// The tunnelDevice field on each request comes from here.
+import type {} from './tunnel-access.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -9,7 +11,16 @@ declare module '@fastify/jwt' {
      * trusted-device session ('device'). The service path proxy accepts both. Routes that
      * only you may use check the scope.
      */
-    user: { username: string; scope?: 'admin' | 'device'; deviceId?: string };
+    user: {
+      username: string;
+      scope?: 'admin' | 'device';
+      deviceId?: string;
+      /**
+       * Set when you signed in with the password through the tunnel. The session then
+       * works only through that device's tunnel.
+       */
+      tunnelDeviceId?: string;
+    };
   }
 }
 
@@ -17,6 +28,7 @@ declare module '@fastify/jwt' {
  * Verify the idk_session cookie and attach the user to the request.
  * The single source of truth for "is this a valid owner session"; callers decide
  * how to reject (redirect vs 401). Returns true on success, false on missing/invalid.
+ * A session made through the tunnel passes only through the same tunnel device.
  * Used by requireSession, requireSessionJson, the dual-auth fallback, and the
  * identity routes' open-GET exception.
  *
@@ -28,7 +40,13 @@ export function authenticateSession(app: FastifyInstance, request: FastifyReques
   if (!cookie) return false;
 
   try {
-    request.user = app.jwt.verify<{ username: string }>(cookie);
+    const user = app.jwt.verify<FastifyRequest['user']>(cookie);
+
+    // A sign-in made through the tunnel works only through the same device's tunnel. So it
+    // ends when you revoke the device, and a copied cookie does not work on the home network.
+    if (user.tunnelDeviceId && user.tunnelDeviceId !== request.tunnelDevice?.id) return false;
+
+    request.user = user;
     return true;
   } catch {
     return false;

@@ -45,6 +45,8 @@ export interface OwnerTunnelDb {
   addDevice(data: NewTunnelDevice): Promise<OwnerTunnelDevice>;
   /** Revoke an active device. False when no active device has the id. */
   revokeDevice(id: string): Promise<boolean>;
+  /** The device that may use this tunnel address now, or null. */
+  findActiveByAddress(address: string): Promise<OwnerTunnelDevice | null>;
 }
 
 const ACTIVE_ADDRESS_INDEX = 'owner_tunnel_devices_active_address_unique';
@@ -100,6 +102,16 @@ export function createOwnerTunnelDb(db: PostgresJsDatabase<typeof schema>): Owne
 
         throw err;
       }
+    },
+
+    async findActiveByAddress(address) {
+      const [row] = await db
+        .select()
+        .from(ownerTunnelDevices)
+        .where(and(eq(ownerTunnelDevices.address, address), isNull(ownerTunnelDevices.revokedAt)))
+        .limit(1);
+
+      return row ? toDevice(row) : null;
     },
 
     async revokeDevice(id) {

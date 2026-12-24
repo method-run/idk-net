@@ -32,6 +32,8 @@ import { startRenewalLoop } from './tls/renewal.js';
 import { createServingCertRefresher } from './tls/serving-cert-refresh.js';
 import { createOwnerTunnelDb } from './db/owner-tunnel-db.js';
 import { createOwnerTunnelService } from './owner-tunnel/service.js';
+import { nodeTunnelAddress } from './owner-tunnel/config.js';
+import { createTunnelDeviceIdentifier } from './auth/tunnel-access.js';
 import { createTunnelFileStore } from './owner-tunnel/config-files.js';
 import {
   gatewayNetworks,
@@ -336,9 +338,10 @@ async function main() {
     (message) => console.warn('[tunnel]', message),
     gatewayNetworks(),
   );
+  const ownerTunnelDb = createOwnerTunnelDb(db);
   const ownerTunnel = tunnelSettings
     ? createOwnerTunnelService({
-        db: createOwnerTunnelDb(db),
+        db: ownerTunnelDb,
         encryptionSecret: ENCRYPTION_SECRET,
         files: createTunnelFileStore(tunnelSettings.configDir, tunnelSettings.stateDir),
         subnetBase: tunnelSettings.subnetBase,
@@ -361,6 +364,16 @@ async function main() {
     );
   }
 
+  // A request from an active device's tunnel address counts as that device.
+  const identifyTunnelDevice = tunnelSettings
+    ? createTunnelDeviceIdentifier({
+        nodeAddress: nodeTunnelAddress(tunnelSettings.subnetBase),
+        subnetBase: tunnelSettings.subnetBase,
+        findActiveByAddress: (address) => ownerTunnelDb.findActiveByAddress(address),
+        warn: (message) => console.warn('[tunnel]', message),
+      })
+    : undefined;
+
   const adminOptions = {
     staticDir: STATIC_DIR,
     jwtSecret: JWT_SECRET,
@@ -381,6 +394,7 @@ async function main() {
     appsCa: appsCa ?? undefined,
     lanIp: sidecarLanIp ?? configuredLanIp,
     ownerTunnel: ownerTunnel ?? undefined,
+    identifyTunnelDevice,
   };
 
   const httpPeerApp = buildPeerApp(peerOptions);
