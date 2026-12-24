@@ -467,6 +467,45 @@ test('PUT /identity/node-url rejects ftp scheme', async () => {
   expect(response.statusCode).toBe(400);
 });
 
+test.each(['https://192.168.4.20:9447', 'https://10.0.0.5:8443', 'https://localhost:8443', 'https://node.local:8443'])(
+  'PUT /identity/node-url refuses the home-network address %s, which friends refuse',
+  async (nodeUrl) => {
+    const app = await buildTestApp();
+    const token = app.jwt.sign({ username: 'owner' });
+
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/identity/node-url',
+      cookies: { idk_session: token },
+      payload: { nodeUrl },
+    });
+
+    await app.close();
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toBe(
+      'Friends can not use a home-network address. Use your public IP or a name that points to it.',
+    );
+  },
+);
+
+test('PUT /identity/node-url keeps the old address when it refuses a home-network address', async () => {
+  const app = await buildTestApp();
+  const token = app.jwt.sign({ username: 'owner' });
+  const before = await app.inject({ method: 'GET', url: '/identity', cookies: { idk_session: token } });
+
+  await app.inject({
+    method: 'PUT',
+    url: '/identity/node-url',
+    cookies: { idk_session: token },
+    payload: { nodeUrl: 'https://192.168.4.20:9447' },
+  });
+
+  const after = await app.inject({ method: 'GET', url: '/identity', cookies: { idk_session: token } });
+
+  await app.close();
+  expect(after.json().contactCard.endpoints).toEqual(before.json().contactCard.endpoints);
+});
+
 test('PUT /identity/node-url without auth returns 401', async () => {
   const app = await buildTestApp();
 

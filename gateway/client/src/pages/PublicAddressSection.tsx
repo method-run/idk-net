@@ -35,6 +35,24 @@ function isPlaceholderAddress(url: string): boolean {
   }
 }
 
+// The node refuses a home-network address, because friends refuse it. The node says why,
+// with this text. The page says it before the save only for a plain home-network IPv4.
+const HOME_NETWORK_ADDRESS_ERROR =
+  'Friends can not use a home-network address. Use your public IP or a name that points to it.';
+// The IPv4 ranges of a home network or of the computer itself: 10/8, 127/8, 169.254/16,
+// 172.16/12, and 192.168/16. The node checks more, such as IPv6 and .local names.
+const HOME_NETWORK_IPV4 = /^(?:10|127)\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^192\.168\./;
+
+/**
+ * Whether the typed IP is plainly on a home network, so the page can say so before the save.
+ * The node has the full rule. Used by Save address.
+ *
+ * @complexity O(n) in the address length
+ */
+function isHomeNetworkIp(host: string): boolean {
+  return host === 'localhost' || (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) && HOME_NETWORK_IPV4.test(host));
+}
+
 /**
  * Split the saved address into the field values: the IP or name, and the port.
  *
@@ -153,6 +171,11 @@ export function PublicAddressSection(props: {
     }
 
     if (mode === 'static' && previewUrl) {
+      if (isHomeNetworkIp(staticIp.trim())) {
+        setHostError(HOME_NETWORK_ADDRESS_ERROR);
+        return;
+      }
+
       const res = await fetch('/identity/node-url', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -160,7 +183,8 @@ export function PublicAddressSection(props: {
       });
 
       if (!res.ok) {
-        setHostError('Could not save the address.');
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setHostError(body?.error ?? 'Could not save the address.');
         return;
       }
     }
@@ -530,4 +554,4 @@ function RouterHelp({
 }
 
 // Implementation details exposed for unit testing
-export const _test = { isPlaceholderAddress, parseNodeUrl };
+export const _test = { isHomeNetworkIp, isPlaceholderAddress, parseNodeUrl };

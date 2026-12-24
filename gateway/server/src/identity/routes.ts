@@ -16,6 +16,7 @@ import { getCaReplacementStatus, listDevicesOnDuckdns, listDevicesWithoutCa } fr
 import type { NotificationService } from '../notification/service.js';
 import { validateWebhookUrl } from '../net/url-safety.js';
 import { detectPublicIp } from '../net/public-ip.js';
+import { endpointError } from '../crypto/contact-card.js';
 import { authenticatePasswordSession } from '../auth/middleware.js';
 import { requireInternalCaller } from '../internal-guard.js';
 
@@ -33,6 +34,11 @@ const DUCKDNS_HOSTNAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 // the validation is just to catch obvious paste mistakes, not to certify the
 // token works (the next refresh tick will tell us that).
 const DUCKDNS_TOKEN_PATTERN = /^[a-f0-9-]{8,64}$/i;
+
+// Friends refuse a card whose address is on a home network (see endpointError), so the
+// node refuses to save such an address. The Settings page shows this text.
+const HOME_NETWORK_ADDRESS_ERROR =
+  'Friends can not use a home-network address. Use your public IP or a name that points to it.';
 
 /**
  * Register GET /internal/identity on the peer listener: the node's name, for services
@@ -283,6 +289,12 @@ export async function registerIdentityRoutes(
       }
     } catch {
       return reply.status(400).send({ error: 'Invalid URL' });
+    }
+
+    // The same rule that a friend uses to check the card, so a saved address never
+    // makes friends refuse the card.
+    if (endpointError(trimmed)) {
+      return reply.status(400).send({ error: HOME_NETWORK_ADDRESS_ERROR });
     }
 
     await identityService.updateNodeUrl(trimmed);
