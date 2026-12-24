@@ -430,8 +430,8 @@ function DeviceList({
         </p>
       )}
       <p>
-        A revoke ends the device's tunnel, not its admin session: at home, the device can still use this page until its
-        session ends.
+        A revoke ends the device's tunnel, and a password sign-in made through it. A sign-in that the device made on
+        your home network, not through the tunnel, lasts until you sign out, at most 7 days.
       </p>
       {devices.length === 0 ? (
         <p>No devices yet.</p>

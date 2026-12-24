@@ -23,6 +23,7 @@ import { registerDevicesRoutes } from './identity/devices-routes.js';
 import { registerServicesAdminRoutes, type AppsNetwork } from './services/routes.js';
 import { registerOwnerTunnelRoutes } from './owner-tunnel/routes.js';
 import type { OwnerTunnelService } from './owner-tunnel/service.js';
+import { registerTunnelDeviceHook, type IdentifyTunnelDevice } from './auth/tunnel-access.js';
 import type { TrustStoreDb } from './db/trust-store-db.js';
 import type { TrustedDevicesDb } from './db/trusted-devices-db.js';
 import type { EnrollCodesDb } from './db/enroll-codes-db.js';
@@ -123,6 +124,8 @@ export interface AdminAppOptions {
   caOverlap?: { sync(): Promise<void> };
   /** The WireGuard tunnel for your devices. Absent when the node runs without it. */
   ownerTunnel?: OwnerTunnelService;
+  /** Names the active tunnel device behind a connection. Absent when the node runs without the tunnel. */
+  identifyTunnelDevice?: IdentifyTunnelDevice;
 }
 
 /**
@@ -399,6 +402,12 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
 
   app.register(cookie);
   app.register(jwt, { secret: options.jwtSecret });
+
+  // A password sign-in made through the tunnel works only through that device's tunnel, so
+  // the door names the tunnel device behind each request. The check reads the socket.
+  const identifyTunnelDevice = options.identifyTunnelDevice;
+
+  if (identifyTunnelDevice) registerTunnelDeviceHook(app, (request) => identifyTunnelDevice(request.socket));
 
   // Serve gateway admin client at /admin/
   app.register(fastifyStatic, {

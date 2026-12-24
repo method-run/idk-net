@@ -298,7 +298,7 @@ export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _serv
  * active device at one tunnel address.
  * Used by the owner tunnel's service and route tests.
  *
- * @complexity O(n) for list and add
+ * @complexity O(n) for list, add, and find
  */
 export function createMockOwnerTunnelDb(): OwnerTunnelDb & {
   _devices: OwnerTunnelDevice[];
@@ -330,6 +330,9 @@ export function createMockOwnerTunnelDb(): OwnerTunnelDb & {
 
       device.revokedAt = new Date();
       return true;
+    },
+    async findActiveByAddress(address: string) {
+      return store._devices.find((d) => !d.revokedAt && d.address === address) ?? null;
     },
   };
   return store;
