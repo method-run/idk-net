@@ -140,7 +140,7 @@ You name a device and add it. When the endpoint is the detected IP, the page war
 - Private DNS on "Automatic" works: the node resets DNS over TLS (port 853) at once, so Android falls back to plain DNS through the tunnel. If `.idknet` names still fail on Android, set Private DNS to Off (Settings → Network → Private DNS).
 - While the tunnel is on, every name lookup goes to the node. When the node is down, turn the tunnel off.
 
-The list shows each device with its tunnel address, and Revoke for an active one. Revoke asks first. A device whose config names an old address, port, or subnet says: "This device has the old address. Revoke it and add it again." The page also says that a revoke ends the tunnel and a password sign-in made through it, but not a sign-in that the device made on your home network.
+The list shows each active device with its tunnel address, and Revoke. The device you use now, when you came through the tunnel, says "(this device)". Revoke asks first, and for this device it says that the page stops working here at once. After that revoke, the page does not load the list again, because this device can not reach the node now. It takes the row off and says what happened. A revoked device leaves the list. The node keeps its row, to pick free addresses. A device whose config names an old address, port, or subnet says: "This device has the old address. Revoke it and add it again." The page also says that a revoke ends the tunnel and a password sign-in made through it, but not a sign-in that the device made on your home network.
 
 ### Admin API
 
@@ -148,7 +148,7 @@ All three routes need a password session. A trusted device's session is not enou
 
 | Route | What it does |
 |---|---|
-| `GET /owner-tunnel` | Whether the tunnel runs (the gateway sees `wg0`), whether it applies changes, whether the last write failed, the port, the endpoint, the node's tunnel address, hash, and key fingerprint, and the devices, revoked ones too. Each device says if its config is out of date. |
+| `GET /owner-tunnel` | Whether the tunnel runs (the gateway sees `wg0`), whether it applies changes, whether the last write failed, the port, the endpoint, the node's tunnel address, hash, and key fingerprint, and the active devices. Each device says if its config is out of date. `thisDeviceId` names the device you came through, or null. |
 | `POST /owner-tunnel/devices` `{ name }` | Add a device. The answer holds its config once, with `Cache-Control: no-store`. |
 | `POST /owner-tunnel/devices/:id/revoke` | Revoke a device. Its tunnel stops within seconds. When the node can not write the files, the answer is 503 and the tunnel is off. |
 
