@@ -235,6 +235,38 @@ test("saving the address also updates this device's home address", async () => {
   });
 });
 
+const HOME_NETWORK_ERROR =
+  'Friends can not use a home-network address. Use your public IP or a name that points to it.';
+
+test('when your node refuses the address, Save address shows why', async () => {
+  answerPageLoads(PRIVATE);
+  const pageLoads = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === '/identity/node-url' && init?.method === 'PUT'
+      ? res({ error: HOME_NETWORK_ERROR }, false, 400)
+      : pageLoads(input, init),
+  );
+  render(<Settings />);
+  const ip = await screen.findByRole('textbox', { name: 'Public IP or name' });
+  await userEvent.clear(ip);
+  await userEvent.type(ip, 'printer.local');
+  await userEvent.click(screen.getByRole('button', { name: 'Save address' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(HOME_NETWORK_ERROR);
+});
+
+test('a home-network IP gets the reason before the save, and the page does not send it', async () => {
+  answerPageLoads(PRIVATE);
+  render(<Settings />);
+  const ip = await screen.findByRole('textbox', { name: 'Public IP or name' });
+  await userEvent.clear(ip);
+  await userEvent.type(ip, '192.168.4.20');
+  await userEvent.click(screen.getByRole('button', { name: 'Save address' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(HOME_NETWORK_ERROR);
+  expect(fetchMock).not.toHaveBeenCalledWith('/identity/node-url', expect.anything());
+});
+
 test('Detect asks your node for its public IP, and fills the field', async () => {
   answerPageLoads(PRIVATE);
   const pageLoads = fetchMock.getMockImplementation()!;
