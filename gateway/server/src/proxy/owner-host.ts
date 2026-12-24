@@ -1,13 +1,15 @@
-// Owner routing on the admin door: `<service>.<own hash>.idknet` goes to that service,
-// streamed, with websockets. For apps that own the root path, such as GoToSocial.
+// Owner routing on the admin door: `<service>.<own hash>.idknet`, and the public name
+// stored with the app (such as `<service>.<duck>.duckdns.org`), go to that service,
+// streamed, with websockets. For apps that own the root path, such as GoToSocial. The
+// forwarding (registerAppRouting) is apart from the decision, so another door can reuse it.
 import http from 'node:http';
 import https from 'node:https';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { SESSION_COOKIE } from '../constants.js';
-import type { ServicesDb } from '../db/services-db.js';
-import { resolveOwnerServiceTarget } from './idknet-host.js';
+import type { Service, ServicesDb } from '../db/services-db.js';
+import { publicNameCandidate, resolveOwnerServiceTarget } from './idknet-host.js';
 import { PEER_HEADER_PREFIX, withoutHopByHop } from './relay.js';
 
 // The headers the owner route owns, so a caller's copy never reaches the app: the
@@ -248,29 +250,28 @@ function _forwardUpgrade(
   upReq.end();
 }
 
-export interface OwnerHostRoutingOptions {
-  /** The node's own hash, such as `5cfb2ca8`. Another hash is never answered. */
-  ownHashDomain: string;
-  servicesDb: Pick<ServicesDb, 'getByName'>;
+/** Where a request goes: one of your apps, at its upstream URL. */
+export interface AppRouteTarget {
+  service: string;
+  upstream: string;
 }
 
 /**
- * Send each request for one of your own `host` services (`<service>.<own hash>.idknet`)
- * to that service, before the admin app sees it. Every other request goes on to the
- * admin app. The table is read on each request, so a new service works with no restart.
- * idk-net asks for no sign-in here: the app has its own, and the admin door is for your
- * home network only. Used by buildAdminApp.
- *
- * @complexity O(1) per request, plus one table lookup for an `.idknet` host
+ * Decide the app for a Host header, or null to let the request go on. The decision owns
+ * the policy: which names, which apps. It must not throw.
  */
-export function registerOwnerHostRouting(app: FastifyInstance, options: OwnerHostRoutingOptions): void {
-  const lookupUpstream = async (service: string): Promise<string | null> => {
-    const row = await options.servicesDb.getByName(service);
+export type AppHostResolver = (host: string | undefined) => Promise<AppRouteTarget | null>;
 
-    return row && row.enabled && row.exposure === 'host' ? row.upstreamUrl : null;
-  };
-  const resolve = (host: string | undefined) => resolveOwnerServiceTarget(host, options.ownHashDomain, lookupUpstream);
-
+/**
+ * Send each request whose Host the resolver names to that app, before the door's own
+ * routes see it: streamed, with websockets, with the app's cookies and the gateway's
+ * forwarding headers. Every other request goes on. An upgrade for any other name is
+ * refused. The forwarding is the same for every door; the resolver holds the policy, so
+ * the planned public apps door can use its own. Used by registerOwnerHostRouting.
+ *
+ * @complexity O(1) per request, plus the resolver
+ */
+export function registerAppRouting(app: FastifyInstance, resolve: AppHostResolver): void {
   app.addHook('onRequest', async (request, reply) => {
     const target = await resolve(request.headers.host);
 
@@ -284,7 +285,7 @@ export function registerOwnerHostRouting(app: FastifyInstance, options: OwnerHos
     _forwardRequest(request.raw, reply.raw, new URL(target.upstream), request.log);
   });
 
-  // The admin app itself uses no websockets, so an upgrade for any other name is refused.
+  // The door's own routes use no websockets, so an upgrade for any other name is refused.
   app.server.on('upgrade', (req: http.IncomingMessage, socket: Socket, head: Buffer) => {
     // Node removes its own error listener before this event. Without one, a reset during
     // the lookup below throws, and the whole gateway stops. A socket that stays quiet
@@ -308,6 +309,71 @@ export function registerOwnerHostRouting(app: FastifyInstance, options: OwnerHos
         socket.destroy();
       });
   });
+}
+
+export interface OwnerHostRoutingOptions {
+  /** The node's own hash, such as `5cfb2ca8`. Another hash is never answered. */
+  ownHashDomain: string;
+  servicesDb: Pick<ServicesDb, 'getByName' | 'getByPublicHost'>;
+}
+
+// A failed lookup of a public name is logged at most this often, so a database outage does
+// not fill the log with one line for each request.
+const LOOKUP_FAILURE_LOG_INTERVAL_MS = 60 * 1000;
+
+/**
+ * True when the service is one that the owner may reach by name: on, and a `host` service.
+ *
+ * @complexity O(1)
+ */
+function _routableByName(row: Service | null): row is Service {
+  return row !== null && row.enabled && row.exposure === 'host';
+}
+
+/**
+ * Send each request for one of your own `host` services to that service, before the admin
+ * app sees it: at `<service>.<own hash>.idknet`, and at the public name stored with the
+ * service when you added it in the easy mode, such as `<service>.<duck>.duckdns.org`. Both
+ * names follow the same rules. A stored public name keeps working after a mode change or a
+ * new Duck DNS name, so an app keeps its name. Every other request goes on to the admin
+ * app. The table is read on each request, so a new service works with no restart. idk-net
+ * asks for no sign-in here: the app has its own, and the admin door is for your home
+ * network only. A failed lookup of a public name counts as no app, and is logged. Used by
+ * buildAdminApp.
+ *
+ * @complexity O(1) per request, plus one table lookup for a host that could be an app's name
+ */
+export function registerOwnerHostRouting(app: FastifyInstance, options: OwnerHostRoutingOptions): void {
+  let lastFailureLog = 0;
+  const lookupUpstream = async (service: string): Promise<string | null> => {
+    const row = await options.servicesDb.getByName(service);
+
+    return _routableByName(row) ? row.upstreamUrl : null;
+  };
+  const resolvePublicName = async (host: string | undefined): Promise<AppRouteTarget | null> => {
+    const candidate = publicNameCandidate(host);
+
+    if (!candidate) return null;
+
+    try {
+      const row = await options.servicesDb.getByPublicHost(candidate);
+
+      return _routableByName(row) ? { service: row.name, upstream: row.upstreamUrl } : null;
+    } catch (err) {
+      if (Date.now() - lastFailureLog >= LOOKUP_FAILURE_LOG_INTERVAL_MS) {
+        lastFailureLog = Date.now();
+        app.log.error({ err }, 'owner route: the lookup of a public name failed; the request goes to the admin app');
+      }
+
+      return null;
+    }
+  };
+
+  registerAppRouting(
+    app,
+    async (host) =>
+      (await resolveOwnerServiceTarget(host, options.ownHashDomain, lookupUpstream)) ?? (await resolvePublicName(host)),
+  );
 }
 
 // Implementation details exposed for unit testing

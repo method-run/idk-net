@@ -116,9 +116,27 @@ function createMockIdentityService(): IdentityService {
       return null;
     },
     async getLetsEncryptStatus() {
-      return { hasCert: false, names: [], notAfter: null, lastAttemptAt: null, lastError: null };
+      return {
+        hasCert: false,
+        names: [],
+        notAfter: null,
+        lastAttemptAt: null,
+        lastError: null,
+        wildcard: { names: [], notAfter: null, lastAttemptAt: null, lastError: null },
+      };
     },
     async saveLetsEncryptCert() {},
+    async getLetsEncryptWildcardCert() {
+      return null;
+    },
+    async saveLetsEncryptWildcardCert() {},
+    async recordLetsEncryptWildcardError() {},
+    async getPublicAppDomain() {
+      return null;
+    },
+    async getEasyModeConfig() {
+      return null;
+    },
     async clearLetsEncryptCert() {},
     async recordLetsEncryptError() {},
     async updateNickname() {},

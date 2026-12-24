@@ -20,7 +20,7 @@ import { primaryEndpoint } from './crypto/contact-card.js';
 import { startConnectivityLoop } from './identity/connectivity-loop.js';
 import { startCardDeliveryLoop, broadcastContactCard } from './identity/broadcast-card.js';
 import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
-import { createDoorCertificates } from './tls/door-certs.js';
+import { createDoorCertificates, type LetsEncryptDoorCert } from './tls/door-certs.js';
 import { buildEgressDoor } from './proxy/egress-door.js';
 import { inboundCallLimits } from './proxy/call-limits.js';
 import { createAppsCaFile } from './tls/apps-ca-file.js';
@@ -28,7 +28,7 @@ import { createCaOverlapSync } from './tls/ca-overlap.js';
 import { remindAboutCaOverlap } from './identity/ca-reminder.js';
 import { getCaReplacementStatus } from './identity/ca-status.js';
 import { MESSENGER_FRIEND_REFUSED_PATHS } from './services/friend-access.js';
-import { startRenewalLoop } from './tls/renewal.js';
+import { applyLetsEncryptCertificates, startRenewalLoop } from './tls/renewal.js';
 import { createServingCertRefresher } from './tls/serving-cert-refresh.js';
 import { createOwnerTunnelDb } from './db/owner-tunnel-db.js';
 import { createOwnerTunnelService } from './owner-tunnel/service.js';
@@ -214,11 +214,20 @@ async function main() {
     doorCerts.setNodeLeaf({ servername: nodeTls.servername, cert: nodeTls.certPem, key: nodeTls.keyPem });
   }
 
-  const storedLe = doorCerts ? await identityService.getLetsEncryptCert() : null;
+  // In the easy mode, the doors send the stored Let's Encrypt certificates: one for the
+  // Duck DNS names, and the wildcard for your apps' public names. The same step runs at each
+  // renewal trigger. A stored certificate that can not be read is logged and left off.
+  const letsEncryptConfig = doorCerts
+    ? {
+        identityService,
+        setLetsEncryptCert: (cert: LetsEncryptDoorCert | null) => doorCerts.setLetsEncrypt(cert),
+        setLetsEncryptWildcard: (cert: LetsEncryptDoorCert | null) => doorCerts.setLetsEncryptWildcard(cert),
+        notificationService,
+        log: bootLogger as any,
+      }
+    : null;
 
-  if (doorCerts && storedLe && (await identityService.getTrustMode()) === 'easy') {
-    doorCerts.setLetsEncrypt({ cert: storedLe.certPem, key: storedLe.keyPem, notAfter: storedLe.notAfter });
-  }
+  if (letsEncryptConfig) await applyLetsEncryptCertificates(letsEncryptConfig);
 
   // The admin name follows the LAN address, so each check asks the sidecar again. Without
   // a sidecar, the node uses the LAN address the owner put in IDK_CERT_EXTRA_SANS.
@@ -322,14 +331,8 @@ async function main() {
   };
   // The Let's Encrypt check runs at boot, once a day, and at once when Settings change the
   // trust mode or the Duck DNS name. In the private mode it only keeps Let's Encrypt off.
-  const renewalLoop = doorCerts
-    ? startRenewalLoop({
-        identityService,
-        setLetsEncryptCert: (cert) => doorCerts.setLetsEncrypt(cert),
-        notificationService,
-        log: bootLogger as any,
-      })
-    : null;
+  // Each check gets the certificate for the Duck DNS names, then the wildcard for the apps.
+  const renewalLoop = letsEncryptConfig ? startRenewalLoop(letsEncryptConfig) : null;
 
   // The WireGuard tunnel for your devices. The gateway keeps the device list and writes
   // the config; the wireguard container, in this network namespace, applies it.

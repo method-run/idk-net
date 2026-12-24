@@ -325,6 +325,7 @@ export async function startFederationRelay(options: { serviceName?: string } = {
         egress: 'peers',
         app: 'gotosocial',
         partOf: null,
+        publicHost: null,
         friendRefusedPaths: null,
         enabled: true,
         createdAt: new Date(),

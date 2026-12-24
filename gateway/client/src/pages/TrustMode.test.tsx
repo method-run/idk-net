@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TrustModeSection, LeaveEasyWarning, type TrustStatus } from './TrustMode.tsx';
@@ -74,6 +74,59 @@ test('in the easy way, the page shows when the certificate runs out, and the las
 
   expect(screen.getByText(/^Certificate for alice\.duckdns\.org, valid until /)).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('The last attempt failed: Duck DNS refused the TXT record');
+});
+
+describe("the certificate for your apps' public names", () => {
+  const show = (status: TrustStatus) =>
+    render(<TrustModeSection status={status} hasDuckdns onSaved={vi.fn()} location={AT_HOME} />);
+  const NONE = { names: [], notAfter: null, lastAttemptAt: null, lastError: null };
+
+  test('shows its name and end date', () => {
+    show({ ...EASY, wildcard: { ...NONE, names: ['*.alice.duckdns.org'], notAfter: '2999-03-01T00:00:00.000Z' } });
+
+    expect(
+      screen.getByText(/^Certificate for your apps' public names, \*\.alice\.duckdns\.org, valid until /),
+    ).toBeInTheDocument();
+  });
+
+  test('says it is on its way while the first certificate is ready', () => {
+    show({ ...EASY, wildcard: NONE });
+
+    expect(screen.getByText(/Getting the certificate for your apps' public names/)).toBeInTheDocument();
+  });
+
+  test('says it waits for the Duck DNS name when the first certificate is missing or failing', () => {
+    show({ ...EASY, hasCert: false, wildcard: NONE });
+
+    expect(screen.getByText(/get their certificate when your Duck DNS name has one/)).toBeInTheDocument();
+    expect(screen.queryByText(/after the one above/)).toBeNull();
+  });
+
+  test('with an error, shows the error and the last attempt, and no "getting" line', () => {
+    show({
+      ...EASY,
+      wildcard: { ...NONE, lastAttemptAt: '2026-12-01T03:00:00.000Z', lastError: 'Duck DNS said no.' },
+    });
+
+    expect(screen.queryByText(/Getting the certificate/)).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "The last attempt for your apps' public names failed: Duck DNS said no. The node tries again each day.",
+    );
+    expect(screen.getByText(/^Last attempt for your apps' public names:/)).toBeInTheDocument();
+  });
+
+  test('warns when it ran out', () => {
+    show({ ...EASY, wildcard: { ...NONE, names: ['*.alice.duckdns.org'], notAfter: '2020-01-01T00:00:00.000Z' } });
+
+    expect(screen.getByRole('alert')).toHaveTextContent("The certificate for your apps' public names ran out");
+    expect(screen.queryByText(/^Certificate for your apps' public names/)).toBeNull();
+  });
+
+  test('is not shown outside the easy mode', () => {
+    show({ ...EASY, wildcard: null });
+
+    expect(screen.queryByText(/your apps' public names/)).toBeNull();
+  });
 });
 
 test('while the certificate does not cover the admin name yet, the page says it is on its way', () => {

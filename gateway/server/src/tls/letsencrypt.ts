@@ -191,7 +191,11 @@ export function createDuckdnsDns01Solver(config: {
   // ACME asks for `<name>.duckdns.org`; the Duck DNS API takes `<name>`. Refuse any other
   // name, so a bad order can not make the node write records it was not asked to.
   const duckdnsName = (domain: string): string => {
-    const name = domain.toLowerCase().replace(/\.duckdns\.org$/, '');
+    // An order for a wildcard proves the name under it: `*.alice.duckdns.org` uses `alice`.
+    const name = domain
+      .toLowerCase()
+      .replace(/^\*\./, '')
+      .replace(/\.duckdns\.org$/, '');
 
     if (!config.hostnames.includes(name)) {
       throw new Error(`Not one of your Duck DNS names: ${domain}`);

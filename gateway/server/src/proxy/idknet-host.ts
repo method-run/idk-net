@@ -1,4 +1,5 @@
-// Shared .idknet Host-header parsing for both proxy directions.
+// Shared .idknet Host-header parsing for both proxy directions, and the check for a Host
+// that could be an app's public name.
 
 const IDKNET_SUFFIX = '.idknet';
 
@@ -121,4 +122,30 @@ export async function resolveOwnerServiceTarget(
   if (!upstream) return null;
 
   return { service: parsed.service, upstream };
+}
+
+// A public name has at least three labels, such as `social.alice.duckdns.org` or, later,
+// `social.example.com`.
+const PUBLIC_NAME_MIN_LABELS = 3;
+
+/**
+ * The host name from a Host header, when it could be an app's stored public name: lower
+ * case, no port, no trailing dot, not an `.idknet` name, not an IP address, and at least
+ * three labels. Null for every other Host, so most requests cost no table lookup. Used by
+ * the admin door's owner routing and the friends' door's refusal.
+ *
+ * @complexity O(n) where n is the length of the Host header
+ */
+export function publicNameCandidate(host: string | undefined): string | null {
+  if (!host || isIdknetName(host)) return null;
+
+  const hostOnly = _normalizeHostName(host);
+  const labels = hostOnly.split('.');
+
+  if (labels.length < PUBLIC_NAME_MIN_LABELS || labels.some((label) => label === '')) return null;
+
+  // An IPv4 address; an IPv6 address has no dots in this form.
+  if (labels.every((label) => /^\d+$/.test(label))) return null;
+
+  return hostOnly;
 }

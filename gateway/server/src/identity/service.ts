@@ -108,7 +108,8 @@ export interface IdentityDb {
         letsencryptNotAfter: Date | null;
         letsencryptLastAttemptAt: Date | null;
         letsencryptLastError: string | null;
-      } & Partial<PostQuantumIdentityRow>)
+      } & Partial<PostQuantumIdentityRow> &
+        Partial<LetsEncryptWildcardRow>)
     | null
   >;
   /** Store the node's ML-DSA-87 key and its node CA and leaf. Private keys come encrypted. */
@@ -174,6 +175,25 @@ export interface IdentityDb {
   }): Promise<void>;
   clearLetsEncryptCert(): Promise<void>;
   recordLetsEncryptError(data: { attemptedAt: Date; error: string }): Promise<void>;
+  /** Store the wildcard for the apps' public names, and clear its last error. */
+  setLetsEncryptWildcardCert(data: {
+    certPem: string;
+    keyEncrypted: string;
+    keyIv: string;
+    notAfter: Date;
+    attemptedAt: Date;
+  }): Promise<void>;
+  recordLetsEncryptWildcardError(data: { attemptedAt: Date; error: string }): Promise<void>;
+}
+
+/** The wildcard half of the Let's Encrypt columns: `*.<duck>.duckdns.org`, for the apps. */
+export interface LetsEncryptWildcardRow {
+  letsencryptWildcardCertPem: string | null;
+  letsencryptWildcardKeyEncrypted: string | null;
+  letsencryptWildcardKeyIv: string | null;
+  letsencryptWildcardNotAfter: Date | null;
+  letsencryptWildcardLastAttemptAt: Date | null;
+  letsencryptWildcardLastError: string | null;
 }
 
 /** The post-quantum half of the identity row: all set together, once. */
@@ -187,6 +207,14 @@ export interface PostQuantumIdentityRow {
   nodeLeafCertPem: string | null;
   nodeLeafKeyEncrypted: string | null;
   nodeLeafKeyIv: string | null;
+}
+
+/** What Settings shows about the wildcard for the apps' public names. No secrets. */
+export interface LetsEncryptWildcardStatus {
+  names: string[];
+  notAfter: Date | null;
+  lastAttemptAt: Date | null;
+  lastError: string | null;
 }
 
 export interface PublicIdentity {
@@ -345,11 +373,28 @@ export interface IdentityService {
     notAfter: Date | null;
     lastAttemptAt: Date | null;
     lastError: string | null;
+    /** The wildcard for your apps' public names. Null outside the easy mode. */
+    wildcard: LetsEncryptWildcardStatus | null;
   }>;
   /** Encrypt and persist a freshly-obtained Let's Encrypt cert. */
   saveLetsEncryptCert(data: { certPem: string; keyPem: string; accountKeyPem: string; notAfter: Date }): Promise<void>;
   clearLetsEncryptCert(): Promise<void>;
   recordLetsEncryptError(error: string): Promise<void>;
+  /** Decrypt and return the stored wildcard for `*.<duck>.duckdns.org`, or null. */
+  getLetsEncryptWildcardCert(): Promise<{ certPem: string; keyPem: string; notAfter: Date } | null>;
+  /** Encrypt and store a new wildcard. */
+  saveLetsEncryptWildcardCert(data: { certPem: string; keyPem: string; notAfter: Date }): Promise<void>;
+  recordLetsEncryptWildcardError(error: string): Promise<void>;
+  /**
+   * The name your apps' public names go under, such as `alice.duckdns.org`: in the easy
+   * mode with a Duck DNS name, or null. An app's public name is `<app>.<this name>`.
+   */
+  getPublicAppDomain(): Promise<string | null>;
+  /**
+   * The Duck DNS settings when the easy mode is on, or null. The one rule for "the easy
+   * mode is on", used by the renewal, the doors, boot, and new apps' public names.
+   */
+  getEasyModeConfig(): Promise<DuckdnsConfig | null>;
   updateNickname(nickname: string): Promise<void>;
   updateNodeUrl(nodeUrl: string): Promise<void>;
   /** Sign a node-to-node request with both node keys: Ed25519 and ML-DSA-87. */
@@ -383,6 +428,34 @@ function _dnsNames(certPem: string): string[] {
 }
 
 type IdentityRow = NonNullable<Awaited<ReturnType<IdentityDb['getIdentity']>>>;
+
+/**
+ * The one rule for "the easy mode is on": the trust mode is easy, and Duck DNS has a name
+ * and a token. Every check of the mode goes through it.
+ *
+ * @complexity O(1)
+ */
+function _isEasyMode(
+  row: Pick<IdentityRow, 'trustMode' | 'duckdnsHostname' | 'duckdnsTokenEncrypted' | 'duckdnsTokenIv'> | null,
+): row is IdentityRow & { duckdnsHostname: string; duckdnsTokenEncrypted: string; duckdnsTokenIv: string } {
+  return row?.trustMode === 'easy' && !!row.duckdnsHostname && !!row.duckdnsTokenEncrypted && !!row.duckdnsTokenIv;
+}
+
+/**
+ * The wildcard's status for Settings, only in the easy mode.
+ *
+ * @complexity O(s) where s is the number of names on the certificate
+ */
+function _wildcardStatus(row: IdentityRow): LetsEncryptWildcardStatus | null {
+  if (!_isEasyMode(row)) return null;
+
+  return {
+    names: row.letsencryptWildcardCertPem ? _dnsNames(row.letsencryptWildcardCertPem) : [],
+    notAfter: row.letsencryptWildcardNotAfter ?? null,
+    lastAttemptAt: row.letsencryptWildcardLastAttemptAt ?? null,
+    lastError: row.letsencryptWildcardLastError ?? null,
+  };
+}
 
 // The Duck DNS status the Settings page shows, with the admin name when one is set.
 function _duckdnsStatus(row: IdentityRow): DuckdnsStatus | null {
@@ -1065,7 +1138,14 @@ export function createIdentityService(options: {
       const row = await db.getIdentity();
 
       if (!row) {
-        return { hasCert: false, names: [], notAfter: null, lastAttemptAt: null, lastError: null };
+        return {
+          hasCert: false,
+          names: [],
+          notAfter: null,
+          lastAttemptAt: null,
+          lastError: null,
+          wildcard: null,
+        };
       }
 
       return {
@@ -1074,6 +1154,7 @@ export function createIdentityService(options: {
         notAfter: row.letsencryptNotAfter,
         lastAttemptAt: row.letsencryptLastAttemptAt,
         lastError: row.letsencryptLastError,
+        wildcard: _wildcardStatus(row),
       };
     },
 
@@ -1098,6 +1179,56 @@ export function createIdentityService(options: {
 
     async recordLetsEncryptError(error) {
       await db.recordLetsEncryptError({ attemptedAt: new Date(), error });
+    },
+
+    async getLetsEncryptWildcardCert() {
+      const row = await db.getIdentity();
+
+      if (
+        !row?.letsencryptWildcardCertPem ||
+        !row.letsencryptWildcardKeyEncrypted ||
+        !row.letsencryptWildcardKeyIv ||
+        !row.letsencryptWildcardNotAfter
+      ) {
+        return null;
+      }
+
+      const keyBytes = decryptPrivateKey(
+        { encrypted: row.letsencryptWildcardKeyEncrypted, iv: row.letsencryptWildcardKeyIv },
+        encryptionSecret,
+      );
+
+      return {
+        certPem: row.letsencryptWildcardCertPem,
+        keyPem: Buffer.from(keyBytes).toString('utf-8'),
+        notAfter: row.letsencryptWildcardNotAfter,
+      };
+    },
+
+    async saveLetsEncryptWildcardCert(data) {
+      const key = encryptPrivateKey(Buffer.from(data.keyPem, 'utf-8'), encryptionSecret);
+
+      await db.setLetsEncryptWildcardCert({
+        certPem: data.certPem,
+        keyEncrypted: key.encrypted,
+        keyIv: key.iv,
+        notAfter: data.notAfter,
+        attemptedAt: new Date(),
+      });
+    },
+
+    async recordLetsEncryptWildcardError(error) {
+      await db.recordLetsEncryptWildcardError({ attemptedAt: new Date(), error });
+    },
+
+    async getPublicAppDomain() {
+      const row = await db.getIdentity();
+
+      return _isEasyMode(row) ? `${row.duckdnsHostname.toLowerCase()}.duckdns.org` : null;
+    },
+
+    async getEasyModeConfig() {
+      return _isEasyMode(await db.getIdentity()) ? this.getDuckdnsConfig() : null;
     },
 
     async signRequest(method: string, path: string, body: string | Buffer | null) {

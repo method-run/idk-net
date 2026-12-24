@@ -2,7 +2,11 @@ import 'reflect-metadata'; // must load before @peculiar/x509 (tsyringe)
 import { describe, it, expect, vi } from 'vitest';
 import * as x509 from '@peculiar/x509';
 import { webcrypto } from 'node:crypto';
-import { needsRenewal, tryRenewOnce, _test } from './renewal.js';
+import { applyLetsEncryptCertificates, needsRenewal, startRenewalLoop, tryRenewOnce, _test } from './renewal.js';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { generateCa, signLeaf } from './custom-ca.js';
+import acme from 'acme-client';
 
 // Tests that actually go through the ACME flow do real RSA key generation;
 // default 5s timeout flakes under load.
@@ -113,6 +117,12 @@ function createMockIdentityService(opts: {
   result.service = {
     async getTrustMode() {
       return opts.trustMode ?? 'easy';
+    },
+    async getEasyModeConfig() {
+      return (opts.trustMode ?? 'easy') === 'easy' ? this.getDuckdnsConfig() : null;
+    },
+    async getLetsEncryptWildcardCert() {
+      return null;
     },
     async getDuckdnsConfig() {
       if (!opts.duckdnsHostname) return null;
@@ -270,10 +280,9 @@ describe('tryRenewOnce', () => {
     });
 
     expect(result.renewed).toBe(true);
-    // First the stored certificate (none here), then the new one.
-    expect(setLetsEncryptCert).toHaveBeenCalledTimes(2);
-    expect(setLetsEncryptCert.mock.calls[0][0]).toBeNull();
-    const cert = setLetsEncryptCert.mock.calls[1][0] as { cert: string; key: string; notAfter: Date };
+    // The order hands only the new certificate; the stored one reaches the doors before the queue.
+    expect(setLetsEncryptCert).toHaveBeenCalledOnce();
+    const cert = setLetsEncryptCert.mock.calls[0][0] as { cert: string; key: string; notAfter: Date };
     expect(cert.cert).toBe(certPem);
     expect(cert.key).toMatch(/-----BEGIN/);
     expect(cert.notAfter).toBeInstanceOf(Date);
@@ -314,16 +323,22 @@ describe('tryRenewOnce', () => {
     const setLetsEncryptCert = vi.fn();
     const calls: { email?: string }[] = [];
 
-    const result = await tryRenewOnce({
+    const setLetsEncryptWildcard = vi.fn();
+    const config = {
       identityService: mock.service,
       setLetsEncryptCert,
+      setLetsEncryptWildcard,
       log: SILENT_LOG,
       acmeClientFactory: fakeAcmeClientFactory(certPem, undefined, calls),
-    });
+    };
+
+    await applyLetsEncryptCertificates(config);
+    const result = await tryRenewOnce(config);
 
     expect(result.renewed).toBe(false);
     expect(calls).toHaveLength(0);
-    expect(setLetsEncryptCert).toHaveBeenCalledWith(null);
+    expect(setLetsEncryptCert).toHaveBeenCalledExactlyOnceWith(null);
+    expect(setLetsEncryptWildcard).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   it('in the easy trust mode, gives the doors the stored certificate at once, with no new request', async () => {
@@ -336,16 +351,19 @@ describe('tryRenewOnce', () => {
     const setLetsEncryptCert = vi.fn();
     const calls: { email?: string }[] = [];
 
-    const result = await tryRenewOnce({
+    const config = {
       identityService: mock.service,
       setLetsEncryptCert,
       log: SILENT_LOG,
       acmeClientFactory: fakeAcmeClientFactory(stored.certPem, undefined, calls),
-    });
+    };
+
+    await applyLetsEncryptCertificates(config);
+    const result = await tryRenewOnce(config);
 
     expect(result.renewed).toBe(false);
     expect(calls).toHaveLength(0);
-    expect(setLetsEncryptCert).toHaveBeenCalledWith({ cert: stored.certPem, key: stored.keyPem, notAfter });
+    expect(setLetsEncryptCert).toHaveBeenCalledExactlyOnceWith({ cert: stored.certPem, key: stored.keyPem, notAfter });
   });
 
   it("asks Let's Encrypt with no email address", async () => {
@@ -463,6 +481,7 @@ describe('the email and the webhook when renewal fails', () => {
       url: 'https://hooks.example.com/x',
       notAfter,
       error: expect.stringMatching(/Rate limited/),
+      certificate: 'duckdns_names',
     });
     expect(mock.webhookFires).toEqual([{ error: null }]);
     expect(mock.recordedError).toMatch(/Rate limited/);
@@ -504,5 +523,338 @@ describe('the email and the webhook when renewal fails', () => {
     expect(email.text).toContain('works until Thu, 21 Jan 2027 00:00:00 GMT, 20 days from now');
     expect(email.text).toContain('The error: Rate limited');
     expect(email.text).toContain('in Settings, under "Host"');
+  });
+
+  it("the email for the wildcard says that only your apps' public names are affected", () => {
+    const email = _test.failureEmail(
+      new Date('2027-01-21T00:00:00Z'),
+      'x',
+      new Date('2027-01-01T00:00:00Z'),
+      'app_names',
+    );
+
+    expect(email.subject).toBe(
+      "[idk-net] Your node could not renew the Let's Encrypt certificate for your apps' public names",
+    );
+    expect(email.text).toContain('Your admin page and your Duck DNS name are not affected');
+  });
+});
+
+describe("the wildcard for your apps' public names", () => {
+  const { runRenewalOrders } = _test;
+  const DAY = 86_400_000;
+  const WILDCARD = _test.wildcardName('mynode');
+
+  // An EC certificate from a stand-in public CA, for these names, as Let's Encrypt gives it.
+  async function ecCert(sans: string[]): Promise<{ certPem: string; keyPem: string }> {
+    const ca = await generateCa('public CA', 'P-384', false);
+    return signLeaf({ caCertPem: ca.certPem, caKeyPem: ca.keyPem, commonName: sans[0], sans });
+  }
+
+  interface MockOptions {
+    trustMode?: 'easy' | 'private';
+    /** Left out: a fresh first certificate. Null: none yet. */
+    first?: { certPem: string; keyPem: string; notAfter: Date } | null;
+    wildcardFor?: string;
+    wildcardDaysLeft?: number;
+    /** Reading the stored wildcard throws, as a key that does not decrypt. */
+    wildcardUnreadable?: boolean;
+  }
+
+  // An identity service in the easy mode, with a first certificate and maybe a wildcard.
+  async function wildcardMock(opts: MockOptions) {
+    let first =
+      opts.first === undefined
+        ? { ...(await ecCert(['mynode.duckdns.org'])), notAfter: new Date(Date.now() + 60 * DAY) }
+        : opts.first;
+    const stored = opts.wildcardFor ? await ecCert([opts.wildcardFor]) : null;
+    const state: {
+      trustMode: 'easy' | 'private';
+      saved?: { certPem: string; keyPem: string; notAfter: Date };
+      error?: string;
+    } = { trustMode: opts.trustMode ?? 'easy' };
+    const duckdns = { hostname: 'mynode', adminHostname: null, token: 't' };
+    const service = {
+      async getEasyModeConfig() {
+        return state.trustMode === 'easy' ? duckdns : null;
+      },
+      async getLetsEncryptCert() {
+        return first ? { ...first, accountKeyPem: 'FIRST_ACCOUNT_KEY' } : null;
+      },
+      async saveLetsEncryptCert(data: { certPem: string; keyPem: string; notAfter: Date }) {
+        first = data;
+      },
+      async recordLetsEncryptError() {},
+      async getLetsEncryptWildcardCert() {
+        if (opts.wildcardUnreadable) throw new Error('the key does not decrypt');
+
+        return stored ? { ...stored, notAfter: new Date(Date.now() + (opts.wildcardDaysLeft ?? 60) * DAY) } : null;
+      },
+      async saveLetsEncryptWildcardCert(data: { certPem: string; keyPem: string; notAfter: Date }) {
+        state.saved = data;
+      },
+      async recordLetsEncryptWildcardError(error: string) {
+        state.error = error;
+      },
+      async getLetsEncryptStatus() {
+        return { lastError: null, wildcard: { lastError: null } };
+      },
+      async getWebhookState() {
+        return { url: null };
+      },
+    } as unknown as IdentityService;
+
+    return { service, state };
+  }
+
+  interface Seen {
+    accountKey: string;
+    names: string;
+  }
+
+  // A fake ACME server. It records the account and the names, and runs the proof for each
+  // name with the name that the order holds, so a wildcard order passes `*.<duck>.duckdns.org`.
+  function recordingAcme(issued: (names: string[]) => string, seen: Seen[], hold?: () => Promise<void>) {
+    return (config: { accountKey: Buffer }): AcmeClient => ({
+      async auto(args) {
+        const names = acme.crypto.readCsrDomains(args.csr).altNames;
+        seen.push({ accountKey: config.accountKey.toString('utf-8'), names: names.join(',') });
+
+        for (const name of names) {
+          const authz = { identifier: { value: name } };
+          await args.challengeCreateFn(authz, {}, 'proof');
+          await hold?.();
+          await args.challengeRemoveFn(authz, {}, 'proof');
+        }
+
+        return issued(names);
+      },
+    });
+  }
+
+  // A stand-in for the Duck DNS update endpoint, with the real solver in front of it.
+  async function duckdnsStub(events: string[]) {
+    const server = createServer((req, res) => {
+      const query = new URL(`http://localhost${req.url}`).searchParams;
+      events.push(`${query.get('clear') === 'true' ? 'clear' : 'set'} ${query.get('domains')}`);
+      res.end('OK\n');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    return {
+      url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/update`,
+      close: () => new Promise((resolve) => server.close(resolve)),
+    };
+  }
+
+  const noopSolver = { setRecord: async () => {}, removeRecord: async () => {}, propagationDelayMs: 0 };
+
+  it("in the easy mode, orders *.<duck>.duckdns.org with the first certificate's account, stores it, and hands it to the doors", async () => {
+    const issued = await ecCert([WILDCARD]);
+    const { service, state } = await wildcardMock({});
+    const seen: Seen[] = [];
+    const setLetsEncryptWildcard = vi.fn();
+
+    await runRenewalOrders({
+      identityService: service,
+      setLetsEncryptWildcard,
+      log: SILENT_LOG,
+      acmeClientFactory: recordingAcme(() => issued.certPem, seen),
+      solverOverride: noopSolver,
+    });
+
+    expect(seen).toEqual([{ accountKey: 'FIRST_ACCOUNT_KEY', names: WILDCARD }]);
+    expect(state.saved?.certPem).toBe(issued.certPem);
+    expect(setLetsEncryptWildcard).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cert: issued.certPem }));
+  });
+
+  it('orders nothing while the stored wildcard is fresh', async () => {
+    const { service, state } = await wildcardMock({ wildcardFor: WILDCARD });
+    const seen: Seen[] = [];
+
+    await runRenewalOrders({
+      identityService: service,
+      log: SILENT_LOG,
+      acmeClientFactory: recordingAcme(() => '', seen),
+      solverOverride: noopSolver,
+    });
+
+    expect(seen).toEqual([]);
+    expect(state.saved).toBeUndefined();
+  });
+
+  it('renews a wildcard with under 30 days left, and one for an old Duck DNS name', async () => {
+    const issued = await ecCert([WILDCARD]);
+
+    for (const opts of [
+      { wildcardFor: WILDCARD, wildcardDaysLeft: 10 },
+      { wildcardFor: _test.wildcardName('oldname') },
+    ]) {
+      const { service, state } = await wildcardMock(opts);
+      const seen: Seen[] = [];
+
+      await runRenewalOrders({
+        identityService: service,
+        log: SILENT_LOG,
+        acmeClientFactory: recordingAcme(() => issued.certPem, seen),
+        solverOverride: noopSolver,
+      });
+
+      expect(seen).toHaveLength(1);
+      expect(state.saved?.certPem).toBe(issued.certPem);
+    }
+  });
+
+  it('skips the wildcard when the first order failed in the same check', async () => {
+    const { service, state } = await wildcardMock({ first: null });
+    const seen: Seen[] = [];
+
+    await runRenewalOrders({
+      identityService: service,
+      log: SILENT_LOG,
+      acmeClientFactory: () => ({
+        async auto(args) {
+          seen.push({ accountKey: '', names: acme.crypto.readCsrDomains(args.csr).altNames.join(',') });
+          throw new Error('Rate limited');
+        },
+      }),
+      solverOverride: noopSolver,
+    });
+
+    expect(seen.map((s) => s.names)).toEqual(['mynode.duckdns.org']);
+    expect(state.error).toBeUndefined();
+  });
+
+  it('stops an order that takes longer than the time limit, and records it', async () => {
+    const { service, state } = await wildcardMock({});
+
+    await runRenewalOrders({
+      identityService: service,
+      log: SILENT_LOG,
+      orderTimeLimitMs: 20,
+      acmeClientFactory: () => ({ auto: () => new Promise<string>(() => {}) }),
+      solverOverride: noopSolver,
+    });
+
+    expect(state.error).toMatch(/took longer than/);
+  });
+
+  it('does not hand a new wildcard to the doors when the owner left the easy mode during the order', async () => {
+    const issued = await ecCert([WILDCARD]);
+    const { service, state } = await wildcardMock({});
+    const setLetsEncryptWildcard = vi.fn();
+
+    await runRenewalOrders({
+      identityService: service,
+      setLetsEncryptWildcard,
+      log: SILENT_LOG,
+      acmeClientFactory: recordingAcme(
+        () => issued.certPem,
+        [],
+        async () => {
+          state.trustMode = 'private';
+        },
+      ),
+      solverOverride: noopSolver,
+    });
+
+    expect(state.saved?.certPem).toBe(issued.certPem);
+    expect(setLetsEncryptWildcard).not.toHaveBeenCalled();
+  });
+
+  it('applies the mode to both doors: the stored certificates in the easy mode, none outside it', async () => {
+    const easy = await wildcardMock({ wildcardFor: WILDCARD });
+    const setLetsEncryptCert = vi.fn();
+    const setLetsEncryptWildcard = vi.fn();
+
+    await applyLetsEncryptCertificates({
+      identityService: easy.service,
+      setLetsEncryptCert,
+      setLetsEncryptWildcard,
+      log: SILENT_LOG,
+    });
+
+    expect(setLetsEncryptCert).toHaveBeenCalledWith(expect.objectContaining({ notAfter: expect.any(Date) }));
+    expect(setLetsEncryptWildcard).toHaveBeenCalledWith(expect.objectContaining({ notAfter: expect.any(Date) }));
+
+    easy.state.trustMode = 'private';
+    await applyLetsEncryptCertificates({
+      identityService: easy.service,
+      setLetsEncryptCert,
+      setLetsEncryptWildcard,
+      log: SILENT_LOG,
+    });
+
+    expect(setLetsEncryptCert).toHaveBeenLastCalledWith(null);
+    expect(setLetsEncryptWildcard).toHaveBeenLastCalledWith(null);
+  });
+
+  it('a stored wildcard that can not be read is logged and left off; the first certificate still applies', async () => {
+    const { service } = await wildcardMock({ wildcardUnreadable: true });
+    const setLetsEncryptCert = vi.fn();
+    const setLetsEncryptWildcard = vi.fn();
+    const warn = vi.fn();
+
+    await applyLetsEncryptCertificates({
+      identityService: service,
+      setLetsEncryptCert,
+      setLetsEncryptWildcard,
+      log: { ...SILENT_LOG, warn },
+    });
+
+    expect(setLetsEncryptCert).toHaveBeenCalledWith(expect.objectContaining({ notAfter: expect.any(Date) }));
+    expect(setLetsEncryptWildcard).toHaveBeenCalledExactlyOnceWith(null);
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('runs the two orders one after the other through the real Duck DNS solver, so the TXT record never holds two proofs', async () => {
+    const first = await ecCert(['mynode.duckdns.org']);
+    const issued = await ecCert([WILDCARD]);
+    const events: string[] = [];
+    const duckdns = await duckdnsStub(events);
+    const { service, state } = await wildcardMock({ first: null });
+    const slow = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+    try {
+      await runRenewalOrders({
+        identityService: service,
+        log: SILENT_LOG,
+        duckdnsBaseUrl: duckdns.url,
+        acmeClientFactory: recordingAcme((names) => (names[0] === WILDCARD ? issued.certPem : first.certPem), [], slow),
+      });
+    } finally {
+      await duckdns.close();
+    }
+
+    // The solver took `*.mynode.duckdns.org` and wrote the proof on `mynode`.
+    expect(state.saved?.certPem).toBe(issued.certPem);
+    expect(events).toEqual(['set mynode', 'clear mynode', 'set mynode', 'clear mynode']);
+  });
+
+  it('runs checks one at a time, also when Settings start one while another runs, and applies the mode first', async () => {
+    let running = 0;
+    let most = 0;
+    let runs = 0;
+    const runOrders = async () => {
+      running++;
+      most = Math.max(most, running);
+      await new Promise((r) => setTimeout(r, 20));
+      running--;
+      runs++;
+    };
+    const { service } = await wildcardMock({ trustMode: 'private' });
+    const setLetsEncryptCert = vi.fn();
+    const loop = startRenewalLoop({ identityService: service, setLetsEncryptCert, log: SILENT_LOG, runOrders });
+
+    try {
+      await Promise.all([loop.triggerNow(), loop.triggerNow()]);
+    } finally {
+      loop.stop();
+    }
+
+    // The check at boot, and the two from Settings. Each applied the mode at once.
+    expect(runs).toBe(3);
+    expect(most).toBe(1);
+    expect(setLetsEncryptCert).toHaveBeenCalledTimes(3);
   });
 });

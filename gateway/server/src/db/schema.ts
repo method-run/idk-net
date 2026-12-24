@@ -90,6 +90,14 @@ export const nodeIdentity = pgTable('node_identity', {
   letsencryptNotAfter: timestamp('letsencrypt_not_after', { withTimezone: true }),
   letsencryptLastAttemptAt: timestamp('letsencrypt_last_attempt_at', { withTimezone: true }),
   letsencryptLastError: text('letsencrypt_last_error'),
+  // In the easy mode, the wildcard for `*.<duck>.duckdns.org`: each app's public name. It
+  // uses the account key above, and its key is encrypted at rest the same way.
+  letsencryptWildcardCertPem: text('letsencrypt_wildcard_cert_pem'),
+  letsencryptWildcardKeyEncrypted: text('letsencrypt_wildcard_key_encrypted'),
+  letsencryptWildcardKeyIv: text('letsencrypt_wildcard_key_iv'),
+  letsencryptWildcardNotAfter: timestamp('letsencrypt_wildcard_not_after', { withTimezone: true }),
+  letsencryptWildcardLastAttemptAt: timestamp('letsencrypt_wildcard_last_attempt_at', { withTimezone: true }),
+  letsencryptWildcardLastError: text('letsencrypt_wildcard_last_error'),
   // The post-quantum half of the node's identity. The ML-DSA-87 key signs beside the
   // Ed25519 key. The node CA (ML-DSA-87) signs a leaf for `node.<hash>.idknet`, which the doors
   // send only to friends' nodes. Private keys are encrypted at rest with the same AEAD.
@@ -175,6 +183,9 @@ export const services = pgTable('services', {
   // The first path segments that friends' nodes can not reach, such as 'auth' and 'api', when
   // the owner chose a list. Null: the default for the service's kind (services/friend-access.ts).
   friendRefusedPaths: jsonb('friend_refused_paths').$type<string[]>(),
+  // The app's public name, such as `social.alice.duckdns.org`, stored when you added it in
+  // the easy mode. Null: only `<name>.<hash>.idknet`. It stays when the mode changes.
+  publicHost: varchar('public_host', { length: 253 }).unique(),
   enabled: boolean('enabled').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });

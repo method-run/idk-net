@@ -108,6 +108,45 @@ test("a friend's node that asks for node.<hash>.idknet gets the node leaf, which
   expect(new X509Certificate(pinned).publicKey.asymmetricKeyType).toBe('ml-dsa-87');
 });
 
+test("an app's public name gets the wildcard; the Duck DNS name, deeper names, and other names do not", async () => {
+  const { caLeaf, le } = await makeCerts();
+  const publicCa = await generateCa('public CA');
+  const wildcard = await signLeaf({
+    caCertPem: publicCa.certPem,
+    caKeyPem: publicCa.keyPem,
+    commonName: `*.${DUCK_NAME}`,
+    sans: [`*.${DUCK_NAME}`],
+  });
+  const doors = createDoorCertificates(caLeaf);
+  doors.setLetsEncrypt({ ...le, notAfter: new Date(Date.now() + 60 * DAY_MS) });
+  doors.setLetsEncryptWildcard({
+    cert: wildcard.certPem,
+    key: wildcard.keyPem,
+    notAfter: new Date(Date.now() + 60 * DAY_MS),
+  });
+  const port = await listen(doors.httpsOptions('admin'));
+
+  expect(sameCert(await certFor(port, `guestbook.${DUCK_NAME}`), wildcard.certPem)).toBe(true);
+  expect(sameCert(await certFor(port, `SOCIAL.${DUCK_NAME.toUpperCase()}`), wildcard.certPem)).toBe(true);
+  // The Duck DNS name itself keeps the certificate it had.
+  expect(sameCert(await certFor(port, DUCK_NAME), le.cert)).toBe(true);
+  // One label only.
+  expect(sameCert(await certFor(port, `a.b.${DUCK_NAME}`), caLeaf.cert)).toBe(true);
+  expect(sameCert(await certFor(port, 'guestbook.bob.duckdns.org'), caLeaf.cert)).toBe(true);
+  expect(sameCert(await certFor(port, `guestbook.${HASH_NAME}`), caLeaf.cert)).toBe(true);
+  expect(sameCert(await certFor(port), caLeaf.cert)).toBe(true);
+
+  // Leaving the easy mode stops it; so does an end date in the past.
+  doors.setLetsEncryptWildcard(null);
+  expect(sameCert(await certFor(port, `guestbook.${DUCK_NAME}`), caLeaf.cert)).toBe(true);
+  doors.setLetsEncryptWildcard({
+    cert: wildcard.certPem,
+    key: wildcard.keyPem,
+    notAfter: new Date(Date.now() - DAY_MS),
+  });
+  expect(sameCert(await certFor(port, `guestbook.${DUCK_NAME}`), caLeaf.cert)).toBe(true);
+});
+
 test("an expired Let's Encrypt certificate is never sent", async () => {
   const { caLeaf, le } = await makeCerts();
   const doors = createDoorCertificates(caLeaf);

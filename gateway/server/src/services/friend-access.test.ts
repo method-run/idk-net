@@ -20,6 +20,7 @@ function row(name: string, fields: Pick<Service, 'exposure' | 'egress' | 'enable
     upstreamUrl: `http://app-${name}:8080`,
     app: null,
     partOf: null,
+    publicHost: null,
     friendRefusedPaths: ['api'],
     createdAt: new Date(),
     ...fields,

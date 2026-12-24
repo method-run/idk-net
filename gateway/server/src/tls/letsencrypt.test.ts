@@ -259,10 +259,14 @@ describe('createDuckdnsDns01Solver', () => {
     await solver.setRecord('mynode-admin.duckdns.org', 'a');
     await solver.removeRecord('mynode-admin.duckdns.org', 'a');
     await solver.setRecord('mynode.duckdns.org', 'b');
+    // A wildcard order proves the name under it.
+    await solver.setRecord('*.mynode.duckdns.org', 'w');
     await expect(solver.setRecord('someone-else.duckdns.org', 'c')).rejects.toThrow(/Not one of your Duck DNS names/);
+    await expect(solver.setRecord('*.someone-else.duckdns.org', 'c')).rejects.toThrow(/Not one of your Duck DNS names/);
+    await expect(solver.setRecord('x.mynode.duckdns.org', 'c')).rejects.toThrow(/Not one of your Duck DNS names/);
     server.close();
 
-    expect(domains).toEqual(['mynode-admin', 'mynode-admin', 'mynode']);
+    expect(domains).toEqual(['mynode-admin', 'mynode-admin', 'mynode', 'mynode']);
   });
 
   it('throws on Duck DNS KO from setRecord', async () => {

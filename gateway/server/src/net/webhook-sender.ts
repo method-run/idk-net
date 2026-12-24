@@ -27,7 +27,15 @@ export interface RenewalFailedPayload {
   not_after: string;
   error: string;
   failed_at: string;
+  /**
+   * Which certificate: `duckdns_names` (the Duck DNS name and the admin name) or
+   * `app_names` (the wildcard for your apps' public names).
+   */
+  certificate: RenewalCertificate;
 }
+
+/** Which Let's Encrypt certificate a renewal is for. */
+export type RenewalCertificate = 'duckdns_names' | 'app_names';
 
 export interface SendWebhookInput {
   url: string;
@@ -111,6 +119,8 @@ export interface SendRenewalFailedInput {
   url: string;
   notAfter: Date;
   error: string;
+  /** Left out: the certificate for the Duck DNS names. */
+  certificate?: RenewalCertificate;
   /** Injected for tests; defaults to now() in prod. */
   failedAt?: Date;
 }
@@ -138,6 +148,7 @@ export async function sendRenewalFailedWebhook(
     not_after: input.notAfter.toISOString(),
     error: input.error,
     failed_at: (input.failedAt ?? new Date()).toISOString(),
+    certificate: input.certificate ?? 'duckdns_names',
   };
 
   return _postWebhook(validation.url.toString(), payload, fetcher);

@@ -1,15 +1,16 @@
-import { test, expect, beforeAll, afterAll } from 'vitest';
+import { test, expect, beforeAll, afterAll, beforeEach, describe } from 'vitest';
 import http from 'node:http';
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerOwnerHostRouting, _test } from './owner-host.js';
 import { createMockServicesDb } from '../db/test-helpers.js';
-import type { Service } from '../db/services-db.js';
+import type { Service, ServicesDb } from '../db/services-db.js';
 
 const { ownerRequestHeaders, withoutSessionCookie, isOriginForm } = _test;
 
 const OWN_HASH = 'abcd1234';
+const DUCK = 'alice.duckdns.org';
 
 interface Seen {
   method?: string;
@@ -23,6 +24,8 @@ let appUrl: URL;
 let gateway: FastifyInstance;
 let gatewayPort: number;
 let lastSeen: Seen;
+// How many times the routing looked up a public name in the table.
+let publicHostReads = 0;
 
 function service(name: string, upstreamUrl: string, overrides: Partial<Service> = {}): Service {
   return {
@@ -34,10 +37,23 @@ function service(name: string, upstreamUrl: string, overrides: Partial<Service> 
     egress: 'none',
     app: 'gotosocial',
     partOf: null,
+    publicHost: null,
     friendRefusedPaths: null,
     enabled: true,
     createdAt: new Date(),
     ...overrides,
+  };
+}
+
+/** The services table, counting the lookups of a public name. */
+function countingPublicHostReads(db: ServicesDb): ServicesDb {
+  return {
+    ...db,
+    getByName: (name) => db.getByName(name),
+    getByPublicHost: (host) => {
+      publicHostReads++;
+      return db.getByPublicHost(host);
+    },
   };
 }
 
@@ -94,11 +110,17 @@ beforeAll(async () => {
   gateway = Fastify();
   registerOwnerHostRouting(gateway, {
     ownHashDomain: OWN_HASH,
-    servicesDb: createMockServicesDb([
-      service('social', appUrl.origin),
-      service('off', appUrl.origin, { enabled: false }),
-      service('guestbook', appUrl.origin, { exposure: 'path', app: null }),
-    ]),
+    servicesDb: countingPublicHostReads(
+      createMockServicesDb([
+        service('social', appUrl.origin, { publicHost: `social.${DUCK}` }),
+        // Added under an earlier Duck DNS name: it keeps that name.
+        service('photos', appUrl.origin, { publicHost: 'photos.oldname.duckdns.org' }),
+        // Added before the easy mode: only its .idknet name.
+        service('video', appUrl.origin),
+        service('off', appUrl.origin, { enabled: false, publicHost: `off.${DUCK}` }),
+        service('guestbook', appUrl.origin, { exposure: 'path', app: null, publicHost: `guestbook.${DUCK}` }),
+      ]),
+    ),
   });
   gateway.get('/*', async () => 'admin app');
   await gateway.listen({ port: 0, host: '127.0.0.1' });
@@ -153,6 +175,126 @@ test('sends every other name to the admin app', async () => {
 
     expect(res.body, host).toBe('admin app');
   }
+});
+
+describe("an app's stored public name", () => {
+  beforeEach(() => {
+    publicHostReads = 0;
+  });
+
+  test('routes to the app with the same rules as the .idknet name: Host kept, session cookie removed', async () => {
+    const res = await request(`social.${DUCK}`, {
+      path: '/api/v1/timelines/home',
+      headers: { cookie: 'idk_session=secret; app_session=xyz', 'x-peer-node': 'forged' },
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toBe('app:/api/v1/timelines/home');
+    expect(lastSeen.headers.host).toBe(`social.${DUCK}`);
+    expect(lastSeen.headers['x-forwarded-host']).toBe(`social.${DUCK}`);
+    expect(lastSeen.headers.cookie).toBe('app_session=xyz');
+    expect(lastSeen.headers['x-peer-node']).toBeUndefined();
+  });
+
+  test('reads any case, a port, and a trailing dot', async () => {
+    const res = await request('SOCIAL.ALICE.duckdns.org.:443');
+
+    expect(res.body).toBe('app:/');
+  });
+
+  test('an app keeps the name it got, after a new Duck DNS name or a mode change', async () => {
+    const res = await request('photos.oldname.duckdns.org');
+
+    expect(res.body).toBe('app:/');
+  });
+
+  test('sends the Duck DNS name, other names, names no app has, and apps that are off or not by name to the admin app', async () => {
+    for (const host of [
+      DUCK,
+      'alice-admin.duckdns.org',
+      `a.social.${DUCK}`,
+      'social.bob.duckdns.org',
+      `video.${DUCK}`,
+      `off.${DUCK}`,
+      `guestbook.${DUCK}`,
+    ]) {
+      const res = await request(host, { path: '/admin/' });
+
+      expect(res.body, host).toBe('admin app');
+    }
+  });
+
+  test('looks up only a Host that could be a public name', async () => {
+    await request('localhost:8444', { path: '/admin/' });
+    await request('192.168.4.35:8444', { path: '/admin/' });
+    await request(`social.${OWN_HASH}.idknet`);
+
+    expect(publicHostReads).toBe(0);
+  });
+
+  test('refuses a request target that is not a path', async () => {
+    const res = await request(`social.${DUCK}`, { path: 'http://other.example/' });
+
+    expect(res.status).toBe(400);
+  });
+
+  test('passes a websocket upgrade through', async () => {
+    const reply = await new Promise<string>((resolve, reject) => {
+      const socket = net.connect(gatewayPort, '127.0.0.1', () => {
+        socket.write(
+          `GET /api/v1/streaming HTTP/1.1\r\nHost: social.${DUCK}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n`,
+        );
+      });
+      let got = '';
+      socket.on('data', (d) => {
+        got += d.toString();
+
+        if (got.includes('\r\n\r\n') && !got.includes('echo:')) socket.write('ping');
+        if (got.includes('echo:ping')) {
+          socket.destroy();
+          resolve(got);
+        }
+      });
+      socket.on('error', reject);
+    });
+
+    expect(reply.startsWith('HTTP/1.1 101')).toBe(true);
+  });
+});
+
+test('a failed lookup of a public name goes to the admin app, with no 500, and logs once', async () => {
+  const broken = Fastify();
+  const errors: unknown[] = [];
+  broken.log.error = ((obj: unknown) => errors.push(obj)) as typeof broken.log.error;
+  registerOwnerHostRouting(broken, {
+    ownHashDomain: OWN_HASH,
+    servicesDb: {
+      getByName: async () => null,
+      getByPublicHost: async () => {
+        throw new Error('the database is down');
+      },
+    },
+  });
+  broken.get('/*', async () => 'admin app');
+  await broken.listen({ port: 0, host: '127.0.0.1' });
+  const port = (broken.server.address() as AddressInfo).port;
+  const get = () =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, headers: { host: `social.${DUCK}` } }, (r) => {
+          let body = '';
+          r.on('data', (c) => (body += c));
+          r.on('end', () => resolve({ status: r.statusCode ?? 0, body }));
+        })
+        .on('error', reject);
+    });
+
+  const first = await get();
+  await get();
+  await broken.close();
+
+  expect(first).toEqual({ status: 200, body: 'admin app' });
+  expect(errors).toHaveLength(1);
 });
 
 test('answers 502 with a short message when the app is not running', async () => {
@@ -273,6 +415,7 @@ test('a client that resets its socket during the service lookup does not stop th
         await new Promise<void>((r) => (releaseLookup = r));
         return service(name, appUrl.origin);
       },
+      getByPublicHost: async () => null,
     },
   });
   await slow.listen({ port: 0, host: '127.0.0.1' });
