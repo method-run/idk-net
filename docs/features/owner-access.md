@@ -234,7 +234,7 @@ Other ways to soften the cost:
 - [/] Tie the tunnel to your sign-ins (D15)
   - [x] Tie a password sign-in made through the tunnel to that device, so a revoke ends it and the cookie works nowhere else
   - [ ] Say why you are signed out when a sign-in made through the tunnel reaches the node some other way, such as on a Mac with the resolver file and the tunnel off
-  - [ ] Warn before you revoke the device that you are using, because it ends your own sign-in
+  - [x] Warn before you revoke the device that you are using, because it ends your own sign-in
   - [ ] Add a trusted device and its tunnel keys, and on an iPhone or iPad the CA, in one "Add a device" step in Settings
   - [ ] Install the app (PWA) from `<hash>.idknet` after the first setup at the LAN address, and open the admin page and services at `.idknet` names
   - [ ] Ask for the CA in Settings when you add the first app with its own `.idknet` name
