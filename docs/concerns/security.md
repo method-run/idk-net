@@ -65,7 +65,7 @@ Zoom in: [Gateway](../../gateway/README.md "gateway") · [Guestbook](../../servi
 
 ### Peer identity for services
 
-After the gateway checks a peer, it adds `x-peer-publickey` and `x-peer-nickname` headers. Services trust these headers because the gateway verified the peer first. Incoming `x-peer-*` headers are removed before auth runs, so a caller cannot spoof them. The details are on [Proxy](../../gateway/server/src/proxy/README.md "proxy").
+After the gateway checks a peer, it adds `x-peer-publickey` and `x-peer-nickname` headers. Services trust these headers because the gateway verified the peer first. Incoming `x-peer-*` headers are removed before auth runs, so a caller cannot spoof them. Only the gateway can reach the services that read these headers: they have no published ports, and only apps from this repository join their network, `idknet`. Every other app, such as GoToSocial, runs on the apps network and can not reach them. The details are on [Proxy](../../gateway/server/src/proxy/README.md "proxy").
 
 ### Doors
 
