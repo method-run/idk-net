@@ -102,7 +102,7 @@ test("adding a device gives its config once; the node keeps only the device's pu
   const { db, service, last } = setup();
   const { device, config } = await service.addDevice('Pixel');
 
-  expect(device).toMatchObject({ name: 'Pixel', address: '10.77.0.2', revokedAt: null, outdated: false });
+  expect(device).toMatchObject({ name: 'Pixel', address: '10.77.0.2', outdated: false });
   expect(device).not.toHaveProperty('publicKey');
   expect(field(config, 'Address')).toBe('10.77.0.2/32');
   expect(field(config, 'DNS')).toBe('10.77.0.1');
@@ -135,11 +135,9 @@ test('revoking a device takes it out of the node file, and frees its address', a
   expect(last().server).not.toContain(db._devices[0].publicKey);
   expect(last().server).toContain(db._devices[1].publicKey);
 
+  // A revoked device leaves the list.
   const status = await service.status();
-  expect(status.devices.map((d) => [d.name, d.revokedAt !== null])).toEqual([
-    ['Pixel', true],
-    ['iPad', false],
-  ]);
+  expect(status.devices.map((d) => d.name)).toEqual(['iPad']);
 
   // With every other address in use, the Pixel's address is free again.
   for (let host = 4; host <= 254; host++) await db.addDevice(row(host));
@@ -298,7 +296,6 @@ test('a device whose config names another address, port, or subnet is marked as 
     ['10.77.0.3', true],
     ['10.77.0.4', true],
     ['10.77.0.5', true],
-    ['10.77.0.6', false],
   ]);
 });
 

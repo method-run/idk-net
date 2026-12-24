@@ -28,7 +28,6 @@ interface TunnelDevice {
   name: string;
   address: string;
   createdAt: string;
-  revokedAt: string | null;
   /** True when the device's config names an old address, port, or subnet. */
   outdated?: boolean;
 }
@@ -51,6 +50,8 @@ export interface TunnelStatus {
   hashDomain: string | null;
   nodeKeyFingerprint: string | null;
   devices: TunnelDevice[];
+  /** The device you use now, when you came through the tunnel. */
+  thisDeviceId?: string | null;
 }
 
 /** A device you just added, with its config. The page shows it once. */
@@ -75,9 +76,18 @@ async function errorFor(res: Response, fallback: string): Promise<string> {
 }
 
 /**
+ * True when this is the device you use now: you came through its tunnel.
+ *
+ * @complexity O(1)
+ */
+function isThisDevice(device: TunnelDevice, status: TunnelStatus | null): boolean {
+  return Boolean(status?.thisDeviceId) && device.id === status?.thisDeviceId;
+}
+
+/**
  * The tunnel part of Settings. You add a device by name, and the node shows its WireGuard
  * config once, as a QR code and a `.conf` download. The steps say what to tap on each
- * platform. The list shows your devices, with Revoke.
+ * platform. The list shows your active devices, with Revoke, and marks the device you use now.
  *
  * @complexity O(n) in the number of devices, plus one network round trip for each action
  */
@@ -87,6 +97,8 @@ export function OwnerTunnel() {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<AddedDevice | null>(null);
   const [error, setError] = useState('');
+  // Set when you revoked the device you use now: the page can not reach the node any more.
+  const [revokedHere, setRevokedHere] = useState('');
   const nameInput = useRef<HTMLInputElement>(null);
 
   async function load() {
@@ -145,9 +157,12 @@ export function OwnerTunnel() {
   }
 
   async function revoke(device: TunnelDevice) {
-    const question =
-      `Revoke ${device.name}? It can no longer reach your node through the tunnel. ` +
-      'If you use it away from home now, you lose the admin page until you are home.';
+    const here = isThisDevice(device, status);
+    const question = here
+      ? `Revoke ${device.name}, the device you are using now? Its tunnel stops, and this page stops working here ` +
+        'at once. To use it again, add it again from another device or on your home network.'
+      : `Revoke ${device.name}? It can no longer reach your node through the tunnel. ` +
+        'If you use it away from home now, you lose the admin page until you are home.';
 
     if (!window.confirm(question)) return;
 
@@ -156,7 +171,18 @@ export function OwnerTunnel() {
     try {
       const res = await fetch(`/owner-tunnel/devices/${device.id}/revoke`, { method: 'POST' });
 
-      if (!res.ok) setError(await errorFor(res, MESSAGES.revoke));
+      if (!res.ok) {
+        setError(await errorFor(res, MESSAGES.revoke));
+      } else if (here) {
+        // This device can not reach the node now, so a reload would only fail. Take the row
+        // off the page, and say what happened.
+        setStatus((s) => (s ? { ...s, devices: s.devices.filter((d) => d.id !== device.id) } : s));
+        setRevokedHere(
+          `${device.name} is revoked. This page can not reach your node from here now. ` +
+            'To use this device again, add it again from another device or on your home network.',
+        );
+        return;
+      }
     } catch {
       setError(MESSAGES.revoke);
     }
@@ -232,6 +258,7 @@ export function OwnerTunnel() {
       )}
 
       {error && <p role="alert">{error}</p>}
+      {revokedHere && <p role="status">{revokedHere}</p>}
 
       {added && status && <AddedDeviceSteps added={added} status={status} onDone={done} />}
 
@@ -239,6 +266,7 @@ export function OwnerTunnel() {
         <DeviceList
           devices={status.devices}
           notApplying={status.running && !status.applying && !status.writeFailed}
+          thisDeviceId={status.thisDeviceId ?? null}
           onRevoke={(d) => void revoke(d)}
         />
       )}
@@ -405,18 +433,21 @@ function AddedDeviceSteps({ added, status, onDone }: { added: AddedDevice; statu
 }
 
 /**
- * Your devices on the tunnel, with Revoke for each active one. A revoked device stays in the
- * list, so you see what was added. A warning shows when the tunnel stopped applying changes.
+ * Your devices on the tunnel, with Revoke for each. A revoked device leaves the list. The
+ * device you use now says so, and a warning shows when the tunnel stopped applying changes.
  *
  * @complexity O(n) in the number of devices
  */
 function DeviceList({
   devices,
   notApplying,
+  thisDeviceId,
   onRevoke,
 }: {
   devices: TunnelDevice[];
   notApplying: boolean;
+  /** The device you use now, when you came through the tunnel. */
+  thisDeviceId: string | null;
   onRevoke(device: TunnelDevice): void;
 }) {
   return (
@@ -439,19 +470,27 @@ function DeviceList({
         <ul>
           {devices.map((d) => {
             const row = rowLabel('tunnel-device', d.id);
+            const revokeProps = row.control('revoke');
+            const here = d.id === thisDeviceId;
+            const hereId = `tunnel-device-this-${d.id}`;
 
             return (
               <li key={d.id}>
-                <strong id={row.nameId}>{d.name}</strong> — <code>{d.address}</code>{' '}
-                <small>
-                  (added {new Date(d.createdAt).toLocaleDateString()}
-                  {d.revokedAt && `, revoked ${new Date(d.revokedAt).toLocaleDateString()}`})
-                </small>{' '}
-                {!d.revokedAt && (
-                  <button type="button" {...row.control('revoke')} onClick={() => onRevoke(d)} style={TOUCH_TARGET}>
-                    Revoke
-                  </button>
-                )}
+                <strong id={row.nameId}>{d.name}</strong>
+                {here && <span id={hereId}> (this device)</span>} — <code>{d.address}</code>{' '}
+                <small>(added {new Date(d.createdAt).toLocaleDateString()})</small>{' '}
+                <button
+                  type="button"
+                  {...revokeProps}
+                  // A screen reader says "Revoke Pixel (this device)" on the device you use now.
+                  aria-labelledby={
+                    here ? `${revokeProps['aria-labelledby']} ${hereId}` : revokeProps['aria-labelledby']
+                  }
+                  onClick={() => onRevoke(d)}
+                  style={TOUCH_TARGET}
+                >
+                  Revoke
+                </button>
                 {d.outdated && <p>This device has the old address. Revoke it and add it again.</p>}
               </li>
             );

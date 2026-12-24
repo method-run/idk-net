@@ -32,6 +32,7 @@ const REVOKE_NOT_APPLIED = 'The revoke is not applied yet. The tunnel is off unt
 // The answer when the compose file gives the gateway no tunnel.
 const UNCONFIGURED_STATUS = {
   configured: false,
+  thisDeviceId: null,
   running: false,
   applying: false,
   writeFailed: false,
@@ -92,7 +93,8 @@ export async function registerOwnerTunnelRoutes(
 
     if (!ownerTunnel) return UNCONFIGURED_STATUS;
 
-    return { configured: true, ...(await ownerTunnel.status()) };
+    // The device you are using now, when you came through the tunnel, so the page can mark it.
+    return { configured: true, ...(await ownerTunnel.status()), thisDeviceId: request.tunnelDevice?.id ?? null };
   });
 
   app.post('/owner-tunnel/devices', async (request, reply) => {

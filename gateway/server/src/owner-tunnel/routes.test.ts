@@ -146,6 +146,7 @@ test('a node without the tunnel says so, and refuses to add a device', async () 
 
   expect((await app.inject({ method: 'GET', url: '/owner-tunnel', headers })).json()).toEqual({
     configured: false,
+    thisDeviceId: null,
     running: false,
     applying: false,
     writeFailed: false,
@@ -180,5 +181,32 @@ test('a revoke that the node can not write says that it is not applied yet, and 
     'The revoke is not applied yet. The tunnel is off until the node can write its settings.',
   );
   expect((await app.inject({ method: 'GET', url: '/owner-tunnel', headers })).json().writeFailed).toBe(true);
+  await app.close();
+});
+
+test('the status names the device you use now, when you came through the tunnel, and a revoked one leaves the list', async () => {
+  const service = tunnel();
+  const app = Fastify();
+  await app.register(cookie);
+  await app.register(jwt, { secret: JWT_SECRET });
+  let through: { id: string } | null = null;
+  app.addHook('onRequest', async (request) => {
+    request.tunnelDevice = through;
+  });
+  await registerOwnerTunnelRoutes(app, { ownerTunnel: service });
+  await app.ready();
+  const headers = { cookie: adminCookie(app) };
+  const pixel = (await service.addDevice('Pixel')).device;
+  const ipad = (await service.addDevice('iPad')).device;
+
+  expect((await app.inject({ method: 'GET', url: '/owner-tunnel', headers })).json().thisDeviceId).toBeNull();
+
+  through = { id: pixel.id };
+  expect((await app.inject({ method: 'GET', url: '/owner-tunnel', headers })).json().thisDeviceId).toBe(pixel.id);
+
+  await service.revokeDevice(ipad.id);
+  const list = (await app.inject({ method: 'GET', url: '/owner-tunnel', headers })).json();
+  expect(list.devices.map((d: { name: string }) => d.name)).toEqual(['Pixel']);
+
   await app.close();
 });

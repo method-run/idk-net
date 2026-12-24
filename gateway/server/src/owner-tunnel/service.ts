@@ -38,7 +38,6 @@ export interface OwnerTunnelDeviceView {
   name: string;
   address: string;
   createdAt: Date;
-  revokedAt: Date | null;
   /** True when the device's config names another address, port, or subnet than now. */
   outdated: boolean;
 }
@@ -302,8 +301,7 @@ export function createOwnerTunnelService(options: OwnerTunnelOptions): OwnerTunn
       name: device.name,
       address: device.address,
       createdAt: device.createdAt,
-      revokedAt: device.revokedAt,
-      outdated: !device.revokedAt && moved,
+      outdated: moved,
     };
   }
 
@@ -327,7 +325,8 @@ export function createOwnerTunnelService(options: OwnerTunnelOptions): OwnerTunn
         nodeAddress,
         hashDomain: ownHashDomain,
         nodeKeyFingerprint: key ? key.publicKey.slice(0, FINGERPRINT_LENGTH) : null,
-        devices: (await db.listDevices()).map((d) => toView(d, endpoint)),
+        // A revoked device leaves the list. The node keeps its row to pick free addresses.
+        devices: (await db.listDevices()).filter((d) => !d.revokedAt).map((d) => toView(d, endpoint)),
       };
     },
 
