@@ -1,6 +1,7 @@
 import { test, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import tls from 'node:tls';
+import http from 'node:http';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -152,6 +153,8 @@ function createMockIdentityDb(): IdentityDb {
     async setLetsEncryptCert() {},
     async clearLetsEncryptCert() {},
     async recordLetsEncryptError() {},
+    async setLetsEncryptWildcardCert() {},
+    async recordLetsEncryptWildcardError() {},
   };
 }
 
@@ -751,6 +754,105 @@ test.each<{ door: DoorKind; headers: Record<string, string>; session: boolean; u
     expect(upstreamCalls).toBe(before);
   },
 );
+
+// A `host` app called social, with the public name it got in the easy mode, or none.
+function doorWithPublicAppName(door: DoorKind, publicHost: string | null) {
+  const servicesDb = createMockServicesDb([
+    {
+      id: 'social',
+      name: 'social',
+      tier: 'managed',
+      // The owner route can not call a bracketed IPv6 host; the shared app may listen on [::1].
+      upstreamUrl: upstreamUrl.replace('[::1]', 'localhost'),
+      exposure: 'host',
+      egress: 'none',
+      app: 'gotosocial',
+      partOf: null,
+      publicHost,
+      friendRefusedPaths: null,
+      enabled: true,
+      createdAt: new Date(),
+    },
+  ]);
+
+  if (door === 'friends')
+    return buildPeerApp({ ...peerAppOptions(), logger: false, servicesDb, serviceMap: { guestbook: upstreamUrl } });
+
+  return buildAdminApp({
+    staticDir: sharedStaticDir,
+    jwtSecret: JWT_SECRET,
+    authDb: createMockDb(),
+    identityService: createIdentityService({ db: createMockIdentityDb(), encryptionSecret: JWT_SECRET }),
+    trustStoreDb: createMockTrustStoreDb(),
+    trustedDevicesDb: createMockTrustedDevicesDb(),
+    enrollCodesDb: createMockEnrollCodesDb(),
+    servicesDb,
+    serviceMap: {},
+    ownHashDomain: 'abcd1234',
+  });
+}
+
+/** One GET with a chosen Host. fetch sets its own Host, so this uses http.get. */
+function getWithHost(
+  port: number,
+  host: string,
+  path = '/',
+  cookie?: string,
+): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    http
+      .get({ host: '127.0.0.1', port, path, headers: { host, ...(cookie ? { cookie } : {}) } }, (res) => {
+        let text = '';
+        res.on('data', (chunk) => (text += chunk));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: text }));
+      })
+      .on('error', reject);
+  });
+}
+
+test.each<{ door: DoorKind; stored: string | null; reaches: boolean }>([
+  { door: 'admin', stored: 'social.alice.duckdns.org', reaches: true },
+  { door: 'admin', stored: null, reaches: false },
+  { door: 'friends', stored: 'social.alice.duckdns.org', reaches: false },
+])(
+  "the $door door: an app's public name (stored: $stored) reaches the app: $reaches",
+  async ({ door, stored, reaches }) => {
+    const app = doorWithPublicAppName(door, stored);
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const before = upstreamCalls;
+
+    try {
+      const { port } = app.server.address() as { port: number };
+      const { body } = await getWithHost(port, 'social.alice.duckdns.org');
+
+      if (reaches) expect(JSON.parse(body)).toEqual({ message: 'Hello from Guestbook' });
+      else expect(body).not.toContain('Hello from Guestbook');
+    } finally {
+      await app.close();
+    }
+
+    expect(upstreamCalls - before).toBe(reaches ? 1 : 0);
+  },
+);
+
+test("the friends' door path proxy refuses an app's public name, as it refuses .idknet names", async () => {
+  const app = doorWithPublicAppName('friends', 'social.alice.duckdns.org');
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const before = upstreamCalls;
+  const cookie = `idk_session=${app.jwt.sign({ username: 'owner' })}`;
+
+  try {
+    const { port } = app.server.address() as { port: number };
+
+    expect((await getWithHost(port, 'social.alice.duckdns.org', '/guestbook', cookie)).status).toBe(404);
+    // The Duck DNS name itself, as the road screen uses it, still works.
+    expect((await getWithHost(port, 'alice.duckdns.org', '/guestbook', cookie)).status).toBe(200);
+  } finally {
+    await app.close();
+  }
+
+  expect(upstreamCalls - before).toBe(1);
+});
 
 function tunnelAdminApp(caller: () => { onTunnel: boolean; device: { id: string } | null }) {
   return buildAdminApp({

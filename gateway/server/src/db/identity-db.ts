@@ -56,6 +56,12 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         letsencryptNotAfter: rows[0].letsencryptNotAfter,
         letsencryptLastAttemptAt: rows[0].letsencryptLastAttemptAt,
         letsencryptLastError: rows[0].letsencryptLastError,
+        letsencryptWildcardCertPem: rows[0].letsencryptWildcardCertPem,
+        letsencryptWildcardKeyEncrypted: rows[0].letsencryptWildcardKeyEncrypted,
+        letsencryptWildcardKeyIv: rows[0].letsencryptWildcardKeyIv,
+        letsencryptWildcardNotAfter: rows[0].letsencryptWildcardNotAfter,
+        letsencryptWildcardLastAttemptAt: rows[0].letsencryptWildcardLastAttemptAt,
+        letsencryptWildcardLastError: rows[0].letsencryptWildcardLastError,
         mldsaPublicKey: rows[0].mldsaPublicKey,
         mldsaPrivateKeyEncrypted: rows[0].mldsaPrivateKeyEncrypted,
         mldsaKeyIv: rows[0].mldsaKeyIv,
@@ -380,6 +386,38 @@ export function createIdentityDb(db: PostgresJsDatabase<typeof schema>): Identit
         .set({
           letsencryptLastAttemptAt: data.attemptedAt,
           letsencryptLastError: data.error,
+        })
+        .where(eq(nodeIdentity.id, rows[0].id));
+    },
+
+    async setLetsEncryptWildcardCert(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length === 0) return;
+
+      await db
+        .update(nodeIdentity)
+        .set({
+          letsencryptWildcardCertPem: data.certPem,
+          letsencryptWildcardKeyEncrypted: data.keyEncrypted,
+          letsencryptWildcardKeyIv: data.keyIv,
+          letsencryptWildcardNotAfter: data.notAfter,
+          letsencryptWildcardLastAttemptAt: data.attemptedAt,
+          letsencryptWildcardLastError: null,
+        })
+        .where(eq(nodeIdentity.id, rows[0].id));
+    },
+
+    async recordLetsEncryptWildcardError(data) {
+      const rows = await db.select({ id: nodeIdentity.id }).from(nodeIdentity).limit(1);
+
+      if (rows.length === 0) return;
+
+      await db
+        .update(nodeIdentity)
+        .set({
+          letsencryptWildcardLastAttemptAt: data.attemptedAt,
+          letsencryptWildcardLastError: data.error,
         })
         .where(eq(nodeIdentity.id, rows[0].id));
     },

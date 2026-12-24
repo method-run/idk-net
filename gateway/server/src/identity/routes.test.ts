@@ -241,6 +241,8 @@ function createMockDb(): IdentityDb {
         stored.letsencryptLastError = data.error;
       }
     },
+    async setLetsEncryptWildcardCert() {},
+    async recordLetsEncryptWildcardError() {},
   };
 }
 
@@ -1046,6 +1048,7 @@ test('GET /identity/letsencrypt gives the trust mode, the LAN IP, and the certif
     lastError: null,
     devicesWithoutCa: [],
     devicesOnDuckdns: [],
+    wildcard: null,
   });
 });
 

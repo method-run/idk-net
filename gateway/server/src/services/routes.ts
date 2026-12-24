@@ -60,6 +60,25 @@ function _withFriendAccess(service: Service, log?: FriendAccessLog): ServiceWith
   };
 }
 
+/**
+ * The public name a `host` service gets when you add it in the easy mode, such as
+ * `social.alice.duckdns.org`, or null: outside the easy mode, or for a service that is not
+ * reached by name. The name is stored once and never follows a later mode change.
+ *
+ * @complexity O(1) plus one read of the trust mode
+ */
+async function _publicHostFor(
+  name: string,
+  exposure: ServiceExposure | undefined,
+  setup: ServicesSetupContext,
+): Promise<string | null> {
+  if (exposure !== 'host' || !setup.getPublicAppDomain) return null;
+
+  const domain = await setup.getPublicAppDomain();
+
+  return domain ? `${name}.${domain}` : null;
+}
+
 /** Check a new service from the dashboard, and return either the clean row or the message to show. */
 function validateNew(body: unknown): { ok: true; value: Validated } | { ok: false; error: string } {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -166,7 +185,8 @@ export async function registerServicesAdminRoutes(
       }
 
       try {
-        const service = await servicesDb.create(validated.value);
+        const publicHost = await _publicHostFor(validated.value.name, validated.value.exposure, setup);
+        const service = await servicesDb.create({ ...validated.value, publicHost });
         return reply.status(201).send(service);
       } catch (err) {
         if (err instanceof ServiceNameTakenError) {
@@ -180,8 +200,13 @@ export async function registerServicesAdminRoutes(
     app.put('/services/:name', async (request, reply) => {
       const { name } = request.params as { name: string };
       const b = (request.body ?? {}) as Record<string, unknown>;
-      const updates: { upstreamUrl?: string; exposure?: ServiceExposure; egress?: ServiceEgress; enabled?: boolean } =
-        {};
+      const updates: {
+        upstreamUrl?: string;
+        exposure?: ServiceExposure;
+        egress?: ServiceEgress;
+        enabled?: boolean;
+        publicHost?: string;
+      } = {};
 
       if (b.upstreamUrl !== undefined) {
         if (typeof b.upstreamUrl !== 'string' || !isValidUpstream(b.upstreamUrl)) {
@@ -221,6 +246,15 @@ export async function registerServicesAdminRoutes(
 
       if (Object.keys(updates).length === 0) {
         return reply.status(400).send({ error: 'No updatable fields provided' });
+      }
+
+      // A service that becomes reachable by name in the easy mode gets its public name now,
+      // once. A service that has one keeps it.
+      if (updates.exposure === 'host') {
+        const existing = await servicesDb.getByName(name);
+        const publicHost = existing?.publicHost ? null : await _publicHostFor(name, 'host', setup);
+
+        if (publicHost) updates.publicHost = publicHost;
       }
 
       const service = await servicesDb.update(name, updates);

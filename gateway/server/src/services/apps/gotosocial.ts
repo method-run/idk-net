@@ -45,6 +45,12 @@ export interface ServicesSetupContext {
   /** The node's home address, for the hosts command. */
   lanIp: string | null;
   apps?: AppsNetwork;
+  /**
+   * The name your apps' public names go under in the easy mode, such as
+   * `alice.duckdns.org`, or null. A `host` app you add in the easy mode keeps
+   * `<name>.<this name>` as its public name.
+   */
+  getPublicAppDomain?: () => Promise<string | null>;
 }
 
 /** Everything the setup page shows for one GoToSocial app. */

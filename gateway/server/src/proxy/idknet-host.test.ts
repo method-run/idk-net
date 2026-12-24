@@ -3,6 +3,7 @@ import {
   isIdknetName,
   nodeLeafName,
   parseIdknetHost,
+  publicNameCandidate,
   resolveOwnerServiceTarget,
   serviceHostName,
 } from './idknet-host.js';
@@ -84,4 +85,17 @@ test('builds a service name that parses back to the same service and hash', () =
   expect(serviceHostName('social', 'abcd1234')).toBe('social.abcd1234.idknet');
   expect(parseIdknetHost(serviceHostName('social', 'abcd1234'))).toEqual({ hashDomain: 'abcd1234', service: 'social' });
   expect(nodeLeafName('abcd1234')).toBe('node.abcd1234.idknet');
+});
+
+test("tells which Host could be an app's public name, so other requests need no lookup", () => {
+  expect(publicNameCandidate('Social.Alice.DuckDNS.org.:443')).toBe('social.alice.duckdns.org');
+  expect(publicNameCandidate('alice.duckdns.org')).toBe('alice.duckdns.org');
+  expect(publicNameCandidate('social.example.com')).toBe('social.example.com');
+  expect(publicNameCandidate('localhost:8444')).toBeNull();
+  expect(publicNameCandidate('example.com')).toBeNull();
+  expect(publicNameCandidate('192.168.4.35:443')).toBeNull();
+  expect(publicNameCandidate('[::1]:8444')).toBeNull();
+  expect(publicNameCandidate('social.abcd1234.idknet')).toBeNull();
+  expect(publicNameCandidate('a..b.c')).toBeNull();
+  expect(publicNameCandidate(undefined)).toBeNull();
 });

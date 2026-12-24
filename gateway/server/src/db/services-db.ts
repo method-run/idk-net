@@ -32,6 +32,11 @@ export interface Service {
    * (services/friend-access.ts), which also checks its shape.
    */
   friendRefusedPaths: string[] | null;
+  /**
+   * The app's public name, such as `social.alice.duckdns.org`, stored when you added it in
+   * the easy mode. Null: the app has only its `.idknet` name. It never changes by itself.
+   */
+  publicHost: string | null;
   enabled: boolean;
   createdAt: Date;
 }
@@ -46,6 +51,8 @@ export interface NewService {
   partOf?: string | null;
   /** Null or left out: the default for the service's kind. */
   friendRefusedPaths?: string[] | null;
+  /** The app's public name, in lower case. Left out: none. */
+  publicHost?: string | null;
 }
 
 /** The fields that update() may change. */
@@ -63,6 +70,8 @@ export interface ServicesDb {
   list(): Promise<Service[]>;
   listEnabled(): Promise<Service[]>;
   getByName(name: string): Promise<Service | null>;
+  /** The service whose stored public name is this host name (lower case, no port), or null. */
+  getByPublicHost(host: string): Promise<Service | null>;
   create(data: NewService): Promise<Service>;
   update(name: string, data: ServiceUpdate): Promise<Service | null>;
   remove(name: string): Promise<boolean>;
@@ -111,6 +120,7 @@ function _toRow(d: NewService): typeof services.$inferInsert {
     app: d.app ?? null,
     partOf: d.partOf ?? null,
     friendRefusedPaths: _storedFriendRefusedPaths(d.friendRefusedPaths),
+    publicHost: d.publicHost ?? null,
   };
 }
 
@@ -125,6 +135,11 @@ function _toUpdate(data: ServiceUpdate): ServiceUpdate {
   return { ...data, friendRefusedPaths: _storedFriendRefusedPaths(data.friendRefusedPaths) };
 }
 
+/**
+ * A table row as a Service.
+ *
+ * @complexity O(1)
+ */
 function toService(r: typeof services.$inferSelect): Service {
   return {
     id: r.id,
@@ -136,6 +151,7 @@ function toService(r: typeof services.$inferSelect): Service {
     app: r.app,
     partOf: r.partOf,
     friendRefusedPaths: r.friendRefusedPaths,
+    publicHost: r.publicHost,
     enabled: r.enabled,
     createdAt: r.createdAt,
   };
@@ -159,6 +175,11 @@ export function createServicesDb(db: PostgresJsDatabase<typeof schema>): Service
 
     async getByName(name) {
       const rows = await db.select().from(services).where(eq(services.name, name)).limit(1);
+      return rows[0] ? toService(rows[0]) : null;
+    },
+
+    async getByPublicHost(host) {
+      const rows = await db.select().from(services).where(eq(services.publicHost, host)).limit(1);
       return rows[0] ? toService(rows[0]) : null;
     },
 

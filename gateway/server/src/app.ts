@@ -1,4 +1,5 @@
 import Fastify, {
+  type FastifyBaseLogger,
   type FastifyError,
   type FastifyInstance,
   type FastifyReply,
@@ -33,7 +34,7 @@ import { registerInboundRouter } from './proxy/inbound.js';
 import type { CallLimits } from './proxy/call-limits.js';
 import { friendServiceLookup } from './services/friend-access.js';
 import { registerOwnerHostRouting } from './proxy/owner-host.js';
-import { isIdknetName } from './proxy/idknet-host.js';
+import { isIdknetName, publicNameCandidate } from './proxy/idknet-host.js';
 import { PEER_HEADER_PREFIX } from './proxy/relay.js';
 import { DOOR_TLS_OPTIONS } from './tls/policy.js';
 import type { DoorSniCallback } from './tls/door-certs.js';
@@ -175,9 +176,15 @@ function registerServiceProxies(
      * `.idknet` names for you.
      */
     refuseIdknetHosts?: boolean;
+    /**
+     * True when the Host is one of your apps' public names, such as
+     * `social.alice.duckdns.org`. Set on the peer door, which answers 404 to such a Host
+     * for the same reason as `.idknet` names.
+     */
+    isPublicAppName?: (host: string | undefined) => Promise<boolean>;
   } = {},
 ): void {
-  const { refuseIdknetHosts = false } = options;
+  const { refuseIdknetHosts = false, isPublicAppName } = options;
 
   for (const [name, upstream] of Object.entries(serviceMap)) {
     app.register(async function serviceProxy(app) {
@@ -194,6 +201,14 @@ function registerServiceProxies(
             return reply.status(404).send({ error: 'Not found' });
           }
 
+          if (isPublicAppName && (await isPublicAppName(request.headers.host))) {
+            request.log.debug(
+              { host: request.headers.host },
+              "service proxy: an app's public name refused on the peer door",
+            );
+            return reply.status(404).send({ error: 'Not found' });
+          }
+
           if (hasFriendSignature(request)) {
             request.log.info({ service: name }, "service proxy: a friend's signature refused");
             return reply.status(403).send({ error: 'Friends use the app name', reason: 'use <service>.<hash>.idknet' });
@@ -205,6 +220,30 @@ function registerServiceProxies(
       });
     });
   }
+}
+
+/**
+ * A check for the peer door: is this Host one of your apps' stored public names? A failed
+ * lookup counts as yes, so the door refuses the name, and is logged. Used by buildPeerApp.
+ *
+ * @complexity O(1) plus one table lookup for a host that could be an app's name
+ */
+function publicAppNameCheck(
+  servicesDb: Pick<ServicesDb, 'getByPublicHost'>,
+  log: FastifyBaseLogger,
+): (host: string | undefined) => Promise<boolean> {
+  return async (host) => {
+    const candidate = publicNameCandidate(host);
+
+    if (!candidate) return false;
+
+    try {
+      return (await servicesDb.getByPublicHost(candidate)) !== null;
+    } catch (err) {
+      log.error({ err }, "service proxy: the lookup of an app's public name failed; the name is refused");
+      return true;
+    }
+  };
 }
 
 /**
@@ -298,7 +337,10 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
     });
   });
 
-  registerServiceProxies(app, options.serviceMap, options.trustedDevicesDb, { refuseIdknetHosts: true });
+  registerServiceProxies(app, options.serviceMap, options.trustedDevicesDb, {
+    refuseIdknetHosts: true,
+    isPublicAppName: publicAppNameCheck(options.servicesDb, app.log),
+  });
 
   // The start page. A service visit with no session, or a refused one, is sent here.
   app.get('/', async (_request, reply) => reply.type('text/html').send(PUBLIC_DOOR_START_PAGE));
@@ -394,8 +436,8 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
     ? Fastify({ https: { ...DOOR_TLS_OPTIONS, ...options.https } })
     : Fastify();
 
-  // Your own apps by name come first: a request for `<service>.<hash>.idknet` never
-  // reaches the admin app.
+  // Your own apps by name come first: a request for `<service>.<hash>.idknet`, or for an
+  // app's stored public name such as `<service>.<duck>.duckdns.org`, never reaches the admin app.
   if (options.ownHashDomain) {
     registerOwnerHostRouting(app, { ownHashDomain: options.ownHashDomain, servicesDb: options.servicesDb });
   }
@@ -484,6 +526,7 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
       ownHashDomain: options.ownHashDomain,
       lanIp: options.lanIp ?? null,
       apps: options.apps,
+      getPublicAppDomain: () => options.identityService.getPublicAppDomain(),
     });
   });
 

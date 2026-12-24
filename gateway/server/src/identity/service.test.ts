@@ -52,6 +52,12 @@ interface StoredIdentity {
   mldsaPublicKey?: string | null;
   nodeCaCertPem?: string | null;
   nodeLeafCertPem?: string | null;
+  letsencryptWildcardCertPem?: string | null;
+  letsencryptWildcardKeyEncrypted?: string | null;
+  letsencryptWildcardKeyIv?: string | null;
+  letsencryptWildcardNotAfter?: Date | null;
+  letsencryptWildcardLastAttemptAt?: Date | null;
+  letsencryptWildcardLastError?: string | null;
 }
 
 function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
@@ -248,6 +254,22 @@ function createMockDb(): IdentityDb & { _stored: any; _ca: any } {
     async setLetsEncryptCert() {},
     async clearLetsEncryptCert() {},
     async recordLetsEncryptError() {},
+    async setLetsEncryptWildcardCert(data) {
+      if (stored) {
+        stored.letsencryptWildcardCertPem = data.certPem;
+        stored.letsencryptWildcardKeyEncrypted = data.keyEncrypted;
+        stored.letsencryptWildcardKeyIv = data.keyIv;
+        stored.letsencryptWildcardNotAfter = data.notAfter;
+        stored.letsencryptWildcardLastAttemptAt = data.attemptedAt;
+        stored.letsencryptWildcardLastError = null;
+      }
+    },
+    async recordLetsEncryptWildcardError(data) {
+      if (stored) {
+        stored.letsencryptWildcardLastAttemptAt = data.attemptedAt;
+        stored.letsencryptWildcardLastError = data.error;
+      }
+    },
   };
 }
 
@@ -1020,6 +1042,64 @@ test("the Let's Encrypt status lists the names the stored certificate covers", a
   mockDb._stored!.letsencryptCertPem = leaf.certPem;
 
   expect((await service.getLetsEncryptStatus()).names).toEqual(['mynode.duckdns.org', 'mynode-admin.duckdns.org']);
+});
+
+test("the wildcard for the apps' public names is stored with its key encrypted, and Settings sees its names and error", async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+  const ca = await generateCa('test');
+  const wildcard = await signLeaf({
+    caCertPem: ca.certPem,
+    caKeyPem: ca.keyPem,
+    commonName: '*.mynode.duckdns.org',
+    sans: ['*.mynode.duckdns.org'],
+  });
+  const notAfter = new Date(Date.now() + 60 * 86_400_000);
+
+  expect(await service.getLetsEncryptWildcardCert()).toBeNull();
+
+  await service.recordLetsEncryptWildcardError('Duck DNS said no');
+  // Settings shows the wildcard only in the easy mode.
+  expect((await service.getLetsEncryptStatus()).wildcard).toBeNull();
+  await service.setDuckdnsConfig({ hostname: 'mynode', token: 'abc-123' });
+  await service.setTrustMode('easy');
+  expect((await service.getLetsEncryptStatus()).wildcard?.lastError).toBe('Duck DNS said no');
+
+  await service.saveLetsEncryptWildcardCert({ certPem: wildcard.certPem, keyPem: wildcard.keyPem, notAfter });
+
+  expect(mockDb._stored!.letsencryptWildcardKeyEncrypted).not.toContain('PRIVATE KEY');
+  expect(await service.getLetsEncryptWildcardCert()).toEqual({
+    certPem: wildcard.certPem,
+    keyPem: wildcard.keyPem,
+    notAfter,
+  });
+  expect((await service.getLetsEncryptStatus()).wildcard).toMatchObject({
+    names: ['*.mynode.duckdns.org'],
+    notAfter,
+    lastError: null,
+  });
+});
+
+test("one rule for the easy mode: the apps' public names go under the Duck DNS name in the easy mode only", async () => {
+  const service = createIdentityService({ db: mockDb, encryptionSecret: TEST_SECRET });
+  await service.ensureIdentity();
+
+  expect(await service.getPublicAppDomain()).toBeNull();
+
+  await service.setDuckdnsConfig({ hostname: 'MyNode', token: 'abc-123' });
+  expect(await service.getPublicAppDomain()).toBeNull();
+
+  await service.setTrustMode('easy');
+  expect(await service.getPublicAppDomain()).toBe('mynode.duckdns.org');
+  expect((await service.getEasyModeConfig())?.token).toBe('abc-123');
+
+  await service.setTrustMode('private');
+  expect(await service.getPublicAppDomain()).toBeNull();
+  expect(await service.getEasyModeConfig()).toBeNull();
+
+  await service.setTrustMode('easy');
+  await service.clearDuckdnsConfig();
+  expect(await service.getPublicAppDomain()).toBeNull();
 });
 
 test("signFriendLeaf signs a certificate for exactly the friend's names, with the current CA", async () => {

@@ -214,7 +214,19 @@ describe('sendRenewalFailedWebhook', () => {
       not_after: '2027-01-21T00:00:00.000Z',
       error: 'Rate limited',
       failed_at: '2026-05-27T12:00:00.000Z',
+      certificate: 'duckdns_names',
     });
+  });
+
+  it("says when the certificate that failed is the one for your apps' public names", async () => {
+    const fetcher = vi.fn<WebhookFetcher>(async () => ({ ok: true, status: 200, statusText: 'OK' }));
+
+    await sendRenewalFailedWebhook(
+      { url: 'https://example.com/hook', notAfter: new Date(), error: 'x', certificate: 'app_names' },
+      fetcher,
+    );
+
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).certificate).toBe('app_names');
   });
 
   it('refuses an unsafe URL before any network traffic', async () => {

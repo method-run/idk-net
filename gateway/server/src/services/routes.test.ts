@@ -22,6 +22,7 @@ function guestbook(): Service {
     egress: 'none',
     app: null,
     partOf: null,
+    publicHost: null,
     friendRefusedPaths: [],
     enabled: true,
     createdAt: new Date(),
@@ -299,4 +300,62 @@ test('PUT /services/:name refuses to reach a name that ends with a hyphen by nam
   });
   await app.close();
   expect(res.statusCode).toBe(400);
+});
+
+test('in the easy mode, a host service you add keeps <name>.<duck>.duckdns.org as its public name; a path service gets none', async () => {
+  const setup = { lanIp: null, getPublicAppDomain: async () => 'alice.duckdns.org' };
+  const { app, servicesDb } = await buildTestApp([], setup);
+  const add = (name: string, exposure: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/services',
+      cookies: authCookie(app),
+      payload: { name, tier: 'byo', upstreamUrl: 'http://app:8080', exposure },
+    });
+
+  const social = await add('social', 'host');
+  await add('notes', 'path');
+  const list = await app.inject({ method: 'GET', url: '/services', cookies: authCookie(app) });
+  await app.close();
+
+  expect(social.json().publicHost).toBe('social.alice.duckdns.org');
+  expect((await servicesDb.getByName('notes'))?.publicHost).toBeNull();
+  // The Services page sees the public name.
+  expect(list.json().find((s: Service) => s.name === 'social').publicHost).toBe('social.alice.duckdns.org');
+});
+
+test('in the private mode, a host service you add has no public name', async () => {
+  const { app } = await buildTestApp([], { lanIp: null, getPublicAppDomain: async () => null });
+  const res = await app.inject({
+    method: 'POST',
+    url: '/services',
+    cookies: authCookie(app),
+    payload: { name: 'social', tier: 'byo', upstreamUrl: 'http://app:8080', exposure: 'host' },
+  });
+  await app.close();
+
+  expect(res.json().publicHost).toBeNull();
+});
+
+test('a service that becomes reachable by name in the easy mode gets its public name once, and keeps it', async () => {
+  let domain: string | null = 'alice.duckdns.org';
+  const { app, servicesDb } = await buildTestApp([guestbook()], {
+    lanIp: null,
+    getPublicAppDomain: async () => domain,
+  });
+  const put = (exposure: string) =>
+    app.inject({ method: 'PUT', url: '/services/guestbook', cookies: authCookie(app), payload: { exposure } });
+
+  await put('host');
+  expect((await servicesDb.getByName('guestbook'))?.publicHost).toBe('guestbook.alice.duckdns.org');
+
+  // A new Duck DNS name, or the private mode, does not move it.
+  domain = 'newname.duckdns.org';
+  await put('path');
+  await put('host');
+  domain = null;
+  await put('host');
+  await app.close();
+
+  expect((await servicesDb.getByName('guestbook'))?.publicHost).toBe('guestbook.alice.duckdns.org');
 });

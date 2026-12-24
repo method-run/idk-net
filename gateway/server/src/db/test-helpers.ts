@@ -219,6 +219,9 @@ export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _serv
     async getByName(name) {
       return rows.find((s) => s.name === name) ?? null;
     },
+    async getByPublicHost(host) {
+      return rows.find((s) => s.publicHost === host) ?? null;
+    },
     async create(data) {
       const service: Service = {
         id: crypto.randomUUID(),
@@ -230,6 +233,7 @@ export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _serv
         app: data.app ?? null,
         partOf: data.partOf ?? null,
         friendRefusedPaths: data.friendRefusedPaths ? normalizeFriendRefusedPaths(data.friendRefusedPaths) : null,
+        publicHost: data.publicHost ?? null,
         enabled: true,
         createdAt: new Date(),
       };
@@ -245,6 +249,7 @@ export function createMockServicesDb(seed: Service[] = []): ServicesDb & { _serv
       if (data.upstreamUrl !== undefined) service.upstreamUrl = data.upstreamUrl;
       if (data.exposure !== undefined) service.exposure = data.exposure;
       if (data.egress !== undefined) service.egress = data.egress;
+      if (data.publicHost !== undefined) service.publicHost = data.publicHost;
 
       if (data.friendRefusedPaths !== undefined) {
         service.friendRefusedPaths = data.friendRefusedPaths

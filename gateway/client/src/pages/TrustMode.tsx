@@ -19,6 +19,62 @@ export interface TrustStatus {
   devicesWithoutCa?: string[];
   /** The trusted devices whose road screen last signed in at a Duck DNS name. */
   devicesOnDuckdns?: string[];
+  /** The certificate for your apps' public names, `*.<duck>.duckdns.org`. Null outside the easy mode. */
+  wildcard?: {
+    names: string[];
+    notAfter: string | null;
+    lastAttemptAt: string | null;
+    lastError: string | null;
+  } | null;
+}
+
+/**
+ * The certificate for your apps' public names, `*.<duck>.duckdns.org`: its name and end
+ * date, or why it is not there yet, and the last attempt and error. The node gets it after
+ * the certificate for your Duck DNS name, and tries again each day. Shown in the easy mode only.
+ *
+ * @complexity O(n) for n names on the certificate
+ */
+function AppNamesCertificate({ status, now = new Date() }: { status: TrustStatus; now?: Date }) {
+  const wildcard = status.wildcard;
+
+  if (!wildcard) return null;
+
+  const notAfter = wildcard.notAfter ? new Date(wildcard.notAfter) : null;
+  const hasCert = notAfter !== null && wildcard.names.length > 0;
+  const expired = hasCert && notAfter <= now;
+  const firstReady = status.hasCert && !status.lastError;
+  let line: string | null = null;
+
+  if (hasCert && !expired) {
+    line = `Certificate for your apps' public names, ${wildcard.names.join(' and ')}, valid until ${notAfter.toLocaleDateString()}.`;
+  } else if (!hasCert && !wildcard.lastError) {
+    line = firstReady
+      ? "Getting the certificate for your apps' public names. This takes a minute or two."
+      : "Your apps' public names get their certificate when your Duck DNS name has one.";
+  }
+
+  return (
+    <>
+      {line && <p>{line}</p>}
+      {expired && (
+        <p role="alert">
+          The certificate for your apps' public names ran out on {notAfter.toLocaleDateString()}. Browsers show a
+          warning on your apps' public names until the node renews it.
+        </p>
+      )}
+      {wildcard.lastAttemptAt && (
+        <p>
+          <small>Last attempt for your apps' public names: {new Date(wildcard.lastAttemptAt).toLocaleString()}</small>
+        </p>
+      )}
+      {wildcard.lastError && (
+        <p role="alert">
+          The last attempt for your apps' public names failed: {wildcard.lastError} The node tries again each day.
+        </p>
+      )}
+    </>
+  );
 }
 
 /** Where this page is open. A prop, so tests can set it. */
@@ -374,6 +430,7 @@ export function TrustModeSection(props: {
             </p>
           )}
           {status.lastError && <p role="alert">The last attempt failed: {status.lastError}</p>}
+          <AppNamesCertificate status={status} />
         </>
       )}
     </section>

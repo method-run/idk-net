@@ -91,9 +91,16 @@ test('sendBuffered stops the upstream call when the caller leaves', async () => 
     upstreamClosed = resolve;
   });
 
-  // An upstream that never answers, and tells when its caller hangs up.
+  let upstreamGotRequest: () => void = () => {};
+  const gotRequest = new Promise<void>((resolve) => {
+    upstreamGotRequest = resolve;
+  });
+
+  // An upstream that never answers, and tells when it has the request and when its caller
+  // hangs up.
   const server = http.createServer((req) => {
     req.socket.on('close', () => upstreamClosed());
+    upstreamGotRequest();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 
@@ -107,7 +114,9 @@ test('sendBuffered stops the upstream call when the caller leaves', async () => 
     signal: controller.signal,
   });
 
-  setTimeout(() => controller.abort(), 50);
+  // Leave only after the upstream has the request. A fixed wait raced it under load: the
+  // caller left first, the upstream never saw a request, and the test waited until its time-out.
+  void gotRequest.then(() => controller.abort());
 
   try {
     await expect(pending).rejects.toThrow(/caller left/);

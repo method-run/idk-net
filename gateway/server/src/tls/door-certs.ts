@@ -2,7 +2,9 @@
 // that asks for no name (a browser on an IP address) gets it. A friend's node asks for
 // `node.<hash>.idknet`, and gets the node leaf (ML-DSA-87), which chains to the node CA in this
 // node's card. A caller that asks for a name on the Let's Encrypt certificate (a browser
-// on the Duck DNS name) gets that one, so it needs no CA installed.
+// on the Duck DNS name) gets that one, so it needs no CA installed. In the easy mode, a
+// caller that asks for an app's public name (`<app>.<duck>.duckdns.org`) gets the Let's
+// Encrypt wildcard for `*.<duck>.duckdns.org`.
 //
 // Both doors share one set, so a renewed Let's Encrypt certificate or a re-signed
 // personal-CA certificate reaches both at once, with no restart. New connections get the
@@ -49,6 +51,8 @@ export interface DoorCertificates {
   setNodeLeaf(cert: NodeLeafDoorCert): void;
   /** Send this Let's Encrypt certificate to callers that ask for one of its names. Null stops it. */
   setLetsEncrypt(cert: LetsEncryptDoorCert | null): void;
+  /** Send this Let's Encrypt wildcard to callers that ask for an app's public name. Null stops it. */
+  setLetsEncryptWildcard(cert: LetsEncryptDoorCert | null): void;
   /** Swap the default, the personal-CA certificate, on every running door. The name check stays. */
   setDefault(cert: DoorCert): void;
   /** Register a running door, so setDefault and setOverlapChain reach it. */
@@ -65,14 +69,42 @@ interface LetsEncryptContext {
 }
 
 /**
+ * A Let's Encrypt certificate ready for the name check, or null.
+ *
+ * @complexity O(1) plus one certificate parse
+ */
+function _letsEncryptContext(cert: LetsEncryptDoorCert | null): LetsEncryptContext | null {
+  return cert
+    ? {
+        x509: new X509Certificate(cert.cert),
+        notAfter: cert.notAfter,
+        // A context picked by name gets the door rules too.
+        context: createSecureContext({ ...DOOR_TLS_OPTIONS, cert: cert.cert, key: cert.key }),
+      }
+    : null;
+}
+
+/**
+ * Tell if a certificate that has not run out covers the name. A wildcard covers one label
+ * only: `*.alice.duckdns.org` covers `social.alice.duckdns.org`, not `alice.duckdns.org`
+ * and not `a.b.alice.duckdns.org`.
+ *
+ * @complexity O(s) where s is the number of names on the certificate
+ */
+function _covers(le: LetsEncryptContext | null, servername: string): le is LetsEncryptContext {
+  return le !== null && le.notAfter.getTime() > Date.now() && le.x509.checkHost(servername) !== undefined;
+}
+
+/**
  * Hold the certificates for both doors, and pick one per call by the name the caller asks for.
  * Used by the entry point to build the doors, and by the Let's Encrypt renewal loop.
  *
- * @complexity O(1) per call, plus one name check against the Let's Encrypt certificate
+ * @complexity O(1) per call, plus up to two name checks against the Let's Encrypt certificates
  */
 export function createDoorCertificates(initialDefault: DoorCert): DoorCertificates {
   let defaultCert = initialDefault;
   let letsEncrypt: LetsEncryptContext | null = null;
+  let letsEncryptWildcard: LetsEncryptContext | null = null;
   let nodeLeaf: { servername: string; context: SecureContext } | null = null;
   let overlapChain: string | null = null;
   const doors: { server: DoorServer; kind: DoorKind }[] = [];
@@ -98,11 +130,13 @@ export function createDoorCertificates(initialDefault: DoorCert): DoorCertificat
       return;
     }
 
-    const le = letsEncrypt;
-
-    if (le && le.notAfter.getTime() > Date.now() && le.x509.checkHost(servername) !== undefined) {
-      callback(null, le.context);
-      return;
+    // The certificate for the Duck DNS name and the admin name comes first, so those names
+    // keep the certificate they had before the wildcard.
+    for (const le of [letsEncrypt, letsEncryptWildcard]) {
+      if (_covers(le, servername)) {
+        callback(null, le.context);
+        return;
+      }
     }
 
     // No context: the door sends its default, the personal-CA certificate.
@@ -130,14 +164,11 @@ export function createDoorCertificates(initialDefault: DoorCert): DoorCertificat
     },
 
     setLetsEncrypt(cert) {
-      letsEncrypt = cert
-        ? {
-            x509: new X509Certificate(cert.cert),
-            notAfter: cert.notAfter,
-            // A context picked by name gets the door rules too.
-            context: createSecureContext({ ...DOOR_TLS_OPTIONS, cert: cert.cert, key: cert.key }),
-          }
-        : null;
+      letsEncrypt = _letsEncryptContext(cert);
+    },
+
+    setLetsEncryptWildcard(cert) {
+      letsEncryptWildcard = _letsEncryptContext(cert);
     },
 
     setDefault(cert) {
