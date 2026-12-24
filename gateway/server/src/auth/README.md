@@ -72,6 +72,17 @@ Passwords are hashed with argon2id ([password.ts](password.ts)). The session is 
 - `requireSession` redirects to `/` on failure (for browser pages); `requireSessionJson` returns 401 (for API routes).
 - `createSessionMiddleware` is used on service prefix routes ([Proxy](../proxy/README.md "proxy")). It requires your live session: a password session, or a trusted device that is still enrolled. Without it, it redirects to `/`. Before it runs, the proxy answers 403 to a call with a friend's signature header. A friend's node reaches an app by name, through the inbound router.
 
+### A sign-in through the tunnel
+
+When you sign in with the password through the owner tunnel, the session names the tunnel device (a `tunnelDeviceId` claim). The admin door names the active tunnel device behind each request from the socket's two addresses, never from a header ([tunnel-access.ts](tunnel-access.ts)). A connection to the node's tunnel address from an active device's tunnel address comes from that device: WireGuard drops a packet whose source does not match its key, and the tunnel's firewall drops a packet to the node's tunnel address that does not come in on the tunnel. `authenticateSession` accepts a session with the claim only from that device. So:
+
+- A revoke ends the session at once, because each request looks the device up again.
+- The cookie does not work through another device's tunnel, on the home network, or on the friends' door.
+- A sign-in on the home network has no claim, and works on the tunnel too.
+- A sign-in through the tunnel from an address with no active device gets 403: a device that you just revoked, before the tunnel drops it, or a lookup that failed. So every password cookie made on the tunnel is tied to a device.
+
+The tunnel alone signs in nothing. The password still does, and the trusted devices still sign in the road screen. (An earlier plan signed a device in by its tunnel address alone. A review showed that this signs in every app on the device, not only its browser, so D15 dropped it.)
+
 ### Open endpoints
 
 These need no session: `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, the admin dashboard files under `/admin/`, `GET /identity`, the signed `/peer-rpc/*` routes, and the `/internal/*` routes on the peer listener (guarded by caller address). Everything else on the admin listener needs a session. Service routes on both listeners take only your session. A friend's node reaches an app by name, through the inbound router.
