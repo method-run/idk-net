@@ -19,7 +19,7 @@ tags: [system/services/upnp-sidecar, feature/connect/network-connectivity/upnp-s
 
 # UPnP sidecar
 
-Friends' nodes reach yours on port 8443. Your devices reach the [Owner tunnel](../../gateway/server/src/owner-tunnel/README.md "owner-tunnel") on UDP port 51820. Most home routers block both ports until you forward them. If your router supports UPnP, this helper forwards both for you and keeps the forwards active. It never forwards the admin door's ports, 8444 and 443.
+Friends' nodes reach yours on port 8443. Your devices reach the [Owner tunnel](../../gateway/server/src/owner-tunnel/README.md "owner-tunnel") on UDP port 51820. Most home routers block both ports until you forward them. If your router supports UPnP, this helper forwards both for you and keeps the forwards active. It never forwards the admin door's ports, 8444 and 443. This holds in the private mode. In the easy mode, the planned public apps door needs port 443 forwarded to its own internal port, never to the admin door (D16 on [Owner access](../../docs/features/owner-access.md "owner-access")).
 
 The helper is optional. You can also forward the port by hand in your router settings.
 
