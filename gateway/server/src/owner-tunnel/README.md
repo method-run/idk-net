@@ -65,6 +65,8 @@ The gateway writes each file to a temporary name and renames it, so a reader nev
 
 When the gateway restarts, it gets a new network namespace. Compose starts the `wireguard` container again with it (`depends_on` with `restart: true`). If Docker restarts the gateway on its own, the script sees that the gateway's network links are gone, and stops. Docker then starts it again in the new namespace.
 
+**When you rebuild the gateway, rebuild the tunnel with it.** `docker compose up -d gateway` makes a new gateway container, and the `wireguard` container then stops and stays stopped: Compose restarts it only when it is in the same command. So run `docker compose up -d gateway wireguard`. On Docker Desktop for Mac, also check that the computer listens on the tunnel's UDP port: `lsof -nP -iUDP:51820` must show `com.docker`. A test saw `docker ps` list the port while nothing listened on it, so no device could connect. `docker compose up -d --force-recreate gateway wireguard` fixed it.
+
 ### The firewall
 
 | From the tunnel to the node's tunnel address | Result |
