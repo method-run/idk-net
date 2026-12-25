@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
@@ -255,4 +255,34 @@ test('turning GoToSocial on turns its web client on too', async () => {
 
   const puts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT');
   expect(puts.map(([, init]) => JSON.parse(init.body))).toEqual([{ enabled: true }, { enabled: true }]);
+});
+
+test('you can add an app reached by its own name, and the form says which name it gets', async () => {
+  fetchMock.mockResolvedValueOnce(res([]));
+  fetchMock.mockResolvedValueOnce(res({ ...social, id: 'svc-7', name: 'notes' }, true, 201));
+  fetchMock.mockResolvedValueOnce(res([]));
+  render(<Services />);
+  await screen.findByText('No services yet.');
+
+  await userEvent.type(screen.getByLabelText('Name'), 'notes');
+  await userEvent.type(screen.getByLabelText('Address inside your network'), 'http://notes:8080');
+  await userEvent.selectOptions(screen.getByLabelText('Reach it at'), 'A name of its own');
+  expect(screen.getByLabelText('Reach it at')).toHaveAccessibleDescription(/In the easy way/);
+  expect(screen.getByText(/In the easy way, it opens at its name under your Duck DNS name/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  const [, init] = fetchMock.mock.calls[1];
+  expect(JSON.parse(init.body)).toMatchObject({ name: 'notes', exposure: 'host' });
+});
+
+test('an app with a public name shows it, and opens at it', async () => {
+  fetchMock.mockResolvedValueOnce(res([{ ...social, app: null, publicHost: 'social.alice.duckdns.org' }]));
+  fetchMock.mockResolvedValueOnce(res(setupInfo));
+  render(<Services />);
+  expect(await screen.findByRole('link', { name: 'Open social' })).toHaveAttribute(
+    'href',
+    'https://social.alice.duckdns.org/',
+  );
+  expect(screen.getByText('Public name: social.alice.duckdns.org')).toBeInTheDocument();
 });

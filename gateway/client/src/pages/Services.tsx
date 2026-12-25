@@ -25,6 +25,8 @@ interface Service {
   /** From the node: the first path segments that friends' nodes can not reach, such as `api`. */
   friendRefusedPaths?: string[];
   enabled: boolean;
+  /** From the node: the app's public name in the easy way, such as `notes.alice.duckdns.org`, or null. */
+  publicHost?: string | null;
   createdAt: string;
 }
 
@@ -259,6 +261,11 @@ export function Services() {
                   {!s.enabled && <small>(off)</small>}
                   <br />
                   <code>{s.upstreamUrl}</code>{' '}
+                  {s.publicHost && (
+                    <>
+                      <small>Public name: {s.publicHost}</small>{' '}
+                    </>
+                  )}
                   {s.enabled && s.exposure === 'path' && (
                     <a
                       href={`/${s.name}/`}
@@ -269,9 +276,10 @@ export function Services() {
                       Open
                     </a>
                   )}
-                  {s.enabled && s.exposure === 'host' && setupInfo?.hashDomain && (
+                  {s.enabled && s.exposure === 'host' && setupInfo && (s.publicHost || setupInfo.hashDomain) && (
                     <a
-                      href={appsUrl(serviceHost(s.name, setupInfo.hashDomain), setupInfo.appsPort)}
+                      // The apps port: until the public apps door exists, a public name answers only at home.
+                      href={appsUrl(s.publicHost ?? serviceHost(s.name, setupInfo.hashDomain!), setupInfo.appsPort)}
                       target="_blank"
                       rel="noopener noreferrer"
                       {...serviceRow(s).control('open')}
@@ -349,10 +357,20 @@ export function Services() {
                 id="svc-exposure"
                 value={exposure}
                 onChange={(e) => setExposure(e.target.value as ServiceExposure)}
+                aria-describedby={exposure === 'host' ? 'svc-exposure-note' : undefined}
               >
                 <option value="path">A path (/name/)</option>
                 <option value="dedicated-port">A port of its own</option>
+                <option value="host">A name of its own</option>
               </select>
+              {exposure === 'host' && (
+                <p id="svc-exposure-note">
+                  <small>
+                    In the private way, the app opens at its name under your node&apos;s .idknet name. In the easy way,
+                    it opens at its name under your Duck DNS name. The app keeps that name.
+                  </small>
+                </p>
+              )}
             </div>
             <p>
               <button type="submit">Add</button>
