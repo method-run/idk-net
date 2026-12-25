@@ -160,8 +160,9 @@ The public address has two parts. The first part leads to your home: a Duck DNS 
   - [x] Show Your friends, Waiting, and Blocked on the Friends page, each with a line that says what the list means ([Peers.tsx](../../gateway/client/src/pages/Peers.tsx))
   - [x] Say "Sign in", "Public address", "Alerts", and "Node name" on each page
   - [x] Write each error and each question in plain words
-- [x] Lay out the service pages as steps
+- [/] Lay out the service pages as steps
   - [x] Show your services first, then "Add a service", with the form for an app that you already run closed ([Services.tsx](../../gateway/client/src/pages/Services.tsx))
+  - [ ] Say what to do when the browser keeps another node's data for the same address, such as an old test node, instead of "Can not reach your node"
   - [x] Number the steps to set up GoToSocial, and keep back up, restore, and remove closed ([GoToSocialSetup.tsx](../../gateway/client/src/pages/GoToSocialSetup.tsx))
 - [x] Ask "Before you leave the easy way" in a modal dialog ([TrustMode.tsx](../../gateway/client/src/pages/TrustMode.tsx))
 - [x] Say which row a button acts on, for a screen reader, in one way on the dashboard and the road screen ([row-label.ts](../../gateway/client/src/lib/row-label.ts))
