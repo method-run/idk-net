@@ -65,7 +65,7 @@ The name rules live in [names.ts](names.ts), so the generic routes and the app r
 | `dedicated-port` | Yes                 | Yes. Cookies are scoped to the host, not the port. | Third-party apps that need the root path, such as [Federated apps (Mastodon-style social)](../../../../docs/features/mastodon.md "mastodon") |
 | `host`           | No: needs the name  | Not used: the app has its own sign-in              | Apps that need the root path and their own name, such as GoToSocial at `<name>.<hash>.idknet`, on the admin door at port 443                |
 
-Your devices reach a `host` service on the admin door. Friends' nodes reach it on the friends' door only when it has egress `peers`, such as GoToSocial; a web client, such as Phanpy, is for you only. The `/<name>/` path proxy does not reach it. The [Proxy](../proxy/README.md "proxy") page says how the door routes it. Host subdomains under Duck DNS are a design idea only. The host-only cookie does not reach a subdomain.
+Your devices reach a `host` service on the admin door. Friends' nodes reach it on the friends' door only when it has egress `peers`, such as GoToSocial; a web client, such as Phanpy, is for you only. The `/<name>/` path proxy does not reach it. On the Services page, "A name of its own" adds one. In the easy mode it gets a public name, and the list shows it. The [Proxy](../proxy/README.md "proxy") page says how the door routes it. Host subdomains under Duck DNS are a design idea only. The host-only cookie does not reach a subdomain.
 
 </details>
 

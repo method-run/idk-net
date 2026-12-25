@@ -268,6 +268,7 @@ Other ways to soften the cost:
   - [x] Get a Let's Encrypt wildcard for `*.<duck>.duckdns.org` in the easy mode, one order after the other with the first certificate, renew it on the same rules, and show it in Settings ([renewal.ts](../../gateway/server/src/tls/renewal.ts))
   - [x] Send the wildcard to a caller that asks for `<app>.<duck>.duckdns.org`, one label deep, on both doors ([door-certs.ts](../../gateway/server/src/tls/door-certs.ts))
   - [x] Store each `host` app's public name when you add it in the easy mode, or when it becomes reachable by name, and show it in the Services list ([routes.ts](../../gateway/server/src/services/routes.ts), migration `0036_letsencrypt_wildcard.sql`)
+  - [x] Add an app with "A name of its own" on the Services page, and open it at its public name in the easy mode ([Services.tsx](../../gateway/client/src/pages/Services.tsx))
   - [x] Route an app's stored public name on the admin door with the same rules as `<app>.<hash>.idknet`, also after a mode change or a new Duck DNS name, and refuse it on the friends' door ([owner-host.ts](../../gateway/server/src/proxy/owner-host.ts), [app.ts](../../gateway/server/src/app.ts))
   - [ ] Keep a Let's Encrypt certificate for each domain that an app's stored public name still uses, not only the current Duck DNS name
   - [ ] Warn before you change the Duck DNS name in the easy mode: your apps keep their names under the old one
