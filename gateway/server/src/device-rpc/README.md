@@ -33,15 +33,17 @@ If you lose a device, revoke it in the dashboard. Revoking removes the device. T
 
 **The key.** The installed app ([Mobile app (PWA)](../../../../docs/features/mobile-pwa.md "mobile-pwa")) makes a P-256 key pair with WebCrypto (client `lib/device-key.ts`). The private key is re-imported as non-extractable and kept in IndexedDB. A script in the page can use the key to sign, but it cannot copy the key out.
 
-**Enrollment** (`identity/devices-routes.ts`, admin listener 8444):
+**Enrollment** (`identity/devices-routes.ts` and `identity/enroll.ts`, admin listener 8444):
 
 1. The admin, with a password session, calls `POST /identity/enroll-codes`. The node returns a 12-character code (about 72 bits) one time, as text and a QR code. It stores only the SHA-256 hash, valid for 10 minutes (`db/enroll-codes-db.ts`).
 2. The new device posts `{code, nickname, publicKeyJwk}` to `POST /identity/enroll`. The node checks that the JWK is P-256, and uses up the code atomically. A bad, expired, or used code returns 403. A key that is already enrolled does not use up the code.
 3. The node stores a `trusted_devices` row: nickname, public JWK, status `active`, and the enrollment time (`db/trusted-devices-db.ts`).
 
+In the easy mode, the public apps door also redeems codes, at `https://<duck>.duckdns.org/.idk-door/trust`, with the same rules, so a device gets a key at the bare Duck DNS name. It never makes codes. In the easy mode, the code's QR code opens that page (see [Proxy](../proxy/README.md "proxy")).
+
 The admin lists, revokes, and deletes devices with `GET /identity/devices`, `POST /identity/devices/:id/revoke`, and `DELETE /identity/devices/:id`. A device-scope session cannot use these routes.
 
-**Signed requests** (`device-rpc/routes.ts`, `device-crypto/verify.ts`, `device-crypto/nonce-store.ts`, client `lib/device-rpc.ts`). The device signs this string:
+**Signed requests** (`device-rpc/routes.ts`, `device-crypto/verify.ts`, `device-crypto/verify-request.ts`, `device-crypto/nonce-store.ts`, client `lib/device-rpc.ts`). The device signs this string:
 
 ```
 METHOD\npath-with-query\ntimestamp\nnonce\nhex(sha256(body)) or ""
