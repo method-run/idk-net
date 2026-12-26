@@ -125,4 +125,4 @@ The warning before you leave the easy mode also uses the CA test. It names each 
 - [x] End a removed device's session at once: the service proxy and the service door check that the device is still enrolled
 - [-] Remove the legacy LAN-attestation enrollment route (it does not land; the enrollment code replaced it before it shipped)
 - [ ] Add a host-shell script in `scripts/` that recovers owner access when all devices and the password are lost
-- [ ] In the private mode, retire the road screen once every device uses the tunnel: away from home, each device opens the same admin pages as at home (D15). In the easy mode, the device key stays the way in from the road, in front of the password (D18 on [Owner access](../../../../docs/features/owner-access.md "owner-access"))
+- [ ] In the private mode, retire the road screen once every device uses the tunnel: away from home, each device opens the same admin pages as at home (D15). In the easy mode, the road screen moves to the bare Duck DNS name on the public apps door, and the device key stays the way in from the road (D18 on [Owner access](../../../../docs/features/owner-access.md "owner-access"))
