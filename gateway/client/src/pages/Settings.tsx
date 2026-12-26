@@ -96,6 +96,7 @@ export function Settings() {
             status={letsEncrypt}
             hasDuckdns={!!duckdnsStatus}
             adminName={adminName}
+            duckdnsName={duckdnsStatus?.hostname ?? null}
             onSaved={loadTrustStatus}
           />
         )}
@@ -103,7 +104,11 @@ export function Settings() {
         <CaPanel />
       </section>
 
-      <TrustedDevices />
+      <TrustedDevices
+        publicAppDomain={
+          letsEncrypt?.trustMode === 'easy' && duckdnsStatus ? `${duckdnsStatus.hostname}.duckdns.org` : null
+        }
+      />
 
       <OwnerTunnel />
 

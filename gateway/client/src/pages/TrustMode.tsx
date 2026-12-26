@@ -307,6 +307,31 @@ export function LeaveEasyWarning(props: {
 }
 
 /**
+ * Where to trust each device in the easy way. Your apps' public names let in only your
+ * trusted devices, and the device check runs at the bare Duck DNS name, so the device key
+ * must live there. Shown in the easy way only.
+ *
+ * @complexity O(1)
+ */
+export function AppsDoorNote(props: { domain: string }) {
+  const trustPage = `https://${props.domain}/.idk-door/trust`;
+
+  return (
+    <>
+      <p>Your apps&apos; public names let in only your trusted devices. Trust each device at {props.domain}:</p>
+      <ol>
+        <li>Here at home, make a code under Trusted devices.</li>
+        <li>
+          On the phone, scan its QR code. It opens <a href={trustPage}>{trustPage}</a>. Or open an app on the phone,
+          which leads there.
+        </li>
+        <li>Scan the code, rather than send it in a message.</li>
+      </ol>
+    </>
+  );
+}
+
+/**
  * The choice of the private way or the easy way, in the "How your devices trust your node"
  * part of Settings. Private: each device installs the personal CA. Easy: the doors also send
  * a Let's Encrypt certificate for the Duck DNS name, so a browser needs no install. Easy
@@ -319,6 +344,8 @@ export function TrustModeSection(props: {
   hasDuckdns: boolean;
   /** The admin name without `.duckdns.org`, when one is set. */
   adminName?: string | null;
+  /** The Duck DNS name without `.duckdns.org`, when one is set. */
+  duckdnsName?: string | null;
   onSaved: () => void;
   location?: PageLocation;
 }) {
@@ -431,6 +458,7 @@ export function TrustModeSection(props: {
           )}
           {status.lastError && <p role="alert">The last attempt failed: {status.lastError}</p>}
           <AppNamesCertificate status={status} />
+          {props.duckdnsName && <AppsDoorNote domain={`${props.duckdnsName}${DUCKDNS_SUFFIX}`} />}
         </>
       )}
     </section>

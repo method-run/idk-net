@@ -2,14 +2,25 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { randomBytes } from 'node:crypto';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import { type EnrollCodesDb, hashEnrollCode } from '../db/enroll-codes-db.js';
+import { NICKNAME_MAX_LEN, redeemEnrollCode, type EnrollRefusal } from './enroll.js';
 import { authenticatePasswordSession } from '../auth/middleware.js';
 
-const NICKNAME_MAX_LEN = 64;
 // A code lives long enough to walk to the new phone, and short enough that a
 // leaked code is useless within minutes.
 const ENROLL_CODE_TTL_MS = 10 * 60 * 1000;
 // 9 random bytes is about 72 bits, 12 characters in base64url.
 const ENROLL_CODE_BYTES = 9;
+
+// The answers on the admin door for each refusal.
+const ENROLL_REFUSALS: Record<EnrollRefusal, { status: number; error: string }> = {
+  'missing-code': { status: 400, error: 'code is required' },
+  'bad-nickname': { status: 400, error: `Nickname is required (max ${NICKNAME_MAX_LEN} chars)` },
+  'missing-key': { status: 400, error: 'publicKeyJwk is required' },
+  'key-not-json': { status: 400, error: 'publicKeyJwk is not valid JSON' },
+  'key-not-p256': { status: 400, error: 'publicKeyJwk must be a P-256 EC JWK' },
+  'already-enrolled': { status: 409, error: 'This device is already enrolled' },
+  'code-refused': { status: 403, error: 'Invalid or expired enrollment code' },
+};
 
 interface DevicesRoutesOptions {
   trustedDevicesDb: TrustedDevicesDb;
@@ -41,21 +52,6 @@ export async function registerDevicesRoutes(app: FastifyInstance, options: Devic
     return true;
   }
 
-  /** Check that a public key is a P-256 JWK, and say why not. */
-  function checkP256Jwk(publicKeyJwk: string): string | null {
-    try {
-      const parsed = JSON.parse(publicKeyJwk) as { kty?: string; crv?: string };
-
-      if (parsed.kty !== 'EC' || parsed.crv !== 'P-256') {
-        return 'publicKeyJwk must be a P-256 EC JWK';
-      }
-    } catch {
-      return 'publicKeyJwk is not valid JSON';
-    }
-
-    return null;
-  }
-
   // Make a one-time enrollment code. The code itself is returned once, for you to
   // show the new phone as text or a QR code. Only its hash is stored.
   app.post('/identity/enroll-codes', async (request, reply) => {
@@ -71,34 +67,12 @@ export async function registerDevicesRoutes(app: FastifyInstance, options: Devic
   // Redeem a code to enroll a device. The new phone has no session. The code is the
   // permission, because you made it on the admin door.
   app.post('/identity/enroll', async (request, reply) => {
-    const body = (request.body ?? {}) as { code?: string; nickname?: string; publicKeyJwk?: string };
-    const code = body.code?.trim();
-    const nickname = body.nickname?.trim();
-    const publicKeyJwk = body.publicKeyJwk?.trim();
+    const result = await redeemEnrollCode({ trustedDevicesDb, enrollCodesDb }, request.body);
 
-    if (!code) return reply.status(400).send({ error: 'code is required' });
+    if (!result.ok)
+      return reply.status(ENROLL_REFUSALS[result.reason].status).send({ error: ENROLL_REFUSALS[result.reason].error });
 
-    if (!nickname || nickname.length > NICKNAME_MAX_LEN) {
-      return reply.status(400).send({ error: `Nickname is required (max ${NICKNAME_MAX_LEN} chars)` });
-    }
-
-    if (!publicKeyJwk) return reply.status(400).send({ error: 'publicKeyJwk is required' });
-
-    const keyProblem = checkP256Jwk(publicKeyJwk);
-
-    if (keyProblem) return reply.status(400).send({ error: keyProblem });
-
-    // Already enrolled? Do not use up the code, so you can still use it for the right phone.
-    const existing = await trustedDevicesDb.findActiveByPublicKey(publicKeyJwk);
-
-    if (existing) return reply.status(409).send({ error: 'This device is already enrolled' });
-
-    // Use up the code. A bad, expired, or used code is refused with 403.
-    const consumed = await enrollCodesDb.consume(hashEnrollCode(code), new Date());
-
-    if (!consumed) return reply.status(403).send({ error: 'Invalid or expired enrollment code' });
-
-    const device = await trustedDevicesDb.enroll({ nickname, publicKeyJwk });
+    const { device } = result;
     return reply.status(201).send({ id: device.id, nickname: device.nickname, enrolledAt: device.enrolledAt });
   });
 

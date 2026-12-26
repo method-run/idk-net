@@ -33,7 +33,10 @@ RUN npm ci --workspace=@idk-net/gateway --omit=dev
 COPY --from=server-build /app/gateway/server/dist ./gateway/server/dist
 COPY --from=server-build /app/gateway/server/drizzle ./gateway/server/drizzle
 COPY --from=client-build /app/gateway/client/dist ./client/dist
+# jsQR's browser build, for the public apps door's trust page (IDK_JSQR_FILE).
+COPY --from=client-build /app/gateway/client/node_modules/jsqr/dist/jsQR.js ./client/vendor/jsQR.js
 ENV NODE_ENV=production
 ENV STATIC_DIR=/app/client/dist
+ENV IDK_JSQR_FILE=/app/client/vendor/jsQR.js
 EXPOSE 8080
 CMD ["node", "gateway/server/dist/index.js"]
