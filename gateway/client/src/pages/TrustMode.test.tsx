@@ -332,3 +332,19 @@ test('when the node refuses the switch to private, the warning shows why, inside
   const dialog = within(screen.getByRole('dialog'));
   expect(await dialog.findByText('Could not save the trust mode')).toHaveAttribute('role', 'alert');
 });
+
+test('in the easy way, Settings says to trust each device at the bare Duck DNS name', () => {
+  render(<TrustModeSection status={EASY} hasDuckdns duckdnsName="alice" onSaved={vi.fn()} location={AT_HOME} />);
+
+  expect(screen.getByText(/let in only your trusted devices/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'https://alice.duckdns.org/.idk-door/trust' })).toHaveAttribute(
+    'href',
+    'https://alice.duckdns.org/.idk-door/trust',
+  );
+});
+
+test('in the private way, Settings does not show the note for your apps’ public names', () => {
+  render(<TrustModeSection status={PRIVATE} hasDuckdns duckdnsName="alice" onSaved={vi.fn()} location={AT_HOME} />);
+
+  expect(screen.queryByText(/let in only your trusted devices/)).not.toBeInTheDocument();
+});

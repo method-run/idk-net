@@ -25,7 +25,11 @@ interface IssuedCode {
  * enrolled devices. Revoke removes a device, because a revoked device can not be trusted
  * again: you enroll it again instead.
  */
-export function TrustedDevices() {
+export function TrustedDevices(props: {
+  /** In the easy mode, the bare Duck DNS name. The code then opens the trust page there. */
+  publicAppDomain?: string | null;
+}) {
+  const enrollUrl = (code?: string) => enrollLink(props.publicAppDomain ?? null, code);
   const [devices, setDevices] = useState<Device[]>([]);
   const [issued, setIssued] = useState<IssuedCode | null>(null);
   const [qr, setQr] = useState('');
@@ -57,7 +61,7 @@ export function TrustedDevices() {
     const data = (await res.json()) as IssuedCode;
     setIssued(data);
     setTrusted(false);
-    // Scanning the QR code opens the enroll page on this node with the code filled in.
+    // Scanning the QR code opens the enroll page, or in the easy mode the trust page, with the code filled in.
     setQr(await QRCode.toDataURL(enrollUrl(data.code)));
   }
 
@@ -201,10 +205,14 @@ function DeviceDates({ device }: { device: Device }) {
 }
 
 /**
- * The enroll page on this node, with the code filled in when one is given.
+ * Where a new device redeems a code, with the code filled in when one is given: in the easy
+ * mode, the trust page at the bare Duck DNS name, because your apps' device check runs there;
+ * otherwise the enroll page on this node.
  * @complexity O(1)
  */
-function enrollUrl(code?: string): string {
-  const base = `${window.location.origin}/admin/enroll`;
+function enrollLink(publicAppDomain: string | null, code?: string): string {
+  const base = publicAppDomain
+    ? `https://${publicAppDomain}/.idk-door/trust`
+    : `${window.location.origin}/admin/enroll`;
   return code ? `${base}?code=${encodeURIComponent(code)}` : base;
 }

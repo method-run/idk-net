@@ -39,8 +39,8 @@ export interface NodeLeafDoorCert extends DoorCert {
 
 export type DoorSniCallback = (servername: string, callback: (err: Error | null, ctx?: SecureContext) => void) => void;
 
-/** public: the door friends and phones on the road call. admin: the LAN-only door. */
-export type DoorKind = 'public' | 'admin';
+/** public: the door friends and phones on the road call. admin: the LAN-only door. apps: the public apps door. */
+export type DoorKind = 'public' | 'admin' | 'apps';
 
 export interface DoorCertificates {
   /** Options for an HTTPS door: the personal-CA certificate as default, plus the name check. */

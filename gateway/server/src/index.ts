@@ -22,6 +22,7 @@ import { startCardDeliveryLoop, broadcastContactCard } from './identity/broadcas
 import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } from './secrets.js';
 import { createDoorCertificates, type LetsEncryptDoorCert } from './tls/door-certs.js';
 import { buildEgressDoor } from './proxy/egress-door.js';
+import { buildPublicAppsDoor } from './proxy/public-apps-door.js';
 import { inboundCallLimits } from './proxy/call-limits.js';
 import { createAppsCaFile } from './tls/apps-ca-file.js';
 import { createCaOverlapSync } from './tls/ca-overlap.js';
@@ -51,12 +52,18 @@ const HTTPS_PORT = parseInt(process.env.GATEWAY_HTTPS_PORT || '8443', 10);
 // the admin doesn't forward to the public internet (LAN-only by deploy config,
 // not by IP-based gating). Default 8444; admin reaches it via the LAN.
 const ADMIN_HTTPS_PORT = parseInt(process.env.GATEWAY_ADMIN_HTTPS_PORT || '8444', 10);
+// The public apps door: your apps' public names in the easy mode, for your own devices only.
+// The router sends the internet's port 443 here. It answers nothing in the private mode.
+const PUBLIC_APPS_HTTPS_PORT = parseInt(process.env.GATEWAY_PUBLIC_APPS_HTTPS_PORT || '8446', 10);
 // Your contact email for the Let's Encrypt account. Leave it unset and the
 // admin door keeps the certificate from your personal CA. Your devices trust
 // that after a one-time install, so everything still works.
 // Disable HTTPS by setting to literal 'false'. Default behavior: HTTPS enabled if a TLS cert is present.
 const HTTPS_ENABLED = process.env.GATEWAY_HTTPS_ENABLED !== 'false';
 const STATIC_DIR = process.env.STATIC_DIR || join(__dirname, '../../client/dist');
+// jsQR's browser build, for the trust page's QR scanner on the public apps door. The image
+// copies it next to the client; in development it comes from the client's packages.
+const JSQR_FILE = process.env.IDK_JSQR_FILE || join(__dirname, '../../client/node_modules/jsqr/dist/jsQR.js');
 const DATABASE_URL = process.env.DATABASE_URL || 'postgres://idk:idk@localhost:5432/idk_gateway';
 // Resolve the two secrets the node runs on. Explicit env vars win and are
 // validated (missing / known-default / too-short is fatal — otherwise anyone can
@@ -403,11 +410,23 @@ async function main() {
   const httpPeerApp = buildPeerApp(peerOptions);
   const httpsPeerApp = doorCerts ? buildPeerApp({ ...peerOptions, https: doorCerts.httpsOptions('public') }) : null;
   const httpsAdminApp = doorCerts ? buildAdminApp({ ...adminOptions, https: doorCerts.httpsOptions('admin') }) : null;
+  const publicAppsDoor = doorCerts
+    ? buildPublicAppsDoor({
+        servicesDb,
+        trustedDevicesDb,
+        enrollCodesDb,
+        getPublicAppDomain: () => identityService.getPublicAppDomain(),
+        jwtSecret: JWT_SECRET,
+        jsqrFile: JSQR_FILE,
+        https: doorCerts.httpsOptions('apps'),
+      })
+    : null;
 
   // So a new personal-CA certificate reaches both running doors. Fastify types its server
   // as plain HTTP, but these doors are HTTPS servers.
   if (doorCerts && httpsPeerApp) doorCerts.attach(httpsPeerApp.server as unknown as HttpsServer, 'public');
   if (doorCerts && httpsAdminApp) doorCerts.attach(httpsAdminApp.server as unknown as HttpsServer, 'admin');
+  if (doorCerts && publicAppsDoor) doorCerts.attach(publicAppsDoor.server as unknown as HttpsServer, 'apps');
 
   // Close the DB once when the first listener (httpPeerApp) shuts down — all
   // listeners share the same connection pool.
@@ -468,6 +487,17 @@ async function main() {
     });
   }
 
+  if (publicAppsDoor) {
+    publicAppsDoor.listen({ port: PUBLIC_APPS_HTTPS_PORT, host: HOST }, (err, address) => {
+      if (err) {
+        publicAppsDoor.log.error(err);
+        process.exit(1);
+      }
+
+      console.log(`Public apps door listening at ${address} (answers only in the easy mode)`);
+    });
+  }
+
   process.on('SIGTERM', async () => {
     connectivityLoop.stop();
     cardDeliveryLoop.stop();
@@ -477,6 +507,8 @@ async function main() {
     if (httpsPeerApp) await httpsPeerApp.close();
 
     if (httpsAdminApp) await httpsAdminApp.close();
+
+    if (publicAppsDoor) await publicAppsDoor.close();
 
     if (egressDoor) await egressDoor.close();
 

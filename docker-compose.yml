@@ -60,6 +60,10 @@ services:
       # Apps write their links with no port, so they need 443. Home network only, like
       # the admin port: never forward it on your router.
       - "${IDK_APPS_HTTPS_PORT:-443}:8444"
+      # The public apps door: in the easy mode, your apps' public names, for your own
+      # devices only. Forward the router's external port 443 to this port. In the private
+      # mode the door answers nothing.
+      - "${IDK_PUBLIC_APPS_PORT:-8446}:8446"
       # The owner tunnel (WireGuard, UDP). The wireguard service runs in this container's
       # network namespace, so the port is published here. Forward this one on your router.
       - "${IDK_WG_PORT:-51820}:51820/udp"
@@ -69,6 +73,7 @@ services:
       - GATEWAY_PORT=8080
       - GATEWAY_HTTPS_PORT=8443
       - GATEWAY_ADMIN_HTTPS_PORT=8444
+      - GATEWAY_PUBLIC_APPS_HTTPS_PORT=8446
       # Where the LAN sidecar answers, if you run it (see .env.example). The gateway
       # asks it for the host's LAN address at boot and puts it in the certificate.
       - IDK_SIDECAR_URL=${IDK_SIDECAR_URL:-}

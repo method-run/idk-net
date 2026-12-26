@@ -5,19 +5,21 @@ import type { DoorUse, TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import type { IdentityService } from '../identity/service.js';
 import type { TrustStoreDb } from '../db/trust-store-db.js';
 import type { ServicesDb } from '../db/services-db.js';
-import { verifyDeviceSignature, isFreshTimestamp, NONCE_PATTERN } from '../device-crypto/verify.js';
-import { createNonceStore, type NonceStore } from '../device-crypto/nonce-store.js';
+import {
+  DEVICE_NONCE_HEADER,
+  DEVICE_PUBLIC_KEY_HEADER,
+  DEVICE_REFUSAL_MESSAGES,
+  DEVICE_SIGNATURE_HEADER,
+  DEVICE_TIMESTAMP_HEADER,
+  verifySignedDeviceRequest,
+} from '../device-crypto/verify-request.js';
+import { createNonceStore } from '../device-crypto/nonce-store.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
 import { inviteFriend, retryFriend } from '../trust-store/invite.js';
 import { cardDigest, sendCardNow } from '../identity/broadcast-card.js';
 import { SESSION_COOKIE } from '../constants.js';
 import { caFileIdentity, caFileName } from '../identity/ca-file-name.js';
 import { serviceHostName } from '../proxy/idknet-host.js';
-
-const DEVICE_SIGNATURE_HEADER = 'x-device-signature';
-const DEVICE_PUBLIC_KEY_HEADER = 'x-device-public-key';
-const DEVICE_TIMESTAMP_HEADER = 'x-device-timestamp';
-const DEVICE_NONCE_HEADER = 'x-device-nonce';
 
 // Headers the app sends on a signed device request; echoed in the CORS preflight.
 const DEVICE_CORS_ALLOW_HEADERS = [
@@ -124,10 +126,10 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
   app.options('/device-rpc/*', async (_request, reply) => reply.status(204).send());
 
   app.post('/device-rpc/login', async (request, reply) => {
-    const verified = await verifyAndLookup(request, trustedDevicesDb, nonces);
+    const verified = await verifySignedDeviceRequest(request, trustedDevicesDb, nonces);
 
     if (!verified.ok) {
-      return reply.status(401).send({ error: verified.reason });
+      return reply.status(401).send({ error: DEVICE_REFUSAL_MESSAGES[verified.reason] });
     }
 
     setDeviceSession(reply, verified.device.id);
@@ -185,10 +187,10 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
       return;
     }
 
-    const verified = await verifyAndLookup(request, trustedDevicesDb, nonces);
+    const verified = await verifySignedDeviceRequest(request, trustedDevicesDb, nonces);
 
     if (!verified.ok) {
-      return reply.status(401).send({ error: verified.reason });
+      return reply.status(401).send({ error: DEVICE_REFUSAL_MESSAGES[verified.reason] });
     }
 
     request.verifiedDevice = { id: verified.device.id, nickname: verified.device.nickname };
@@ -304,88 +306,6 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
 }
 
 /**
- * Read the device signature headers, check them against the stored key, and
- * return the matched device. Shared by login, which starts the session, and
- * by the action routes, which check every call.
- *
- * @complexity O(1) plus one DB lookup
- */
-async function verifyAndLookup(
-  request: FastifyRequest,
-  trustedDevicesDb: TrustedDevicesDb,
-  nonces: NonceStore,
-): Promise<{ ok: true; device: { id: string; nickname: string } } | { ok: false; reason: string }> {
-  const signatureHex = pickHeader(request, DEVICE_SIGNATURE_HEADER);
-  const publicKeyJwk = pickHeader(request, DEVICE_PUBLIC_KEY_HEADER);
-  const tsRaw = pickHeader(request, DEVICE_TIMESTAMP_HEADER);
-  const nonce = pickHeader(request, DEVICE_NONCE_HEADER);
-
-  if (!signatureHex || !publicKeyJwk || !tsRaw || !nonce) {
-    return { ok: false, reason: 'missing device signature headers' };
-  }
-
-  if (!NONCE_PATTERN.test(nonce)) {
-    return { ok: false, reason: 'bad nonce' };
-  }
-
-  const ts = parseInt(tsRaw, 10);
-
-  if (Number.isNaN(ts) || !isFreshTimestamp(ts)) {
-    return { ok: false, reason: 'stale or invalid timestamp' };
-  }
-
-  const device = await trustedDevicesDb.findActiveByPublicKey(publicKeyJwk);
-
-  if (!device) {
-    return { ok: false, reason: 'device not enrolled' };
-  }
-
-  const bodyString = bodyToCanonicalString(request);
-  const result = verifyDeviceSignature({
-    publicKeyJwk: device.publicKeyJwk,
-    method: request.method,
-    // The raw URL the app targeted, with its query string. The app signs the
-    // exact URL it calls, so matching that is what makes the check round-trip.
-    path: request.url,
-    ts,
-    nonce,
-    body: bodyString,
-    signatureHex,
-  });
-
-  if (!result.ok) {
-    return { ok: false, reason: 'bad signature' };
-  }
-
-  // Only after the signature checks out, so that nobody but the device can fill the store.
-  if (!nonces.remember(`${device.id}:${nonce}`)) {
-    return { ok: false, reason: 'replayed request' };
-  }
-
-  return { ok: true, device: { id: device.id, nickname: device.nickname } };
-}
-
-function pickHeader(request: FastifyRequest, name: string): string | null {
-  const v = request.headers[name];
-
-  if (typeof v === 'string') return v;
-
-  if (Array.isArray(v) && typeof v[0] === 'string') return v[0];
-
-  return null;
-}
-
-function bodyToCanonicalString(request: FastifyRequest): string | null {
-  if (request.body === undefined || request.body === null) return null;
-
-  if (typeof request.body === 'string') return request.body;
-
-  // Fastify parses JSON bodies into objects. The app signs exactly what it
-  // posts, as JSON.stringify output, so re-stringifying round-trips.
-  return JSON.stringify(request.body);
-}
-
-/**
  * The node's name, public address, and code text, for the road screen. Away from home
  * the app can not reach the install address, so the sign-in reply is where it learns
  * them. The public address keeps the phone's home address current, and the code text is
@@ -429,9 +349,9 @@ export async function registerCaCheckRoute(
   const nonces = createNonceStore();
 
   app.post('/device-rpc/ca-check', async (request, reply) => {
-    const verified = await verifyAndLookup(request, trustedDevicesDb, nonces);
+    const verified = await verifySignedDeviceRequest(request, trustedDevicesDb, nonces);
 
-    if (!verified.ok) return reply.status(401).send({ error: verified.reason });
+    if (!verified.ok) return reply.status(401).send({ error: DEVICE_REFUSAL_MESSAGES[verified.reason] });
 
     const caCertPem = await identityService.getCustomCaCert();
 

@@ -40,6 +40,9 @@ const OWNER_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 const HTTPS_DEFAULT_PORT = 443;
 const HTTP_DEFAULT_PORT = 80;
 
+// The gate's answer when a door has no gate.
+const ADMIT: AppGateResult = { admit: true };
+
 // The answer to a request whose target is not a path, such as an absolute URL.
 const NOT_A_PATH_STATUS = 400;
 const NOT_A_PATH_MESSAGE = 'The request target must be a path.';
@@ -57,19 +60,23 @@ function _isOriginForm(url: string | undefined): boolean {
 
 /**
  * The request headers for your own app: the caller's headers and cookies, with the node's
- * session cookie removed, and the forwarding headers set by the gateway. The Host stays,
- * because the app checks it.
+ * session cookie and the door's own cookies removed, and the forwarding headers set by the
+ * gateway. The Host stays, because the app checks it.
  *
  * @complexity O(h + c) where h is the number of headers and c the number of cookies
  */
-function _ownerRequestHeaders(req: http.IncomingMessage): Record<string, string | string[]> {
+function _ownerRequestHeaders(
+  req: http.IncomingMessage,
+  /** The door's own cookies, such as the public apps door's cookie. The app never sees them. */
+  doorCookies: readonly string[] = [],
+): Record<string, string | string[]> {
   const headers = withoutHopByHop(req.headers, OWNER_OWNED_HEADERS);
 
   for (const name of Object.keys(headers)) {
     if (OWNER_OWNED_PREFIXES.some((prefix) => name.startsWith(prefix))) delete headers[name];
   }
 
-  const cookie = _withoutSessionCookie(req.headers.cookie);
+  const cookie = _withoutSessionCookie(req.headers.cookie, doorCookies);
 
   if (cookie) headers.cookie = cookie;
   else delete headers.cookie;
@@ -83,18 +90,20 @@ function _ownerRequestHeaders(req: http.IncomingMessage): Record<string, string 
 }
 
 /**
- * A Cookie header without the node's session cookie, or undefined when nothing is left.
- * The app keeps its own cookies; it must never see the node's session.
+ * A Cookie header without the node's session cookie and the door's own cookies, or
+ * undefined when nothing is left. The app keeps its own cookies; it must never see the
+ * node's session or the door's cookie.
  *
  * @complexity O(c) where c is the number of cookies
  */
-function _withoutSessionCookie(header: string | undefined): string | undefined {
+function _withoutSessionCookie(header: string | undefined, doorCookies: readonly string[] = []): string | undefined {
   if (!header) return undefined;
 
+  const removed = [SESSION_COOKIE, ...doorCookies].map((name) => `${name}=`);
   const kept = header
     .split(';')
     .map((c) => c.trim())
-    .filter((c) => c && !c.startsWith(`${SESSION_COOKIE}=`));
+    .filter((c) => c && !removed.some((prefix) => c.startsWith(prefix)));
 
   return kept.length > 0 ? kept.join('; ') : undefined;
 }
@@ -139,8 +148,10 @@ function _forwardRequest(
   res: http.ServerResponse,
   upstream: URL,
   log: FastifyBaseLogger,
+  doorCookies: readonly string[],
 ): void {
-  const upReq = _client(upstream).request(_upstreamOptions(upstream, req, _ownerRequestHeaders(req)), (upRes) => {
+  const headers = _ownerRequestHeaders(req, doorCookies);
+  const upReq = _client(upstream).request(_upstreamOptions(upstream, req, headers), (upRes) => {
     res.writeHead(upRes.statusCode ?? 502, withoutHopByHop(upRes.headers));
     upRes.pipe(res);
   });
@@ -216,8 +227,9 @@ function _forwardUpgrade(
   head: Buffer,
   upstream: URL,
   log: FastifyBaseLogger,
+  doorCookies: readonly string[],
 ): void {
-  const headers = _ownerRequestHeaders(req);
+  const headers = _ownerRequestHeaders(req, doorCookies);
 
   headers.connection = 'Upgrade';
   headers.upgrade = req.headers.upgrade ?? '';
@@ -258,22 +270,47 @@ export interface AppRouteTarget {
 
 /**
  * Decide the app for a Host header, or null to let the request go on. The decision owns
- * the policy: which names, which apps. It must not throw.
+ * the policy: which names, which apps. The raw request is there for a door that also
+ * looks at the path or the TLS name. It must not throw.
  */
-export type AppHostResolver = (host: string | undefined) => Promise<AppRouteTarget | null>;
+export type AppHostResolver = (host: string | undefined, req: http.IncomingMessage) => Promise<AppRouteTarget | null>;
+
+/** A gate's answer: let the request through to the app, or answer it here. */
+export type AppGateResult =
+  { admit: true } | { admit: false; status: number; headers?: Record<string, string>; body?: string };
+
+/**
+ * Decide if a request for one of your apps may go through, after the resolver named the
+ * app. A door that lets in only your devices checks its cookie here. It must not throw.
+ */
+export type AppGate = (req: http.IncomingMessage, target: AppRouteTarget) => Promise<AppGateResult>;
+
+export interface AppRoutingOptions {
+  /** Checked before each request and websocket reaches the app. No gate lets every request through. */
+  gate?: AppGate;
+  /** The door's own cookies, removed before the request reaches the app. */
+  doorCookies?: readonly string[];
+}
 
 /**
  * Send each request whose Host the resolver names to that app, before the door's own
  * routes see it: streamed, with websockets, with the app's cookies and the gateway's
  * forwarding headers. Every other request goes on. An upgrade for any other name is
  * refused. The forwarding is the same for every door; the resolver holds the policy, so
- * the planned public apps door can use its own. Used by registerOwnerHostRouting.
+ * the public apps door uses its own, with a gate. Used by registerOwnerHostRouting and
+ * buildPublicAppsDoor.
  *
  * @complexity O(1) per request, plus the resolver
  */
-export function registerAppRouting(app: FastifyInstance, resolve: AppHostResolver): void {
+export function registerAppRouting(
+  app: FastifyInstance,
+  resolve: AppHostResolver,
+  options: AppRoutingOptions = {},
+): void {
+  const { gate, doorCookies = [] } = options;
+
   app.addHook('onRequest', async (request, reply) => {
-    const target = await resolve(request.headers.host);
+    const target = await resolve(request.headers.host, request.raw);
 
     if (!target) return;
 
@@ -281,8 +318,17 @@ export function registerAppRouting(app: FastifyInstance, resolve: AppHostResolve
       return reply.status(NOT_A_PATH_STATUS).send({ error: NOT_A_PATH_MESSAGE });
     }
 
+    const verdict = gate ? await gate(request.raw, target) : ADMIT;
+
+    if (!verdict.admit) {
+      return reply
+        .status(verdict.status)
+        .headers(verdict.headers ?? {})
+        .send(verdict.body ?? '');
+    }
+
     reply.hijack();
-    _forwardRequest(request.raw, reply.raw, new URL(target.upstream), request.log);
+    _forwardRequest(request.raw, reply.raw, new URL(target.upstream), request.log, doorCookies);
   });
 
   // The door's own routes use no websockets, so an upgrade for any other name is refused.
@@ -293,16 +339,18 @@ export function registerAppRouting(app: FastifyInstance, resolve: AppHostResolve
     socket.on('error', () => socket.destroy());
     socket.setTimeout(OWNER_IDLE_TIMEOUT_MS, () => socket.destroy());
 
-    resolve(req.headers.host)
-      .then((target) => {
+    resolve(req.headers.host, req)
+      .then(async (target) => {
+        const verdict = target && gate ? await gate(req, target) : ADMIT;
+
         // The caller may have left during the lookup. Then there is nothing to join.
-        if (!target || !_isOriginForm(req.url) || socket.destroyed) {
+        if (!target || !verdict.admit || !_isOriginForm(req.url) || socket.destroyed) {
           socket.destroy();
           return;
         }
 
         socket.setTimeout(0);
-        _forwardUpgrade(req, socket, head, new URL(target.upstream), app.log);
+        _forwardUpgrade(req, socket, head, new URL(target.upstream), app.log, doorCookies);
       })
       .catch((err) => {
         app.log.error({ err }, 'owner route: the service lookup failed');
