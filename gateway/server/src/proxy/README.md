@@ -160,7 +160,7 @@ On the admin door, a request for one of your own `host` services, `<service>.<ow
 
 ### Public apps door
 
-In the easy mode, your apps answer on the internet at their public names, such as `social.<duck>.duckdns.org`, through the public apps door ([public-apps-door.ts](public-apps-door.ts)). It listens on its own port, 8446, and the router's external port 443 goes there. Only your trusted devices get in (D19 on [Owner access](../../../../docs/features/owner-access.md "owner-access")).
+In the easy mode, your apps answer on the internet at their public names, such as `social.<duck>.duckdns.org`, through the public apps door ([public-apps-door.ts](public-apps-door.ts)). It listens on its own port, 8446, and the router's external port 443 goes there. When another server at home already has 443, the router opens another port, and `IDK_PUBLIC_APPS_OUTSIDE_PORT` names it, so every link the node makes to an app or to the trust page keeps that port. Only your trusted devices get in (D19 on [Owner access](../../../../docs/features/owner-access.md "owner-access")).
 
 1. The Host must be the TLS name (SNI). If not, the door answers 421.
 2. The door answers only the stored public name of an enabled `host` app, and the device check at the bare Duck DNS name. Every other name gets 404: the admin name, `.idknet` names, IP addresses, and every name in the private mode. The admin pages and the admin API are not on this door.
