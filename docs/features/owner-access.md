@@ -292,6 +292,8 @@ Other ways to soften the cost:
     - [ ] Limit each caller on the public apps door, or drop GoToSocial's rate-limit exception for private addresses in the easy mode: every request reaches the app from the gateway's address
     - [x] Tie the Host to the TLS name (SNI) on the public apps door, so a caller can not ask for one name and reach another
     - [ ] Forward port 443 to the public apps door in the easy mode: router guidance, and the UPnP mapping when the sidecar is on **[H]**
+    - [x] Use another outside port when another server at home already has 443: `IDK_PUBLIC_APPS_OUTSIDE_PORT`, and every link to an app or the trust page names it
+    - [ ] Set the outside port in Settings, not only in `.env`
     - [ ] Open an app at its public name from a phone on cellular, with no tunnel and no CA **[P]**
   - [ ] Keep the tunnel off in the easy mode until you add a device to it, and say in Settings that it is for clients that do not run in a browser, in a section that opens on a click (D19)
   - [ ] Answer your apps' public names with the node's tunnel address in the tunnel's name lookups, in the easy mode (D19)
