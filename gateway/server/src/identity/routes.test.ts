@@ -1041,6 +1041,7 @@ test('GET /identity/letsencrypt gives the trust mode, the LAN IP, and the certif
   expect(response.json()).toEqual({
     trustMode: 'private',
     lanIp: '192.168.1.20',
+    publicAppsPort: 443,
     hasCert: false,
     names: [],
     notAfter: null,

@@ -44,6 +44,8 @@ export interface ServicesSetupContext {
   ownHashDomain?: string;
   /** The node's home address, for the hosts command. */
   lanIp: string | null;
+  /** The port that the router opens to the public apps door. Default 443. */
+  publicAppsOutsidePort?: number;
   apps?: AppsNetwork;
   /**
    * The name your apps' public names go under in the easy mode, such as

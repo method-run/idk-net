@@ -286,3 +286,13 @@ test('an app with a public name shows it, and opens at it', async () => {
   );
   expect(screen.getByText('Public name: social.alice.duckdns.org')).toBeInTheDocument();
 });
+
+test('an app with a public name opens at the port that the router opens for the public apps door', async () => {
+  fetchMock.mockResolvedValueOnce(res([{ ...social, app: null, publicHost: 'social.alice.duckdns.org' }]));
+  fetchMock.mockResolvedValueOnce(res({ ...setupInfo, appsPort: 9445, publicAppsPort: 8446 }));
+  render(<Services />);
+  expect(await screen.findByRole('link', { name: 'Open social' })).toHaveAttribute(
+    'href',
+    'https://social.alice.duckdns.org:8446/',
+  );
+});

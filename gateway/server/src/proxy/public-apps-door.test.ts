@@ -668,3 +668,30 @@ describe('jsQR for the scanner', () => {
     await withJsqr.close();
   });
 });
+
+describe('when the router opens another outside port', () => {
+  test('a link names the port only when it is not 443', () => {
+    expect(_test.doorOrigin(DUCK, 443)).toBe(`https://${DUCK}`);
+    expect(_test.doorOrigin(DUCK, 8446)).toBe(`https://${DUCK}:8446`);
+  });
+
+  test('the device check and the way back to the app keep the outside port', async () => {
+    const withPort = buildPublicAppsDoor({
+      logger: false,
+      servicesDb: createMockServicesDb([appRow()]),
+      trustedDevicesDb: devicesDb,
+      enrollCodesDb: createMockEnrollCodesDb(),
+      getPublicAppDomain: async () => DUCK,
+      jwtSecret: SECRET,
+      outsidePort: 8446,
+      servernameOf: (req) => req.headers.host?.split(':')[0],
+    });
+    const visit = await withPort.inject({
+      url: '/home',
+      headers: { host: APP_HOST, 'sec-fetch-mode': 'navigate' },
+    });
+
+    expect(new URL(String(visit.headers.location)).origin).toBe(`https://${DUCK}:8446`);
+    await withPort.close();
+  });
+});

@@ -5,7 +5,7 @@ import { ANCHOR, anchorHref } from '../lib/anchors.ts';
 import { TrustedDevices } from './TrustedDevices.tsx';
 import { OwnerTunnel } from './OwnerTunnel.tsx';
 import { CaPanel } from './CaPanel.tsx';
-import { TrustModeSection, type TrustStatus } from './TrustMode.tsx';
+import { TrustModeSection, doorOrigin, type TrustStatus } from './TrustMode.tsx';
 import { PublicAddressSection } from './PublicAddressSection.tsx';
 import { AlertsSection } from './AlertsSection.tsx';
 import { NodeNameSection } from './NodeNameSection.tsx';
@@ -105,8 +105,10 @@ export function Settings() {
       </section>
 
       <TrustedDevices
-        publicAppDomain={
-          letsEncrypt?.trustMode === 'easy' && duckdnsStatus ? `${duckdnsStatus.hostname}.duckdns.org` : null
+        publicAppOrigin={
+          letsEncrypt?.trustMode === 'easy' && duckdnsStatus
+            ? doorOrigin(`${duckdnsStatus.hostname}.duckdns.org`, letsEncrypt.publicAppsPort)
+            : null
         }
       />
 

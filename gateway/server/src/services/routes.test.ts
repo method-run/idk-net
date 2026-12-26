@@ -262,6 +262,7 @@ test('GET /services/setup-info gives the hash, the home address, and the apps ne
     appsNetwork: 'idk-apps',
     gatewayIp: '10.10.100.10',
     appsPort: 443,
+    publicAppsPort: 443,
   });
 });
 

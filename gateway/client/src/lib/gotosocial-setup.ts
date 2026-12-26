@@ -10,6 +10,8 @@ export interface SetupInfo {
   gatewayIp: string | null;
   /** The port for apps by name on this node. Apps need 443; a second test node uses another. */
   appsPort: number | null;
+  /** The port that the router opens to the public apps door. Usually 443. */
+  publicAppsPort?: number;
 }
 
 /** One GoToSocial app, as the node describes it. */

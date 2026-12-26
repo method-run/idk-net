@@ -74,6 +74,7 @@ services:
       - GATEWAY_HTTPS_PORT=8443
       - GATEWAY_ADMIN_HTTPS_PORT=8444
       - GATEWAY_PUBLIC_APPS_HTTPS_PORT=8446
+      - IDK_PUBLIC_APPS_OUTSIDE_PORT=${IDK_PUBLIC_APPS_OUTSIDE_PORT:-443}
       # Where the LAN sidecar answers, if you run it (see .env.example). The gateway
       # asks it for the host's LAN address at boot and puts it in the certificate.
       - IDK_SIDECAR_URL=${IDK_SIDECAR_URL:-}

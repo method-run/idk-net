@@ -105,6 +105,20 @@ export interface PublicAppsDoorOptions {
   servernameOf?: (req: http.IncomingMessage) => string | undefined;
   /** jsQR's browser build, for the trust page's scanner on a browser with no QR reader of its own. */
   jsqrFile?: string;
+  /** The port that the router opens to this door on the internet. Default 443. Links name it when it is not 443. */
+  outsidePort?: number;
+}
+
+const DEFAULT_OUTSIDE_PORT = 443;
+
+/**
+ * The https origin of a name on this door, as a browser on the internet reaches it.
+ * The router may open a port other than 443, for example when another server at home has 443.
+ *
+ * @complexity O(1)
+ */
+function _doorOrigin(host: string, outsidePort: number): string {
+  return outsidePort === DEFAULT_OUTSIDE_PORT ? `https://${host}` : `https://${host}:${outsidePort}`;
 }
 
 /**
@@ -200,6 +214,7 @@ function _routable(row: Service | null): row is Service {
  * @complexity O(1) to build; each request costs one or two table reads
  */
 export function buildPublicAppsDoor(options: PublicAppsDoorOptions): FastifyInstance {
+  const outsidePort = options.outsidePort ?? DEFAULT_OUTSIDE_PORT;
   const { servicesDb, trustedDevicesDb, getPublicAppDomain } = options;
   const servernameOf = options.servernameOf ?? _socketServername;
   const base = {
@@ -274,7 +289,7 @@ export function buildPublicAppsDoor(options: PublicAppsDoorOptions): FastifyInst
       return {
         admit: false,
         status: 302,
-        headers: { location: `https://${domain}${CHECK_PATH}?${query}`, 'cache-control': 'no-store' },
+        headers: { location: `${_doorOrigin(domain, outsidePort)}${CHECK_PATH}?${query}`, 'cache-control': 'no-store' },
       };
     }
 
@@ -372,7 +387,7 @@ export function buildPublicAppsDoor(options: PublicAppsDoorOptions): FastifyInst
 
     const query = new URLSearchParams({ code, next: _safeNext(next) });
 
-    return { url: `https://${appHost}${CALLBACK_PATH}?${query}` };
+    return { url: `${_doorOrigin(appHost, outsidePort)}${CALLBACK_PATH}?${query}` };
   });
 
   // The browser comes back with the code. The door swaps it for a cookie for this app name.
@@ -407,6 +422,7 @@ export function buildPublicAppsDoor(options: PublicAppsDoorOptions): FastifyInst
 
 // Implementation details exposed for unit testing
 export const _test = {
+  doorOrigin: _doorOrigin,
   hostOnly: _hostOnly,
   hostMatchesServername: _hostMatchesServername,
   safeNext: _safeNext,

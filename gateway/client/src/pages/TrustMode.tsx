@@ -9,6 +9,8 @@ export interface TrustStatus {
   trustMode: TrustModeName;
   /** The host LAN IP from the sidecar, or null when the node does not know it. */
   lanIp: string | null;
+  /** The port that the router opens to the public apps door on the internet. Usually 443. */
+  publicAppsPort?: number;
   hasCert: boolean;
   /** The names the stored certificate covers. */
   names: string[];
@@ -307,14 +309,24 @@ export function LeaveEasyWarning(props: {
 }
 
 /**
+ * The https origin of a name on the public apps door, with the port only when it is not 443.
+ * The router may open another port, when another server at home already has 443.
+ *
+ * @complexity O(1)
+ */
+export function doorOrigin(host: string, port?: number): string {
+  return port && port !== 443 ? `https://${host}:${port}` : `https://${host}`;
+}
+
+/**
  * Where to trust each device in the easy way. Your apps' public names let in only your
  * trusted devices, and the device check runs at the bare Duck DNS name, so the device key
  * must live there. Shown in the easy way only.
  *
  * @complexity O(1)
  */
-export function AppsDoorNote(props: { domain: string }) {
-  const trustPage = `https://${props.domain}/.idk-door/trust`;
+export function AppsDoorNote(props: { domain: string; port?: number }) {
+  const trustPage = `${doorOrigin(props.domain, props.port)}/.idk-door/trust`;
 
   return (
     <>
@@ -458,7 +470,9 @@ export function TrustModeSection(props: {
           )}
           {status.lastError && <p role="alert">The last attempt failed: {status.lastError}</p>}
           <AppNamesCertificate status={status} />
-          {props.duckdnsName && <AppsDoorNote domain={`${props.duckdnsName}${DUCKDNS_SUFFIX}`} />}
+          {props.duckdnsName && (
+            <AppsDoorNote domain={`${props.duckdnsName}${DUCKDNS_SUFFIX}`} port={status.publicAppsPort} />
+          )}
         </>
       )}
     </section>

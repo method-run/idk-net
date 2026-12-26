@@ -120,6 +120,8 @@ export interface AdminAppOptions {
   letsEncrypt?: { triggerNow(): Promise<void> };
   /** The host LAN IP from the sidecar, so Settings can link to the LAN address. */
   lanIp?: string | null;
+  /** The port that the router opens to the public apps door. Links to your apps' public names name it. */
+  publicAppsOutsidePort?: number;
   /** Signs a new personal-CA certificate when an address changes, and swaps it into the doors. */
   servingCert?: { refresh(): Promise<void> };
   caOverlap?: { sync(): Promise<void> };
@@ -488,6 +490,7 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
       {
         letsEncrypt: options.letsEncrypt,
         lanIp: options.lanIp,
+        publicAppsOutsidePort: options.publicAppsOutsidePort,
         servingCert: options.servingCert,
         caOverlap: options.caOverlap,
         trustedDevicesDb: options.trustedDevicesDb,
@@ -525,6 +528,7 @@ export function buildAdminApp(options: AdminAppOptions): FastifyInstance {
     await registerServicesAdminRoutes(app, options.servicesDb, {
       ownHashDomain: options.ownHashDomain,
       lanIp: options.lanIp ?? null,
+      publicAppsOutsidePort: options.publicAppsOutsidePort,
       apps: options.apps,
       getPublicAppDomain: () => options.identityService.getPublicAppDomain(),
     });
