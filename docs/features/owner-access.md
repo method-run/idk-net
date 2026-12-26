@@ -182,7 +182,7 @@ Other ways to soften the cost:
 
 *Providers.* Duck DNS is the first provider, not the only one. A domain you own works the same way later: the node proves it with DNS-01, and Settings links to your DNS provider's docs, with no presets for each provider. The node must also keep the name pointed at your home address. Duck DNS does this today. For another domain, the provider's own dynamic DNS or your own updater does it.
 
-*Public app access.* In the easy mode, your apps answer on the internet at their public names, on port 443, through a public apps door. Only your own devices get in (D19), and no tunnel is needed. The public apps door answers only app names, never the admin pages. Federation still goes only through the friends' door. The public apps door is not built yet. The admin door holds port 443 in the container and on the home network today, and it must never go public. So the public apps door gets the router's external port 443 on a different internal port. Until it exists, an app answers at its public name only on the home network: a device asks for the name on the node's LAN address (with `curl --resolve` or a hosts entry), and the admin door routes it to the app with the same rules as `<app>.<hash>.idknet`.
+*Public app access.* In the easy mode, your apps answer on the internet at their public names, on port 443, through a public apps door. Only your own devices get in (D19), and no tunnel is needed. The public apps door answers only app names, never the admin pages. Federation still goes only through the friends' door. The admin door holds port 443 in the container and on the home network, and it must never go public. So the public apps door listens on its own port, 8446, and the router's external port 443 goes there. Until the router forwards it, an app answers at its public name only on the home network: a device asks for the name on the node's LAN address (with `curl --resolve` or a hosts entry), and the admin door routes it to the app with the same rules as `<app>.<hash>.idknet`.
 
 *Recovery.* In the easy mode, the admin door stays on the home network at the LAN address (port 8444), with the password, as today. If the domain or the provider fails, you still reach the admin page at home. Your devices do not have the CA in the easy mode, so the browser shows a certificate warning there. You accept it once, to recover.
 
@@ -280,12 +280,17 @@ Other ways to soften the cost:
   - [ ] Keep a Let's Encrypt certificate for each domain that an app's stored public name still uses, not only the current Duck DNS name
   - [ ] Warn before you change the Duck DNS name in the easy mode: your apps keep their names under the old one
   - [ ] Open `https://guestbook.<duck>.duckdns.org/` from a Mac on the home network, with the name sent to the node's LAN address (`curl --resolve guestbook.<duck>.duckdns.org:443:<LAN address>`, or a hosts entry for a browser), and see the Let's Encrypt lock **[H]**
-  - [ ] Add a public apps door that answers only app names, never the admin pages: external port 443 in the easy mode, on a different internal port, because the admin door holds port 443 in the container
-    - [ ] Let in only your own devices on the public apps door: a device-key check at the road screen, then a cookie for each app name, tied to the device, and removed before the request reaches the app (D19)
-    - [ ] End a device's app cookies at once when you revoke it in Trusted devices
+  - [/] Add a public apps door that answers only app names, never the admin pages: external port 443 in the easy mode, on a different internal port, because the admin door holds port 443 in the container ([public-apps-door.ts](../../gateway/server/src/proxy/public-apps-door.ts), port 8446)
+    - [x] Let in only your own devices on the public apps door: a device-key check at the bare Duck DNS name, then a cookie for each app name, tied to the device, and removed before the request reaches the app (D19)
+    - [x] End a device's app cookies when you revoke it in Trusted devices, within a few seconds
+    - [x] Trust a device at the bare Duck DNS name on the public apps door: a trust page that redeems a one-time code from the admin page, and goes on to the device check
+    - [x] Scan the enrollment QR code on the trust page with the phone's camera: the browser's own reader, or jsQR from the door
+    - [x] Say in Settings, in the easy mode, to trust each device at the bare Duck DNS name, and open the trust page from the code's QR code
+    - [ ] Serve the device check on the admin door too, for a home network whose name lookups send the bare Duck DNS name to the node's LAN address
+    - [ ] Pass the device check in a real browser on a phone, and open an app with the cookie **[P]**
     - [ ] Use the same device-key check and cookie for `.idknet` app names in the private mode (D19)
     - [ ] Limit each caller on the public apps door, or drop GoToSocial's rate-limit exception for private addresses in the easy mode: every request reaches the app from the gateway's address
-    - [ ] Tie the Host to the TLS name (SNI) on the public apps door, so a caller can not ask for one name and reach another
+    - [x] Tie the Host to the TLS name (SNI) on the public apps door, so a caller can not ask for one name and reach another
     - [ ] Forward port 443 to the public apps door in the easy mode: router guidance, and the UPnP mapping when the sidecar is on **[H]**
     - [ ] Open an app at its public name from a phone on cellular, with no tunnel and no CA **[P]**
   - [ ] Keep the tunnel off in the easy mode until you add a device to it, and say in Settings that it is for clients that do not run in a browser, in a section that opens on a click (D19)

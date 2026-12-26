@@ -57,16 +57,17 @@ docker compose ps
 docker compose logs -f gateway
 ```
 
-A healthy gateway logs three listeners. That's not a bug — see the next section.
+A healthy gateway logs four listeners. That's not a bug — see the next section.
 
-### The four doors
+### The five doors
 
-This trips people up, so it's worth being explicit. The node has four doors, and they are **not** interchangeable:
+This trips people up, so it's worth being explicit. The node has five doors, and they are **not** interchangeable:
 
 | Port | Who it's for | Forward it on your router? |
 | --- | --- | --- |
 | **8443** | Other people's nodes. Peer traffic, HTTPS, signature-authenticated. | **Yes**, TCP. |
 | **8444** and **443** | You. The admin dashboard and your own services. Port 443 goes to the same door, for your apps by name. | **No. Never.** |
+| **8446** | You, in the easy mode. Your apps at their public names, for your trusted devices only. In the private mode it answers nothing. | Only in the easy mode: forward the router's external port **443** to it. |
 | **8080** | Legacy plain-HTTP peer traffic, for a friend whose endpoint is `http:`. | Only if you have such a peer. |
 | **51820** (UDP) | Your own phones and computers, through the [Owner tunnel](../gateway/server/src/owner-tunnel/README.md "owner-tunnel"). | **Yes**, UDP, to use your apps on the road. |
 

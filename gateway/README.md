@@ -46,13 +46,14 @@ Zoom in: [Admin dashboard](./client/README.md "admin-dashboard") · [Owner authe
 <details>
 <summary>How it works</summary>
 
-The gateway is one Node.js process with three listeners:
+The gateway is one Node.js process with four listeners:
 
 | Port | Listener | Who uses it |
 |---|---|---|
 | 8080 | HTTP | The home network, and legacy peers. Set `GATEWAY_HTTPS_ENABLED=false` to run with this listener only. |
 | 8443 | HTTPS, peer listener | Friends' nodes. This is the port to forward. |
 | 8444 | HTTPS, admin listener | You, on the home network only. Do not forward it. See [Admin door](../docs/features/admin-door.md "admin-door"). |
+| 8446 | HTTPS, public apps door | You, in the easy mode: your apps at their public names, for your trusted devices only. The router's external port 443 goes here. See [Proxy](./server/src/proxy/README.md "proxy"). |
 
 `buildPeerApp` and `buildAdminApp` in [app.ts](server/src/app.ts) build the two apps from shared parts, and [index.ts](server/src/index.ts) starts each on its listeners. The service map comes from the environment (`GUESTBOOK_URL`); a [Service registry](./server/src/services/README.md "service-registry") is planned. [internal-guard.ts](server/src/internal-guard.ts) keeps `/internal` endpoints for services on the Docker network. [secrets.ts](server/src/secrets.ts) loads or makes the session and encryption secrets at boot.
 
