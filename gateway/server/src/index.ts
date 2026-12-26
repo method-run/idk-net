@@ -55,6 +55,11 @@ const ADMIN_HTTPS_PORT = parseInt(process.env.GATEWAY_ADMIN_HTTPS_PORT || '8444'
 // The public apps door: your apps' public names in the easy mode, for your own devices only.
 // The router sends the internet's port 443 here. It answers nothing in the private mode.
 const PUBLIC_APPS_HTTPS_PORT = parseInt(process.env.GATEWAY_PUBLIC_APPS_HTTPS_PORT || '8446', 10);
+// The port that the router opens to the public apps door on the internet. Usually 443. Another
+// port when another server at home already has 443. Links to your apps name it.
+const parsedOutsidePort = parseInt(process.env.IDK_PUBLIC_APPS_OUTSIDE_PORT || '', 10);
+const PUBLIC_APPS_OUTSIDE_PORT =
+  Number.isInteger(parsedOutsidePort) && parsedOutsidePort > 0 && parsedOutsidePort < 65536 ? parsedOutsidePort : 443;
 // Your contact email for the Let's Encrypt account. Leave it unset and the
 // admin door keeps the certificate from your personal CA. Your devices trust
 // that after a one-time install, so everything still works.
@@ -403,6 +408,7 @@ async function main() {
     caOverlap: caOverlap ?? undefined,
     appsCa: appsCa ?? undefined,
     lanIp: sidecarLanIp ?? configuredLanIp,
+    publicAppsOutsidePort: PUBLIC_APPS_OUTSIDE_PORT,
     ownerTunnel: ownerTunnel ?? undefined,
     identifyTunnelDevice,
   };
@@ -418,6 +424,7 @@ async function main() {
         getPublicAppDomain: () => identityService.getPublicAppDomain(),
         jwtSecret: JWT_SECRET,
         jsqrFile: JSQR_FILE,
+        outsidePort: PUBLIC_APPS_OUTSIDE_PORT,
         https: doorCerts.httpsOptions('apps'),
       })
     : null;

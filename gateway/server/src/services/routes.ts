@@ -153,6 +153,7 @@ export async function registerServicesAdminRoutes(
         appsNetwork: setup.apps?.network ?? null,
         gatewayIp: setup.apps?.gatewayIp ?? null,
         appsPort: setup.apps?.httpsPort ?? null,
+        publicAppsPort: setup.publicAppsOutsidePort ?? 443,
       };
     });
 

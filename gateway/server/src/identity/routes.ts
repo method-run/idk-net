@@ -72,6 +72,8 @@ export interface IdentityRouteOptions {
   letsEncrypt?: { triggerNow(): Promise<void> };
   /** The host LAN IP from the sidecar, so the page can link to the LAN address. */
   lanIp?: string | null;
+  /** The port that the router opens to the public apps door. Default 443. */
+  publicAppsOutsidePort?: number;
   /** Signs a new personal-CA certificate for the doors when an address changes. */
   servingCert?: { refresh(): Promise<void> };
   /** Sends the old CA's copy of the new CA on the public door during the overlap, or stops. */
@@ -333,7 +335,14 @@ export async function registerIdentityRoutes(
       ? await listDevicesOnDuckdns({ trustedDevicesDb: options.trustedDevicesDb })
       : [];
 
-    return { trustMode, lanIp: options.lanIp ?? null, ...status, devicesWithoutCa, devicesOnDuckdns };
+    return {
+      trustMode,
+      lanIp: options.lanIp ?? null,
+      publicAppsPort: options.publicAppsOutsidePort ?? 443,
+      ...status,
+      devicesWithoutCa,
+      devicesOnDuckdns,
+    };
   });
 
   app.put('/identity/trust-mode', async (request, reply) => {

@@ -26,10 +26,10 @@ interface IssuedCode {
  * again: you enroll it again instead.
  */
 export function TrustedDevices(props: {
-  /** In the easy mode, the bare Duck DNS name. The code then opens the trust page there. */
-  publicAppDomain?: string | null;
+  /** In the easy mode, the bare Duck DNS name's origin on the public apps door. The code then opens the trust page there. */
+  publicAppOrigin?: string | null;
 }) {
-  const enrollUrl = (code?: string) => enrollLink(props.publicAppDomain ?? null, code);
+  const enrollUrl = (code?: string) => enrollLink(props.publicAppOrigin ?? null, code);
   const [devices, setDevices] = useState<Device[]>([]);
   const [issued, setIssued] = useState<IssuedCode | null>(null);
   const [qr, setQr] = useState('');
@@ -210,9 +210,7 @@ function DeviceDates({ device }: { device: Device }) {
  * otherwise the enroll page on this node.
  * @complexity O(1)
  */
-function enrollLink(publicAppDomain: string | null, code?: string): string {
-  const base = publicAppDomain
-    ? `https://${publicAppDomain}/.idk-door/trust`
-    : `${window.location.origin}/admin/enroll`;
+function enrollLink(publicAppOrigin: string | null, code?: string): string {
+  const base = publicAppOrigin ? `${publicAppOrigin}/.idk-door/trust` : `${window.location.origin}/admin/enroll`;
   return code ? `${base}?code=${encodeURIComponent(code)}` : base;
 }

@@ -278,8 +278,12 @@ export function Services() {
                   )}
                   {s.enabled && s.exposure === 'host' && setupInfo && (s.publicHost || setupInfo.hashDomain) && (
                     <a
-                      // The apps port: until the public apps door exists, a public name answers only at home.
-                      href={appsUrl(s.publicHost ?? serviceHost(s.name, setupInfo.hashDomain!), setupInfo.appsPort)}
+                      // A public name opens on the public apps door, at the port the router opens for it.
+                      href={
+                        s.publicHost
+                          ? appsUrl(s.publicHost, setupInfo.publicAppsPort ?? null)
+                          : appsUrl(serviceHost(s.name, setupInfo.hashDomain!), setupInfo.appsPort)
+                      }
                       target="_blank"
                       rel="noopener noreferrer"
                       {...serviceRow(s).control('open')}

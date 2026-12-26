@@ -111,10 +111,23 @@ test('trust this device enrolls the device you are using with the issued code', 
 test('in the easy mode, the code opens the trust page at the bare Duck DNS name', async () => {
   fetchMock.mockResolvedValueOnce(res([])); // load
   fetchMock.mockResolvedValueOnce(res({ code: 'ABC123XYZ', expiresAt: new Date().toISOString() }, true, 201)); // issue
-  render(<TrustedDevices publicAppDomain="alice.duckdns.org" />);
+  render(<TrustedDevices publicAppOrigin="https://alice.duckdns.org" />);
   await screen.findByText('No devices enrolled yet.');
 
   await userEvent.click(screen.getByRole('button', { name: 'Issue enrollment code' }));
 
   expect(await screen.findByRole('link', { name: 'https://alice.duckdns.org/.idk-door/trust' })).toBeInTheDocument();
+});
+
+test('when the router opens another outside port, the code opens the trust page at that port', async () => {
+  fetchMock.mockResolvedValueOnce(res([])); // load
+  fetchMock.mockResolvedValueOnce(res({ code: 'ABC123XYZ', expiresAt: new Date().toISOString() }, true, 201)); // issue
+  render(<TrustedDevices publicAppOrigin="https://alice.duckdns.org:8446" />);
+  await screen.findByText('No devices enrolled yet.');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Issue enrollment code' }));
+
+  expect(
+    await screen.findByRole('link', { name: 'https://alice.duckdns.org:8446/.idk-door/trust' }),
+  ).toBeInTheDocument();
 });
