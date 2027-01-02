@@ -70,6 +70,10 @@ interface DeviceRpcOptions {
   ownHashDomain: string;
 }
 
+// The road routes that need no signature: sign-in checks its own, sign-out can only end a
+// session, and the open link is a one-time secret.
+const UNSIGNED_ROUTES = new Set(['/device-rpc/login', '/device-rpc/logout', '/device-rpc/open']);
+
 /**
  * Register the /device-rpc/* routes on the peer door. A trusted device signs each
  * request with its key, and the node checks the signature before it does anything.
@@ -176,14 +180,13 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
   // Every action route below needs a freshly signed request. The signature
   // proves the call comes from the enrolled device. The time and the nonce in the
   // signed string make each request work once, within five minutes.
+  // The check reads the route that matched, never the raw address. The router decodes
+  // the path, so `/%64evice-rpc/peers` reaches the peers route; a check on the raw
+  // address would skip it.
   app.addHook('preHandler', async (request, reply) => {
-    if (
-      request.method === 'OPTIONS' ||
-      request.url === '/device-rpc/login' ||
-      request.url === '/device-rpc/logout' ||
-      request.url.split('?')[0] === '/device-rpc/open' ||
-      !request.url.startsWith('/device-rpc/')
-    ) {
+    const route = request.routeOptions.url;
+
+    if (request.method === 'OPTIONS' || !route?.startsWith('/device-rpc/') || UNSIGNED_ROUTES.has(route)) {
       return;
     }
 

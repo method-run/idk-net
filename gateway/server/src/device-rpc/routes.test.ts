@@ -931,3 +931,19 @@ test('POST /device-rpc/peers/:id/send-card sends your card to a friend now, and 
   expect(sent.json()).toHaveProperty('cardUpToDate');
   expect(refused.statusCode).toBe(400);
 });
+
+test('a road route with an encoded path still needs a signature', async () => {
+  const { jwk } = await generateDeviceCredential();
+  const app = buildApp(mockTrustedDevicesDb(enrolledDevice(jwk)), {
+    getIdentity: async () =>
+      ({ nickname: 'alice', contactCard: { hash_domain: 'abcd1234' } }) as unknown as PublicIdentity,
+  });
+  await app.ready();
+
+  const paths = ['/%64evice-rpc/peers', '/device-rpc/%70eers', '/%64evice-rpc/ca', '/device-rpc/peers?x=1'];
+  const answers = await Promise.all(paths.map((url) => app.inject({ method: 'GET', url })));
+
+  await app.close();
+
+  for (const res of answers) expect(res.statusCode).toBe(401);
+});
