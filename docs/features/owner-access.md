@@ -284,7 +284,7 @@ Other ways to soften the cost:
   - [x] Route an app's stored public name on the admin door with the same rules as `<app>.<hash>.idknet`, also after a mode change or a new Duck DNS name, and refuse it on the friends' door ([owner-host.ts](../../gateway/server/src/proxy/owner-host.ts), [app.ts](../../gateway/server/src/app.ts))
   - [ ] Keep a Let's Encrypt certificate for each domain that an app's stored public name still uses, not only the current Duck DNS name
   - [ ] Warn before you change the Duck DNS name in the easy mode: your apps keep their names under the old one
-  - [ ] Open `https://guestbook.<duck>.duckdns.org/` from a Mac on the home network, with the name sent to the node's LAN address (`curl --resolve guestbook.<duck>.duckdns.org:443:<LAN address>`, or a hosts entry for a browser), and see the Let's Encrypt lock **[H]**
+  - [x] Open `https://guestbook.<duck>.duckdns.org/` from a Mac on the home network, with the name sent to the node's LAN address (`curl --resolve guestbook.<duck>.duckdns.org:443:<LAN address>`, or a hosts entry for a browser), and see the Let's Encrypt lock **[H]**
   - [/] Add a public apps door that answers only app names, never the admin pages: external port 443 in the easy mode, on a different internal port, because the admin door holds port 443 in the container ([public-apps-door.ts](../../gateway/server/src/proxy/public-apps-door.ts), port 8446)
     - [x] Let in only your own devices on the public apps door: a device-key check at the bare Duck DNS name, then a cookie for each app name, tied to the device, and removed before the request reaches the app (D19)
     - [x] End a device's app cookies when you revoke it in Trusted devices, within a few seconds
@@ -292,14 +292,17 @@ Other ways to soften the cost:
     - [x] Scan the enrollment QR code on the trust page with the phone's camera: the browser's own reader, or jsQR from the door
     - [x] Say in Settings, in the easy mode, to trust each device at the bare Duck DNS name, and open the trust page from the code's QR code
     - [ ] Serve the device check on the admin door too, for a home network whose name lookups send the bare Duck DNS name to the node's LAN address
-    - [ ] Pass the device check in a real browser on a phone, and open an app with the cookie **[P]**
+    - [x] Pass the device check in a real browser on a phone, and open an app with the cookie **[P]**
+    - [x] Revoke the phone, and see the door send it back to the trust page **[P]**
+    - [ ] Say what to do when someone types an app's address with `http://`: the door speaks only HTTPS, so the browser shows "didn't send any data"
     - [ ] Use the same device-key check and cookie for `.idknet` app names in the private mode (D19)
     - [ ] Limit each caller on the public apps door, or drop GoToSocial's rate-limit exception for private addresses in the easy mode: every request reaches the app from the gateway's address
     - [x] Tie the Host to the TLS name (SNI) on the public apps door, so a caller can not ask for one name and reach another
     - [ ] Forward port 443 to the public apps door in the easy mode: router guidance, and the UPnP mapping when the sidecar is on **[H]**
     - [x] Use another outside port when another server at home already has 443: `IDK_PUBLIC_APPS_OUTSIDE_PORT`, and every link to an app or the trust page names it
     - [ ] Set the outside port in Settings, not only in `.env`
-    - [ ] Open an app at its public name from a phone on cellular, with no tunnel and no CA **[P]**
+    - [x] Open an app at its public name from a phone on cellular, with no tunnel and no CA **[P]**
+  - [ ] Decide how our own apps, the guestbook and the messenger, work at a public name: they read the admin sign-in cookie, which the public apps door removes, so today they show a blank page there
   - [ ] Keep the tunnel off in the easy mode until you add a device to it, and say in Settings that it is for clients that do not run in a browser, in a section that opens on a click (D19)
   - [ ] Answer your apps' public names with the node's tunnel address in the tunnel's name lookups, in the easy mode (D19)
   - [ ] Show the easy-mode warnings before you turn it on: an app keeps its name, your apps' names are public and only your trusted devices open them, trust each device at home first, and the LAN address for recovery
