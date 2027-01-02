@@ -517,7 +517,7 @@ describe('the trust page', () => {
   });
 
   test.each([
-    '/admin/',
+    '/admin/x',
     'https://evil.example/',
     '//evil.example',
     `/${CHECK_PATH}`,
@@ -527,6 +527,12 @@ describe('the trust page', () => {
 
     expect(res.body).toContain('const NEXT = null;');
     expect(res.body).not.toContain('evil.example');
+  });
+
+  test('keeps the road screen as next', async () => {
+    const res = await call(DUCK, { path: `${TRUST_PATH}?next=${encodeURIComponent('/admin/')}` });
+
+    expect(res.body).toContain(`const NEXT = ${scriptValue('/admin/')};`);
   });
 
   test('a script break-out in next never reaches the page', async () => {

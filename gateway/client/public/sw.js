@@ -4,8 +4,18 @@
 // because sign-in state and device requests must always be live.
 
 // Bump the version when the app's startup changes, so phones drop the old saved copy.
-const SHELL_CACHE = 'idknet-shell-v2';
+const SHELL_CACHE = 'idknet-shell-v3';
 const SHELL_URL = '/admin/index.html';
+
+// The mark that the public apps door puts in the page (client src/lib/road-only.ts).
+const ROAD_MARK = 'name="idk-road-screen"';
+
+// What the road screen on the public apps door shows when its address answers 404: the
+// door is off there now, for example after the easy mode ends or the Duck DNS name changes.
+const GONE_PAGE =
+  '<!doctype html><html lang="en"><meta charset="utf-8">' +
+  '<meta name="viewport" content="width=device-width,initial-scale=1"><title>idk-net</title>' +
+  "<p>This address no longer opens your node. Open your node's admin page at home to find its address.</p></html>";
 
 // Away from home, the install address can hang for minutes before the phone gives
 // up. After this long, the app opens from the saved copy instead.
@@ -28,6 +38,36 @@ function fetchWithTimeout(request) {
       },
     );
   });
+}
+
+// Only a good HTML answer becomes the saved app. A 404 or a JSON error must never replace it.
+function isAppPage(response) {
+  return response.ok && (response.headers.get('content-type') || '').includes('text/html');
+}
+
+// True when the saved app is the road screen from the public apps door.
+function savedIsRoadScreen() {
+  return caches
+    .match(SHELL_URL)
+    .then((saved) => (saved ? saved.text() : ''))
+    .then((text) => text.includes(ROAD_MARK))
+    .catch(() => false);
+}
+
+// The fresh page from the node: saved when it is the app, or the gone page when the road
+// screen's address answers 404.
+function freshPage(response) {
+  if (isAppPage(response)) {
+    const copy = response.clone();
+    caches.open(SHELL_CACHE).then((cache) => cache.put(SHELL_URL, copy));
+    return response;
+  }
+
+  if (response.status !== 404) return response;
+
+  return savedIsRoadScreen().then((road) =>
+    road ? new Response(GONE_PAGE, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } }) : response,
+  );
 }
 
 self.addEventListener('install', (event) => {
@@ -53,15 +93,7 @@ self.addEventListener('fetch', (event) => {
   // App navigations: network first for a fresh shell when online, and the cached
   // shell when offline or when the network is too slow, so the app still opens.
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetchWithTimeout(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(SHELL_CACHE).then((cache) => cache.put(SHELL_URL, copy));
-          return response;
-        })
-        .catch(() => caches.match(SHELL_URL)),
-    );
+    event.respondWith(fetchWithTimeout(request).then(freshPage, () => caches.match(SHELL_URL)));
     return;
   }
 

@@ -13,7 +13,7 @@ import {
   DEVICE_TIMESTAMP_HEADER,
   verifySignedDeviceRequest,
 } from '../device-crypto/verify-request.js';
-import { createNonceStore } from '../device-crypto/nonce-store.js';
+import { createNonceStore, type NonceStore } from '../device-crypto/nonce-store.js';
 import { primaryEndpoint } from '../crypto/contact-card.js';
 import { inviteFriend, retryFriend } from '../trust-store/invite.js';
 import { cardDigest, sendCardNow } from '../identity/broadcast-card.js';
@@ -29,6 +29,9 @@ const DEVICE_CORS_ALLOW_HEADERS = [
   DEVICE_NONCE_HEADER,
   'content-type',
 ].join(', ');
+
+/** The signed call that lists your apps' public names, on the public apps door only. */
+export const DEVICE_RPC_APPS_PATH = '/device-rpc/apps';
 
 const SESSION_DEVICE_SCOPE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 
@@ -60,32 +63,182 @@ declare module 'fastify' {
   }
 }
 
-interface DeviceRpcOptions {
+interface DeviceRpcBaseOptions {
   trustedDevicesDb: TrustedDevicesDb;
   identityService: IdentityService;
   trustStoreDb: TrustStoreDb;
   /** The services table. The road screen lists the enabled rows. */
   servicesDb: ServicesDb;
+}
+
+/** The friends' door: the road screen calls it from another site, and opens path services on it. */
+export interface FriendsDoorRpcOptions extends DeviceRpcBaseOptions {
   /** The node's own hash, for the address of each app that has its own name. */
   ownHashDomain: string;
 }
 
+/** The public apps door at the bare Duck DNS name: the road screen is on the same site. */
+export interface AppsDoorRpcOptions extends DeviceRpcBaseOptions {
+  /** The https origin of an app's public name, with the router's outside port. */
+  appOrigin: (host: string) => string;
+  /** The admin page's origin at home, such as `https://alice-admin.duckdns.org`, or null. */
+  getAdminOrigin: () => Promise<string | null>;
+}
+
+// The friends' door's routes that need no signature: sign-in checks its own, sign-out can
+// only end a session, and the open link is a one-time secret.
+const FRIENDS_DOOR_UNSIGNED_ROUTES: ReadonlySet<string> = new Set([
+  '/device-rpc/login',
+  '/device-rpc/logout',
+  '/device-rpc/open',
+]);
+
+// The public apps door's only route with no signature check of the hook: sign-in checks its own.
+const APPS_DOOR_UNSIGNED_ROUTES: ReadonlySet<string> = new Set(['/device-rpc/login']);
+
 /**
- * Register the /device-rpc/* routes on the peer door. A trusted device signs each
- * request with its key, and the node checks the signature before it does anything.
- * Only the road actions are here: sign in, list services, invite a friend, list
- * friends, retry an invite, send your card, and sign out. The node keeps its own public address, so a device can not change it.
+ * The parts that both doors share: the signature check on every road route, and the
+ * friends routes. Gives the store of used nonces, for the door's own sign-in.
  *
  * @complexity O(1) per route registration
  */
-export async function registerDeviceRpcRoutes(app: FastifyInstance, options: DeviceRpcOptions): Promise<void> {
-  const { trustedDevicesDb, identityService, trustStoreDb, servicesDb, ownHashDomain } = options;
+function _registerSharedRoutes(
+  app: FastifyInstance,
+  options: DeviceRpcBaseOptions,
+  /** The door's routes that the hook does not check. */
+  unsignedRoutes: ReadonlySet<string>,
+): NonceStore {
+  const { trustedDevicesDb, identityService, trustStoreDb } = options;
 
   // The nonces of the signed requests in the last window, so each request works once.
   const nonces = createNonceStore();
 
-  // Links to open a service, by their random value. Each one is used once, and runs out.
-  const openLinks = new Map<string, { deviceId: string; path: string; expiresAt: number }>();
+  // Every other road route needs a freshly signed request. The signature proves the call
+  // comes from the enrolled device. The time and the nonce in the signed string make each
+  // request work once, within five minutes. The check reads the route that matched, never
+  // the raw address. The router decodes the path, so `/%64evice-rpc/peers` reaches the
+  // peers route; a check on the raw address would skip it.
+  app.addHook('preHandler', async (request, reply) => {
+    const route = request.routeOptions.url;
+
+    if (request.method === 'OPTIONS' || !route?.startsWith('/device-rpc/') || unsignedRoutes.has(route)) {
+      return;
+    }
+
+    const verified = await verifySignedDeviceRequest(request, trustedDevicesDb, nonces);
+
+    if (!verified.ok) {
+      return reply.status(401).send({ error: DEVICE_REFUSAL_MESSAGES[verified.reason] });
+    }
+
+    request.verifiedDevice = { id: verified.device.id, nickname: verified.device.nickname };
+    await trustedDevicesDb.recordSeen(verified.device.id, request.ip);
+  });
+
+  // Action: list your friends and the invites that wait, for the road screen's Friends page.
+  // Blocked friends stay on the dashboard, and so do keys and addresses: the phone needs
+  // only a name, a status, whether the friend has your latest card, and the time of the next try.
+  app.get('/device-rpc/peers', async () => {
+    const [peers, identity] = await Promise.all([trustStoreDb.listPeers(), identityService.getIdentity()]);
+    const digest = identity ? cardDigest(identity.contactCard) : null;
+
+    return {
+      peers: peers
+        .filter((p) => p.status !== 'blocked')
+        .map((p) => ({
+          id: p.id,
+          nickname: p.nickname,
+          status: p.status,
+          cardUpToDate: digest !== null && p.cardConfirmedDigest === digest,
+          nextAttemptAt: p.cardNextAttemptAt,
+        })),
+    };
+  });
+
+  // Action: send your card to one friend now, as Send card on the Peers page does. It only
+  // gives the friend your current address and CA, so it is safe from the road.
+  app.post('/device-rpc/peers/:id/send-card', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const result = await sendCardNow({ identityService, trustStoreDb, log: request.log }, id);
+
+    return reply.status(result.statusCode).send(result.body);
+  });
+
+  // Action: send a waiting invite again now, as Retry on the Peers page does.
+  app.post('/device-rpc/peers/:id/retry', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const result = await retryFriend({ identityService, trustStoreDb, log: request.log }, id);
+
+    return reply.status(result.statusCode).send(result.body);
+  });
+
+  // Action: add a friend from their code. The body is the scanned or pasted code text and
+  // an optional note, the same shape as POST /peers on the admin door.
+  app.post('/device-rpc/peer-invite', async (request, reply) => {
+    const { code, note } = (request.body ?? {}) as { code?: unknown; note?: string };
+
+    // The same invite as the Peers page: your node contacts the friend's node.
+    const result = await inviteFriend({ identityService, trustStoreDb, log: request.log }, code, note);
+
+    return reply.status(result.statusCode).send(result.body);
+  });
+
+  return nonces;
+}
+
+/**
+ * Sign a device in with its own signed request: record the visit on the public door, and
+ * answer with the node's summary. Calls `onSignedIn` before the answer, for the door's own
+ * step, such as the session cookie. Used by the sign-in route of each door.
+ *
+ * @complexity O(1) plus one signature check
+ */
+async function _signIn(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  options: DeviceRpcBaseOptions,
+  nonces: NonceStore,
+  onSignedIn: (deviceId: string) => void = () => {},
+) {
+  const { trustedDevicesDb, identityService } = options;
+  const verified = await verifySignedDeviceRequest(request, trustedDevicesDb, nonces);
+
+  if (!verified.ok) {
+    return reply.status(401).send({ error: DEVICE_REFUSAL_MESSAGES[verified.reason] });
+  }
+
+  onSignedIn(verified.device.id);
+
+  await trustedDevicesDb.recordSeen(verified.device.id, request.ip);
+  await trustedDevicesDb.recordDoorUse(
+    verified.device.id,
+    'public',
+    _doorUse(request, await identityService.getCustomCaCert()),
+  );
+
+  return {
+    ok: true,
+    device: { id: verified.device.id, nickname: verified.device.nickname },
+    node: await readNodeSummary(identityService),
+  };
+}
+
+/**
+ * Register the road routes on the friends' door. A trusted device signs each request with
+ * its key, and the node checks the signature before it does anything. Only the road actions
+ * are here: sign in, list services, open a service, invite a friend, list friends, retry an
+ * invite, send your card, get the CAs, and sign out. The road screen calls from another
+ * site, so the door answers with CORS, and the session cookie lets the device open path
+ * services on this door. The node keeps its own public address, so a device can not change it.
+ *
+ * @complexity O(1) per route registration
+ */
+export async function registerFriendsDoorDeviceRpc(
+  app: FastifyInstance,
+  options: FriendsDoorRpcOptions,
+): Promise<void> {
+  const { trustedDevicesDb, identityService, servicesDb, ownHashDomain } = options;
+  const nonces = _registerSharedRoutes(app, options, FRIENDS_DOOR_UNSIGNED_ROUTES);
 
   // A device session: the cookie that lets this device open your services on this door.
   function setDeviceSession(reply: FastifyReply, deviceId: string): void {
@@ -101,6 +254,13 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
       maxAge: SESSION_DEVICE_SCOPE_MAX_AGE_SECONDS,
     });
   }
+
+  app.post('/device-rpc/login', async (request, reply) =>
+    _signIn(request, reply, options, nonces, (deviceId) => setDeviceSession(reply, deviceId)),
+  );
+
+  // Links to open a service, by their random value. Each one is used once, and runs out.
+  const openLinks = new Map<string, { deviceId: string; path: string; expiresAt: number }>();
 
   // CORS: the app calls device RPC cross-origin, from its install address to the
   // node's public address. CORS only unblocks the browser. The signed request is
@@ -125,29 +285,6 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
   // A matching route so preflight reaches the hook above instead of a 404.
   app.options('/device-rpc/*', async (_request, reply) => reply.status(204).send());
 
-  app.post('/device-rpc/login', async (request, reply) => {
-    const verified = await verifySignedDeviceRequest(request, trustedDevicesDb, nonces);
-
-    if (!verified.ok) {
-      return reply.status(401).send({ error: DEVICE_REFUSAL_MESSAGES[verified.reason] });
-    }
-
-    setDeviceSession(reply, verified.device.id);
-
-    await trustedDevicesDb.recordSeen(verified.device.id, request.ip);
-    await trustedDevicesDb.recordDoorUse(
-      verified.device.id,
-      'public',
-      _doorUse(request, await identityService.getCustomCaCert()),
-    );
-
-    return {
-      ok: true,
-      device: { id: verified.device.id, nickname: verified.device.nickname },
-      node: await readNodeSummary(identityService),
-    };
-  });
-
   // Open a service from a link that the road screen got with a signed request. This is a
   // normal page visit to this door, so the browser keeps the session cookie as this site's
   // own. iOS drops the cookie that the sign-in sets, because the app calls this door from
@@ -171,30 +308,6 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
   app.post('/device-rpc/logout', async (_request, reply) => {
     reply.clearCookie(SESSION_COOKIE, DEVICE_COOKIE_OPTIONS);
     return { ok: true };
-  });
-
-  // Every action route below needs a freshly signed request. The signature
-  // proves the call comes from the enrolled device. The time and the nonce in the
-  // signed string make each request work once, within five minutes.
-  app.addHook('preHandler', async (request, reply) => {
-    if (
-      request.method === 'OPTIONS' ||
-      request.url === '/device-rpc/login' ||
-      request.url === '/device-rpc/logout' ||
-      request.url.split('?')[0] === '/device-rpc/open' ||
-      !request.url.startsWith('/device-rpc/')
-    ) {
-      return;
-    }
-
-    const verified = await verifySignedDeviceRequest(request, trustedDevicesDb, nonces);
-
-    if (!verified.ok) {
-      return reply.status(401).send({ error: DEVICE_REFUSAL_MESSAGES[verified.reason] });
-    }
-
-    request.verifiedDevice = { id: verified.device.id, nickname: verified.device.nickname };
-    await trustedDevicesDb.recordSeen(verified.device.id, request.ip);
   });
 
   // Action: list the enabled services, so the road screen can show an "Open"
@@ -255,53 +368,34 @@ export async function registerDeviceRpcRoutes(app: FastifyInstance, options: Dev
       fileName: caFileName(fileIdentity, next ? 'new' : 'current'),
     };
   });
+}
 
-  // Action: list your friends and the invites that wait, for the road screen's Friends page.
-  // Blocked friends stay on the dashboard, and so do keys and addresses: the phone needs
-  // only a name, a status, whether the friend has your latest card, and the time of the next try.
-  app.get('/device-rpc/peers', async () => {
-    const [peers, identity] = await Promise.all([trustStoreDb.listPeers(), identityService.getIdentity()]);
-    const digest = identity ? cardDigest(identity.contactCard) : null;
+/**
+ * Register the road routes on the public apps door, at the bare Duck DNS name. The road
+ * screen there is on the same site, so there is no CORS and no session cookie, and every
+ * route needs a signed request. It lists your apps by their public names, with the admin
+ * page's address at home, instead of services.
+ *
+ * @complexity O(1) per route registration
+ */
+export async function registerAppsDoorDeviceRpc(app: FastifyInstance, options: AppsDoorRpcOptions): Promise<void> {
+  const { servicesDb, appOrigin, getAdminOrigin } = options;
+  const nonces = _registerSharedRoutes(app, options, APPS_DOOR_UNSIGNED_ROUTES);
+
+  // The door has no path services, so the sign-in sets no cookie.
+  app.post('/device-rpc/login', async (request, reply) => _signIn(request, reply, options, nonces));
+
+  // Action: list your apps that have a public name, each with its address on this door, and
+  // the admin page's address at home. Opening an app goes through the door's device check.
+  app.get(DEVICE_RPC_APPS_PATH, async () => {
+    const [enabled, adminOrigin] = await Promise.all([servicesDb.listEnabled(), getAdminOrigin()]);
 
     return {
-      peers: peers
-        .filter((p) => p.status !== 'blocked')
-        .map((p) => ({
-          id: p.id,
-          nickname: p.nickname,
-          status: p.status,
-          cardUpToDate: digest !== null && p.cardConfirmedDigest === digest,
-          nextAttemptAt: p.cardNextAttemptAt,
-        })),
+      apps: enabled
+        .filter((s) => s.exposure === 'host' && s.publicHost)
+        .map((s) => ({ name: s.name, url: `${appOrigin(s.publicHost!)}/` })),
+      adminPage: adminOrigin ? `${adminOrigin}/admin/` : null,
     };
-  });
-
-  // Action: send your card to one friend now, as Send card on the Peers page does. It only
-  // gives the friend your current address and CA, so it is safe from the road.
-  app.post('/device-rpc/peers/:id/send-card', async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const result = await sendCardNow({ identityService, trustStoreDb, log: request.log }, id);
-
-    return reply.status(result.statusCode).send(result.body);
-  });
-
-  // Action: send a waiting invite again now, as Retry on the Peers page does.
-  app.post('/device-rpc/peers/:id/retry', async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const result = await retryFriend({ identityService, trustStoreDb, log: request.log }, id);
-
-    return reply.status(result.statusCode).send(result.body);
-  });
-
-  // Action: add a friend from their code. The body is the scanned or pasted code text and
-  // an optional note, the same shape as POST /peers on the admin door.
-  app.post('/device-rpc/peer-invite', async (request, reply) => {
-    const { code, note } = (request.body ?? {}) as { code?: unknown; note?: string };
-
-    // The same invite as the Peers page: your node contacts the friend's node.
-    const result = await inviteFriend({ identityService, trustStoreDb, log: request.log }, code, note);
-
-    return reply.status(result.statusCode).send(result.body);
   });
 }
 

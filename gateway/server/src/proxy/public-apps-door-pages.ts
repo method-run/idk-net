@@ -4,6 +4,7 @@
 // this name. Every value written into a page is escaped for where it goes.
 import { randomBytes } from 'node:crypto';
 import type { FastifyReply } from 'fastify';
+import { DEVICE_RPC_APPS_PATH } from '../device-rpc/routes.js';
 
 // The door's own paths. Apps do not use a path that starts with a dot folder like this one,
 // so the door can keep it on every app name.
@@ -45,8 +46,8 @@ const TRUST_FAILED_MESSAGE = 'That did not work. Try again.';
 const NOT_A_CODE_MESSAGE = 'That QR code is not an enrollment code. Scan the code from your admin page.';
 
 // The path to go on to after the trust page is the device check, with only these characters
-// in its query, so nothing in it can mean more than a path.
-const TRUST_NEXT_PATTERN = /^\/\.idk-door\/check(\?[A-Za-z0-9/?=&%._~+-]*)?$/;
+// in its query, so nothing in it can mean more than a path, or the road screen.
+const TRUST_NEXT_PATTERN = /^(\/\.idk-door\/check(\?[A-Za-z0-9/?=&%._~+-]*)?|\/admin\/)$/;
 const TRUST_NEXT_MAX_LENGTH = 2048;
 
 // The characters that could end a script or start markup, and the two line ends JavaScript
@@ -80,7 +81,8 @@ export function escapeHtml(text: string): string {
 }
 
 /**
- * The page to go to after the trust page, if it is the device check on this name, or null.
+ * The page to go to after the trust page, if it is the device check or the road screen on
+ * this name, or null.
  *
  * @complexity O(n) where n is the length of the path
  */
@@ -159,6 +161,26 @@ export const DEVICE_REVOKED_PAGE = messagePage(
 // The script part that opens this device's key store. Shared by the check and the trust page.
 const OPEN_KEY_STORE = `const KEYS = ${scriptValue(PWA_KEY_STORE)};`;
 
+// The script part that sends a request signed by the device key, the same way as the road
+// screen (client lib/device-rpc.ts). Shared by the check and the trust page.
+const SIGNED_FETCH = `const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const signedFetch = async (key, method, path, body) => {
+    const ts = Date.now();
+    const nonce = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
+    const bodyHash = body === null ? '' : hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)));
+    const signed = [method, path, ts, nonce, bodyHash].join('\\n');
+    const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key.privateKey, new TextEncoder().encode(signed));
+    const jwk = JSON.stringify(await crypto.subtle.exportKey('jwk', key.publicKey));
+    const headers = {
+      'x-device-signature': hex(signature),
+      'x-device-public-key': jwk,
+      'x-device-timestamp': String(ts),
+      'x-device-nonce': nonce,
+    };
+    if (body !== null) headers['content-type'] = 'application/json';
+    return fetch(path, { method, headers, body: body === null ? undefined : body });
+  };`;
+
 /**
  * The device check page at the bare Duck DNS name. Its script reads this device's key, which
  * the trust page or the admin page made for this name, signs a request for a code, and
@@ -171,13 +193,13 @@ export function checkPage(nonce: string): string {
   const script = `(async () => {
   const say = (text) => { document.getElementById('msg').textContent = text; };
   ${OPEN_KEY_STORE}
+  ${SIGNED_FETCH}
   const CLOCK = ${scriptValue(CLOCK_MESSAGE)};
   const FAILED = ${scriptValue(CHECK_FAILED_MESSAGE)};
   const toTrust = () => location.replace(${scriptValue(TRUST_PATH)} + '?next=' + encodeURIComponent(location.pathname + location.search));
   try {
     const query = new URLSearchParams(location.search);
     const body = JSON.stringify({ host: query.get('host') || '', next: query.get('next') || '/' });
-    const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
     const key = await new Promise((resolve) => {
       const open = indexedDB.open(KEYS.dbName);
       // No key store on this name: stop, and leave no empty store behind.
@@ -192,23 +214,7 @@ export function checkPage(nonce: string): string {
       };
     });
     if (!key) { toTrust(); return; }
-    const ts = Date.now();
-    const nonce = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
-    const bodyHash = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)));
-    const signed = ['POST', ${scriptValue(CODE_PATH)}, ts, nonce, bodyHash].join('\\n');
-    const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key.privateKey, new TextEncoder().encode(signed));
-    const jwk = JSON.stringify(await crypto.subtle.exportKey('jwk', key.publicKey));
-    const res = await fetch(${scriptValue(CODE_PATH)}, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-device-signature': hex(signature),
-        'x-device-public-key': jwk,
-        'x-device-timestamp': String(ts),
-        'x-device-nonce': nonce,
-      },
-      body,
-    });
+    const res = await signedFetch(key, 'POST', ${scriptValue(CODE_PATH)}, body);
     if (res.status === 401) {
       const reason = (await res.json().catch(() => ({}))).reason;
       if (reason === 'unknown-device') { toTrust(); return; }
@@ -234,11 +240,18 @@ export function checkPage(nonce: string): string {
 /**
  * The trust page at the bare Duck DNS name. You scan the QR code from your admin page, or
  * type the code. The script makes this device's key, which can sign but never leave the
- * browser, redeems the code, keeps the key for this name, and goes on to the device check.
+ * browser, redeems the code, keeps the key for this name, and goes on to `next`. With no
+ * `next` and the road screen on, it links to the road screen and, with a call signed by the
+ * new key, to each of your apps.
  *
  * @complexity O(1)
  */
-export function trustPage(nonce: string, next: string | null): string {
+export function trustPage(
+  nonce: string,
+  next: string | null,
+  /** True when the door serves the road screen and its signed calls at this name. */
+  roadScreen = false,
+): string {
   const script = `(() => {
   const form = document.getElementById('trust');
   const video = document.getElementById('preview');
@@ -246,7 +259,10 @@ export function trustPage(nonce: string, next: string | null): string {
   const stopButton = document.getElementById('stop');
   const say = (text) => { document.getElementById('msg').textContent = text; };
   ${OPEN_KEY_STORE}
+  ${SIGNED_FETCH}
   const NEXT = ${scriptValue(next)};
+  const ROAD = ${scriptValue(roadScreen)};
+  const APPS = ${scriptValue(DEVICE_RPC_APPS_PATH)};
   const USED = ${scriptValue(CODE_USED_MESSAGE)};
   const FAILED = ${scriptValue(TRUST_FAILED_MESSAGE)};
   const NO_CAMERA = ${scriptValue(NO_CAMERA_MESSAGE)};
@@ -361,13 +377,43 @@ export function trustPage(nonce: string, next: string | null): string {
         say(res.status === 403 ? USED : answer.message || FAILED);
         return;
       }
-      await keep({ publicKey: made.publicKey, privateKey });
+      const key = { publicKey: made.publicKey, privateKey };
+      await keep(key);
       if (NEXT) { location.replace(NEXT); return; }
-      say('This device is trusted. Open your app again.');
+      if (!ROAD) { say('This device is trusted. Open your app again.'); return; }
+      say('This device is trusted.');
+      await showLinks(key);
     } catch {
       say(FAILED);
     }
   });
+
+  // After a trust with nowhere to go on to: the road screen, and each of your apps. The list
+  // needs a signed call, so the new key signs it at once. Links are made with the DOM, so a
+  // name can never be markup.
+  const showLinks = async (key) => {
+    form.hidden = true;
+    scanButton.hidden = true;
+    document.getElementById('done').hidden = false;
+    try {
+      const res = await signedFetch(key, 'GET', APPS, null);
+      if (!res.ok) return;
+      const { apps } = await res.json();
+      const list = document.getElementById('apps');
+      for (const app of Array.isArray(apps) ? apps : []) {
+        if (typeof app.name !== 'string' || typeof app.url !== 'string' || !app.url.startsWith('https://')) continue;
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = app.url;
+        link.textContent = 'Open ' + app.name;
+        item.append(link);
+        list.append(item);
+      }
+      document.getElementById('apps-title').hidden = list.children.length === 0;
+    } catch {
+      // The road screen link is enough: it lists your apps too.
+    }
+  };
 })();`;
 
   return _document(nonce, {
@@ -382,10 +428,17 @@ export function trustPage(nonce: string, next: string | null): string {
       '<label>Code <input name="code" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>' +
       '<label>Name for this device <input name="nickname" required maxlength="64"></label>' +
       '<button type="submit">Trust this device</button></form>' +
-      '<p id="msg" role="status"></p>',
+      '<p id="msg" role="status"></p>' +
+      (roadScreen ? DONE_LINKS : ''),
     script,
   });
 }
+
+// What the trust page shows after a trust with nowhere to go on to. The script fills the apps.
+const DONE_LINKS =
+  '<section id="done" hidden>' +
+  '<p><a href="/">Open your road screen</a>. There, install this app from your browser\'s menu.</p>' +
+  '<h2 id="apps-title" hidden>Your apps</h2><ul id="apps"></ul></section>';
 
 /**
  * Send one of the door's pages: a fresh nonce, the strict policy, and no caching, sniffing,

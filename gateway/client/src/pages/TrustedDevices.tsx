@@ -99,6 +99,12 @@ export function TrustedDevices(props: {
         A trusted device is a phone or tablet that you enroll. It opens the road screen with no password. There, you
         make friends and use your services away from home.
       </p>
+      {props.publicAppOrigin && (
+        <p>
+          Your road screen and your apps: <a href={`${props.publicAppOrigin}/`}>{`${props.publicAppOrigin}/`}</a>. Open
+          it on a trusted device, and install it from the browser&apos;s menu. It works at home and on the road.
+        </p>
+      )}
 
       <h3>Enroll a phone or tablet</h3>
       <ol>

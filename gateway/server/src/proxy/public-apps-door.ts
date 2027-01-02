@@ -3,7 +3,8 @@
 // device proves itself once for each app name: the door sends the browser to the device
 // check at the bare Duck DNS name, the device key signs a request there, and the browser
 // comes back with a one-time code. The door swaps the code for a cookie for that app name.
-// The admin pages and the admin API are never on this door.
+// The bare Duck DNS name also serves the road screen and its signed calls (D18). The admin
+// API is never on this door.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import type { TLSSocket } from 'node:tls';
@@ -11,6 +12,9 @@ import Fastify, { type FastifyBaseLogger, type FastifyInstance, type FastifyServ
 import type { Service, ServicesDb } from '../db/services-db.js';
 import type { TrustedDevicesDb } from '../db/trusted-devices-db.js';
 import type { EnrollCodesDb } from '../db/enroll-codes-db.js';
+import type { TrustStoreDb } from '../db/trust-store-db.js';
+import type { IdentityService } from '../identity/service.js';
+import { registerAppsDoorDeviceRpc } from '../device-rpc/routes.js';
 import { createNonceStore } from '../device-crypto/nonce-store.js';
 import { verifySignedDeviceRequest } from '../device-crypto/verify-request.js';
 import { redeemEnrollCode, type EnrollRefusal, NICKNAME_MAX_LEN } from '../identity/enroll.js';
@@ -50,6 +54,7 @@ import {
   sendPage,
   trustPage,
 } from './public-apps-door-pages.js';
+import { registerRoadScreen } from './public-apps-door-road.js';
 
 export { APP_DOOR_COOKIE } from './door-cookie.js';
 
@@ -87,11 +92,21 @@ export interface PublicAppsDoorTls {
   SNICallback?: DoorSniCallback;
 }
 
+/** The road screen at the bare Duck DNS name, and what its signed calls need. */
+export interface RoadScreenDoorOptions {
+  /** The built admin client. The door serves its files, never the admin API. */
+  staticDir: string;
+  identityService: IdentityService;
+  trustStoreDb: TrustStoreDb;
+  /** The admin page's origin at home, such as `https://alice-admin.duckdns.org`, or null when there is no admin name. */
+  getAdminOrigin: () => Promise<string | null>;
+}
+
 export interface PublicAppsDoorOptions {
   /** The services table. The door answers only the stored public name of an enabled `host` app. */
-  servicesDb: Pick<ServicesDb, 'getByPublicHost'>;
+  servicesDb: ServicesDb;
   /** Your trusted devices: the device check reads the key, and each request checks the device is still trusted. */
-  trustedDevicesDb: Pick<TrustedDevicesDb, 'findActiveByPublicKey' | 'isActive' | 'recordSeen' | 'enroll'>;
+  trustedDevicesDb: TrustedDevicesDb;
   /** The one-time codes you make on the admin page. The trust page only redeems them. */
   enrollCodesDb: EnrollCodesDb;
   /** The bare Duck DNS name in the easy mode, such as `alice.duckdns.org`, or null in the private mode. */
@@ -107,6 +122,8 @@ export interface PublicAppsDoorOptions {
   jsqrFile?: string;
   /** The port that the router opens to this door on the internet. Default 443. Links name it when it is not 443. */
   outsidePort?: number;
+  /** The road screen at the bare Duck DNS name (D18). Without it, the bare name has only the door's own pages. */
+  roadScreen?: RoadScreenDoorOptions;
 }
 
 const DEFAULT_OUTSIDE_PORT = 443;
@@ -206,10 +223,11 @@ function _routable(row: Service | null): row is Service {
 
 /**
  * Build the public apps door. In the easy mode, it answers each enabled app's stored public
- * name, only for your trusted devices, and the device check at the bare Duck DNS name. Every
- * other request gets 404: any other name, `.idknet` names, IP addresses, and every name in
- * the private mode. A Host that is not the TLS name gets 421. The admin pages and the admin
- * API are not on this door. Used by the entry point, on its own port.
+ * name, only for your trusted devices, and at the bare Duck DNS name the device check, the
+ * trust page, and the road screen with its signed calls. Every other request gets 404: any
+ * other name, `.idknet` names, IP addresses, and every name in the private mode. A Host that
+ * is not the TLS name gets 421. The admin API is not on this door. Used by the entry point,
+ * on its own port.
  *
  * @complexity O(1) to build; each request costs one or two table reads
  */
@@ -317,7 +335,7 @@ export function buildPublicAppsDoor(options: PublicAppsDoorOptions): FastifyInst
 
     const { next } = request.query as { next?: string };
 
-    return sendPage(reply, 200, (nonce) => trustPage(nonce, safeTrustNext(next)));
+    return sendPage(reply, 200, (nonce) => trustPage(nonce, safeTrustNext(next), Boolean(options.roadScreen)));
   });
 
   // jsQR for the trust page's scanner, at the bare Duck DNS name only. The file is read once.
@@ -416,6 +434,28 @@ export function buildPublicAppsDoor(options: PublicAppsDoorOptions): FastifyInst
       .header('referrer-policy', 'no-referrer')
       .redirect(_safeNext(next));
   });
+
+  // The road screen and its signed calls, at the bare Duck DNS name in the easy mode only.
+  // Every other name gets 404 here. The road screen talks only to this name, so no CORS.
+  const road = options.roadScreen;
+
+  if (road) {
+    app.register(async function roadScreenPlugin(scope) {
+      scope.addHook('onRequest', async (request, reply) => {
+        if (!(await bareDomainFor(request.headers.host))) return reply.status(404).send(NOT_FOUND_BODY);
+      });
+
+      await registerRoadScreen(scope, { staticDir: road.staticDir });
+      await registerAppsDoorDeviceRpc(scope, {
+        trustedDevicesDb,
+        identityService: road.identityService,
+        trustStoreDb: road.trustStoreDb,
+        servicesDb,
+        appOrigin: (host) => _doorOrigin(host, outsidePort),
+        getAdminOrigin: road.getAdminOrigin,
+      });
+    });
+  }
 
   return app;
 }

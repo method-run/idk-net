@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { test, expect, vi, beforeEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -488,7 +488,8 @@ test('the next sign-in sends each held code, shows the answer, and stops holding
   await openFriendsPage();
   expect(await screen.findByText('You and bob are friends.')).toBeInTheDocument();
   expect(deviceFetch).toHaveBeenCalledWith(GATEWAY, dummyKey, 'POST', '/device-rpc/peer-invite', { code: BOB_CODE });
-  expect(screen.queryByRole('list', { name: 'Waiting to send' })).not.toBeInTheDocument();
+  // The screen shows the answer first, then reads the held codes again from the phone's storage.
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Waiting to send' })).not.toBeInTheDocument());
   expect(await idbGet('config', 'heldCodes')).toEqual([]);
 });
 
@@ -598,4 +599,81 @@ test('when the node is out of reach, Home address in the status line opens Home 
   await userEvent.click(screen.getByRole('button', { name: 'Home address' }));
 
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'Home address' })).toHaveFocus());
+});
+
+describe('on the public apps door', () => {
+  const DOOR = 'https://alice.duckdns.org';
+  const APPS = {
+    apps: [{ name: 'social', url: 'https://social.alice.duckdns.org/' }],
+    adminPage: null,
+  };
+
+  /** The door: it answers the sign-in and the list of apps. */
+  function appsDoor() {
+    vi.mocked(deviceFetch).mockImplementation(async (_url, _key, _method, path) => {
+      if (path === '/device-rpc/login') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, node: { nickname: 'home-node', publicAddress: MOVED } }),
+        } as unknown as Response;
+      }
+
+      return { ok: true, status: 200, json: async () => APPS } as unknown as Response;
+    });
+  }
+
+  test('talks only to its own address, also when another address is saved, and never follows the public address', async () => {
+    await idbSet('config', 'gateway-url', GATEWAY);
+    appsDoor();
+    render(<DeviceView keyPair={dummyKey} nodeNickname="Your node" defaultGatewayUrl={DOOR} roadOnly />);
+
+    expect(await screen.findByText(/Trusted device — connected/)).toBeInTheDocument();
+    await screen.findByRole('link', { name: 'Open social' });
+
+    for (const [url] of vi.mocked(deviceFetch).mock.calls) expect(url).toBe(DOOR);
+    expect(await idbGet('config', 'gateway-url')).toBe(GATEWAY);
+  });
+
+  test('lists your apps at their public names, and no services or CA', async () => {
+    appsDoor();
+    render(<DeviceView keyPair={dummyKey} nodeNickname="Your node" defaultGatewayUrl={DOOR} roadOnly />);
+
+    expect(await screen.findByRole('link', { name: 'Open social' })).toHaveAttribute(
+      'href',
+      'https://social.alice.duckdns.org/',
+    );
+    expect(deviceFetch).toHaveBeenCalledWith(DOOR, dummyKey, 'GET', '/device-rpc/apps', null);
+    expect(deviceFetch).not.toHaveBeenCalledWith(DOOR, dummyKey, 'GET', '/device-rpc/services', null);
+    expect(deviceFetch).not.toHaveBeenCalledWith(DOOR, dummyKey, 'GET', '/device-rpc/ca', null);
+  });
+
+  test('has no home address field, and says how to install the app', async () => {
+    appsDoor();
+    render(<DeviceView keyPair={dummyKey} nodeNickname="Your node" defaultGatewayUrl={DOOR} roadOnly />);
+
+    await screen.findByRole('link', { name: 'Open social' });
+    expect(screen.queryByLabelText('Home address')).not.toBeInTheDocument();
+    expect(screen.getByText(/Install this app from your browser's menu/)).toBeInTheDocument();
+  });
+
+  test('when the node no longer trusts the device, offers to trust this device again', async () => {
+    vi.mocked(deviceFetch).mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: 'device not enrolled' }),
+    } as unknown as Response);
+    render(<DeviceView keyPair={dummyKey} nodeNickname="Your node" defaultGatewayUrl={DOOR} roadOnly />);
+
+    expect(await screen.findByRole('button', { name: 'Trust this device again' })).toBeInTheDocument();
+    expect(screen.queryByText(/enroll/i)).not.toBeInTheDocument();
+  });
+
+  test('when the node does not answer, says so with no home address button', async () => {
+    vi.mocked(deviceFetch).mockRejectedValue(new Error('network'));
+    render(<DeviceView keyPair={dummyKey} nodeNickname="Your node" defaultGatewayUrl={DOOR} roadOnly />);
+
+    expect(await screen.findByText(/Can not reach your node. Check this phone's connection./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Home address' })).not.toBeInTheDocument();
+  });
 });

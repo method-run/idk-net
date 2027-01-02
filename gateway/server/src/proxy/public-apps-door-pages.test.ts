@@ -35,10 +35,24 @@ describe('values written into the pages', () => {
   });
 });
 
+describe('the page scripts', () => {
+  test.each([
+    ['the check page', checkPage('n')],
+    ['the trust page', trustPage('n', null)],
+    ['the trust page with the road screen', trustPage('n', null, true)],
+  ])('%s has a script that parses', (_label, page) => {
+    const script = /<script nonce="n">([\s\S]*)<\/script>/.exec(page)?.[1] ?? '';
+
+    expect(() => new Function(script)).not.toThrow();
+  });
+});
+
 describe('safeTrustNext', () => {
   test.each([
     [CHECK_PATH, CHECK_PATH],
     [`${CHECK_PATH}?host=a.example&next=%2Fx+y`, `${CHECK_PATH}?host=a.example&next=%2Fx+y`],
+    ['/admin/', '/admin/'],
+    ['/admin/settings', null],
     [`${CHECK_PATH}x`, null],
     ['/', null],
     [`${CHECK_PATH}?a=</script>`, null],
@@ -48,6 +62,26 @@ describe('safeTrustNext', () => {
     [undefined, null],
   ])('safeTrustNext(%#)', (next, expected) => {
     expect(safeTrustNext(next)).toBe(expected);
+  });
+});
+
+describe('the trust page after a trust', () => {
+  test('with the road screen, links to it and lists your apps with a signed call', () => {
+    const page = trustPage('n', null, true);
+
+    expect(page).toContain('const ROAD = true;');
+    expect(page).toContain('<a href="/">Open your road screen</a>');
+    expect(page).toContain("install this app from your browser's menu");
+    expect(page).toContain('<ul id="apps">');
+    expect(page).toContain(`const APPS = ${scriptValue('/device-rpc/apps')};`);
+    expect(page).toContain("signedFetch(key, 'GET', APPS, null)");
+  });
+
+  test('without the road screen, shows no links', () => {
+    const page = trustPage('n', null);
+
+    expect(page).toContain('const ROAD = false;');
+    expect(page).not.toContain('id="done"');
   });
 });
 
