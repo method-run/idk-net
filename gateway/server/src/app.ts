@@ -19,7 +19,7 @@ import type { ConnectivityLoop } from './identity/connectivity-loop.js';
 import type { NotificationService } from './notification/service.js';
 import { registerTrustStoreInternalRoutes, registerTrustStoreAdminRoutes } from './trust-store/routes.js';
 import { registerPeerRpcRoutes } from './peer-rpc/routes.js';
-import { registerDeviceRpcRoutes, registerCaCheckRoute } from './device-rpc/routes.js';
+import { registerFriendsDoorDeviceRpc, registerCaCheckRoute } from './device-rpc/routes.js';
 import { registerDevicesRoutes } from './identity/devices-routes.js';
 import { registerServicesAdminRoutes, type AppsNetwork } from './services/routes.js';
 import { registerOwnerTunnelRoutes } from './owner-tunnel/routes.js';
@@ -330,7 +330,7 @@ export function buildPeerApp(options: PeerAppOptions): FastifyInstance {
   // is enrolled once on the admin door, and its key then works from anywhere
   // through these routes.
   app.register(async function deviceRpcPlugin(app) {
-    await registerDeviceRpcRoutes(app, {
+    await registerFriendsDoorDeviceRpc(app, {
       trustedDevicesDb: options.trustedDevicesDb,
       identityService: options.identityService,
       trustStoreDb: options.trustStoreDb,

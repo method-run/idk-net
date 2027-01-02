@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
 import { getDeviceKey } from './lib/device-key.ts';
+import { isRoadOnly } from './lib/road-only.ts';
 
 // Away from home, the install address can hang for minutes before the phone gives
 // up. Five seconds is enough for a slow node on the home network, and short enough
@@ -27,6 +28,8 @@ interface AppContextType {
   authError: boolean;
   /** This install's device key, if enrolled. Undefined while the app reads it, at start. */
   deviceKey: CryptoKeyPair | null | undefined;
+  /** True on the public apps door: the app shows only the road screen, and has no admin API. */
+  roadOnly: boolean;
   checkAuth: () => Promise<AuthStatus>;
   refreshIdentity: () => Promise<void>;
 }
@@ -36,6 +39,7 @@ const AppContext = createContext<AppContextType>({
   identity: null,
   authError: false,
   deviceKey: undefined,
+  roadOnly: false,
   checkAuth: async () => ({ setup: false, loggedIn: false }),
   refreshIdentity: async () => {},
 });
@@ -49,6 +53,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [authError, setAuthError] = useState(false);
   const [deviceKey, setDeviceKey] = useState<CryptoKeyPair | null | undefined>(undefined);
+  // The page says where it came from, and that does not change while the app runs.
+  const [roadOnly] = useState(isRoadOnly);
 
   const refreshIdentity = useCallback(async () => {
     try {
@@ -98,13 +104,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Read the device key at once, without waiting for the home address: with a key,
   // the app shows the road screen while the home address may take seconds to answer.
+  // On the public apps door there is no admin API, so the app never asks it.
   useEffect(() => {
     void findDeviceKey().then(setDeviceKey);
-    checkAuth();
-  }, [checkAuth]);
+
+    if (!roadOnly) checkAuth();
+  }, [checkAuth, roadOnly]);
 
   return (
-    <AppContext.Provider value={{ auth, identity, authError, deviceKey, checkAuth, refreshIdentity }}>
+    <AppContext.Provider value={{ auth, identity, authError, deviceKey, roadOnly, checkAuth, refreshIdentity }}>
       {children}
     </AppContext.Provider>
   );

@@ -23,6 +23,7 @@ import { loadOrCreateSecrets, isDevEnvironment, assertDbPasswordNotDefault } fro
 import { createDoorCertificates, type LetsEncryptDoorCert } from './tls/door-certs.js';
 import { buildEgressDoor } from './proxy/egress-door.js';
 import { buildPublicAppsDoor } from './proxy/public-apps-door.js';
+import { createAdminOriginReader } from './identity/admin-page.js';
 import { inboundCallLimits } from './proxy/call-limits.js';
 import { createAppsCaFile } from './tls/apps-ca-file.js';
 import { createCaOverlapSync } from './tls/ca-overlap.js';
@@ -106,6 +107,21 @@ function appRangeOf(gatewayIp: string): { address: string; prefix: number } {
 const DEFAULT_APPS_HTTPS_PORT = 443;
 
 /**
+ * The port on the computer that goes to the admin door for apps by name, and for the admin
+ * name at home (docker-compose.yml). Usually 443.
+ *
+ * @complexity O(1)
+ */
+function readAppsHttpsPort(env: NodeJS.ProcessEnv): number {
+  const parsedPort = parseInt(env.IDK_APPS_HTTPS_PORT ?? '', 10);
+
+  return Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_APPS_HTTPS_PORT;
+}
+
+// Read once at boot.
+const APPS_HTTPS_PORT = readAppsHttpsPort(process.env);
+
+/**
  * The network that app containers share with the gateway, from the compose file. Without
  * it, the Services page can not add an app such as GoToSocial.
  *
@@ -115,8 +131,7 @@ function readAppsNetwork(env: NodeJS.ProcessEnv): AppsNetwork | undefined {
   const network = env.IDK_APPS_NETWORK;
   const gatewayIp = env.IDK_APPS_GATEWAY_IP;
   const dnsIp = env.IDK_APPS_DNS_IP;
-  const parsedPort = parseInt(env.IDK_APPS_HTTPS_PORT ?? '', 10);
-  const httpsPort = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_APPS_HTTPS_PORT;
+  const httpsPort = readAppsHttpsPort(env);
 
   const missing = Object.entries({ IDK_APPS_NETWORK: network, IDK_APPS_GATEWAY_IP: gatewayIp, IDK_APPS_DNS_IP: dnsIp })
     .filter(([, value]) => !value)
@@ -426,6 +441,13 @@ async function main() {
         jsqrFile: JSQR_FILE,
         outsidePort: PUBLIC_APPS_OUTSIDE_PORT,
         https: doorCerts.httpsOptions('apps'),
+        roadScreen: {
+          staticDir: STATIC_DIR,
+          identityService,
+          trustStoreDb,
+          // The road screen links to the admin page at the admin name, which works only at home.
+          getAdminOrigin: createAdminOriginReader(identityService, APPS_HTTPS_PORT),
+        },
       })
     : null;
 

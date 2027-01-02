@@ -4,6 +4,7 @@ import { useAppContext } from './context.tsx';
 import { DeviceView } from './pages/DeviceView.tsx';
 import { checkInCa } from './lib/ca-check-in.ts';
 import { getDeviceKey } from './lib/device-key.ts';
+import { goToTrustPage, trustPageUrl } from './lib/road-only.ts';
 
 // Pages a logged-out visitor is allowed to land on directly.
 const PUBLIC_PATHS = new Set(['/', '/login', '/setup', '/enroll']);
@@ -31,7 +32,7 @@ function saveStartView(view: StartView) {
 }
 
 export function App() {
-  const { auth, authError, identity, checkAuth, deviceKey } = useAppContext();
+  const { auth, authError, identity, checkAuth, deviceKey, roadOnly } = useAppContext();
   const navigate = useNavigate();
   const location = useLocation();
   const [retrying, setRetrying] = useState(false);
@@ -74,14 +75,41 @@ export function App() {
   const checkedIn = useRef(false);
 
   useEffect(() => {
-    if (checkedIn.current) return;
+    // On the public apps door, the app's own address is not the admin door, so there is no CA test.
+    if (checkedIn.current || roadOnly) return;
 
     checkedIn.current = true;
     void (async () => {
       const key = await getDeviceKey().catch(() => null);
       if (key) await checkInCa(key);
     })();
-  }, []);
+  }, [roadOnly]);
+
+  // On the public apps door, the app is only the road screen. A device with no key goes to
+  // the trust page, which sends it back here.
+  useEffect(() => {
+    if (roadOnly && deviceKey === null) goToTrustPage();
+  }, [roadOnly, deviceKey]);
+
+  if (roadOnly) {
+    if (!deviceKey) {
+      return (
+        <main>
+          {deviceKey === null ? (
+            <p>
+              This device is not trusted yet. <a href={trustPageUrl()}>Trust this device</a>.
+            </p>
+          ) : (
+            <p>Loading…</p>
+          )}
+        </main>
+      );
+    }
+
+    return (
+      <DeviceView keyPair={deviceKey} nodeNickname="Your node" defaultGatewayUrl={window.location.origin} roadOnly />
+    );
+  }
 
   // The road screen comes before the error screen: away from home, the install
   // address is out of reach, but the road screen talks to the gateway URL and can still work.

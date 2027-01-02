@@ -8,6 +8,9 @@ import { navigateTo } from '../lib/navigate.ts';
 import { ThisDevice } from './ThisDevice.tsx';
 import { AddFriend, readAddFriendReply, type AddFriendReply } from './AddFriend.tsx';
 import { MyCode } from './MyCode.tsx';
+import { RoadApps } from './RoadApps.tsx';
+import { InstallHint } from './InstallHint.tsx';
+import { trustPageUrl } from '../lib/road-only.ts';
 import { parseCodeText } from '../lib/code-text.ts';
 import {
   dropHeldCode,
@@ -29,15 +32,20 @@ const NOT_ENROLLED = 'device not enrolled';
  * The road screen. Shown when this install holds a device key and has no password
  * session. It talks to the configured gateway URL with signed device requests, and
  * offers only the safe road actions, never admin settings. The key comes from context.
+ * On the public apps door (`roadOnly`), it talks only to its own address, and lists your
+ * apps by their public names.
  */
 export function DeviceView({
   keyPair,
   nodeNickname,
   defaultGatewayUrl,
+  roadOnly = false,
 }: {
   keyPair: CryptoKeyPair;
   nodeNickname: string;
   defaultGatewayUrl: string;
+  /** True on the public apps door: the address is fixed, and there is no home address to set. */
+  roadOnly?: boolean;
 }) {
   const [connection, setConnection] = useState<Connection>('connecting');
   const [gatewayUrl, setGatewayUrl] = useState(defaultGatewayUrl);
@@ -97,11 +105,12 @@ export function DeviceView({
 
   // Always act against the home address as saved now, because you may have just
   // changed it after an IP change. Fall back to the node's public address.
+  // On the public apps door, the road screen talks only to its own address.
   const resolveUrl = useCallback(async () => {
-    const url = (await getGatewayUrl()) ?? defaultGatewayUrl;
+    const url = roadOnly ? defaultGatewayUrl : ((await getGatewayUrl()) ?? defaultGatewayUrl);
     setGatewayUrl(url);
     return url;
-  }, [defaultGatewayUrl]);
+  }, [defaultGatewayUrl, roadOnly]);
 
   // On start, and after you save a new home address: sign in with the device key, so
   // the session cookie is set for opening services, and so the screen can say whether
@@ -128,7 +137,7 @@ export function DeviceView({
         void saveMyCode(reply.codeText);
       }
 
-      const moved = await followPublicAddress(url, reply.publicAddress, keyPair);
+      const moved = roadOnly ? null : await followPublicAddress(url, reply.publicAddress, keyPair);
 
       if (cancelled) return;
 
@@ -158,7 +167,7 @@ export function DeviceView({
     return () => {
       cancelled = true;
     };
-  }, [keyPair, resolveUrl, signInRound]);
+  }, [keyPair, resolveUrl, signInRound, roadOnly]);
 
   // Your phone sends the code to your own node; it never talks to your friend's node.
   // When the phone can not reach your node, it holds the code and sends it at the next sign-in.
@@ -212,7 +221,8 @@ export function DeviceView({
         <p role="status">
           {connection === 'connecting' && 'Connecting to your node…'}
           {connection === 'online' && 'Trusted device — connected.'}
-          {connection === 'offline' && (
+          {connection === 'offline' && roadOnly && "Can not reach your node. Check this phone's connection."}
+          {connection === 'offline' && !roadOnly && (
             <>
               Can not reach your node. If your home address changed, paste the new one in{' '}
               <button type="button" onClick={openHomeAddress}>
@@ -221,16 +231,19 @@ export function DeviceView({
               .
             </>
           )}
-          {connection === 'refused' && 'Your node no longer trusts this phone. At home, enroll it again.'}
+          {connection === 'refused' &&
+            (roadOnly
+              ? 'Your node no longer trusts this phone. Make a code on your admin page at home, then trust this device again.'
+              : 'Your node no longer trusts this phone. At home, enroll it again.')}
         </p>
         {connection === 'refused' && (
           <button
             type="button"
             onClick={() => {
-              void enrollAgain();
+              void enrollAgain(roadOnly);
             }}
           >
-            Enroll this phone again
+            {roadOnly ? 'Trust this device again' : 'Enroll this phone again'}
           </button>
         )}
         {/* The road screen has no addresses of its own, so its two pages are buttons, not links. */}
@@ -272,18 +285,30 @@ export function DeviceView({
       ) : (
         <main>
           <h1>Home</h1>
-          <NewCa gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
-          <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
+          {roadOnly ? (
+            <>
+              <InstallHint />
+              <RoadApps gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
+            </>
+          ) : (
+            <>
+              <NewCa gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
+              <OpenServices gatewayUrl={gatewayUrl} keyPair={keyPair} connected={connection === 'online'} />
+            </>
+          )}
           <AddFriend submit={addFriend} ownCodeText={myCodeText} />
           {myCode && <MyCode codeText={myCode.codeText} savedAt={myCode.savedAt} />}
-          {/* The key makes the field show the address the screen switched to. */}
-          <ThisDevice
-            key={gatewayUrl}
-            defaultUrl={defaultGatewayUrl}
-            onSaved={() => setSignInRound((n) => n + 1)}
-            focus={focusHomeAddress}
-            onFocused={homeAddressFocused}
-          />
+          {/* The key makes the field show the address the screen switched to. On the public
+              apps door the address is fixed, so there is no field. */}
+          {!roadOnly && (
+            <ThisDevice
+              key={gatewayUrl}
+              defaultUrl={defaultGatewayUrl}
+              onSaved={() => setSignInRound((n) => n + 1)}
+              focus={focusHomeAddress}
+              onFocused={homeAddressFocused}
+            />
+          )}
         </main>
       )}
     </>
@@ -599,14 +624,15 @@ async function signIn(url: string, keyPair: CryptoKeyPair): Promise<SignInReply 
 }
 
 /**
- * Forget this phone's old key and open the enroll page. The key is useless once the
- * node refuses it, and while the app holds a key it shows only the road screen.
+ * Forget this phone's old key and open the enroll page, or the trust page on the public apps
+ * door. The key is useless once the node refuses it, and while the app holds a key it shows
+ * only the road screen.
  *
  * @complexity O(1)
  */
-async function enrollAgain(): Promise<void> {
+async function enrollAgain(roadOnly: boolean): Promise<void> {
   await clearDeviceKey();
-  window.location.assign('/admin/enroll');
+  window.location.assign(roadOnly ? trustPageUrl() : '/admin/enroll');
 }
 
 /**

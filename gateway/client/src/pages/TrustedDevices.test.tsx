@@ -131,3 +131,21 @@ test('when the router opens another outside port, the code opens the trust page 
     await screen.findByRole('link', { name: 'https://alice.duckdns.org:8446/.idk-door/trust' }),
   ).toBeInTheDocument();
 });
+
+test('in the easy mode, links to the road screen at the bare Duck DNS name, with the outside port', async () => {
+  fetchMock.mockResolvedValueOnce(res([])); // load
+  render(<TrustedDevices publicAppOrigin="https://alice.duckdns.org:8446" />);
+
+  expect(await screen.findByRole('link', { name: 'https://alice.duckdns.org:8446/' })).toHaveAttribute(
+    'href',
+    'https://alice.duckdns.org:8446/',
+  );
+});
+
+test('in the private mode, there is no link to the road screen at a Duck DNS name', async () => {
+  fetchMock.mockResolvedValueOnce(res([])); // load
+  render(<TrustedDevices />);
+  await screen.findByText('No devices enrolled yet.');
+
+  expect(screen.queryByText(/Your road screen and your apps/)).not.toBeInTheDocument();
+});

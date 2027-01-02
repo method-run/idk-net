@@ -15,7 +15,14 @@ vi.mock('@tanstack/react-router', () => ({
 
 // DeviceView has its own tests. Here it only marks that the road screen rendered.
 vi.mock('./pages/DeviceView.tsx', () => ({
-  DeviceView: () => <p>Road screen page</p>,
+  DeviceView: (props: { roadOnly?: boolean; defaultGatewayUrl: string }) => (
+    <p>{props.roadOnly ? `Road-only screen at ${props.defaultGatewayUrl}` : 'Road screen page'}</p>
+  ),
+}));
+
+vi.mock('./lib/road-only.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./lib/road-only.ts')>()),
+  goToTrustPage: vi.fn(),
 }));
 
 vi.mock('./lib/device-key.ts', () => ({
@@ -30,6 +37,7 @@ import { App } from './App.tsx';
 import { AppProvider } from './context.tsx';
 import { getDeviceKey } from './lib/device-key.ts';
 import { checkInCa } from './lib/ca-check-in.ts';
+import { goToTrustPage } from './lib/road-only.ts';
 
 const fetchMock = vi.fn();
 const dummyKey = {} as CryptoKeyPair;
@@ -46,7 +54,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  document.querySelector('meta[name="idk-road-screen"]')?.remove();
+  vi.mocked(goToTrustPage).mockClear();
 });
+
+/** The mark that the public apps door puts in the page. */
+function onAppsDoor() {
+  const meta = document.createElement('meta');
+  meta.name = 'idk-road-screen';
+  meta.content = 'apps-door';
+  document.head.append(meta);
+}
 
 function renderApp() {
   return render(
@@ -206,4 +224,48 @@ test('after setup, the page shows the navigation', async () => {
   renderApp();
 
   expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+});
+
+test('on the public apps door, a device with a key gets only the road screen, at its own address', async () => {
+  onAppsDoor();
+  vi.mocked(getDeviceKey).mockResolvedValue(dummyKey);
+  renderApp();
+
+  expect(await screen.findByText(`Road-only screen at ${window.location.origin}`)).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByText(/home network/)).not.toBeInTheDocument();
+});
+
+test('on the public apps door, the app never asks the admin API, and runs no CA test', async () => {
+  onAppsDoor();
+  vi.mocked(getDeviceKey).mockResolvedValue(dummyKey);
+  renderApp();
+
+  await screen.findByText(/Road-only screen/);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(checkInCa).not.toHaveBeenCalled();
+});
+
+test('on the public apps door, a device with no key goes to the trust page, never to the password login', async () => {
+  onAppsDoor();
+  vi.mocked(getDeviceKey).mockResolvedValue(null);
+  renderApp();
+
+  await waitFor(() => expect(goToTrustPage).toHaveBeenCalledOnce());
+  expect(screen.getByRole('link', { name: 'Trust this device' })).toHaveAttribute(
+    'href',
+    '/.idk-door/trust?next=%2Fadmin%2F',
+  );
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(navigateMock).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Can not reach your node/)).not.toBeInTheDocument();
+});
+
+test('away from the public apps door, the app does not go to the trust page', async () => {
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  vi.mocked(getDeviceKey).mockResolvedValue(null);
+  renderApp();
+
+  await screen.findByRole('alert');
+  expect(goToTrustPage).not.toHaveBeenCalled();
 });

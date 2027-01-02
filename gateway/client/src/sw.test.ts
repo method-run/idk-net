@@ -12,12 +12,16 @@ type FetchHandler = (event: { request: unknown; respondWith: (p: Promise<unknown
 
 let fetchMock: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>;
 let onFetch: FetchHandler;
+let cache: { put: ReturnType<typeof vi.fn>; add: ReturnType<typeof vi.fn> };
+// The saved app, as the cache gives it back.
+let saved: Response | typeof SHELL;
 
 beforeEach(() => {
   vi.useFakeTimers();
   fetchMock = vi.fn();
   const handlers: Record<string, FetchHandler> = {};
-  const cache = { put: vi.fn(async () => {}), add: vi.fn(async () => {}) };
+  cache = { put: vi.fn(async () => {}), add: vi.fn(async () => {}) };
+  saved = SHELL;
 
   runInNewContext(SOURCE, {
     self: {
@@ -30,11 +34,12 @@ beforeEach(() => {
     },
     caches: {
       open: async () => cache,
-      match: async () => SHELL,
+      match: async () => saved,
       keys: async () => [],
     },
     fetch: (...args: unknown[]) => fetchMock(...args),
     URL,
+    Response,
     setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
     clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
   });
@@ -69,8 +74,39 @@ test('opening the app with no network serves the saved app at once', async () =>
   await expect(openApp()).resolves.toBe(SHELL);
 });
 
-test('opening the app at home serves the fresh page from the node', async () => {
-  const fresh = { clone: () => fresh } as unknown as Response;
+test('opening the app at home serves the fresh page from the node, and saves it', async () => {
+  const fresh = new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
   fetchMock.mockResolvedValue(fresh);
   await expect(openApp()).resolves.toBe(fresh);
+  await vi.waitFor(() => expect(cache.put).toHaveBeenCalledOnce());
+});
+
+test('a 404 or a JSON answer is never saved as the app', async () => {
+  fetchMock.mockResolvedValueOnce(new Response('{"error":"Not found"}', { status: 404 }));
+  await openApp();
+  fetchMock.mockResolvedValueOnce(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+  await openApp();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(cache.put).not.toHaveBeenCalled();
+});
+
+test("when the road screen's address answers 404, the app says the address no longer opens your node", async () => {
+  saved = new Response('<head><meta name="idk-road-screen" content="apps-door"></head>', {
+    headers: { 'content-type': 'text/html' },
+  });
+  fetchMock.mockResolvedValue(new Response('{"error":"Not found"}', { status: 404 }));
+
+  const response = (await openApp()) as Response;
+
+  expect(response.status).toBe(404);
+  expect(await response.text()).toContain('This address no longer opens your node.');
+});
+
+test('a 404 at the admin address passes through as it is', async () => {
+  const notFound = new Response('{"error":"Not found"}', { status: 404 });
+  saved = new Response('<head></head>', { headers: { 'content-type': 'text/html' } });
+  fetchMock.mockResolvedValue(notFound);
+
+  await expect(openApp()).resolves.toBe(notFound);
 });
