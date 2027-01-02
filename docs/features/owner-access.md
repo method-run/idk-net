@@ -205,7 +205,8 @@ Other ways to soften the cost:
 
 - **The road screen and your apps.** The public apps door serves the road screen at the bare Duck DNS name, such as `https://alice.duckdns.org/`, the same name as the trust page and the device check (D19). You install the app (PWA) from there, and trust the device there once, with a code that you make at home. That one device key then opens the road screen and every app, at home and on the road. The road screen needs no password.
 - **The admin page.** It answers only on the home network: at the admin Duck DNS name, which points to the node's LAN address and has a Let's Encrypt certificate, so no CA is needed, and at the LAN address. It needs your password, not a trusted device.
-- **Links between them.** The admin page links to the road screen. The road screen links to the admin page when it can reach it, which is only at home.
+- **Links between them.** The admin page links to the road screen. The road screen links to the admin page at the admin name, and says the link works at home. It does not test the link: a test from a public name to a home address makes Chrome ask for local network access on each visit.
+- **The app's address is the bare Duck DNS name with the outside port.** A browser keeps the app and the device key for one address. So a change of the outside port or of the Duck DNS name gives the app a new address: the installed app and its key stop working, and you trust each device again at the new address.
 - **The private mode does not change.** The app comes from the admin address, the road screen talks through the friends' door, and the tunnel is the way in from the road (D15).
 
 *Reason:* this is the simplest design that needs no CA and no tunnel: your apps and the road screen are what you use on the road, and you change settings at home. The admin page never faces the internet, so the password is never the only lock. *Rejected:* the admin page on the public name from the road, gated by a trusted device's key and then the password. It adds a second gate in front of the admin pages, and the admin page would share a site with your apps on the internet, for little gain. *Cost to reverse:* moderate; adding the admin page from the road later needs that gate.
@@ -316,11 +317,18 @@ Other ways to soften the cost:
   - [ ] Put the trust mode in the contact card, so a mode change reaches each friend as a card update
   - [ ] Show a friend's trust mode on the friend's page
   - [ ] Stop social federation with a friend's node in the easy mode, as your choice, and keep the guestbook and the messenger
-- [ ] Serve the road screen and your apps from one trust at the bare Duck DNS name in the easy mode, and keep the admin page on the home network (D18)
-  - [ ] Serve the road screen on the public apps door at the bare Duck DNS name, with no admin routes, so the app (PWA) installs from there
-  - [ ] Show your apps' public names on the road screen, and open them through the public apps door
-  - [ ] After the trust page trusts a device, show links to the road screen and your apps
-  - [ ] Link from the admin page to the road screen, and from the road screen to the admin page when it can reach it
+- [/] Serve the road screen and your apps from one trust at the bare Duck DNS name in the easy mode, and keep the admin page on the home network (D18)
+  - [x] Serve the road screen on the public apps door at the bare Duck DNS name, with no admin routes, so the app (PWA) installs from there ([public-apps-door-road.ts](../../gateway/server/src/proxy/public-apps-door-road.ts))
+  - [x] Mark the page on the public apps door, so the app shows only the road screen, never asks the admin API, and sends a device with no key to the trust page ([road-only.ts](../../gateway/client/src/lib/road-only.ts))
+  - [x] Serve the road screen's signed calls on the public apps door at the bare Duck DNS name, so the road screen talks only to its own address, with no CORS and no session cookie ([Trusted devices](../../gateway/server/src/device-rpc/README.md "trusted-devices"))
+  - [x] Show your apps' public names on the road screen, and open them through the public apps door ([RoadApps.tsx](../../gateway/client/src/pages/RoadApps.tsx))
+  - [x] After the trust page trusts a device, show links to the road screen and your apps
+  - [x] Link from the admin page to the road screen, and from the road screen to the admin page when it can reach it
+  - [ ] Install the app from the bare Duck DNS name on a real phone, and open the road screen offline from the saved copy **[P]**
+  - [ ] Open the admin page from the road screen's link on the home network, with the admin door's port from `IDK_APPS_HTTPS_PORT` **[H]**
+  - [ ] Warn in Settings, before a change of the outside port or the Duck DNS name, that each device must be trusted again at the new address
+  - [ ] Show in Trusted devices where each device last signed in: the friends' door or the public apps door. Both count as the public door today.
+  - [ ] Put the Host in the device's signed string, so a signed request for one door does not work on another door
   - [ ] Show "Can not reach your node" only when the node does not answer, not when the browser keeps another node's data for the same address
   - [ ] Say on the easy-mode choice that you trust each device at home first
   - [ ] Open the road screen and an app from a phone on cellular, from one trust, with no tunnel and no CA **[P]**
